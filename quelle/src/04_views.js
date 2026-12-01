@@ -41,16 +41,19 @@ function viewHome() {
   const wTasks = wk.filter(e => e.k === "task").length;
   const today = entriesSince(dayStart(Date.now())).filter(e => e.k === "task").length;
   const title = S.character.title || rank[1];
+  const R = 52, C = 2 * Math.PI * R, f = frac(L);
   let h = topbar();
-  h += `<div class="hero">
-    <div class="hero-top">
-      <button class="avatar" data-act="avatar" aria-label="Profilbild ändern">${avatarHtml()}</button>
-      <div class="who"><div class="eyebrow">Charakter</div><h1>${esc(S.character.name)}</h1>
-        <div class="rankline"><span class="chip gold">${esc(title)}</span><span class="chip">Klasse ${esc(cls[1])}</span></div></div>
+  h += `<div class="sheetcard">
+    <div class="char-top">
+      <button class="portrait" data-act="avatar" aria-label="Profilbild ändern">
+        <svg class="ring" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="${R}" class="ring-bg"/><circle cx="60" cy="60" r="${R}" class="ring-fg" stroke-dasharray="${(C * f).toFixed(1)} ${C.toFixed(1)}"/></svg>
+        <span class="pic">${avatarHtml()}</span>
+        <span class="lvbadge num"${lvStyle(L)}>LVL ${Math.floor(L)}</span>
+      </button>
+      <div class="who"><div class="eyebrow">${esc(title)}</div><h1>${esc(S.character.name)}</h1>
+        <div class="rankline"><span class="classgem" aria-label="Klasse ${esc(cls[1])}">${esc(cls[1])}</span><span class="small muted">Klasse</span></div></div>
     </div>
-    <div class="lvlrow"><div class="bignum num"${lvStyle(L).replace(" style=\"","  style=\"")}><small>LVL</small>${Math.floor(L)}</div>
-      <div class="lvlmeta"><div class="small muted num">${pct(frac(L))} bis Level ${Math.floor(L) + 1}</div>${bar(frac(L))}
-      <div class="small muted">${nr ? `Nächster Rang: <b>${esc(nr[1])}</b> ab Level ${nr[0]}` : "Höchster Rang erreicht"}</div></div></div>
+    <div class="xpline"><div class="small muted num" style="display:flex;justify-content:space-between;gap:8px"><span>${pct(f)} bis Level ${Math.floor(L) + 1}</span><span>${nr ? `Rang <b>${esc(nr[1])}</b> ab ${nr[0]}` : "Höchster Rang"}</span></div>${bar(f, "xp seg")}</div>
     <div class="stats">
       <div class="stat"><b class="num">${fmt(wxp)}</b><span>XP diese Woche</span></div>
       <div class="stat"><b class="num">${wTasks}</b><span>Einträge Woche</span></div>
@@ -58,63 +61,99 @@ function viewHome() {
     </div>
     <div class="quote">„${esc(cls[2])}“</div>
   </div>`;
-  // Säulenhalle
-  const roots = m.roots;
-  if (roots.length) {
-    const H = 150, maxL = Math.max(100, ...roots.map(r => m.info[r.id].level));
-    const y = l => (l / maxL) * H;
-    h += `<section><div class="sechead"><h2>Säulenhalle</h2><button class="link" data-act="addnode" data-parent="">+ Säule</button></div>
-      <div class="hall"><div class="hall-stage">
-        <div class="hall-grid" style="bottom:${(y(100) + 7).toFixed(0)}px"><span>100</span></div>
-        <div class="hall-grid" style="bottom:${(y(50) + 7).toFixed(0)}px"><span>50</span></div>
-        ${roots.map(r => { const i = m.info[r.id]; return `<button class="col${(+r.weight || 0) === 0 ? " zero" : ""}" style="--pc:var(--p${r.color || 7})" data-act="open" data-id="${esc(r.id)}" aria-label="${esc(r.name)}, Level ${Math.floor(i.level)}"><span class="lv num"${lvStyle(i.level)}>${Math.floor(i.level)}</span><span class="cap"></span><span class="shaft" style="height:${y(i.level).toFixed(0)}px"></span></button>`; }).join("")}
-      </div><div class="stylobate"></div>
-      <div class="hall-names">${roots.map(r => `<div>${esc(r.name)}<em>${pct(m.info[r.id].share).replace(",0", "")}</em></div>`).join("")}</div></div></section>`;
-  }
-  h += `<section><div class="sechead"><h2>Säulen</h2><span class="small muted">Gewicht am Charakter</span></div><div class="list">`;
-  h += roots.length ? roots.map(r => nodeRow(r.id)).join("") : `<div class="empty">Noch keine Säulen. Lege deine erste Säule an, z. B. „Kraft“ oder „Freiheit“.<br><br><button class="btn primary" data-act="addnode" data-parent="">Säule anlegen</button></div>`;
-  h += `</div></section>`;
-  return h;
+  const roots = m.roots, radarRoots = roots.filter(r => (+r.weight || 0) > 0);
+  if (radarRoots.length >= 3) h += `<section><div class="sechead"><h2>Profil</h2><span class="small muted">Level je Attribut</span></div><div class="sheetcard radarcard">${radar(radarRoots)}</div></section>`;
+  h += `<section><div class="sechead"><h2>Attribute</h2><button class="link" data-act="addnode" data-parent="">+ Attribut</button></div><div class="list">`;
+  h += roots.length ? roots.map(r => attrCard(r.id)).join("") : `<div class="empty">Noch keine Attribute. Lege dein erstes an, z. B. „Kraft“ oder „Freiheit“.<br><br><button class="btn primary" data-act="addnode" data-parent="">Attribut anlegen</button></div>`;
+  return h + `</div></section>`;
+}
+
+const emblem = (id, cls = "") => `<span class="emblem ${cls}" style="--pc:${colorOf(id)}" aria-hidden="true">${esc((S.nodes[id].name || "?").trim().charAt(0).toUpperCase())}</span>`;
+
+function radar(roots) {
+  const m = model(), N = roots.length, cx = 170, cy = 140, Rr = 92;
+  const pt = (k, v) => { const a = -Math.PI / 2 + k * 2 * Math.PI / N; return [cx + Math.cos(a) * Rr * v, cy + Math.sin(a) * Rr * v]; };
+  const poly = v => roots.map((_, k) => pt(k, v).map(x => x.toFixed(1)).join(",")).join(" ");
+  let s = `<svg class="radar" viewBox="-40 0 420 280" role="img" aria-label="Profil: ${roots.map(r => `${esc(r.name)} ${Math.floor(m.info[r.id].level)}`).join(", ")}">`;
+  for (const v of [0.25, 0.5, 0.75, 1]) s += `<polygon points="${poly(v)}" class="rgrid${v === 1 ? " outer" : ""}"/>`;
+  roots.forEach((_, k) => { const [x, y] = pt(k, 1); s += `<line x1="${cx}" y1="${cy}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" class="rgrid"/>`; });
+  const vals = roots.map(r => clamp(m.info[r.id].level / 100, 0.02, 1.1));
+  s += `<polygon class="rshape" points="${vals.map((v, k) => pt(k, v).map(x => x.toFixed(1)).join(",")).join(" ")}"/>`;
+  roots.forEach((r, k) => {
+    const [x, y] = pt(k, vals[k]), [lx, ly] = pt(k, 1.22), L = m.info[r.id].level;
+    const anchor = Math.abs(lx - cx) < 8 ? "middle" : lx > cx ? "start" : "end";
+    s += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4" style="fill:${colorOf(r.id)}"/>`;
+    s += `<g class="rlabel" data-act="open" data-id="${esc(r.id)}"><text x="${lx.toFixed(1)}" y="${(ly - 2).toFixed(1)}" text-anchor="${anchor}">${esc(r.name)}</text><text x="${lx.toFixed(1)}" y="${(ly + 14).toFixed(1)}" text-anchor="${anchor}" class="rnum"${lvColor(L) ? ` style="fill:${lvColor(L)}"` : ""}>${Math.floor(L)}</text></g>`;
+  });
+  return s + `</svg>`;
+}
+
+/* Attribut-Karte auf der Startseite: Kopf + eingeblendete Unterwerte */
+function attrCard(id) {
+  const n = S.nodes[id], m = model(), i = m.info[id], L = i.level, via = through(id);
+  const kids = (m.kids[via] || []).map(c => c.id);
+  let h = `<div class="attr${(+n.weight || 0) === 0 ? " zero" : ""}" style="--pc:${colorOf(id)}">
+    <button class="attr-head" data-act="open" data-id="${esc(id)}">${emblem(id)}
+      <span class="main"><span class="eyebrow">${esc(rankFor(L)[1])} · ${pct(i.share)}</span><span class="title">${esc(n.name)}</span></span>
+      <span class="lvbox"><b class="num"${lvStyle(L)}>${Math.floor(L)}</b><span>Level</span></span></button>
+    ${bar(L / 100, "seg")}`;
+  if (kids.length) h += `<div class="subs">${kids.map(c => subRow(c, id)).join("")}</div>`;
+  else if (!i.group) h += `<div class="small muted">${nodeExtra(id)}</div>`;
+  return h + `</div>`;
+}
+function subRow(id, via) {
+  const n = S.nodes[id], i = model().info[id];
+  return `<button class="sub-row" data-act="open" data-id="${esc(id)}" data-via="${esc(via)}"><span class="nm">${esc(n.name)}${n.kind === "quest" ? ' <span class="tag">Quest</span>' : n.kind === "wert" && !i.group ? ' <span class="tag">Wert</span>' : ""}</span>${bar(i.level / 100, "thin")}<b class="num"${lvStyle(i.level)}>${Math.floor(i.level)}</b></button>`;
+}
+function nodeExtra(id) {
+  const n = S.nodes[id], i = model().info[id];
+  return i.group ? `${i.children.length} ${i.depth === 0 ? "Talente" : "Einträge"}` : n.kind === "wert" ? `Wert ${fmtAmt(n.cur)} ${esc(n.unit || "")} · Ziel ${fmtAmt(n.goal)}` : n.kind === "quest" ? `${pct(i.quest)} erfüllt` : `${fmt(n.xp)} XP`;
 }
 
 function nodeRow(id) {
-  const n = S.nodes[id], i = model().info[id];
-  const extra = i.group ? `${i.children.length} ${i.depth === 0 ? "Attribute" : "Einträge"}` : n.kind === "wert" ? `Wert ${fmtAmt(n.cur)} ${esc(n.unit || "")} · Ziel ${fmtAmt(n.goal)}` : n.kind === "quest" ? `${pct(i.quest)} erfüllt` : `${fmt(n.xp)} XP`;
-  return `<button class="row" data-act="open" data-id="${esc(id)}" style="--pc:${colorOf(id)}"><span class="swatch"></span>
+  const n = S.nodes[id], i = model().info[id], vid = through(id);
+  const extra = vid !== id ? `${(model().kids[vid] || []).length} Skills` : nodeExtra(id);
+  return `<button class="row" data-act="open" data-id="${esc(id)}" style="--pc:${colorOf(id)}">${emblem(id, "sm")}
     <span class="main"><span class="title">${esc(n.name)}</span><span class="sub"><span class="tag${!i.group && (n.kind || "xp") === "xp" ? " xp" : ""}">${esc(typeLabel(n, i))}</span>${pct(i.share)} · ${extra}</span>
-    ${n.week ? `<span class="sub num">Woche ${fmt(i.week)} / ${fmt(n.week)} XP</span>${bar(i.week / n.week, "thin")}` : bar(frac(i.level), "thin")}</span>
+    ${n.week ? `<span class="sub num">Woche ${fmt(i.week)} / ${fmt(n.week)} XP</span>${bar(i.week / n.week, "thin xp")}` : bar(i.level / 100, "thin")}</span>
     <span class="lvbox"><b class="num"${lvStyle(i.level)}>${Math.floor(i.level)}</b><span>Level</span></span></button>`;
 }
 
 function crumbs(id) {
   const i = model().info[id];
-  return `<div class="crumbs"><button data-act="home">Charakter</button>${i.path.map(p => `<span>›</span><button data-act="open" data-id="${esc(p)}" data-replace="1">${esc(S.nodes[p].name)}</button>`).join("")}</div>`;
+  const path = i.path.filter(p => !isThrough(p));
+  return `<div class="crumbs"><button data-act="home">Charakter</button>${path.map(p => `<span>›</span><button data-act="open" data-id="${esc(p)}" data-replace="1">${esc(S.nodes[p].name)}</button>`).join("")}</div>`;
 }
 
 function viewNode(id) {
-  const n = S.nodes[id], m = model(), i = m.info[id], L = i.level;
+  if (isThrough(id)) id = S.nodes[id].parent;   // übersprungene Zwischenebene → ihr Attribut zeigen
+  const n = S.nodes[id], m = model(), i = m.info[id], L = i.level, via = through(id), cls = classFor(L);
+  const parentName = (() => { const p = i.path.filter(x => !isThrough(x)); return p.length ? S.nodes[p[p.length - 1]].name : "Charakter"; })();
   let h = topbar(`<button class="iconbtn" data-act="back" aria-label="Zurück">${ICON.back}</button>`);
   h += crumbs(id);
-  h += `<div class="dhead" style="--pc:${colorOf(id)}">
-    <div class="dhead-top"><div style="min-width:0"><div class="eyebrow">${esc(typeLabel(n, i))} · ${pct(i.share)} von ${esc(i.path.length ? S.nodes[i.path[i.path.length - 1]].name : "Charakter")}</div><h2>${esc(n.name)}</h2></div>
+  h += `<div class="sheetcard dcard" style="--pc:${colorOf(id)}">
+    <div class="dhead-top">${emblem(id, "lg")}<div style="min-width:0;flex:1"><div class="eyebrow">${esc(typeLabel(n, i))} · ${pct(i.share)} von ${esc(parentName)}</div><h2>${esc(n.name)}</h2>
+      <div class="rankline"><span class="chip gold">${esc(rankFor(L)[1])}</span><span class="classgem sm">${esc(cls[1])}</span></div></div>
       <button class="iconbtn" data-act="editnode" data-id="${esc(id)}" aria-label="Bearbeiten">${ICON.edit}</button></div>
-    <div class="lvlrow"><div class="bignum num"${lvStyle(L).replace(" style=\"","  style=\"")}><small>LVL</small>${Math.floor(L)}</div><div class="lvlmeta">`;
+    <div class="lvlrow"><div class="bignum num"${lvStyle(L)}><small>LVL</small>${Math.floor(L)}</div><div class="lvlmeta">`;
   if (!i.group && (n.kind || "xp") === "xp") {
     const nxt = xpForLevel(Math.floor(L) + 1), cur = xpForLevel(Math.floor(L));
-    h += `<div class="small muted num">${fmt(n.xp)} XP · noch ${fmt(nxt - (n.xp || 0))} bis Level ${Math.floor(L) + 1}</div>${bar(((n.xp || 0) - cur) / (nxt - cur))}`;
-  } else h += `<div class="small muted num">${pct(frac(L))} bis Level ${Math.floor(L) + 1}</div>${bar(frac(L))}`;
+    h += `<div class="small muted num">${fmt(n.xp)} XP · noch ${fmt(nxt - (n.xp || 0))} bis Level ${Math.floor(L) + 1}</div>${bar(((n.xp || 0) - cur) / (nxt - cur), "xp seg")}`;
+  } else h += `<div class="small muted num">${pct(frac(L))} bis Level ${Math.floor(L) + 1}</div>${bar(frac(L), "xp seg")}`;
   h += `</div></div>`;
-  if (n.week) h += `<div><div class="small muted num">Wochenziel: ${fmt(i.week)} / ${fmt(n.week)} XP${i.group ? " (gewichtet)" : ""}</div>${bar(i.week / n.week, "thin")}</div>`;
+  if (n.week) h += `<div><div class="small muted num">Wochenziel: ${fmt(i.week)} / ${fmt(n.week)} XP${i.group ? " (gewichtet)" : ""}</div>${bar(i.week / n.week, "thin xp")}</div>`;
   if (n.desc) h += `<div class="desc">${esc(n.desc)}</div>`;
   h += `</div>`;
 
   if (i.group) {
-    const tw = (m.kids[id] || []).reduce((s, c) => s + (+c.weight || 0), 0);
-    h += `<section><div class="sechead"><h3>Teil-Eigenschaften</h3><button class="link" data-act="addnode" data-parent="${esc(id)}">+ Hinzufügen</button></div>`;
+    const kids = m.kids[via] || [], tw = kids.reduce((s, c) => s + (+c.weight || 0), 0);
+    const collapsed = via !== id, childLabel = collapsed || i.depth > 0 ? "Skills" : "Talente";
+    h += `<section><div class="sechead"><h3>${childLabel}</h3><span class="btnrow" style="gap:14px">${collapsed ? `<button class="link" data-act="addnode" data-parent="${esc(id)}">+ Talent</button>` : ""}<button class="link" data-act="addnode" data-parent="${esc(via)}">+ ${collapsed || i.depth > 0 ? "Skill" : "Talent"}</button></span></div>`;
+    if (collapsed) h += `<p class="small muted" style="margin:-4px 0 10px">Enthält nur das Talent „${esc(S.nodes[via].name)}“, darum siehst du direkt seine Skills. <button class="link" style="font-size:13px" data-act="editnode" data-id="${esc(via)}">Talent bearbeiten</button></p>`;
     if (S.settings.normalize === false && Math.abs(tw - 100) > 0.5) h += `<p class="small" style="color:var(--warn)">Die Gewichte ergeben ${fmt1(tw)} % statt 100 %.</p>`;
-    h += `<div class="list">${i.children.map(nodeRow).join("")}</div></section>`;
+    h += `<div class="list">${kids.map(c => nodeRow(c.id)).join("")}</div></section>`;
   } else if (n.kind === "wert") {
-    h += `<section><div class="sechead"><h3>Messwert</h3></div><div class="hero" style="gap:12px">
+    h += `<section><div class="sechead"><h3>Messwert</h3></div><div class="sheetcard" style="gap:12px">
       <div class="kv"><div class="stat"><b class="num">${fmtAmt(n.cur)}</b><span>Aktuell ${esc(n.unit || "")}</span></div><div class="stat"><b class="num">${fmtAmt(n.ref)}</b><span>Referenz = Lvl 30</span></div><div class="stat"><b class="num">${fmtAmt(n.goal)}</b><span>Ziel = Lvl 100</span></div></div>
       ${sparkline(n.hist || [])}
       <form class="stepper" data-form="value" data-id="${esc(id)}"><input class="input num" id="val-${esc(id)}" inputmode="decimal" placeholder="Neuer Wert" aria-label="Neuer Messwert"><button class="btn primary" style="width:auto;font-size:15px" type="submit">Eintragen</button></form>
@@ -124,6 +163,7 @@ function viewNode(id) {
   } else {
     const linked = Object.values(S.tasks).filter(t => t.links.some(l => l.node === id));
     if (n.decay && n.decay.rate > 0 && S.settings.decay !== false) h += `<p class="small muted">Verfall: ${fmt1(n.decay.rate * 100)} % ${n.decay.mode === "rel" ? "des Stands" : "von 1 Mio. XP"} pro Monat${n.decay.mode === "rel" ? "" : ` (≈ ${fmt(n.decay.rate * MAX_XP / MONTH_DAYS)} XP pro Tag)`}.</p>`;
+    if (i.depth === 0) h += `<p class="small muted">Dieses Attribut hat noch keine Talente. <button class="link" style="font-size:13px" data-act="addnode" data-parent="${esc(id)}">+ Talent</button></p>`;
     h += `<section><div class="sechead"><h3>Aufgaben, die hier XP geben</h3><button class="link" data-act="newtask" data-node="${esc(id)}">+ Aufgabe</button></div><div class="list">`;
     h += linked.length ? linked.map(t => { const l = t.links.find(l => l.node === id); return taskRow(t, `${fmtAmt(l.xp)} XP pro ${esc(t.unit || "Einheit")} · ${pct(l.xp * l.units / MAX_XP)} Anteil`); }).join("") : `<div class="empty">Noch keine Aufgabe verknüpft. Verknüpfe eine Aufgabe, damit dieser Skill durch Erledigen wächst.</div>`;
     h += `</div></section>`;
@@ -143,7 +183,7 @@ function sparkline(hist) {
 
 function questBlock(n, detail) {
   const q = questProgress(n), reqs = n.reqs || [];
-  let h = `<section><div class="sechead"><h3>${detail ? "Anforderungen" : esc(n.name)}</h3>${detail ? `<button class="link" data-act="editnode" data-id="${esc(n.id)}">Bearbeiten</button>` : `<button class="link" data-act="open" data-id="${esc(n.id)}" data-tab="held">Öffnen</button>`}</div><div class="hero" style="gap:10px">`;
+  let h = `<section><div class="sechead"><h3>${detail ? "Anforderungen" : esc(n.name)}</h3>${detail ? `<button class="link" data-act="editnode" data-id="${esc(n.id)}">Bearbeiten</button>` : `<button class="link" data-act="open" data-id="${esc(n.id)}" data-tab="held">Öffnen</button>`}</div><div class="sheetcard" style="gap:10px">`;
   h += `<div class="small muted">${n.start || n.end ? `Zeitraum ${n.start ? fmtDate(n.start) : "…"} – ${n.end ? fmtDate(n.end) : "offen"} · ` : ""}${pct(q)} erfüllt${!detail ? " · " + esc(nodePath(n.id)) : ""}</div>${bar(q)}`;
   h += reqs.length ? reqs.map(r => { const t = S.tasks[r.task]; return `<div style="display:grid;gap:4px"><div style="display:flex;justify-content:space-between;gap:8px;font-size:14px"><span style="min-width:0;overflow-wrap:anywhere">${esc(t ? t.name : "Gelöschte Aufgabe")}</span><span class="num muted" style="flex:none">${fmtAmt(r.done || 0)} / ${fmtAmt(r.target)} ${esc(t?.unit || "")}</span></div>${bar((r.done || 0) / r.target, "thin")}</div>`; }).join("") : `<div class="small muted">Noch keine Anforderungen. Füge über „Bearbeiten“ Aufgaben mit Zielmenge hinzu.</div>`;
   return h + `</div></section>`;

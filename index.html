@@ -50,8 +50,8 @@ button{cursor:pointer}
 .iconbtn{display:inline-grid;place-items:center;width:40px;height:40px;border-radius:12px;border:1px solid var(--line);background:var(--raised)}
 .iconbtn svg{width:20px;height:20px}
 h1,h2,h3{font-family:var(--f-display);font-weight:700;line-height:1.05;margin:0;text-wrap:balance}
-h2{font-size:24px;letter-spacing:.02em}
-h3{font-size:19px;letter-spacing:.02em}
+h2{font-size:24px;letter-spacing:.05em;text-transform:uppercase}
+h3{font-size:19px;letter-spacing:.05em;text-transform:uppercase}
 .eyebrow{font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
 .muted{color:var(--muted)}
 .small{font-size:13px}
@@ -74,37 +74,72 @@ section{margin-top:22px}
 .bignum{font-family:var(--f-display);font-weight:800;font-size:76px;line-height:.82;letter-spacing:-.01em}
 .bignum small{font-size:22px;letter-spacing:.08em;margin-right:4px;color:var(--muted)}
 .lvlmeta{flex:1;min-width:0;display:grid;gap:6px;padding-bottom:4px}
-.bar{height:8px;border-radius:999px;background:var(--surface);border:1px solid var(--line);overflow:hidden}
-.bar>i{display:block;height:100%;border-radius:999px;transition:width .4s ease;background:linear-gradient(90deg,#7d1a12 0%,#e8392a 18%,#f07a38 36%,#f4c542 52%,#fff04a 62%,#9cf55a 80%,#2f9e44 100%);background-size:calc(100% * 100 / var(--w,100)) 100%;background-repeat:no-repeat}
+.bar{position:relative;height:8px;border-radius:3px;background:color-mix(in srgb,var(--bg) 70%,var(--surface));border:1px solid var(--line);overflow:hidden}
+.bar>i{display:block;height:100%;border-radius:2px;transition:width .4s ease;background:linear-gradient(90deg,#7d1a12 0%,#e8392a 18%,#f07a38 36%,#f4c542 52%,#fff04a 62%,#9cf55a 80%,#2f9e44 100%);background-size:calc(100% * 100 / var(--w,100)) 100%;background-repeat:no-repeat}
 :root[data-bars="accent"] .bar>i{background:var(--gold)}
 .bar.thin{height:5px}
+.bar.seg{height:10px}
+.bar.seg::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 calc(10% - 2px),var(--raised) calc(10% - 2px) 10%);pointer-events:none}
+.bar.xp>i{background:linear-gradient(90deg,color-mix(in srgb,var(--gold) 55%,#000),var(--gold) 70%,color-mix(in srgb,var(--gold) 60%,#fff));background-size:100% 100%;box-shadow:0 0 8px color-mix(in srgb,var(--gold) 60%,transparent)}
 .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .stat{background:var(--surface);border-radius:var(--r-s);padding:8px 10px;min-width:0}
 .stat b{display:block;font-family:var(--f-display);font-size:22px;font-weight:700;line-height:1.1}
 .stat span{font-size:11px;color:var(--muted)}
 .quote{font-size:13px;color:var(--muted);border-left:2px solid var(--gold);padding-left:10px}
 
-/* Säulenhalle */
-.hall{background:var(--raised);border:1px solid var(--line);border-radius:20px;padding:14px 10px 12px}
-.hall-stage{position:relative;height:200px;display:flex;align-items:flex-end;gap:6px;padding:0 4px 0 24px}
-.hall-grid{position:absolute;left:0;right:4px;border-top:1px dashed var(--line);font-size:10px;color:var(--muted)}
-.hall-grid span{position:absolute;left:0;top:-7px;background:var(--raised);padding-right:3px}
-.col{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;background:none;border:0;padding:0;position:relative;z-index:1;color:inherit}
-.col .lv{font-family:var(--f-display);font-weight:800;font-size:20px;line-height:1;margin-bottom:4px}
-.col .cap{width:86%;max-width:46px;height:7px;border-radius:3px 3px 1px 1px;background:var(--pc)}
-.col .shaft{width:64%;max-width:34px;background:repeating-linear-gradient(90deg,var(--pc) 0 22%,color-mix(in srgb,var(--pc) 72%,var(--raised)) 22% 33%);border-radius:1px;transition:height .5s ease}
-.col.zero .shaft,.col.zero .cap{opacity:.38}
-.col.zero .lv{color:var(--muted)}
-.stylobate{height:8px;margin:0 4px 0 24px;border-radius:2px;background:var(--line)}
-.hall-names{display:flex;gap:6px;padding:6px 4px 0 24px}
-.hall-names div{flex:1;min-width:0;text-align:center;font-size:10.5px;line-height:1.2;font-weight:700;hyphens:auto;-webkit-hyphens:auto;overflow-wrap:break-word}
-.hall-names em{display:block;font-style:normal;font-weight:500;color:var(--muted);margin-top:2px}
-
+/* Charakterbogen im Rollenspiel-Stil: Karten mit abgeschrägten Ecken, Embleme, Level-Ring, Radar */
+:root{--cut:14px}
+.sheetcard{position:relative;display:grid;gap:16px;padding:18px;background:linear-gradient(160deg,color-mix(in srgb,var(--pc,var(--gold)) 10%,var(--raised)) 0%,var(--raised) 46%,color-mix(in srgb,var(--raised) 80%,var(--bg)) 100%);
+  clip-path:polygon(0 0,calc(100% - var(--cut)) 0,100% var(--cut),100% 100%,var(--cut) 100%,0 calc(100% - var(--cut)));box-shadow:inset 0 0 0 1px var(--line),inset 0 1px 0 color-mix(in srgb,var(--pc,var(--gold)) 45%,transparent)}
+.sheetcard::before{content:"";position:absolute;top:0;left:18px;width:64px;height:2px;background:var(--pc,var(--gold));box-shadow:0 0 12px var(--pc,var(--gold))}
+.char-top{display:flex;gap:16px;align-items:center}
+.portrait{position:relative;flex:none;width:112px;height:112px;border:0;background:none;padding:0;color:inherit}
+.portrait .ring{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
+.ring-bg{fill:none;stroke:var(--line);stroke-width:6}
+.ring-fg{fill:none;stroke:var(--gold);stroke-width:6;stroke-linecap:round;filter:drop-shadow(0 0 4px color-mix(in srgb,var(--gold) 70%,transparent));transition:stroke-dasharray .6s ease}
+.portrait .pic{position:absolute;inset:13px;border-radius:50%;overflow:hidden;background:radial-gradient(circle at 50% 35%,var(--gold-soft),var(--surface));display:grid;place-items:center}
+.portrait .pic img{width:100%;height:100%;object-fit:cover;display:block}
+.portrait .pic span{font-family:var(--f-display);font-weight:800;font-size:38px;color:var(--gold)}
+.lvbadge{position:absolute;left:50%;bottom:-4px;transform:translateX(-50%);background:var(--bg);border:1px solid var(--gold);border-radius:6px;padding:2px 8px;font-family:var(--f-display);font-weight:800;font-size:14px;letter-spacing:.06em;white-space:nowrap;color:var(--ink)}
+.who{min-width:0}
+.who h1{font-size:30px;overflow-wrap:anywhere;text-transform:uppercase;letter-spacing:.03em}
+.who .eyebrow{color:var(--gold)}
+.classgem{display:inline-grid;place-items:center;min-width:34px;height:34px;padding:0 6px;font-family:var(--f-display);font-weight:800;font-size:17px;color:var(--bg);background:linear-gradient(135deg,color-mix(in srgb,var(--gold) 70%,#fff),var(--gold));clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);min-width:38px;height:38px}
+.classgem.sm{min-width:30px;height:30px;font-size:13px}
+.xpline{display:grid;gap:6px}
+.emblem{flex:none;display:grid;place-items:center;width:46px;height:52px;font-family:var(--f-display);font-weight:800;font-size:22px;color:#0b0e12;
+  background:linear-gradient(160deg,color-mix(in srgb,var(--pc) 65%,#fff),var(--pc) 55%,color-mix(in srgb,var(--pc) 70%,#000));clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}
+.emblem.sm{width:34px;height:39px;font-size:16px}
+.emblem.lg{width:58px;height:66px;font-size:28px}
+.radarcard{padding:8px 6px}
+.radar{width:100%;height:auto;display:block;overflow:visible}
+.rgrid{fill:none;stroke:var(--line);stroke-width:1}
+.rgrid.outer{stroke:color-mix(in srgb,var(--gold) 40%,var(--line))}
+.rshape{fill:color-mix(in srgb,var(--gold) 26%,transparent);stroke:var(--gold);stroke-width:2;filter:drop-shadow(0 0 6px color-mix(in srgb,var(--gold) 60%,transparent))}
+.rlabel{cursor:pointer}
+.rlabel text{fill:var(--ink);font-family:var(--f-display);font-weight:700;font-size:13px;text-transform:uppercase;letter-spacing:.04em}
+.rlabel .rnum{font-size:15px;font-weight:800;fill:var(--muted)}
+.attr{display:grid;gap:10px;padding:14px;background:linear-gradient(160deg,color-mix(in srgb,var(--pc) 12%,var(--raised)),var(--raised) 55%);
+  clip-path:polygon(0 0,calc(100% - var(--cut)) 0,100% var(--cut),100% 100%,var(--cut) 100%,0 calc(100% - var(--cut)));box-shadow:inset 0 0 0 1px var(--line),inset 3px 0 0 var(--pc)}
+.attr.zero{opacity:.72}
+.attr-head{display:flex;align-items:center;gap:12px;background:none;border:0;padding:0;text-align:left;color:inherit;width:100%}
+.attr-head .main{flex:1;min-width:0;display:grid;gap:2px}
+.attr-head .title{font-family:var(--f-display);font-weight:800;font-size:22px;text-transform:uppercase;letter-spacing:.03em;line-height:1.05;overflow-wrap:anywhere}
+.attr .lvbox,.row .lvbox{flex:none;text-align:right;min-width:52px}
+.attr .lvbox b{font-family:var(--f-display);font-size:32px;font-weight:800;line-height:1}
+.attr .lvbox span{display:block;font-size:10px;color:var(--muted);letter-spacing:.08em;text-transform:uppercase}
+.subs{display:grid;gap:2px;border-top:1px solid var(--line);padding-top:6px}
+.sub-row{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(60px,1fr) 34px;align-items:center;gap:10px;background:none;border:0;padding:7px 2px;text-align:left;color:inherit;border-radius:6px}
+.sub-row:hover,.sub-row:active{background:color-mix(in srgb,var(--pc) 10%,transparent)}
+.sub-row .nm{font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sub-row b{font-family:var(--f-display);font-weight:800;font-size:18px;text-align:right}
+.dcard .dhead-top{align-items:center}
 /* Lists */
 .list{display:grid;gap:8px}
-.row{display:flex;align-items:center;gap:12px;background:var(--raised);border:1px solid var(--line);border-radius:var(--r-m);padding:12px;text-align:left;width:100%;color:inherit}
+.row{display:flex;align-items:center;gap:12px;background:linear-gradient(160deg,color-mix(in srgb,var(--pc,var(--gold)) 8%,var(--raised)),var(--raised) 60%);border:0;box-shadow:inset 0 0 0 1px var(--line);clip-path:polygon(0 0,calc(100% - 10px) 0,100% 10px,100% 100%,10px 100%,0 calc(100% - 10px));padding:12px;text-align:left;width:100%;color:inherit}
 .row .main{flex:1;min-width:0}
 .row .title{font-weight:700;overflow-wrap:anywhere}
+.row .bar{margin-top:6px}
 .row .sub{font-size:12px;color:var(--muted);margin-top:2px;overflow-wrap:anywhere}
 .row .lvbox{flex:none;text-align:right;min-width:52px}
 .row .lvbox b{font-family:var(--f-display);font-size:26px;font-weight:800;line-height:1}
@@ -226,7 +261,7 @@ textarea.input{min-height:72px;resize:vertical}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "1.3";
+const APP_VERSION = "1.4";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -333,8 +368,12 @@ const lvStyle = L => { const c = lvColor(L); return c ? ` style="color:${c}"` : 
 const rankFor = L => { let r = S.ranks[0]; for (const x of S.ranks) if (L >= x[0]) r = x; return r; };
 const nextRank = L => S.ranks.find(x => x[0] > L);
 const classFor = L => S.classes.find(c => L < c[0]) || S.classes[S.classes.length - 1];
-const typeLabel = (n, i) => i.group ? (i.depth === 0 ? "Säule" : i.depth === 1 ? "Attribut" : "Skill-Gruppe")
-  : (i.depth === 0 ? "Säule" : n.kind === "quest" ? "Quest" : n.kind === "wert" ? (i.depth === 1 ? "Attribut · Messwert" : "Messwert") : (i.depth === 1 ? "Attribut" : "Skill"));
+/* Bezeichnungen: Ebene 1 = Attribut, Ebene 2 = Talent, darunter Skills */
+const typeLabel = (n, i) => i.group ? (i.depth === 0 ? "Attribut" : i.depth === 1 ? "Talent" : "Skill-Gruppe")
+  : (i.depth === 0 ? "Attribut" : n.kind === "quest" ? "Quest" : n.kind === "wert" ? "Messwert" : i.depth === 1 ? "Talent" : "Skill");
+/* Hat ein Attribut genau ein Talent mit eigenen Unterwerten, wird das Talent übersprungen und seine Skills direkt gezeigt. */
+const through = id => { const m = model(), i = m.info[id]; if (!i || i.depth !== 0 || i.children.length !== 1) return id; const c = i.children[0]; return m.info[c].group ? c : id; };
+const isThrough = id => { const p = S.nodes[id]?.parent; return !!p && S.nodes[p] && through(p) === id; };
 const colorOf = id => { const m = model(); const i = m.info[id]; if (!i) return "var(--gold)"; const root = i.path[0] || id; const c = S.nodes[root]?.color; return c ? `var(--p${c})` : "var(--gold)"; };
 const nodePath = id => { const i = model().info[id]; return i ? i.path.map(p => S.nodes[p]?.name).concat(S.nodes[id].name).join(" › ") : ""; };
 const linkXpPerUnit = l => +l.xp || 0;
@@ -539,16 +578,19 @@ function viewHome() {
   const wTasks = wk.filter(e => e.k === "task").length;
   const today = entriesSince(dayStart(Date.now())).filter(e => e.k === "task").length;
   const title = S.character.title || rank[1];
+  const R = 52, C = 2 * Math.PI * R, f = frac(L);
   let h = topbar();
-  h += `<div class="hero">
-    <div class="hero-top">
-      <button class="avatar" data-act="avatar" aria-label="Profilbild ändern">${avatarHtml()}</button>
-      <div class="who"><div class="eyebrow">Charakter</div><h1>${esc(S.character.name)}</h1>
-        <div class="rankline"><span class="chip gold">${esc(title)}</span><span class="chip">Klasse ${esc(cls[1])}</span></div></div>
+  h += `<div class="sheetcard">
+    <div class="char-top">
+      <button class="portrait" data-act="avatar" aria-label="Profilbild ändern">
+        <svg class="ring" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="${R}" class="ring-bg"/><circle cx="60" cy="60" r="${R}" class="ring-fg" stroke-dasharray="${(C * f).toFixed(1)} ${C.toFixed(1)}"/></svg>
+        <span class="pic">${avatarHtml()}</span>
+        <span class="lvbadge num"${lvStyle(L)}>LVL ${Math.floor(L)}</span>
+      </button>
+      <div class="who"><div class="eyebrow">${esc(title)}</div><h1>${esc(S.character.name)}</h1>
+        <div class="rankline"><span class="classgem" aria-label="Klasse ${esc(cls[1])}">${esc(cls[1])}</span><span class="small muted">Klasse</span></div></div>
     </div>
-    <div class="lvlrow"><div class="bignum num"${lvStyle(L).replace(" style=\"","  style=\"")}><small>LVL</small>${Math.floor(L)}</div>
-      <div class="lvlmeta"><div class="small muted num">${pct(frac(L))} bis Level ${Math.floor(L) + 1}</div>${bar(frac(L))}
-      <div class="small muted">${nr ? `Nächster Rang: <b>${esc(nr[1])}</b> ab Level ${nr[0]}` : "Höchster Rang erreicht"}</div></div></div>
+    <div class="xpline"><div class="small muted num" style="display:flex;justify-content:space-between;gap:8px"><span>${pct(f)} bis Level ${Math.floor(L) + 1}</span><span>${nr ? `Rang <b>${esc(nr[1])}</b> ab ${nr[0]}` : "Höchster Rang"}</span></div>${bar(f, "xp seg")}</div>
     <div class="stats">
       <div class="stat"><b class="num">${fmt(wxp)}</b><span>XP diese Woche</span></div>
       <div class="stat"><b class="num">${wTasks}</b><span>Einträge Woche</span></div>
@@ -556,63 +598,99 @@ function viewHome() {
     </div>
     <div class="quote">„${esc(cls[2])}“</div>
   </div>`;
-  // Säulenhalle
-  const roots = m.roots;
-  if (roots.length) {
-    const H = 150, maxL = Math.max(100, ...roots.map(r => m.info[r.id].level));
-    const y = l => (l / maxL) * H;
-    h += `<section><div class="sechead"><h2>Säulenhalle</h2><button class="link" data-act="addnode" data-parent="">+ Säule</button></div>
-      <div class="hall"><div class="hall-stage">
-        <div class="hall-grid" style="bottom:${(y(100) + 7).toFixed(0)}px"><span>100</span></div>
-        <div class="hall-grid" style="bottom:${(y(50) + 7).toFixed(0)}px"><span>50</span></div>
-        ${roots.map(r => { const i = m.info[r.id]; return `<button class="col${(+r.weight || 0) === 0 ? " zero" : ""}" style="--pc:var(--p${r.color || 7})" data-act="open" data-id="${esc(r.id)}" aria-label="${esc(r.name)}, Level ${Math.floor(i.level)}"><span class="lv num"${lvStyle(i.level)}>${Math.floor(i.level)}</span><span class="cap"></span><span class="shaft" style="height:${y(i.level).toFixed(0)}px"></span></button>`; }).join("")}
-      </div><div class="stylobate"></div>
-      <div class="hall-names">${roots.map(r => `<div>${esc(r.name)}<em>${pct(m.info[r.id].share).replace(",0", "")}</em></div>`).join("")}</div></div></section>`;
-  }
-  h += `<section><div class="sechead"><h2>Säulen</h2><span class="small muted">Gewicht am Charakter</span></div><div class="list">`;
-  h += roots.length ? roots.map(r => nodeRow(r.id)).join("") : `<div class="empty">Noch keine Säulen. Lege deine erste Säule an, z. B. „Kraft“ oder „Freiheit“.<br><br><button class="btn primary" data-act="addnode" data-parent="">Säule anlegen</button></div>`;
-  h += `</div></section>`;
-  return h;
+  const roots = m.roots, radarRoots = roots.filter(r => (+r.weight || 0) > 0);
+  if (radarRoots.length >= 3) h += `<section><div class="sechead"><h2>Profil</h2><span class="small muted">Level je Attribut</span></div><div class="sheetcard radarcard">${radar(radarRoots)}</div></section>`;
+  h += `<section><div class="sechead"><h2>Attribute</h2><button class="link" data-act="addnode" data-parent="">+ Attribut</button></div><div class="list">`;
+  h += roots.length ? roots.map(r => attrCard(r.id)).join("") : `<div class="empty">Noch keine Attribute. Lege dein erstes an, z. B. „Kraft“ oder „Freiheit“.<br><br><button class="btn primary" data-act="addnode" data-parent="">Attribut anlegen</button></div>`;
+  return h + `</div></section>`;
+}
+
+const emblem = (id, cls = "") => `<span class="emblem ${cls}" style="--pc:${colorOf(id)}" aria-hidden="true">${esc((S.nodes[id].name || "?").trim().charAt(0).toUpperCase())}</span>`;
+
+function radar(roots) {
+  const m = model(), N = roots.length, cx = 170, cy = 140, Rr = 92;
+  const pt = (k, v) => { const a = -Math.PI / 2 + k * 2 * Math.PI / N; return [cx + Math.cos(a) * Rr * v, cy + Math.sin(a) * Rr * v]; };
+  const poly = v => roots.map((_, k) => pt(k, v).map(x => x.toFixed(1)).join(",")).join(" ");
+  let s = `<svg class="radar" viewBox="-40 0 420 280" role="img" aria-label="Profil: ${roots.map(r => `${esc(r.name)} ${Math.floor(m.info[r.id].level)}`).join(", ")}">`;
+  for (const v of [0.25, 0.5, 0.75, 1]) s += `<polygon points="${poly(v)}" class="rgrid${v === 1 ? " outer" : ""}"/>`;
+  roots.forEach((_, k) => { const [x, y] = pt(k, 1); s += `<line x1="${cx}" y1="${cy}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" class="rgrid"/>`; });
+  const vals = roots.map(r => clamp(m.info[r.id].level / 100, 0.02, 1.1));
+  s += `<polygon class="rshape" points="${vals.map((v, k) => pt(k, v).map(x => x.toFixed(1)).join(",")).join(" ")}"/>`;
+  roots.forEach((r, k) => {
+    const [x, y] = pt(k, vals[k]), [lx, ly] = pt(k, 1.22), L = m.info[r.id].level;
+    const anchor = Math.abs(lx - cx) < 8 ? "middle" : lx > cx ? "start" : "end";
+    s += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4" style="fill:${colorOf(r.id)}"/>`;
+    s += `<g class="rlabel" data-act="open" data-id="${esc(r.id)}"><text x="${lx.toFixed(1)}" y="${(ly - 2).toFixed(1)}" text-anchor="${anchor}">${esc(r.name)}</text><text x="${lx.toFixed(1)}" y="${(ly + 14).toFixed(1)}" text-anchor="${anchor}" class="rnum"${lvColor(L) ? ` style="fill:${lvColor(L)}"` : ""}>${Math.floor(L)}</text></g>`;
+  });
+  return s + `</svg>`;
+}
+
+/* Attribut-Karte auf der Startseite: Kopf + eingeblendete Unterwerte */
+function attrCard(id) {
+  const n = S.nodes[id], m = model(), i = m.info[id], L = i.level, via = through(id);
+  const kids = (m.kids[via] || []).map(c => c.id);
+  let h = `<div class="attr${(+n.weight || 0) === 0 ? " zero" : ""}" style="--pc:${colorOf(id)}">
+    <button class="attr-head" data-act="open" data-id="${esc(id)}">${emblem(id)}
+      <span class="main"><span class="eyebrow">${esc(rankFor(L)[1])} · ${pct(i.share)}</span><span class="title">${esc(n.name)}</span></span>
+      <span class="lvbox"><b class="num"${lvStyle(L)}>${Math.floor(L)}</b><span>Level</span></span></button>
+    ${bar(L / 100, "seg")}`;
+  if (kids.length) h += `<div class="subs">${kids.map(c => subRow(c, id)).join("")}</div>`;
+  else if (!i.group) h += `<div class="small muted">${nodeExtra(id)}</div>`;
+  return h + `</div>`;
+}
+function subRow(id, via) {
+  const n = S.nodes[id], i = model().info[id];
+  return `<button class="sub-row" data-act="open" data-id="${esc(id)}" data-via="${esc(via)}"><span class="nm">${esc(n.name)}${n.kind === "quest" ? ' <span class="tag">Quest</span>' : n.kind === "wert" && !i.group ? ' <span class="tag">Wert</span>' : ""}</span>${bar(i.level / 100, "thin")}<b class="num"${lvStyle(i.level)}>${Math.floor(i.level)}</b></button>`;
+}
+function nodeExtra(id) {
+  const n = S.nodes[id], i = model().info[id];
+  return i.group ? `${i.children.length} ${i.depth === 0 ? "Talente" : "Einträge"}` : n.kind === "wert" ? `Wert ${fmtAmt(n.cur)} ${esc(n.unit || "")} · Ziel ${fmtAmt(n.goal)}` : n.kind === "quest" ? `${pct(i.quest)} erfüllt` : `${fmt(n.xp)} XP`;
 }
 
 function nodeRow(id) {
-  const n = S.nodes[id], i = model().info[id];
-  const extra = i.group ? `${i.children.length} ${i.depth === 0 ? "Attribute" : "Einträge"}` : n.kind === "wert" ? `Wert ${fmtAmt(n.cur)} ${esc(n.unit || "")} · Ziel ${fmtAmt(n.goal)}` : n.kind === "quest" ? `${pct(i.quest)} erfüllt` : `${fmt(n.xp)} XP`;
-  return `<button class="row" data-act="open" data-id="${esc(id)}" style="--pc:${colorOf(id)}"><span class="swatch"></span>
+  const n = S.nodes[id], i = model().info[id], vid = through(id);
+  const extra = vid !== id ? `${(model().kids[vid] || []).length} Skills` : nodeExtra(id);
+  return `<button class="row" data-act="open" data-id="${esc(id)}" style="--pc:${colorOf(id)}">${emblem(id, "sm")}
     <span class="main"><span class="title">${esc(n.name)}</span><span class="sub"><span class="tag${!i.group && (n.kind || "xp") === "xp" ? " xp" : ""}">${esc(typeLabel(n, i))}</span>${pct(i.share)} · ${extra}</span>
-    ${n.week ? `<span class="sub num">Woche ${fmt(i.week)} / ${fmt(n.week)} XP</span>${bar(i.week / n.week, "thin")}` : bar(frac(i.level), "thin")}</span>
+    ${n.week ? `<span class="sub num">Woche ${fmt(i.week)} / ${fmt(n.week)} XP</span>${bar(i.week / n.week, "thin xp")}` : bar(i.level / 100, "thin")}</span>
     <span class="lvbox"><b class="num"${lvStyle(i.level)}>${Math.floor(i.level)}</b><span>Level</span></span></button>`;
 }
 
 function crumbs(id) {
   const i = model().info[id];
-  return `<div class="crumbs"><button data-act="home">Charakter</button>${i.path.map(p => `<span>›</span><button data-act="open" data-id="${esc(p)}" data-replace="1">${esc(S.nodes[p].name)}</button>`).join("")}</div>`;
+  const path = i.path.filter(p => !isThrough(p));
+  return `<div class="crumbs"><button data-act="home">Charakter</button>${path.map(p => `<span>›</span><button data-act="open" data-id="${esc(p)}" data-replace="1">${esc(S.nodes[p].name)}</button>`).join("")}</div>`;
 }
 
 function viewNode(id) {
-  const n = S.nodes[id], m = model(), i = m.info[id], L = i.level;
+  if (isThrough(id)) id = S.nodes[id].parent;   // übersprungene Zwischenebene → ihr Attribut zeigen
+  const n = S.nodes[id], m = model(), i = m.info[id], L = i.level, via = through(id), cls = classFor(L);
+  const parentName = (() => { const p = i.path.filter(x => !isThrough(x)); return p.length ? S.nodes[p[p.length - 1]].name : "Charakter"; })();
   let h = topbar(`<button class="iconbtn" data-act="back" aria-label="Zurück">${ICON.back}</button>`);
   h += crumbs(id);
-  h += `<div class="dhead" style="--pc:${colorOf(id)}">
-    <div class="dhead-top"><div style="min-width:0"><div class="eyebrow">${esc(typeLabel(n, i))} · ${pct(i.share)} von ${esc(i.path.length ? S.nodes[i.path[i.path.length - 1]].name : "Charakter")}</div><h2>${esc(n.name)}</h2></div>
+  h += `<div class="sheetcard dcard" style="--pc:${colorOf(id)}">
+    <div class="dhead-top">${emblem(id, "lg")}<div style="min-width:0;flex:1"><div class="eyebrow">${esc(typeLabel(n, i))} · ${pct(i.share)} von ${esc(parentName)}</div><h2>${esc(n.name)}</h2>
+      <div class="rankline"><span class="chip gold">${esc(rankFor(L)[1])}</span><span class="classgem sm">${esc(cls[1])}</span></div></div>
       <button class="iconbtn" data-act="editnode" data-id="${esc(id)}" aria-label="Bearbeiten">${ICON.edit}</button></div>
-    <div class="lvlrow"><div class="bignum num"${lvStyle(L).replace(" style=\"","  style=\"")}><small>LVL</small>${Math.floor(L)}</div><div class="lvlmeta">`;
+    <div class="lvlrow"><div class="bignum num"${lvStyle(L)}><small>LVL</small>${Math.floor(L)}</div><div class="lvlmeta">`;
   if (!i.group && (n.kind || "xp") === "xp") {
     const nxt = xpForLevel(Math.floor(L) + 1), cur = xpForLevel(Math.floor(L));
-    h += `<div class="small muted num">${fmt(n.xp)} XP · noch ${fmt(nxt - (n.xp || 0))} bis Level ${Math.floor(L) + 1}</div>${bar(((n.xp || 0) - cur) / (nxt - cur))}`;
-  } else h += `<div class="small muted num">${pct(frac(L))} bis Level ${Math.floor(L) + 1}</div>${bar(frac(L))}`;
+    h += `<div class="small muted num">${fmt(n.xp)} XP · noch ${fmt(nxt - (n.xp || 0))} bis Level ${Math.floor(L) + 1}</div>${bar(((n.xp || 0) - cur) / (nxt - cur), "xp seg")}`;
+  } else h += `<div class="small muted num">${pct(frac(L))} bis Level ${Math.floor(L) + 1}</div>${bar(frac(L), "xp seg")}`;
   h += `</div></div>`;
-  if (n.week) h += `<div><div class="small muted num">Wochenziel: ${fmt(i.week)} / ${fmt(n.week)} XP${i.group ? " (gewichtet)" : ""}</div>${bar(i.week / n.week, "thin")}</div>`;
+  if (n.week) h += `<div><div class="small muted num">Wochenziel: ${fmt(i.week)} / ${fmt(n.week)} XP${i.group ? " (gewichtet)" : ""}</div>${bar(i.week / n.week, "thin xp")}</div>`;
   if (n.desc) h += `<div class="desc">${esc(n.desc)}</div>`;
   h += `</div>`;
 
   if (i.group) {
-    const tw = (m.kids[id] || []).reduce((s, c) => s + (+c.weight || 0), 0);
-    h += `<section><div class="sechead"><h3>Teil-Eigenschaften</h3><button class="link" data-act="addnode" data-parent="${esc(id)}">+ Hinzufügen</button></div>`;
+    const kids = m.kids[via] || [], tw = kids.reduce((s, c) => s + (+c.weight || 0), 0);
+    const collapsed = via !== id, childLabel = collapsed || i.depth > 0 ? "Skills" : "Talente";
+    h += `<section><div class="sechead"><h3>${childLabel}</h3><span class="btnrow" style="gap:14px">${collapsed ? `<button class="link" data-act="addnode" data-parent="${esc(id)}">+ Talent</button>` : ""}<button class="link" data-act="addnode" data-parent="${esc(via)}">+ ${collapsed || i.depth > 0 ? "Skill" : "Talent"}</button></span></div>`;
+    if (collapsed) h += `<p class="small muted" style="margin:-4px 0 10px">Enthält nur das Talent „${esc(S.nodes[via].name)}“, darum siehst du direkt seine Skills. <button class="link" style="font-size:13px" data-act="editnode" data-id="${esc(via)}">Talent bearbeiten</button></p>`;
     if (S.settings.normalize === false && Math.abs(tw - 100) > 0.5) h += `<p class="small" style="color:var(--warn)">Die Gewichte ergeben ${fmt1(tw)} % statt 100 %.</p>`;
-    h += `<div class="list">${i.children.map(nodeRow).join("")}</div></section>`;
+    h += `<div class="list">${kids.map(c => nodeRow(c.id)).join("")}</div></section>`;
   } else if (n.kind === "wert") {
-    h += `<section><div class="sechead"><h3>Messwert</h3></div><div class="hero" style="gap:12px">
+    h += `<section><div class="sechead"><h3>Messwert</h3></div><div class="sheetcard" style="gap:12px">
       <div class="kv"><div class="stat"><b class="num">${fmtAmt(n.cur)}</b><span>Aktuell ${esc(n.unit || "")}</span></div><div class="stat"><b class="num">${fmtAmt(n.ref)}</b><span>Referenz = Lvl 30</span></div><div class="stat"><b class="num">${fmtAmt(n.goal)}</b><span>Ziel = Lvl 100</span></div></div>
       ${sparkline(n.hist || [])}
       <form class="stepper" data-form="value" data-id="${esc(id)}"><input class="input num" id="val-${esc(id)}" inputmode="decimal" placeholder="Neuer Wert" aria-label="Neuer Messwert"><button class="btn primary" style="width:auto;font-size:15px" type="submit">Eintragen</button></form>
@@ -622,6 +700,7 @@ function viewNode(id) {
   } else {
     const linked = Object.values(S.tasks).filter(t => t.links.some(l => l.node === id));
     if (n.decay && n.decay.rate > 0 && S.settings.decay !== false) h += `<p class="small muted">Verfall: ${fmt1(n.decay.rate * 100)} % ${n.decay.mode === "rel" ? "des Stands" : "von 1 Mio. XP"} pro Monat${n.decay.mode === "rel" ? "" : ` (≈ ${fmt(n.decay.rate * MAX_XP / MONTH_DAYS)} XP pro Tag)`}.</p>`;
+    if (i.depth === 0) h += `<p class="small muted">Dieses Attribut hat noch keine Talente. <button class="link" style="font-size:13px" data-act="addnode" data-parent="${esc(id)}">+ Talent</button></p>`;
     h += `<section><div class="sechead"><h3>Aufgaben, die hier XP geben</h3><button class="link" data-act="newtask" data-node="${esc(id)}">+ Aufgabe</button></div><div class="list">`;
     h += linked.length ? linked.map(t => { const l = t.links.find(l => l.node === id); return taskRow(t, `${fmtAmt(l.xp)} XP pro ${esc(t.unit || "Einheit")} · ${pct(l.xp * l.units / MAX_XP)} Anteil`); }).join("") : `<div class="empty">Noch keine Aufgabe verknüpft. Verknüpfe eine Aufgabe, damit dieser Skill durch Erledigen wächst.</div>`;
     h += `</div></section>`;
@@ -641,7 +720,7 @@ function sparkline(hist) {
 
 function questBlock(n, detail) {
   const q = questProgress(n), reqs = n.reqs || [];
-  let h = `<section><div class="sechead"><h3>${detail ? "Anforderungen" : esc(n.name)}</h3>${detail ? `<button class="link" data-act="editnode" data-id="${esc(n.id)}">Bearbeiten</button>` : `<button class="link" data-act="open" data-id="${esc(n.id)}" data-tab="held">Öffnen</button>`}</div><div class="hero" style="gap:10px">`;
+  let h = `<section><div class="sechead"><h3>${detail ? "Anforderungen" : esc(n.name)}</h3>${detail ? `<button class="link" data-act="editnode" data-id="${esc(n.id)}">Bearbeiten</button>` : `<button class="link" data-act="open" data-id="${esc(n.id)}" data-tab="held">Öffnen</button>`}</div><div class="sheetcard" style="gap:10px">`;
   h += `<div class="small muted">${n.start || n.end ? `Zeitraum ${n.start ? fmtDate(n.start) : "…"} – ${n.end ? fmtDate(n.end) : "offen"} · ` : ""}${pct(q)} erfüllt${!detail ? " · " + esc(nodePath(n.id)) : ""}</div>${bar(q)}`;
   h += reqs.length ? reqs.map(r => { const t = S.tasks[r.task]; return `<div style="display:grid;gap:4px"><div style="display:flex;justify-content:space-between;gap:8px;font-size:14px"><span style="min-width:0;overflow-wrap:anywhere">${esc(t ? t.name : "Gelöschte Aufgabe")}</span><span class="num muted" style="flex:none">${fmtAmt(r.done || 0)} / ${fmtAmt(r.target)} ${esc(t?.unit || "")}</span></div>${bar((r.done || 0) / r.target, "thin")}</div>`; }).join("") : `<div class="small muted">Noch keine Anforderungen. Füge über „Bearbeiten“ Aufgaben mit Zielmenge hinzu.</div>`;
   return h + `</div></section>`;
@@ -682,7 +761,7 @@ function viewGoals() {
   let h = topbar(`<h2>Ziele</h2>`);
   const quests = Object.values(S.nodes).filter(n => n.kind === "quest" && !(model().kids[n.id] || []).length);
   h += `<section style="margin-top:6px"><div class="sechead"><h3>Quests</h3><button class="link" data-act="newquest">+ Quest</button></div>`;
-  h += quests.length ? quests.map(n => questBlock(n, false)).join("") : `<div class="empty">Eine Quest ist ein Ziel mit Anforderungen, z. B. „200 Sätze Latzug bis 31.12.“. Ihr Erfüllungsgrad ist ihr Level und zählt in ihr Attribut ein.<br><br><button class="btn primary" data-act="newquest">Quest anlegen</button></div>`;
+  h += quests.length ? quests.map(n => questBlock(n, false)).join("") : `<div class="empty">Eine Quest ist ein Ziel mit Anforderungen, z. B. „200 Sätze Latzug bis 31.12.“. Ihr Erfüllungsgrad ist ihr Level und zählt in ihr Talent ein.<br><br><button class="btn primary" data-act="newquest">Quest anlegen</button></div>`;
   h += `</section>`;
   const ms = Object.values(S.tasks).filter(t => t.limit);
   const reached = ms.filter(t => t.count >= t.limit), open = ms.filter(t => t.count < t.limit);
@@ -723,7 +802,7 @@ function viewLog() {
 function viewOnboarding() {
   return `<div class="topbar"><div class="brand">Grind</div></div>
   <div class="hero" style="margin-top:20px"><div class="eyebrow">Willkommen</div><h1 style="font-size:40px">Dein Leben als Charakterbogen</h1>
-  <p class="muted" style="margin:0">Erledigte Aufgaben geben XP, XP lässt Skills wachsen, Skills heben Attribute, Attribute heben Säulen und Säulen deinen Charakter. Alles bleibt offline auf diesem Gerät.</p>
+  <p class="muted" style="margin:0">Erledigte Aufgaben geben XP, XP lässt Skills wachsen, Skills heben Talente, Talente heben Attribute und Attribute deinen Charakter. Alles bleibt offline auf diesem Gerät.</p>
   <div class="field"><label for="ob-file">Startdaten oder Backup laden</label><input class="input" type="file" id="ob-file" accept="application/json,.json"><span class="hint">Wähle die Datei „grind-startdaten.json“, um deinen Charakter aus der Tabelle zu übernehmen.</span></div>
   <div style="display:flex;align-items:center;gap:10px;color:var(--muted);font-size:13px"><span style="flex:1;height:1px;background:var(--line)"></span>oder<span style="flex:1;height:1px;background:var(--line)"></span></div>
   <form class="field" data-form="newchar"><label for="ob-name">Neu beginnen</label><div class="stepper"><input class="input" id="ob-name" placeholder="Name deines Charakters" required><button class="btn primary" type="submit" style="width:auto;font-size:15px">Anlegen</button></div></form>
@@ -788,7 +867,7 @@ function openNodeEditor(id, draft) {
   const m = model(), i = isNew ? null : m.info[id];
   const leaf = isNew || !(m.kids[id] || []).length;
   const parent = n.parent || null, depth = parent ? (m.info[parent]?.depth ?? 0) + 1 : 0;
-  const label = depth === 0 ? "Säule" : depth === 1 ? "Attribut" : n.kind === "quest" ? "Quest" : "Skill";
+  const label = depth === 0 ? "Attribut" : depth === 1 ? "Talent" : n.kind === "quest" ? "Quest" : "Skill";
   const excl = new Set(isNew ? [] : [id, ...descendants(id)]);
   const sibW = (m.kids[parent] || []).filter(s => s.id !== id).reduce((s, c) => s + (+c.weight || 0), 0);
   const kind = n.kind || "xp";
@@ -796,10 +875,10 @@ function openNodeEditor(id, draft) {
   h += `<form data-form="node" style="display:grid;gap:14px">
     <div class="field"><label for="ne-name">Name</label><input class="input" id="ne-name" value="${esc(n.name)}" required autofocus></div>
     <div class="grid2"><div class="field"><label for="ne-weight">Gewicht</label><input class="input num" id="ne-weight" inputmode="decimal" value="${esc(fmtAmt(n.weight))}"></div>
-      <div class="field"><label for="ne-parent">Gehört zu</label><select class="input" id="ne-parent"><option value="">Charakter (Säule)</option>${nodeOptions(parent, x => !excl.has(x.id) && x.kind !== "quest")}</select></div></div>
+      <div class="field"><label for="ne-parent">Gehört zu</label><select class="input" id="ne-parent"><option value="">Charakter (Attribut)</option>${nodeOptions(parent, x => !excl.has(x.id) && x.kind !== "quest")}</select></div></div>
     <div class="hint small muted" id="ne-share">Geschwister zusammen: ${fmt1(sibW)}. ${S.settings.normalize !== false ? "Gewichte werden automatisch auf 100 % umgerechnet." : "Gewichte zählen als Prozent."}</div>
     <div class="field"><label for="ne-desc">Beschreibung / Ziel</label><textarea class="input" id="ne-desc">${esc(n.desc || "")}</textarea></div>`;
-  if (!parent || depth === 0) h += `<div class="field"><span class="lbl">Farbe der Säule</span><div class="btnrow" role="radiogroup">${[1, 2, 3, 4, 5, 6, 7, 8].map(c => `<label style="display:inline-flex"><input type="radio" name="ne-color" value="${c}" ${(+n.color || 7) === c ? "checked" : ""} style="position:absolute;opacity:0"><span data-act="pickcolor" data-c="${c}" style="width:34px;height:34px;border-radius:10px;background:var(--p${c});display:block;outline:${(+n.color || 7) === c ? "3px solid var(--ink)" : "none"};outline-offset:2px;cursor:pointer" aria-label="Farbe ${c}"></span></label>`).join("")}</div></div>`;
+  if (!parent || depth === 0) h += `<div class="field"><span class="lbl">Farbe des Attributs</span><div class="btnrow" role="radiogroup">${[1, 2, 3, 4, 5, 6, 7, 8].map(c => `<label style="display:inline-flex"><input type="radio" name="ne-color" value="${c}" ${(+n.color || 7) === c ? "checked" : ""} style="position:absolute;opacity:0"><span data-act="pickcolor" data-c="${c}" style="width:34px;height:34px;border-radius:10px;background:var(--p${c});display:block;outline:${(+n.color || 7) === c ? "3px solid var(--ink)" : "none"};outline-offset:2px;cursor:pointer" aria-label="Farbe ${c}"></span></label>`).join("")}</div></div>`;
   if (leaf) {
     h += `<div class="field"><span class="lbl">Wie wächst das Level?</span><div class="seg" role="group">${[["xp", "XP aus Aufgaben"], ["wert", "Messwert"], ["quest", "Quest"]].map(([k, v]) => `<button type="button" data-act="kind" data-kind="${k}" aria-pressed="${kind === k}">${v}</button>`).join("")}</div></div>
       <input type="hidden" id="ne-kind" value="${kind}">
@@ -1039,7 +1118,9 @@ document.addEventListener("click", e => {
   const a = b.dataset.act, id = b.dataset.id;
   switch (a) {
     case "tab": UI.tab = b.dataset.tab; if (UI.tab === "held" && b.closest("#tabs")) UI.stack = []; render(); window.scrollTo(0, 0); break;
-    case "open": if (b.dataset.tab) UI.tab = "held"; if (b.dataset.replace) { const i = UI.stack.indexOf(id); UI.stack = i >= 0 ? UI.stack.slice(0, i + 1) : [id]; } else UI.stack.push(id); render(); window.scrollTo(0, 0); break;
+    case "open": { if (b.dataset.tab) UI.tab = "held"; let nid = id; if (isThrough(nid)) nid = S.nodes[nid].parent; const via = b.dataset.via;
+      if (via && via !== nid && UI.stack[UI.stack.length - 1] !== via) UI.stack.push(via);
+      if (b.dataset.replace) { const k = UI.stack.indexOf(nid); UI.stack = k >= 0 ? UI.stack.slice(0, k + 1) : [nid]; } else UI.stack.push(nid); render(); window.scrollTo(0, 0); break; }
     case "back": UI.stack.pop(); render(); window.scrollTo(0, 0); break;
     case "home": UI.stack = []; render(); break;
     case "settings": openSettings(); break;

@@ -56,7 +56,7 @@ function openNodeEditor(id, draft) {
   const m = model(), i = isNew ? null : m.info[id];
   const leaf = isNew || !(m.kids[id] || []).length;
   const parent = n.parent || null, depth = parent ? (m.info[parent]?.depth ?? 0) + 1 : 0;
-  const label = depth === 0 ? "Säule" : depth === 1 ? "Attribut" : n.kind === "quest" ? "Quest" : "Skill";
+  const label = depth === 0 ? "Attribut" : depth === 1 ? "Talent" : n.kind === "quest" ? "Quest" : "Skill";
   const excl = new Set(isNew ? [] : [id, ...descendants(id)]);
   const sibW = (m.kids[parent] || []).filter(s => s.id !== id).reduce((s, c) => s + (+c.weight || 0), 0);
   const kind = n.kind || "xp";
@@ -64,10 +64,10 @@ function openNodeEditor(id, draft) {
   h += `<form data-form="node" style="display:grid;gap:14px">
     <div class="field"><label for="ne-name">Name</label><input class="input" id="ne-name" value="${esc(n.name)}" required autofocus></div>
     <div class="grid2"><div class="field"><label for="ne-weight">Gewicht</label><input class="input num" id="ne-weight" inputmode="decimal" value="${esc(fmtAmt(n.weight))}"></div>
-      <div class="field"><label for="ne-parent">Gehört zu</label><select class="input" id="ne-parent"><option value="">Charakter (Säule)</option>${nodeOptions(parent, x => !excl.has(x.id) && x.kind !== "quest")}</select></div></div>
+      <div class="field"><label for="ne-parent">Gehört zu</label><select class="input" id="ne-parent"><option value="">Charakter (Attribut)</option>${nodeOptions(parent, x => !excl.has(x.id) && x.kind !== "quest")}</select></div></div>
     <div class="hint small muted" id="ne-share">Geschwister zusammen: ${fmt1(sibW)}. ${S.settings.normalize !== false ? "Gewichte werden automatisch auf 100 % umgerechnet." : "Gewichte zählen als Prozent."}</div>
     <div class="field"><label for="ne-desc">Beschreibung / Ziel</label><textarea class="input" id="ne-desc">${esc(n.desc || "")}</textarea></div>`;
-  if (!parent || depth === 0) h += `<div class="field"><span class="lbl">Farbe der Säule</span><div class="btnrow" role="radiogroup">${[1, 2, 3, 4, 5, 6, 7, 8].map(c => `<label style="display:inline-flex"><input type="radio" name="ne-color" value="${c}" ${(+n.color || 7) === c ? "checked" : ""} style="position:absolute;opacity:0"><span data-act="pickcolor" data-c="${c}" style="width:34px;height:34px;border-radius:10px;background:var(--p${c});display:block;outline:${(+n.color || 7) === c ? "3px solid var(--ink)" : "none"};outline-offset:2px;cursor:pointer" aria-label="Farbe ${c}"></span></label>`).join("")}</div></div>`;
+  if (!parent || depth === 0) h += `<div class="field"><span class="lbl">Farbe des Attributs</span><div class="btnrow" role="radiogroup">${[1, 2, 3, 4, 5, 6, 7, 8].map(c => `<label style="display:inline-flex"><input type="radio" name="ne-color" value="${c}" ${(+n.color || 7) === c ? "checked" : ""} style="position:absolute;opacity:0"><span data-act="pickcolor" data-c="${c}" style="width:34px;height:34px;border-radius:10px;background:var(--p${c});display:block;outline:${(+n.color || 7) === c ? "3px solid var(--ink)" : "none"};outline-offset:2px;cursor:pointer" aria-label="Farbe ${c}"></span></label>`).join("")}</div></div>`;
   if (leaf) {
     h += `<div class="field"><span class="lbl">Wie wächst das Level?</span><div class="seg" role="group">${[["xp", "XP aus Aufgaben"], ["wert", "Messwert"], ["quest", "Quest"]].map(([k, v]) => `<button type="button" data-act="kind" data-kind="${k}" aria-pressed="${kind === k}">${v}</button>`).join("")}</div></div>
       <input type="hidden" id="ne-kind" value="${kind}">

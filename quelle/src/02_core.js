@@ -1,6 +1,6 @@
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "1.3";
+const APP_VERSION = "1.4";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -107,8 +107,12 @@ const lvStyle = L => { const c = lvColor(L); return c ? ` style="color:${c}"` : 
 const rankFor = L => { let r = S.ranks[0]; for (const x of S.ranks) if (L >= x[0]) r = x; return r; };
 const nextRank = L => S.ranks.find(x => x[0] > L);
 const classFor = L => S.classes.find(c => L < c[0]) || S.classes[S.classes.length - 1];
-const typeLabel = (n, i) => i.group ? (i.depth === 0 ? "Säule" : i.depth === 1 ? "Attribut" : "Skill-Gruppe")
-  : (i.depth === 0 ? "Säule" : n.kind === "quest" ? "Quest" : n.kind === "wert" ? (i.depth === 1 ? "Attribut · Messwert" : "Messwert") : (i.depth === 1 ? "Attribut" : "Skill"));
+/* Bezeichnungen: Ebene 1 = Attribut, Ebene 2 = Talent, darunter Skills */
+const typeLabel = (n, i) => i.group ? (i.depth === 0 ? "Attribut" : i.depth === 1 ? "Talent" : "Skill-Gruppe")
+  : (i.depth === 0 ? "Attribut" : n.kind === "quest" ? "Quest" : n.kind === "wert" ? "Messwert" : i.depth === 1 ? "Talent" : "Skill");
+/* Hat ein Attribut genau ein Talent mit eigenen Unterwerten, wird das Talent übersprungen und seine Skills direkt gezeigt. */
+const through = id => { const m = model(), i = m.info[id]; if (!i || i.depth !== 0 || i.children.length !== 1) return id; const c = i.children[0]; return m.info[c].group ? c : id; };
+const isThrough = id => { const p = S.nodes[id]?.parent; return !!p && S.nodes[p] && through(p) === id; };
 const colorOf = id => { const m = model(); const i = m.info[id]; if (!i) return "var(--gold)"; const root = i.path[0] || id; const c = S.nodes[root]?.color; return c ? `var(--p${c})` : "var(--gold)"; };
 const nodePath = id => { const i = model().info[id]; return i ? i.path.map(p => S.nodes[p]?.name).concat(S.nodes[id].name).join(" › ") : ""; };
 const linkXpPerUnit = l => +l.xp || 0;

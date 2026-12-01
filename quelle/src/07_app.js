@@ -124,7 +124,9 @@ document.addEventListener("click", e => {
   const a = b.dataset.act, id = b.dataset.id;
   switch (a) {
     case "tab": UI.tab = b.dataset.tab; if (UI.tab === "held" && b.closest("#tabs")) UI.stack = []; render(); window.scrollTo(0, 0); break;
-    case "open": if (b.dataset.tab) UI.tab = "held"; if (b.dataset.replace) { const i = UI.stack.indexOf(id); UI.stack = i >= 0 ? UI.stack.slice(0, i + 1) : [id]; } else UI.stack.push(id); render(); window.scrollTo(0, 0); break;
+    case "open": { if (b.dataset.tab) UI.tab = "held"; let nid = id; if (isThrough(nid)) nid = S.nodes[nid].parent; const via = b.dataset.via;
+      if (via && via !== nid && UI.stack[UI.stack.length - 1] !== via) UI.stack.push(via);
+      if (b.dataset.replace) { const k = UI.stack.indexOf(nid); UI.stack = k >= 0 ? UI.stack.slice(0, k + 1) : [nid]; } else UI.stack.push(nid); render(); window.scrollTo(0, 0); break; }
     case "back": UI.stack.pop(); render(); window.scrollTo(0, 0); break;
     case "home": UI.stack = []; render(); break;
     case "settings": openSettings(); break;
