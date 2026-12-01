@@ -128,6 +128,7 @@ document.addEventListener("click", e => {
     case "open": { if (b.dataset.tab) UI.tab = "held"; let nid = id; if (isThrough(nid)) nid = S.nodes[nid].parent; const via = b.dataset.via;
       if (via && via !== nid && UI.stack[UI.stack.length - 1] !== via) UI.stack.push(via);
       if (b.dataset.replace) { const k = UI.stack.indexOf(nid); UI.stack = k >= 0 ? UI.stack.slice(0, k + 1) : [nid]; } else UI.stack.push(nid); render(); window.scrollTo(0, 0); break; }
+    case "sort": UI.sort = b.dataset.sort; render(); break;
     case "toggleprofile": UI.profileOpen = !UI.profileOpen; render(); break;
     case "back": UI.stack.pop(); render(); window.scrollTo(0, 0); break;
     case "home": UI.stack = []; render(); break;
@@ -198,7 +199,7 @@ document.addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === 
 /* ========== Start ========== */
 function boot() {
   loadAll();
-  try { const u = JSON.parse(localStorage.getItem(KEY_UI) || "null"); if (u) { UI.tab = u.tab || "held"; UI.stack = Array.isArray(u.stack) ? u.stack : []; UI.cat = u.cat || "prio"; } } catch (e) {}
+  try { const u = JSON.parse(localStorage.getItem(KEY_UI) || "null"); if (u) { UI.tab = u.tab || "held"; UI.stack = Array.isArray(u.stack) ? u.stack : []; UI.cat = u.cat || "prio"; UI.sort = ["group", "xpdesc", "xpasc", "name"].includes(u.sort) ? u.sort : "group"; } } catch (e) {}
   applyTheme();
   let lost = 0;
   if (S) lost = applyDecay();

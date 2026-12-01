@@ -178,6 +178,9 @@ section{margin-top:22px}
 .searchbar{display:flex;gap:8px;position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);padding-block:6px}
 .input{width:100%;min-width:0;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--raised)}
 textarea.input{min-height:72px;resize:vertical}
+.sortrow{display:flex;align-items:center;gap:10px;margin-top:6px}
+.sortrow .seg{flex:1}
+.sortrow .seg button{padding:7px 4px}
 .chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;margin-top:6px;scrollbar-width:none}
 .chips button{flex:none;padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:var(--raised);font-size:13px;font-weight:600}
 .chips button[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
@@ -276,7 +279,7 @@ textarea.input{min-height:72px;resize:vertical}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "1.9";
+const APP_VERSION = "1.10";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -563,7 +566,7 @@ function restoreBackup(obj) {
 }
 
 /* ========== Ansichten ========== */
-const UI = { profileOpen: false, tab: "held", stack: [], q: "", cat: "prio", showDone: false, logLimit: 60 };
+const UI = { sort: "group", profileOpen: false, tab: "held", stack: [], q: "", cat: "prio", showDone: false, logLimit: 60 };
 const ICON = {
   held: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 4v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V7z"/><path d="M9 12l2 2 4-4"/></svg>',
   tasks: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/></svg>',
@@ -591,7 +594,7 @@ function render() {
   else html = viewLog();
   v.innerHTML = html;
   document.querySelectorAll("#tabs button").forEach(b => b.setAttribute("aria-current", b.dataset.tab === UI.tab ? "page" : "false"));
-  try { localStorage.setItem(KEY_UI, JSON.stringify({ tab: UI.tab, stack: UI.stack, cat: UI.cat })); } catch (e) {}
+  try { localStorage.setItem(KEY_UI, JSON.stringify({ tab: UI.tab, stack: UI.stack, cat: UI.cat, sort: UI.sort })); } catch (e) {}
 }
 
 function topbar(left) {
@@ -770,10 +773,10 @@ function questBlock(n, detail) {
 }
 
 /* Aufgaben */
-function taskRow(t, subOverride) {
+function taskRow(t, subOverride, showTag) {
   const done = t.limit && t.count >= t.limit;
   const xp = taskXp(t, t.step || 1);
-  const sub = subOverride || [`${fmtAmt(t.step)} ${esc(t.unit || "")}`, xp ? `<span class="xpchip">+${fmt(xp)} XP</span>` : "", t.limit ? `${fmtAmt(t.count)} / ${fmtAmt(t.limit)}` : `${fmtAmt(t.count)} ${esc(t.unit || "")} gesamt`].filter(Boolean).join(" · ");
+  const sub = subOverride || (showTag ? `<span class="tag">${esc(S.tags[t.tag] || "Ohne Kategorie")}</span>` : "") + [`${fmtAmt(t.step)} ${esc(t.unit || "")}`, xp ? `<span class="xpchip">+${fmt(xp)} XP</span>` : "", t.limit ? `${fmtAmt(t.count)} / ${fmtAmt(t.limit)}` : `${fmtAmt(t.count)} ${esc(t.unit || "")} gesamt`].filter(Boolean).join(" · ");
   return `<div class="task${done ? " done" : ""}"><button class="main" data-act="logsheet" data-id="${esc(t.id)}"><div class="title">${t.prio ? '<span class="star" aria-label="Priorität">★</span> ' : ""}${esc(t.name)}</div><div class="sub">${sub}</div></button>
     <button class="plus" data-act="quick" data-id="${esc(t.id)}" ${done ? "disabled" : ""} aria-label="${esc(t.name)} eintragen">${done ? ICON.check : ICON.plus}</button></div>`;
 }
@@ -783,6 +786,7 @@ function viewTasks() {
   const tags = Object.entries(S.tags).filter(([k]) => Object.values(S.tasks).some(t => t.tag === k));
   h += `<div class="searchbar"><input class="input" id="q" type="search" placeholder="Aufgabe suchen" value="${esc(UI.q)}" autocomplete="off"><button class="iconbtn" data-act="newtask" aria-label="Neue Aufgabe">${ICON.plus}</button></div>`;
   h += `<div class="chips" role="group" aria-label="Filter"><button data-act="cat" data-cat="prio" aria-pressed="${UI.cat === "prio"}">★ Priorität</button><button data-act="cat" data-cat="all" aria-pressed="${UI.cat === "all"}">Alle</button>${tags.map(([k, v]) => `<button data-act="cat" data-cat="${esc(k)}" aria-pressed="${UI.cat === k}">${esc(v)}</button>`).join("")}</div>`;
+  h += `<div class="sortrow"><span class="small muted">Sortieren</span><div class="seg" role="group" aria-label="Sortierung">${[["group", "Kategorie"], ["xpdesc", "XP ↓"], ["xpasc", "XP ↑"], ["name", "A–Z"]].map(([k, v]) => `<button type="button" data-act="sort" data-sort="${k}" aria-pressed="${UI.sort === k}">${v}</button>`).join("")}</div></div>`;
   const q = UI.q.trim().toLowerCase();
   let list = Object.values(S.tasks).filter(t => (!q || t.name.toLowerCase().includes(q) || (t.desc || "").toLowerCase().includes(q)));
   if (!q) list = list.filter(t => UI.cat === "all" ? true : UI.cat === "prio" ? t.prio : t.tag === UI.cat);
@@ -791,7 +795,9 @@ function viewTasks() {
   for (const t of open) (groups[t.tag] = groups[t.tag] || []).push(t);
   h += `<div style="display:grid;gap:18px;margin-top:10px">`;
   if (!open.length) h += `<div class="empty">${q ? "Keine Aufgabe gefunden." : "Hier ist nichts offen."}</div>`;
-  for (const [tag, ts] of Object.entries(groups).sort((a, b) => (S.tags[a[0]] || "").localeCompare(S.tags[b[0]] || ""))) {
+  const sortFlat = (a, b) => UI.sort === "name" ? a.name.localeCompare(b.name) : (taskXp(b, b.step || 1) - taskXp(a, a.step || 1)) * (UI.sort === "xpasc" ? -1 : 1) || a.name.localeCompare(b.name);
+  if (UI.sort !== "group" && open.length) h += `<div class="list">${[...open].sort(sortFlat).map(t => taskRow(t, null, true)).join("")}</div>`;
+  else for (const [tag, ts] of Object.entries(groups).sort((a, b) => (S.tags[a[0]] || "").localeCompare(S.tags[b[0]] || ""))) {
     ts.sort((a, b) => (b.prio - a.prio) || (a.order ?? 0) - (b.order ?? 0));
     h += `<div><div class="eyebrow" style="margin-bottom:8px">${esc(S.tags[tag] || "Ohne Kategorie")}</div><div class="list">${ts.map(t => taskRow(t)).join("")}</div></div>`;
   }
@@ -1172,6 +1178,7 @@ document.addEventListener("click", e => {
     case "open": { if (b.dataset.tab) UI.tab = "held"; let nid = id; if (isThrough(nid)) nid = S.nodes[nid].parent; const via = b.dataset.via;
       if (via && via !== nid && UI.stack[UI.stack.length - 1] !== via) UI.stack.push(via);
       if (b.dataset.replace) { const k = UI.stack.indexOf(nid); UI.stack = k >= 0 ? UI.stack.slice(0, k + 1) : [nid]; } else UI.stack.push(nid); render(); window.scrollTo(0, 0); break; }
+    case "sort": UI.sort = b.dataset.sort; render(); break;
     case "toggleprofile": UI.profileOpen = !UI.profileOpen; render(); break;
     case "back": UI.stack.pop(); render(); window.scrollTo(0, 0); break;
     case "home": UI.stack = []; render(); break;
@@ -1242,7 +1249,7 @@ document.addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === 
 /* ========== Start ========== */
 function boot() {
   loadAll();
-  try { const u = JSON.parse(localStorage.getItem(KEY_UI) || "null"); if (u) { UI.tab = u.tab || "held"; UI.stack = Array.isArray(u.stack) ? u.stack : []; UI.cat = u.cat || "prio"; } } catch (e) {}
+  try { const u = JSON.parse(localStorage.getItem(KEY_UI) || "null"); if (u) { UI.tab = u.tab || "held"; UI.stack = Array.isArray(u.stack) ? u.stack : []; UI.cat = u.cat || "prio"; UI.sort = ["group", "xpdesc", "xpasc", "name"].includes(u.sort) ? u.sort : "group"; } } catch (e) {}
   applyTheme();
   let lost = 0;
   if (S) lost = applyDecay();
