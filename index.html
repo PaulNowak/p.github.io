@@ -33,7 +33,7 @@
   --p1:#E07A63; --p2:#E7A54C; --p3:#5DBE8B; --p4:#6E9CE8; --p5:#4FC2CF; --p6:#A988DD; --p7:#8D97A3; --p8:#E07AB0;
   color-scheme:dark}
 *{box-sizing:border-box}
-html,body{background:var(--bg);margin:0}
+html,body{background:var(--bg);margin:0;overflow-x:clip}
 img{max-width:100%}
 [hidden]{display:none!important}
 body{color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.45;-webkit-tap-highlight-color:transparent}
@@ -56,7 +56,9 @@ h3{font-size:19px;letter-spacing:.05em;text-transform:uppercase}
 .muted{color:var(--muted)}
 .small{font-size:13px}
 section{margin-top:22px}
-.sechead{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:10px}
+.sechead{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 12px;margin-bottom:10px}
+.sechead>h2,.sechead>h3{min-width:0;overflow-wrap:anywhere}
+.sechead>.link,.sechead>.btnrow{flex:none;margin-left:auto}
 .link{background:none;border:0;padding:4px 0;color:var(--gold);font-weight:700;font-size:14px}
 
 /* Hero */
@@ -301,7 +303,7 @@ textarea.input{min-height:72px;resize:vertical}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "1.11";
+const APP_VERSION = "1.11.1";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -951,8 +953,8 @@ function viewNode(id) {
     const linked = Object.values(S.tasks).filter(t => t.links.some(l => l.node === id));
     if (n.decay && n.decay.rate > 0 && S.settings.decay !== false) h += `<p class="small muted">Verfall: ${fmt1(n.decay.rate * 100)} % ${n.decay.mode === "rel" ? "des Stands" : "von 1 Mio. XP"} pro Monat${n.decay.mode === "rel" ? "" : ` (≈ ${fmt(n.decay.rate * MAX_XP / MONTH_DAYS)} XP pro Tag)`}.</p>`;
     if (i.depth === 0) h += `<p class="small muted">Dieses Attribut hat noch keine Talente. <button class="link" style="font-size:13px" data-act="addnode" data-parent="${esc(id)}">+ Talent</button></p>`;
-    h += `<section><div class="sechead"><h3>Aufgaben, die hier XP geben</h3><button class="link" data-act="newtask" data-node="${esc(id)}">+ Aufgabe</button></div><div class="list">`;
-    h += linked.length ? linked.map(t => { const l = t.links.find(l => l.node === id); return taskRow(t, `${fmtAmt(l.xp)} XP pro ${esc(t.unit || "Einheit")} · ${pct(l.xp * l.units / MAX_XP)} Anteil`); }).join("") : `<div class="empty">Noch keine Aufgabe verknüpft. Verknüpfe eine Aufgabe, damit dieser Skill durch Erledigen wächst.</div>`;
+    h += `<section><div class="sechead"><h3>Aufgaben</h3><button class="link" data-act="newtask" data-node="${esc(id)}">+ Aufgabe</button></div><div class="list">`;
+    h += linked.length ? linked.map(t => { const l = t.links.find(l => l.node === id); return taskRow(t, `${fmtAmt(l.xp)} XP pro ${esc(t.unit || "Einheit")} · ${pct(l.xp * l.units / MAX_XP)} Anteil<br>${t.limit ? `${fmtAmt(t.count)} / ${fmtAmt(t.limit)} ${esc(t.unit || "")} erledigt` : `${fmtAmt(t.count)} ${esc(t.unit || "")} erledigt`}`); }).join("") : `<div class="empty">Noch keine Aufgabe verknüpft. Verknüpfe eine Aufgabe, damit dieser Skill durch Erledigen wächst.</div>`;
     h += `</div></section>`;
   }
   return h;

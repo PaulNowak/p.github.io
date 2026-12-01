@@ -180,8 +180,8 @@ function viewNode(id) {
     const linked = Object.values(S.tasks).filter(t => t.links.some(l => l.node === id));
     if (n.decay && n.decay.rate > 0 && S.settings.decay !== false) h += `<p class="small muted">Verfall: ${fmt1(n.decay.rate * 100)} % ${n.decay.mode === "rel" ? "des Stands" : "von 1 Mio. XP"} pro Monat${n.decay.mode === "rel" ? "" : ` (≈ ${fmt(n.decay.rate * MAX_XP / MONTH_DAYS)} XP pro Tag)`}.</p>`;
     if (i.depth === 0) h += `<p class="small muted">Dieses Attribut hat noch keine Talente. <button class="link" style="font-size:13px" data-act="addnode" data-parent="${esc(id)}">+ Talent</button></p>`;
-    h += `<section><div class="sechead"><h3>Aufgaben, die hier XP geben</h3><button class="link" data-act="newtask" data-node="${esc(id)}">+ Aufgabe</button></div><div class="list">`;
-    h += linked.length ? linked.map(t => { const l = t.links.find(l => l.node === id); return taskRow(t, `${fmtAmt(l.xp)} XP pro ${esc(t.unit || "Einheit")} · ${pct(l.xp * l.units / MAX_XP)} Anteil`); }).join("") : `<div class="empty">Noch keine Aufgabe verknüpft. Verknüpfe eine Aufgabe, damit dieser Skill durch Erledigen wächst.</div>`;
+    h += `<section><div class="sechead"><h3>Aufgaben</h3><button class="link" data-act="newtask" data-node="${esc(id)}">+ Aufgabe</button></div><div class="list">`;
+    h += linked.length ? linked.map(t => { const l = t.links.find(l => l.node === id); return taskRow(t, `${fmtAmt(l.xp)} XP pro ${esc(t.unit || "Einheit")} · ${pct(l.xp * l.units / MAX_XP)} Anteil<br>${t.limit ? `${fmtAmt(t.count)} / ${fmtAmt(t.limit)} ${esc(t.unit || "")} erledigt` : `${fmtAmt(t.count)} ${esc(t.unit || "")} erledigt`}`); }).join("") : `<div class="empty">Noch keine Aufgabe verknüpft. Verknüpfe eine Aufgabe, damit dieser Skill durch Erledigen wächst.</div>`;
     h += `</div></section>`;
   }
   return h;
