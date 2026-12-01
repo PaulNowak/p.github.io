@@ -44,8 +44,8 @@ function openSettings(panel) {
     <div style="display:grid;gap:8px"><h3>Backup</h3><p class="small muted" style="margin:0">Alle Daten liegen nur auf diesem Gerät. Sichere sie regelmäßig als Datei, z. B. vor einem Handywechsel.</p>
       <div class="btnrow"><button type="button" class="btn" data-act="export">Backup speichern</button><label class="btn" for="st-file" style="cursor:pointer">Backup laden</label><input type="file" id="st-file" accept="application/json,.json" hidden></div>
       <p class="small muted" style="margin:0" id="st-persist"></p></div>
-    <div style="display:grid;gap:8px"><h3>Zahlenfehler reparieren</h3><p class="small muted" style="margin:0">Bis Version 1.10 wurden Zahlen mit Tausenderpunkt (z. B. „4.500“) beim Speichern im Editor falsch gelesen. Wähle deine Datei „grind-startdaten.json“: Werte, die dadurch um den Faktor 1000 verrutscht sind, werden zurückgesetzt und zu viel verbuchte XP abgezogen. Alles andere bleibt unverändert.</p>
-      <label class="btn" for="st-repair" style="cursor:pointer;text-align:center">Mit Startdaten prüfen und reparieren</label><input type="file" id="st-repair" accept="application/json,.json" hidden></div>
+    <div style="display:grid;gap:8px"><h3>Mit Startdaten abgleichen</h3><p class="small muted" style="margin:0">Wähle deine Datei „grind-startdaten.json“. Die App (1) repariert Werte, die bis Version 1.10 durch den Tausenderpunkt-Fehler um den Faktor 1000 verrutscht sind, und (2) bewertet Aufgaben rückwirkend neu, deren Verteilung oder „Bisher erledigt“ du vor Version 1.12 geändert hast. Jede Aufgabe wird nur einmal abgeglichen.</p>
+      <label class="btn" for="st-repair" style="cursor:pointer;text-align:center">Mit Startdaten abgleichen</label><input type="file" id="st-repair" accept="application/json,.json" hidden></div>
     <p class="small muted" style="margin:0">Grind Version ${APP_VERSION} · <button type="button" class="link" data-act="checkupdate">Nach Update suchen</button></p>
     <div style="display:grid;gap:8px"><h3>Zurücksetzen</h3><button type="button" class="btn danger" data-act="wipe">Alle Daten auf diesem Gerät löschen</button></div>
   </div>
@@ -188,6 +188,7 @@ document.addEventListener("input", e => {
   if (e.target.id === "q") { UI.q = e.target.value; const pos = e.target.selectionStart; render(); const q = $("#q"); q.focus(); try { q.setSelectionRange(pos, pos); } catch (x) {} }
   else if (e.target.id === "log-amt") updateLogPreview();
   else if (e.target.closest && e.target.closest("#te-links") || e.target.id === "te-unit") updateLinkHint();
+  else if (e.target.id === "te-count") updateRebaseHint();
 });
 document.addEventListener("change", e => {
   const t = e.target;
@@ -195,7 +196,7 @@ document.addEventListener("change", e => {
   else if (t.id === "st-acc-custom") { S.settings.accent = t.value; applyTheme(); saveState(); refreshUiPanel(); }
   else if (t.id === "st-txt-custom") { S.settings.textColor = t.value; applyTheme(); saveState(); refreshUiPanel(); }
   else if (t.id === "avatar-file" && t.files[0]) { readAvatar(t.files[0]); t.value = ""; }
-  else if (t.id === "st-repair" && t.files[0]) { const fr = new FileReader(); fr.onload = () => { let r = null; try { r = repairFromSeed(JSON.parse(fr.result)); } catch (x) {} closeSheet(); render(); toast(!r ? "Diese Datei passt nicht. Bitte „grind-startdaten.json“ wählen." : r.links + r.fields ? `Repariert: ${r.links} Verknüpfungen, ${r.fields} Werte${r.xp > 0 ? `, ${fmt(r.xp)} XP korrigiert` : ""}.` : "Alles in Ordnung, nichts zu reparieren."); }; fr.readAsText(t.files[0]); t.value = ""; }
+  else if (t.id === "st-repair" && t.files[0]) { const fr = new FileReader(); fr.onload = () => { let r = null; try { r = repairFromSeed(JSON.parse(fr.result)); } catch (x) {} closeSheet(); render(); toast(!r ? "Diese Datei passt nicht. Bitte „grind-startdaten.json“ wählen." : r.links + r.fields + r.rebased ? [r.links + r.fields ? `Repariert: ${r.links} Verknüpfungen, ${r.fields} Werte${r.xp > 0 ? `, ${fmt(r.xp)} XP korrigiert` : ""}.` : "", r.rebased ? `Neu bewertet: ${r.rebased} ${r.rebased === 1 ? "Aufgabe" : "Aufgaben"} (${r.rebaseText}).` : ""].filter(Boolean).join("<br>") : "Alles in Ordnung, nichts zu ändern."); }; fr.readAsText(t.files[0]); t.value = ""; }
   else if ((t.id === "ob-file" || t.id === "st-file") && t.files[0]) { importFile(t.files[0]); t.value = ""; }
   else if (t.closest && t.closest("#te-links")) updateLinkHint();
   else if (t.id === "te-tag") $("#te-newtag").closest(".field").style.opacity = t.value === "__new" ? "1" : ".6";

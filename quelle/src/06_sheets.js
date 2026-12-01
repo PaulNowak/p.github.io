@@ -163,19 +163,24 @@ function openTaskEditor(id, preNode) {
       <div id="te-links" style="display:grid;gap:6px">${t.links.map(linkRow).join("")}</div>
       <div class="hint" id="te-linkhint"></div>
       <button type="button" class="btn" data-act="addlink">+ Skill verknüpfen</button>
-      <span class="hint">Beispiel: 9 % Anteil, voll nach 50.000 g → 1,8 XP pro g. Der Anteil ist der Teil der XP bis Level 100, den diese Aufgabe beisteuern kann.</span></div>
+      <span class="hint">Beispiel: 9 % Anteil, voll nach 50.000 g → 1,8 XP pro g. Der Anteil ist der Teil der XP bis Level 100, den diese Aufgabe beisteuern kann.</span>
+      ${id ? `<label class="switch" style="margin-top:4px"><span><b>Bisher Erledigtes neu bewerten</b><br><span class="small muted" id="te-rebase-hint" style="font-weight:400"></span></span><input type="checkbox" id="te-rebase" checked></label>` : ""}</div>
     <div class="btnrow"><button class="btn primary" type="submit" style="flex:1">${isNew ? "Anlegen" : "Speichern"}</button>${isNew ? "" : `<button class="btn danger" type="button" data-act="deltask" data-id="${esc(id)}">Löschen</button>`}</div></form>`;
   openSheet(h, { kind: "task", id });
   updateLinkHint();
 }
-const linkRow = l => `<div class="linkrow" data-link><select class="input" aria-label="Skill">${nodeOptions(l.node, n => isXpLeaf(n) || (model().kids[n.id] || []).length)}</select><input class="input num" inputmode="decimal" aria-label="Anteil in Prozent" placeholder="%" value="${l.xp && l.units ? esc(fmtAmt(l.xp * l.units / MAX_XP * 100)) : ""}"><input class="input num" inputmode="decimal" aria-label="Einheiten bis voll" placeholder="Einheiten" value="${l.units ? esc(fmtAmt(l.units)) : ""}"><button type="button" class="x" data-act="rmrow" aria-label="Entfernen">×</button></div>`;
+const linkRow = l => `<div class="linkrow" data-link${l.xp && l.units ? ` data-xp="${l.xp}" data-units="${l.units}" data-node="${esc(l.node)}"` : ""}><select class="input" aria-label="Skill">${nodeOptions(l.node, n => isXpLeaf(n) || (model().kids[n.id] || []).length)}</select><input class="input num" inputmode="decimal" aria-label="Anteil in Prozent" placeholder="%" value="${l.xp && l.units ? esc(fmtAmt(l.xp * l.units / MAX_XP * 100)) : ""}"><input class="input num" inputmode="decimal" aria-label="Einheiten bis voll" placeholder="Einheiten" value="${l.units ? esc(fmtAmt(l.units)) : ""}"><button type="button" class="x" data-act="rmrow" aria-label="Entfernen">×</button></div>`;
 function readLinks() {
-  return [...document.querySelectorAll("#te-links [data-link]")].map(r => { const [s, p, u] = r.querySelectorAll("select,input"); const share = parseNum(p.value) / 100, units = parseNum(u.value); return { node: s.value, xp: share > 0 && units > 0 ? Math.round(share * MAX_XP / units * 100) / 100 : 0, units: units > 0 ? units : 0 }; });
+  return [...document.querySelectorAll("#te-links [data-link]")].map(r => { const [s, p, u] = r.querySelectorAll("select,input"); const share = parseNum(p.value) / 100, units = parseNum(u.value);
+    // Unveränderte Zeile: exakte gespeicherte Werte behalten (die Anzeige ist gerundet)
+    if (r.dataset.xp && s.value === r.dataset.node && p.value === p.defaultValue && u.value === u.defaultValue) return { node: s.value, xp: +r.dataset.xp, units: +r.dataset.units };
+    return { node: s.value, xp: share > 0 && units > 0 ? Math.round(share * MAX_XP / units * 100) / 100 : 0, units: units > 0 ? units : 0 }; });
 }
 function updateLinkHint() {
   const el = $("#te-linkhint"); if (!el) return;
   const ls = readLinks(); const unit = ($("#te-unit")?.value || "Einheit").trim();
   const bad = ls.filter(l => S.nodes[l.node] && !isXpLeaf(S.nodes[l.node])).length;
+  updateRebaseHint();
   el.innerHTML = ls.length ? ls.map(l => `${esc(S.nodes[l.node]?.name || "?")}: <b class="num">${fmtAmt(l.xp)} XP</b> pro ${esc(unit)}`).join(" · ") + (bad ? `<br><span style="color:var(--warn)">Gruppen sammeln keine XP direkt. Wähle einen Skill ohne Unterpunkte.</span>` : "") : "Noch kein Skill verknüpft.";
 }
 function saveTaskForm() {
@@ -185,7 +190,10 @@ function saveTaskForm() {
   if (tag === "__new") { const nt = g("te-newtag").value.trim(); if (!nt) { toast("Bitte gib einen Namen für die neue Kategorie ein."); return; } tag = "k" + uid(); S.tags[tag] = nt; }
   const step = parseNum(g("te-step").value), limit = parseNum(g("te-limit").value), count = parseNum(g("te-count").value);
   const data = { name, tag, unit: g("te-unit").value.trim(), step: step > 0 ? step : 1, limit: limit > 0 ? limit : null, count: count >= 0 ? count : 0, prio: g("te-prio").checked, desc: g("te-desc").value.trim(), links: readLinks().filter(l => l.node && l.xp > 0), daily: readDaily(step > 0 ? step : 1) };
+  data.synced = true;   // Skill-XP spiegeln die aktuellen Verknüpfungen (für den Abgleich mit Startdaten)
+  const delta = ctx.id && $("#te-rebase")?.checked ? rebaseDelta(ctx.id, S.tasks[ctx.id].links, S.tasks[ctx.id].count, data.links, data.count) : null;
   if (ctx.id) Object.assign(S.tasks[ctx.id], data);
+  if (delta) applyRebase(ctx.id, delta);
   else { const id = uid(); S.tasks[id] = Object.assign({ id, order: Object.keys(S.tasks).length }, data); }
   syncBonuses(Date.now());
   saveState(); closeSheet(); render(); toast("Gespeichert");

@@ -180,6 +180,16 @@ function repairFromSeed(seed) {
       for (const [tid, nid, bad, good] of fixes) { if (e.task !== tid) continue;
         for (const pair of e.x || []) if (pair[0] === nid && near(pair[1], e.a * bad)) { const ng = Math.round(e.a * good * 100) / 100, n = S.nodes[nid]; if (n) n.xp = Math.max(0, (n.xp || 0) - (pair[1] - ng)); r.xp += pair[1] - ng; pair[1] = ng; ch = true; } } }
     if (ch) saveLog(mk); }
+  // (2) Rückwirkend neu bewerten: Aufgaben, die vor 1.12 geändert wurden (noch nicht „synced“)
+  r.rebased = 0; const total = {};
+  for (const [id, t] of Object.entries(S.tasks)) {
+    const st = seed.tasks[id]; if (!st || t.synced) continue;
+    const logged = taskEntries(id).reduce((s, e) => s + e.a, 0);
+    const d = rebaseDelta(id, st.links || [], (st.count || 0) + logged, t.links, t.count);
+    t.synced = true;
+    if (Object.keys(d).length) { applyRebase(id, d); r.rebased++; for (const [n, v] of Object.entries(d)) total[n] = (total[n] || 0) + v; }
+  }
+  r.rebaseText = Object.entries(total).map(([n, v]) => `${S.nodes[n].name} ${v > 0 ? "+" : "−"}${fmt(Math.abs(v))} XP`).join(", ");
   saveState();
   return r;
 }

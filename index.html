@@ -303,7 +303,7 @@ textarea.input{min-height:72px;resize:vertical}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "1.11.1";
+const APP_VERSION = "1.12";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -619,6 +619,16 @@ function repairFromSeed(seed) {
       for (const [tid, nid, bad, good] of fixes) { if (e.task !== tid) continue;
         for (const pair of e.x || []) if (pair[0] === nid && near(pair[1], e.a * bad)) { const ng = Math.round(e.a * good * 100) / 100, n = S.nodes[nid]; if (n) n.xp = Math.max(0, (n.xp || 0) - (pair[1] - ng)); r.xp += pair[1] - ng; pair[1] = ng; ch = true; } } }
     if (ch) saveLog(mk); }
+  // (2) Rückwirkend neu bewerten: Aufgaben, die vor 1.12 geändert wurden (noch nicht „synced“)
+  r.rebased = 0; const total = {};
+  for (const [id, t] of Object.entries(S.tasks)) {
+    const st = seed.tasks[id]; if (!st || t.synced) continue;
+    const logged = taskEntries(id).reduce((s, e) => s + e.a, 0);
+    const d = rebaseDelta(id, st.links || [], (st.count || 0) + logged, t.links, t.count);
+    t.synced = true;
+    if (Object.keys(d).length) { applyRebase(id, d); r.rebased++; for (const [n, v] of Object.entries(d)) total[n] = (total[n] || 0) + v; }
+  }
+  r.rebaseText = Object.entries(total).map(([n, v]) => `${S.nodes[n].name} ${v > 0 ? "+" : "−"}${fmt(Math.abs(v))} XP`).join(", ");
   saveState();
   return r;
 }
@@ -684,7 +694,7 @@ function syncBonuses(time) {
       const has = (kind, tid) => list.some(e => e.k === "bonus" && e.day === d0 && e.kind === kind && (kind !== "daily" || e.task === tid));
       const give = (kind, t, x, pct) => {
         for (const [nid, g] of x) S.nodes[nid].xp = (S.nodes[nid].xp || 0) + g;
-        const e = { id: uid(), t: t0, k: "bonus", kind, task: t ? t.id : null, day: d0, pct, x, name: kind === "daily" ? t.name : "Perfekter Tag" };
+        const e = { id: uid(), t: t0, k: "bonus", kind, task: t ? t.id : null, day: d0, pct, x, target: t ? dailyTarget(t, d0) : null, name: kind === "daily" ? t.name : "Perfekter Tag" };
         list.push(e); added.push(e); changed = true;
       };
       for (const t of ds) if (dailyDone(t, d0) && !has("daily", t.id)) { const pct = cfg.bonus + extra, x = linkParts(t, dailyTarget(t, d0), pct / 100); if (x.length) give("daily", t, x, pct); }
@@ -769,6 +779,68 @@ function readDailySettings() {
   if (!$("#st-d-on")) return;
   const n = (id, def) => { const v = parseNum($(id).value); return isFinite(v) && v >= 0 ? v : def; };
   S.settings.daily = { on: $("#st-d-on").checked, bonus: n("#st-d-bonus", 25), perfect: n("#st-d-perfect", 25), streakStep: n("#st-d-step", 5), streakMax: n("#st-d-max", 50) };
+}
+
+/* ========== Rückwirkende Neubewertung ==========
+   Ändert man an einer Aufgabe die Verteilung (Anteil %, Einheiten bis voll, Skills) oder „Bisher erledigt“,
+   wird die Differenz rückwirkend auf die Skills übertragen: alter Beitrag raus, neuer Beitrag rein.
+   Beitrag einer Aufgabe = Startmenge × XP pro Einheit + jeder Verlaufseintrag × XP pro Einheit.
+   Verlaufseinträge werden auf die neuen Werte umgeschrieben, damit „Rückgängig“ danach stimmt. */
+const isXpLeafId = nid => { const n = S.nodes[nid]; return !!n && !(model().kids[nid] || []).length && (n.kind || "xp") === "xp"; };
+const taskEntries = taskId => { const out = []; for (const k in LOGS) for (const e of LOGS[k]) if (e.k === "task" && e.task === taskId) out.push(e); return out; };
+const xpByNode = links => { const m = {}; for (const l of links || []) if (l.node) m[l.node] = (m[l.node] || 0) + (+l.xp || 0); return m; };
+
+/* XP-Änderung je Skill, wenn eine Aufgabe von (alte Links, alte Menge) auf (neue Links, neue Menge) wechselt */
+function rebaseDelta(taskId, oldLinks, oldCount, newLinks, newCount) {
+  const ents = taskEntries(taskId), logged = ents.reduce((s, e) => s + e.a, 0);
+  const oldBase = Math.max(0, (+oldCount || 0) - logged), newBase = Math.max(0, (+newCount || 0) - logged);
+  const ox = xpByNode(oldLinks), nx = xpByNode(newLinks), d = {};
+  const add = (n, v) => { if (isXpLeafId(n)) d[n] = (d[n] || 0) + v; };
+  for (const n in ox) add(n, -oldBase * ox[n]);
+  for (const n in nx) add(n, newBase * nx[n]);
+  for (const e of ents) {
+    const got = {}; for (const [n, g] of e.x || []) got[n] = (got[n] || 0) + g;
+    for (const n of new Set([...Object.keys(got), ...Object.keys(nx)])) add(n, e.a * (nx[n] || 0) - (got[n] || 0));
+  }
+  for (const n in d) { d[n] = Math.round(d[n] * 100) / 100; if (Math.abs(d[n]) < 0.01) delete d[n]; }
+  return d;
+}
+/* Änderung anwenden: Skill-XP anpassen, Verlauf umschreiben, Boni neu rechnen */
+function applyRebase(taskId, delta) {
+  for (const [n, v] of Object.entries(delta)) S.nodes[n].xp = Math.max(0, (S.nodes[n].xp || 0) + v);
+  const nx = xpByNode(S.tasks[taskId].links), touched = new Set();
+  for (const k in LOGS) for (const e of LOGS[k]) if (e.k === "task" && e.task === taskId) {
+    e.x = Object.entries(nx).filter(([n]) => isXpLeafId(n)).map(([n, x]) => [n, Math.round(e.a * x * 100) / 100]).filter(p => p[1]);
+    touched.add(k);
+  }
+  recalcBonuses(touched);
+  touched.forEach(saveLog);
+}
+/* Boni an die aktuellen Verknüpfungen anpassen */
+function recalcBonuses(touched) {
+  for (const k in LOGS) for (const e of LOGS[k]) {
+    if (e.k !== "bonus") continue;
+    let x;
+    if (e.kind === "daily") { const t = S.tasks[e.task]; if (!t) continue; const g = e.target ?? dailyTarget(t, e.day) ?? 0; x = linkParts(t, g, e.pct / 100); }
+    else { const agg = {}; for (const t of dailiesOn(e.day)) for (const [n, g] of linkParts(t, dailyTarget(t, e.day), e.pct / 100)) agg[n] = Math.round(((agg[n] || 0) + g) * 100) / 100; x = Object.entries(agg); }
+    const old = {}; for (const [n, g] of e.x || []) old[n] = (old[n] || 0) + g;
+    const neu = {}; for (const [n, g] of x) neu[n] = (neu[n] || 0) + g;
+    let ch = false;
+    for (const n of new Set([...Object.keys(old), ...Object.keys(neu)])) { const v = (neu[n] || 0) - (old[n] || 0); if (Math.abs(v) >= 0.01 && S.nodes[n]) { S.nodes[n].xp = Math.max(0, (S.nodes[n].xp || 0) + v); ch = true; } }
+    if (ch) { e.x = x; touched && touched.add(k); }
+  }
+}
+/* Vorschau im Aufgaben-Editor */
+function rebasePreviewHtml(d) {
+  const ks = Object.keys(d); if (!ks.length) return "Keine rückwirkende Änderung.";
+  return "Rückwirkend: " + ks.map(n => { const x0 = S.nodes[n].xp || 0, x1 = Math.max(0, x0 + d[n]), l0 = Math.floor(levelForXp(x0)), l1 = Math.floor(levelForXp(x1));
+    return `${esc(S.nodes[n].name)} <b class="num" style="color:${d[n] < 0 ? "#E5493D" : "var(--gold)"}">${d[n] > 0 ? "+" : "−"}${fmt(Math.abs(d[n]))} XP</b>${l0 !== l1 ? ` (Level ${l0} → ${l1})` : ""}`; }).join(" · ");
+}
+function updateRebaseHint() {
+  const el = $("#te-rebase-hint"); if (!el || !sheetCtx || !sheetCtx.id) return;
+  const t = S.tasks[sheetCtx.id], cnt = parseNum($("#te-count")?.value);
+  const d = rebaseDelta(t.id, t.links, t.count, readLinks().filter(l => l.node && l.xp > 0), cnt >= 0 ? cnt : 0);
+  el.innerHTML = rebasePreviewHtml(d);
 }
 
 /* ========== Ansichten ========== */
@@ -1233,19 +1305,24 @@ function openTaskEditor(id, preNode) {
       <div id="te-links" style="display:grid;gap:6px">${t.links.map(linkRow).join("")}</div>
       <div class="hint" id="te-linkhint"></div>
       <button type="button" class="btn" data-act="addlink">+ Skill verknüpfen</button>
-      <span class="hint">Beispiel: 9 % Anteil, voll nach 50.000 g → 1,8 XP pro g. Der Anteil ist der Teil der XP bis Level 100, den diese Aufgabe beisteuern kann.</span></div>
+      <span class="hint">Beispiel: 9 % Anteil, voll nach 50.000 g → 1,8 XP pro g. Der Anteil ist der Teil der XP bis Level 100, den diese Aufgabe beisteuern kann.</span>
+      ${id ? `<label class="switch" style="margin-top:4px"><span><b>Bisher Erledigtes neu bewerten</b><br><span class="small muted" id="te-rebase-hint" style="font-weight:400"></span></span><input type="checkbox" id="te-rebase" checked></label>` : ""}</div>
     <div class="btnrow"><button class="btn primary" type="submit" style="flex:1">${isNew ? "Anlegen" : "Speichern"}</button>${isNew ? "" : `<button class="btn danger" type="button" data-act="deltask" data-id="${esc(id)}">Löschen</button>`}</div></form>`;
   openSheet(h, { kind: "task", id });
   updateLinkHint();
 }
-const linkRow = l => `<div class="linkrow" data-link><select class="input" aria-label="Skill">${nodeOptions(l.node, n => isXpLeaf(n) || (model().kids[n.id] || []).length)}</select><input class="input num" inputmode="decimal" aria-label="Anteil in Prozent" placeholder="%" value="${l.xp && l.units ? esc(fmtAmt(l.xp * l.units / MAX_XP * 100)) : ""}"><input class="input num" inputmode="decimal" aria-label="Einheiten bis voll" placeholder="Einheiten" value="${l.units ? esc(fmtAmt(l.units)) : ""}"><button type="button" class="x" data-act="rmrow" aria-label="Entfernen">×</button></div>`;
+const linkRow = l => `<div class="linkrow" data-link${l.xp && l.units ? ` data-xp="${l.xp}" data-units="${l.units}" data-node="${esc(l.node)}"` : ""}><select class="input" aria-label="Skill">${nodeOptions(l.node, n => isXpLeaf(n) || (model().kids[n.id] || []).length)}</select><input class="input num" inputmode="decimal" aria-label="Anteil in Prozent" placeholder="%" value="${l.xp && l.units ? esc(fmtAmt(l.xp * l.units / MAX_XP * 100)) : ""}"><input class="input num" inputmode="decimal" aria-label="Einheiten bis voll" placeholder="Einheiten" value="${l.units ? esc(fmtAmt(l.units)) : ""}"><button type="button" class="x" data-act="rmrow" aria-label="Entfernen">×</button></div>`;
 function readLinks() {
-  return [...document.querySelectorAll("#te-links [data-link]")].map(r => { const [s, p, u] = r.querySelectorAll("select,input"); const share = parseNum(p.value) / 100, units = parseNum(u.value); return { node: s.value, xp: share > 0 && units > 0 ? Math.round(share * MAX_XP / units * 100) / 100 : 0, units: units > 0 ? units : 0 }; });
+  return [...document.querySelectorAll("#te-links [data-link]")].map(r => { const [s, p, u] = r.querySelectorAll("select,input"); const share = parseNum(p.value) / 100, units = parseNum(u.value);
+    // Unveränderte Zeile: exakte gespeicherte Werte behalten (die Anzeige ist gerundet)
+    if (r.dataset.xp && s.value === r.dataset.node && p.value === p.defaultValue && u.value === u.defaultValue) return { node: s.value, xp: +r.dataset.xp, units: +r.dataset.units };
+    return { node: s.value, xp: share > 0 && units > 0 ? Math.round(share * MAX_XP / units * 100) / 100 : 0, units: units > 0 ? units : 0 }; });
 }
 function updateLinkHint() {
   const el = $("#te-linkhint"); if (!el) return;
   const ls = readLinks(); const unit = ($("#te-unit")?.value || "Einheit").trim();
   const bad = ls.filter(l => S.nodes[l.node] && !isXpLeaf(S.nodes[l.node])).length;
+  updateRebaseHint();
   el.innerHTML = ls.length ? ls.map(l => `${esc(S.nodes[l.node]?.name || "?")}: <b class="num">${fmtAmt(l.xp)} XP</b> pro ${esc(unit)}`).join(" · ") + (bad ? `<br><span style="color:var(--warn)">Gruppen sammeln keine XP direkt. Wähle einen Skill ohne Unterpunkte.</span>` : "") : "Noch kein Skill verknüpft.";
 }
 function saveTaskForm() {
@@ -1255,7 +1332,10 @@ function saveTaskForm() {
   if (tag === "__new") { const nt = g("te-newtag").value.trim(); if (!nt) { toast("Bitte gib einen Namen für die neue Kategorie ein."); return; } tag = "k" + uid(); S.tags[tag] = nt; }
   const step = parseNum(g("te-step").value), limit = parseNum(g("te-limit").value), count = parseNum(g("te-count").value);
   const data = { name, tag, unit: g("te-unit").value.trim(), step: step > 0 ? step : 1, limit: limit > 0 ? limit : null, count: count >= 0 ? count : 0, prio: g("te-prio").checked, desc: g("te-desc").value.trim(), links: readLinks().filter(l => l.node && l.xp > 0), daily: readDaily(step > 0 ? step : 1) };
+  data.synced = true;   // Skill-XP spiegeln die aktuellen Verknüpfungen (für den Abgleich mit Startdaten)
+  const delta = ctx.id && $("#te-rebase")?.checked ? rebaseDelta(ctx.id, S.tasks[ctx.id].links, S.tasks[ctx.id].count, data.links, data.count) : null;
   if (ctx.id) Object.assign(S.tasks[ctx.id], data);
+  if (delta) applyRebase(ctx.id, delta);
   else { const id = uid(); S.tasks[id] = Object.assign({ id, order: Object.keys(S.tasks).length }, data); }
   syncBonuses(Date.now());
   saveState(); closeSheet(); render(); toast("Gespeichert");
@@ -1307,8 +1387,8 @@ function openSettings(panel) {
     <div style="display:grid;gap:8px"><h3>Backup</h3><p class="small muted" style="margin:0">Alle Daten liegen nur auf diesem Gerät. Sichere sie regelmäßig als Datei, z. B. vor einem Handywechsel.</p>
       <div class="btnrow"><button type="button" class="btn" data-act="export">Backup speichern</button><label class="btn" for="st-file" style="cursor:pointer">Backup laden</label><input type="file" id="st-file" accept="application/json,.json" hidden></div>
       <p class="small muted" style="margin:0" id="st-persist"></p></div>
-    <div style="display:grid;gap:8px"><h3>Zahlenfehler reparieren</h3><p class="small muted" style="margin:0">Bis Version 1.10 wurden Zahlen mit Tausenderpunkt (z. B. „4.500“) beim Speichern im Editor falsch gelesen. Wähle deine Datei „grind-startdaten.json“: Werte, die dadurch um den Faktor 1000 verrutscht sind, werden zurückgesetzt und zu viel verbuchte XP abgezogen. Alles andere bleibt unverändert.</p>
-      <label class="btn" for="st-repair" style="cursor:pointer;text-align:center">Mit Startdaten prüfen und reparieren</label><input type="file" id="st-repair" accept="application/json,.json" hidden></div>
+    <div style="display:grid;gap:8px"><h3>Mit Startdaten abgleichen</h3><p class="small muted" style="margin:0">Wähle deine Datei „grind-startdaten.json“. Die App (1) repariert Werte, die bis Version 1.10 durch den Tausenderpunkt-Fehler um den Faktor 1000 verrutscht sind, und (2) bewertet Aufgaben rückwirkend neu, deren Verteilung oder „Bisher erledigt“ du vor Version 1.12 geändert hast. Jede Aufgabe wird nur einmal abgeglichen.</p>
+      <label class="btn" for="st-repair" style="cursor:pointer;text-align:center">Mit Startdaten abgleichen</label><input type="file" id="st-repair" accept="application/json,.json" hidden></div>
     <p class="small muted" style="margin:0">Grind Version ${APP_VERSION} · <button type="button" class="link" data-act="checkupdate">Nach Update suchen</button></p>
     <div style="display:grid;gap:8px"><h3>Zurücksetzen</h3><button type="button" class="btn danger" data-act="wipe">Alle Daten auf diesem Gerät löschen</button></div>
   </div>
@@ -1451,6 +1531,7 @@ document.addEventListener("input", e => {
   if (e.target.id === "q") { UI.q = e.target.value; const pos = e.target.selectionStart; render(); const q = $("#q"); q.focus(); try { q.setSelectionRange(pos, pos); } catch (x) {} }
   else if (e.target.id === "log-amt") updateLogPreview();
   else if (e.target.closest && e.target.closest("#te-links") || e.target.id === "te-unit") updateLinkHint();
+  else if (e.target.id === "te-count") updateRebaseHint();
 });
 document.addEventListener("change", e => {
   const t = e.target;
@@ -1458,7 +1539,7 @@ document.addEventListener("change", e => {
   else if (t.id === "st-acc-custom") { S.settings.accent = t.value; applyTheme(); saveState(); refreshUiPanel(); }
   else if (t.id === "st-txt-custom") { S.settings.textColor = t.value; applyTheme(); saveState(); refreshUiPanel(); }
   else if (t.id === "avatar-file" && t.files[0]) { readAvatar(t.files[0]); t.value = ""; }
-  else if (t.id === "st-repair" && t.files[0]) { const fr = new FileReader(); fr.onload = () => { let r = null; try { r = repairFromSeed(JSON.parse(fr.result)); } catch (x) {} closeSheet(); render(); toast(!r ? "Diese Datei passt nicht. Bitte „grind-startdaten.json“ wählen." : r.links + r.fields ? `Repariert: ${r.links} Verknüpfungen, ${r.fields} Werte${r.xp > 0 ? `, ${fmt(r.xp)} XP korrigiert` : ""}.` : "Alles in Ordnung, nichts zu reparieren."); }; fr.readAsText(t.files[0]); t.value = ""; }
+  else if (t.id === "st-repair" && t.files[0]) { const fr = new FileReader(); fr.onload = () => { let r = null; try { r = repairFromSeed(JSON.parse(fr.result)); } catch (x) {} closeSheet(); render(); toast(!r ? "Diese Datei passt nicht. Bitte „grind-startdaten.json“ wählen." : r.links + r.fields + r.rebased ? [r.links + r.fields ? `Repariert: ${r.links} Verknüpfungen, ${r.fields} Werte${r.xp > 0 ? `, ${fmt(r.xp)} XP korrigiert` : ""}.` : "", r.rebased ? `Neu bewertet: ${r.rebased} ${r.rebased === 1 ? "Aufgabe" : "Aufgaben"} (${r.rebaseText}).` : ""].filter(Boolean).join("<br>") : "Alles in Ordnung, nichts zu ändern."); }; fr.readAsText(t.files[0]); t.value = ""; }
   else if ((t.id === "ob-file" || t.id === "st-file") && t.files[0]) { importFile(t.files[0]); t.value = ""; }
   else if (t.closest && t.closest("#te-links")) updateLinkHint();
   else if (t.id === "te-tag") $("#te-newtag").closest(".field").style.opacity = t.value === "__new" ? "1" : ".6";

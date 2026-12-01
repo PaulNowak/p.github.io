@@ -59,7 +59,7 @@ function syncBonuses(time) {
       const has = (kind, tid) => list.some(e => e.k === "bonus" && e.day === d0 && e.kind === kind && (kind !== "daily" || e.task === tid));
       const give = (kind, t, x, pct) => {
         for (const [nid, g] of x) S.nodes[nid].xp = (S.nodes[nid].xp || 0) + g;
-        const e = { id: uid(), t: t0, k: "bonus", kind, task: t ? t.id : null, day: d0, pct, x, name: kind === "daily" ? t.name : "Perfekter Tag" };
+        const e = { id: uid(), t: t0, k: "bonus", kind, task: t ? t.id : null, day: d0, pct, x, target: t ? dailyTarget(t, d0) : null, name: kind === "daily" ? t.name : "Perfekter Tag" };
         list.push(e); added.push(e); changed = true;
       };
       for (const t of ds) if (dailyDone(t, d0) && !has("daily", t.id)) { const pct = cfg.bonus + extra, x = linkParts(t, dailyTarget(t, d0), pct / 100); if (x.length) give("daily", t, x, pct); }
