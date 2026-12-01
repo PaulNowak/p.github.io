@@ -52,14 +52,14 @@ function afterLog(res) {
 /* Knoten bearbeiten / anlegen */
 function openNodeEditor(id, draft) {
   const isNew = !id;
-  const n = isNew ? Object.assign({ name: "", weight: 10, kind: "xp", xp: 0 }, draft) : S.nodes[id];
+  const n = isNew ? Object.assign({ name: "", weight: 10, xp: 0 }, draft) : S.nodes[id];
   const m = model(), i = isNew ? null : m.info[id];
   const leaf = isNew || !(m.kids[id] || []).length;
   const parent = n.parent || null, depth = parent ? (m.info[parent]?.depth ?? 0) + 1 : 0;
   const label = depth === 0 ? "Attribut" : depth === 1 ? "Talent" : n.kind === "quest" ? "Quest" : "Skill";
   const excl = new Set(isNew ? [] : [id, ...descendants(id)]);
   const sibW = (m.kids[parent] || []).filter(s => s.id !== id).reduce((s, c) => s + (+c.weight || 0), 0);
-  const kind = n.kind || "xp";
+  const kind = n.kind || (depth <= 1 ? "container" : "xp");   // neue Attribute/Talente bestehen standardmäßig aus Skills
   let h = sheetHead(isNew ? `${label} anlegen` : n.name, isNew ? (parent ? "In " + S.nodes[parent].name : "Charakter") : typeLabel(n, i));
   h += `<form data-form="node" style="display:grid;gap:14px">
     <div class="field"><label for="ne-name">Name</label><input class="input" id="ne-name" value="${esc(n.name)}" required autofocus></div>
@@ -69,8 +69,9 @@ function openNodeEditor(id, draft) {
     <div class="field"><label for="ne-desc">Beschreibung / Ziel</label><textarea class="input" id="ne-desc">${esc(n.desc || "")}</textarea></div>`;
   if (!parent || depth === 0) h += `<div class="field"><span class="lbl">Farbe des Attributs</span><div class="btnrow" role="radiogroup">${[1, 2, 3, 4, 5, 6, 7, 8].map(c => `<label style="display:inline-flex"><input type="radio" name="ne-color" value="${c}" ${(+n.color || 7) === c ? "checked" : ""} style="position:absolute;opacity:0"><span data-act="pickcolor" data-c="${c}" style="width:34px;height:34px;border-radius:10px;background:var(--p${c});display:block;outline:${(+n.color || 7) === c ? "3px solid var(--ink)" : "none"};outline-offset:2px;cursor:pointer" aria-label="Farbe ${c}"></span></label>`).join("")}</div></div>`;
   if (leaf) {
-    h += `<div class="field"><span class="lbl">Wie wächst das Level?</span><div class="seg" role="group">${[["xp", "XP aus Aufgaben"], ["wert", "Messwert"], ["quest", "Quest"]].map(([k, v]) => `<button type="button" data-act="kind" data-kind="${k}" aria-pressed="${kind === k}">${v}</button>`).join("")}</div></div>
+    h += `<div class="field"><span class="lbl">Wie wächst das Level?</span><div class="seg" role="group">${[["container", "Besteht aus Skills"], ["xp", "XP aus Aufgaben"], ["wert", "Messwert"], ["quest", "Quest"]].map(([k, v]) => `<button type="button" data-act="kind" data-kind="${k}" aria-pressed="${kind === k}">${v}</button>`).join("")}</div></div>
       <input type="hidden" id="ne-kind" value="${kind}">
+      <div id="ne-k-container" class="hint small muted" ${kind === "container" ? "" : "hidden"}>Das Level ergibt sich aus den Skills darunter, jeder mit eigenem Gewicht. ${isNew ? "Nach dem Anlegen kannst du gleich den ersten Skill hinzufügen." : "Den nächsten Skill fügst du auf der Seite dieses Eintrags hinzu."}</div>
       <div id="ne-k-xp" ${kind === "xp" ? "" : "hidden"} style="display:grid;gap:12px">
         <div class="grid2"><div class="field"><label for="ne-level">Level</label><input class="input num" id="ne-level" inputmode="decimal" value="${esc(fmt1(levelForXp(n.xp || 0)))}"><span class="hint">Setzt die XP passend</span></div>
         <div class="field"><label for="ne-week">Wochenziel XP</label><input class="input num" id="ne-week" inputmode="decimal" value="${n.week ? esc(fmtAmt(n.week)) : ""}" placeholder="optional"></div></div>
@@ -105,7 +106,8 @@ function saveNodeForm() {
   const kindEl = get("ne-kind");
   if (kindEl) {
     const kind = kindEl.value; data.kind = kind;
-    if (kind === "xp") {
+    if (kind === "container") { data.xp = 0; data.week = 0; data.decay = null; }
+    else if (kind === "xp") {
       const lv = parseNum(get("ne-level").value), wk = parseNum(get("ne-week").value), dr = parseNum(get("ne-dr").value);
       const old = ctx.id ? S.nodes[ctx.id] : null;
       if (isFinite(lv) && (!old || Math.abs(levelForXp(old.xp || 0) - lv) > 0.05)) data.xp = xpForLevel(lv);
@@ -131,8 +133,13 @@ function saveNodeForm() {
     saveState();
   } else { if (data.decay === null) delete data.decay; id = addNode(parent, data).id; }
   closeSheet();
-  if (UI.tab === "held" && ctx.id == null) UI.stack.push(id);
+  if (UI.tab === "held" && ctx.id == null) {
+    const top = UI.stack[UI.stack.length - 1];
+    // Neuer Unterpunkt einer geöffneten Seite: dort bleiben und die Liste sehen. Neue „Besteht aus Skills“-Einträge öffnen sich, damit gleich Skills folgen können.
+    if (S.nodes[id].kind === "container" || !top || (parent !== top && through(top) !== parent)) UI.stack.push(id);
+  }
   render(); toast("Gespeichert");
+  if (ctx.id == null && S.nodes[id].kind === "container") openNodeEditor(null, { parent: id, weight: 10 });   // gleich den ersten Skill anlegen
 }
 
 /* Aufgabe bearbeiten / anlegen */

@@ -146,7 +146,7 @@ document.addEventListener("click", e => {
     case "editnode": openNodeEditor(id); break;
     case "addnode": openNodeEditor(null, { parent: b.dataset.parent || null, weight: b.dataset.parent ? 10 : 15 }); break;
     case "newquest": { const firstAttr = Object.values(S.nodes).find(n => n.parent && !S.nodes[n.parent]?.parent); openNodeEditor(null, { parent: firstAttr ? firstAttr.id : null, kind: "quest", weight: 10, reqs: [] }); break; }
-    case "kind": { const k = b.dataset.kind; $("#ne-kind").value = k; b.parentElement.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); ["xp", "wert", "quest"].forEach(x => $("#ne-k-" + x).hidden = x !== k); break; }
+    case "kind": { const k = b.dataset.kind; $("#ne-kind").value = k; b.parentElement.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); ["container", "xp", "wert", "quest"].forEach(x => { const el = $("#ne-k-" + x); if (el) el.hidden = x !== k; }); break; }
     case "pickcolor": document.querySelectorAll('[data-act="pickcolor"]').forEach(x => x.style.outline = x === b ? "3px solid var(--ink)" : "none"); break;
     case "addreq": { const first = Object.keys(S.tasks)[0]; $("#ne-reqs").insertAdjacentHTML("beforeend", reqRow({ task: first, target: null, done: 0 })); break; }
     case "addlink": { const leaf = Object.values(S.nodes).find(isXpLeaf); $("#te-links").insertAdjacentHTML("beforeend", linkRow({ node: leaf?.id, xp: 0, units: 0 })); updateLinkHint(); break; }

@@ -1,6 +1,6 @@
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "1.5";
+const APP_VERSION = "1.6";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -114,6 +114,7 @@ const rankFor = L => { let r = S.ranks[0]; for (const x of S.ranks) if (L >= x[0
 const nextRank = L => S.ranks.find(x => x[0] > L);
 const classFor = L => S.classes.find(c => L < c[0]) || S.classes[S.classes.length - 1];
 /* Bezeichnungen: Ebene 1 = Attribut, Ebene 2 = Talent, darunter Skills */
+const isContainer = n => n.kind === "container";
 const typeLabel = (n, i) => i.group ? (i.depth === 0 ? "Attribut" : i.depth === 1 ? "Talent" : "Skill-Gruppe")
   : (i.depth === 0 ? "Attribut" : n.kind === "quest" ? "Quest" : n.kind === "wert" ? "Messwert" : i.depth === 1 ? "Talent" : "Skill");
 /* Hat ein Attribut genau ein Talent mit eigenen Unterwerten, wird das Talent übersprungen und seine Skills direkt gezeigt. */

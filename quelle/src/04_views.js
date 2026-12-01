@@ -105,7 +105,7 @@ function subRow(id, via) {
 }
 function nodeExtra(id) {
   const n = S.nodes[id], i = model().info[id];
-  return i.group ? `${i.children.length} ${i.depth === 0 ? "Talente" : "Einträge"}` : n.kind === "wert" ? `Wert ${fmtAmt(n.cur)} ${esc(n.unit || "")} · Ziel ${fmtAmt(n.goal)}` : n.kind === "quest" ? `${pct(i.quest)} erfüllt` : `${fmt(n.xp)} XP`;
+  return i.group ? `${i.children.length} ${i.depth === 0 ? "Talente" : "Einträge"}` : isContainer(n) ? "Noch leer" : n.kind === "wert" ? `Wert ${fmtAmt(n.cur)} ${esc(n.unit || "")} · Ziel ${fmtAmt(n.goal)}` : n.kind === "quest" ? `${pct(i.quest)} erfüllt` : `${fmt(n.xp)} XP`;
 }
 
 function nodeRow(id) {
@@ -150,6 +150,8 @@ function viewNode(id) {
     if (collapsed) h += `<p class="small muted" style="margin:-4px 0 10px">Enthält nur das Talent „${esc(S.nodes[via].name)}“, darum siehst du direkt seine Skills. <button class="link" style="font-size:13px" data-act="editnode" data-id="${esc(via)}">Talent bearbeiten</button></p>`;
     if (S.settings.normalize === false && Math.abs(tw - 100) > 0.5) h += `<p class="small" style="color:var(--warn)">Die Gewichte ergeben ${fmt1(tw)} % statt 100 %.</p>`;
     h += `<div class="list">${kids.map(c => nodeRow(c.id)).join("")}</div></section>`;
+  } else if (isContainer(n)) {
+    h += `<section><div class="sechead"><h3>${i.depth === 0 ? "Talente" : "Skills"}</h3></div><div class="empty">Hier ist noch nichts. Das Level ergibt sich aus den ${i.depth === 0 ? "Talenten" : "Skills"} darunter.<br><br><button class="btn primary" data-act="addnode" data-parent="${esc(id)}">${i.depth === 0 ? "Talent" : "Skill"} hinzufügen</button></div></section>`;
   } else if (n.kind === "wert") {
     h += `<section><div class="sechead"><h3>Messwert</h3></div><div class="sheetcard" style="gap:12px">
       <div class="kv"><div class="stat"><b class="num">${fmtAmt(n.cur)}</b><span>Aktuell ${esc(n.unit || "")}</span></div><div class="stat"><b class="num">${fmtAmt(n.ref)}</b><span>Referenz = Lvl 30</span></div><div class="stat"><b class="num">${fmtAmt(n.goal)}</b><span>Ziel = Lvl 100</span></div></div>
