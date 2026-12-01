@@ -127,6 +127,7 @@ document.addEventListener("click", e => {
     case "open": { if (b.dataset.tab) UI.tab = "held"; let nid = id; if (isThrough(nid)) nid = S.nodes[nid].parent; const via = b.dataset.via;
       if (via && via !== nid && UI.stack[UI.stack.length - 1] !== via) UI.stack.push(via);
       if (b.dataset.replace) { const k = UI.stack.indexOf(nid); UI.stack = k >= 0 ? UI.stack.slice(0, k + 1) : [nid]; } else UI.stack.push(nid); render(); window.scrollTo(0, 0); break; }
+    case "toggleprofile": UI.profileOpen = !UI.profileOpen; render(); break;
     case "back": UI.stack.pop(); render(); window.scrollTo(0, 0); break;
     case "home": UI.stack = []; render(); break;
     case "settings": openSettings(); break;
@@ -191,7 +192,7 @@ document.addEventListener("change", e => {
   else if (t.closest && t.closest("#te-links")) updateLinkHint();
   else if (t.id === "te-tag") $("#te-newtag").closest(".field").style.opacity = t.value === "__new" ? "1" : ".6";
 });
-document.addEventListener("keydown", e => { if (e.key === "Escape") { if ($("#levelup")) $("#levelup").remove(); else closeSheet(); } });
+document.addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && e.target.matches && e.target.matches("[role=button][data-act]")) { e.preventDefault(); e.target.click(); return; } if (e.key === "Escape") { if ($("#levelup")) $("#levelup").remove(); else closeSheet(); } });
 
 /* ========== Start ========== */
 function boot() {

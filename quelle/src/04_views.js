@@ -1,5 +1,5 @@
 /* ========== Ansichten ========== */
-const UI = { tab: "held", stack: [], q: "", cat: "prio", showDone: false, logLimit: 60 };
+const UI = { profileOpen: false, tab: "held", stack: [], q: "", cat: "prio", showDone: false, logLimit: 60 };
 const ICON = {
   held: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 4v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V7z"/><path d="M9 12l2 2 4-4"/></svg>',
   tasks: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/></svg>',
@@ -60,7 +60,7 @@ function viewHome() {
     <div class="quote">„${esc(cls[2])}“</div>
   </div>`;
   const roots = m.roots, radarRoots = roots.filter(r => (+r.weight || 0) > 0);
-  if (radarRoots.length >= 3) h += `<section><div class="sechead"><h2>Profil</h2><span class="small muted">${nextRank(L) && nextRank(L)[0] <= 100 ? `Gestrichelt: Rang ${esc(nextRank(L)[1])} (Level ${nextRank(L)[0]})` : "Verhältnis deiner Attribute"}</span></div><div class="sheetcard radarcard">${radar(radarRoots)}</div>${insights(radarRoots)}</section>`;
+  if (radarRoots.length >= 3) h += `<section><div class="sechead"><h2>Profil</h2><span class="small muted">${nextRank(L) && nextRank(L)[0] <= 100 ? `Gestrichelt: Rang ${esc(nextRank(L)[1])} (Level ${nextRank(L)[0]})` : "Verhältnis deiner Attribute"}</span></div><div class="sheetcard radarcard" data-act="toggleprofile" role="button" tabindex="0" aria-expanded="${UI.profileOpen}">${radar(radarRoots, UI.profileOpen)}<div class="radar-more">${UI.profileOpen ? "Weniger anzeigen ▴" : "Tippen für Details ▾"}</div></div>${UI.profileOpen ? insights(radarRoots) : ""}</section>`;
   h += `<section><div class="sechead"><h2>Attribute</h2><button class="link" data-act="addnode" data-parent="">+ Attribut</button></div><div class="list">`;
   h += roots.length ? roots.map(r => attrCard(r.id)).join("") : `<div class="empty">Noch keine Attribute. Lege dein erstes an, z. B. „Kraft“ oder „Freiheit“.<br><br><button class="btn primary" data-act="addnode" data-parent="">Attribut anlegen</button></div>`;
   return h + `</div></section>`;
@@ -68,7 +68,7 @@ function viewHome() {
 
 const emblem = (id, cls = "") => `<span class="emblem ${cls}" style="--pc:${colorOf(id)}" aria-hidden="true">${esc((S.nodes[id].name || "?").trim().charAt(0).toUpperCase())}</span>`;
 
-function radar(roots) {
+function radar(roots, links) {
   const m = model(), N = roots.length, cx = 170, cy = 138, Rr = 108, nr = nextRank(m.level);
   const pt = (k, v) => { const a = -Math.PI / 2 + k * 2 * Math.PI / N; return [cx + Math.cos(a) * Rr * v, cy + Math.sin(a) * Rr * v]; };
   const poly = v => roots.map((_, k) => pt(k, v).map(x => x.toFixed(1)).join(",")).join(" ");
@@ -82,7 +82,7 @@ function radar(roots) {
     const [x, y] = pt(k, vals[k]), [lx, ly] = pt(k, 1.16), L = m.info[r.id].level;
     const anchor = Math.abs(lx - cx) < 8 ? "middle" : lx > cx ? "start" : "end";
     s += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="6" class="rdot" style="fill:${colorOf(r.id)}"/>`;
-    s += `<g class="rlabel" data-act="open" data-id="${esc(r.id)}"><text x="${lx.toFixed(1)}" y="${(ly + 4).toFixed(1)}" text-anchor="${anchor}">${esc(r.name)}</text></g>`;
+    s += `<g class="rlabel"${links ? ` data-act="open" data-id="${esc(r.id)}"` : ""}><text x="${lx.toFixed(1)}" y="${(ly + 4).toFixed(1)}" text-anchor="${anchor}">${esc(r.name)}</text></g>`;
   });
   return s + `</svg>`;
 }
