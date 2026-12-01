@@ -1,0 +1,82 @@
+/* Aufgaben */
+function taskRow(t, subOverride) {
+  const done = t.limit && t.count >= t.limit;
+  const xp = taskXp(t, t.step || 1);
+  const sub = subOverride || [`${fmtAmt(t.step)} ${esc(t.unit || "")}`, xp ? `<span class="xpchip">+${fmt(xp)} XP</span>` : "", t.limit ? `${fmtAmt(t.count)} / ${fmtAmt(t.limit)}` : `${fmtAmt(t.count)} ${esc(t.unit || "")} gesamt`].filter(Boolean).join(" · ");
+  return `<div class="task${done ? " done" : ""}"><button class="main" data-act="logsheet" data-id="${esc(t.id)}"><div class="title">${t.prio ? '<span class="star" aria-label="Priorität">★</span> ' : ""}${esc(t.name)}</div><div class="sub">${sub}</div></button>
+    <button class="plus" data-act="quick" data-id="${esc(t.id)}" ${done ? "disabled" : ""} aria-label="${esc(t.name)} eintragen">${done ? ICON.check : ICON.plus}</button></div>`;
+}
+
+function viewTasks() {
+  let h = topbar(`<h2>Erledigen</h2>`);
+  const tags = Object.entries(S.tags).filter(([k]) => Object.values(S.tasks).some(t => t.tag === k));
+  h += `<div class="searchbar"><input class="input" id="q" type="search" placeholder="Aufgabe suchen" value="${esc(UI.q)}" autocomplete="off"><button class="iconbtn" data-act="newtask" aria-label="Neue Aufgabe">${ICON.plus}</button></div>`;
+  h += `<div class="chips" role="group" aria-label="Filter"><button data-act="cat" data-cat="prio" aria-pressed="${UI.cat === "prio"}">★ Priorität</button><button data-act="cat" data-cat="all" aria-pressed="${UI.cat === "all"}">Alle</button>${tags.map(([k, v]) => `<button data-act="cat" data-cat="${esc(k)}" aria-pressed="${UI.cat === k}">${esc(v)}</button>`).join("")}</div>`;
+  const q = UI.q.trim().toLowerCase();
+  let list = Object.values(S.tasks).filter(t => (!q || t.name.toLowerCase().includes(q) || (t.desc || "").toLowerCase().includes(q)));
+  if (!q) list = list.filter(t => UI.cat === "all" ? true : UI.cat === "prio" ? t.prio : t.tag === UI.cat);
+  const open = list.filter(t => !(t.limit && t.count >= t.limit)), closed = list.filter(t => t.limit && t.count >= t.limit);
+  const groups = {};
+  for (const t of open) (groups[t.tag] = groups[t.tag] || []).push(t);
+  h += `<div style="display:grid;gap:18px;margin-top:10px">`;
+  if (!open.length) h += `<div class="empty">${q ? "Keine Aufgabe gefunden." : "Hier ist nichts offen."}</div>`;
+  for (const [tag, ts] of Object.entries(groups).sort((a, b) => (S.tags[a[0]] || "").localeCompare(S.tags[b[0]] || ""))) {
+    ts.sort((a, b) => (b.prio - a.prio) || (a.order ?? 0) - (b.order ?? 0));
+    h += `<div><div class="eyebrow" style="margin-bottom:8px">${esc(S.tags[tag] || "Ohne Kategorie")}</div><div class="list">${ts.map(t => taskRow(t)).join("")}</div></div>`;
+  }
+  if (closed.length) h += `<div><button class="link" data-act="toggledone">${UI.showDone ? "Abgeschlossene ausblenden" : `${closed.length} abgeschlossene anzeigen`}</button>${UI.showDone ? `<div class="list" style="margin-top:8px">${closed.map(t => taskRow(t)).join("")}</div>` : ""}</div>`;
+  return h + `</div>`;
+}
+
+/* Ziele: Quests + Meilensteine */
+function viewGoals() {
+  let h = topbar(`<h2>Ziele</h2>`);
+  const quests = Object.values(S.nodes).filter(n => n.kind === "quest" && !(model().kids[n.id] || []).length);
+  h += `<section style="margin-top:6px"><div class="sechead"><h3>Quests</h3><button class="link" data-act="newquest">+ Quest</button></div>`;
+  h += quests.length ? quests.map(n => questBlock(n, false)).join("") : `<div class="empty">Eine Quest ist ein Ziel mit Anforderungen, z. B. „200 Sätze Latzug bis 31.12.“. Ihr Erfüllungsgrad ist ihr Level und zählt in ihr Attribut ein.<br><br><button class="btn primary" data-act="newquest">Quest anlegen</button></div>`;
+  h += `</section>`;
+  const ms = Object.values(S.tasks).filter(t => t.limit);
+  const reached = ms.filter(t => t.count >= t.limit), open = ms.filter(t => t.count < t.limit);
+  h += `<section><div class="sechead"><h3>Meilensteine</h3><span class="small muted">${reached.length} von ${ms.length} erreicht</span></div>`;
+  if (!ms.length) h += `<div class="empty">Aufgaben mit einem Limit (z. B. „1 Mal“) erscheinen hier als Meilensteine.</div>`;
+  else {
+    if (open.length) h += `<div class="eyebrow" style="margin:4px 0 8px">Offen</div><div class="list">${open.map(t => taskRow(t)).join("")}</div>`;
+    if (reached.length) h += `<div class="eyebrow" style="margin:16px 0 8px">Erreicht</div><div class="list">${reached.map(t => `<div class="row" style="--pc:var(--gold)"><span class="swatch"></span><span class="main"><span class="title">${esc(t.name)}</span><span class="sub">${fmtAmt(t.count)} / ${fmtAmt(t.limit)} ${esc(t.unit || "")}${t.links.length ? " · " + t.links.map(l => esc(S.nodes[l.node]?.name || "")).join(", ") : ""}</span></span><span class="lvbox" style="color:var(--gold)">${ICON.check.replace("<svg", '<svg width="26" height="26"')}</span></div>`).join("")}</div>`;
+  }
+  return h + `</section>`;
+}
+
+/* Verlauf */
+function viewLog() {
+  let h = topbar(`<h2>Verlauf</h2>`);
+  const ws = weekStart(Date.now()), days = [];
+  for (let d = 0; d < 7; d++) days.push({ t: ws + d * DAY, xp: 0 });
+  for (const e of entriesSince(ws)) { const i = Math.floor((dayStart(e.t) - ws) / DAY); if (days[i]) days[i].xp += (e.x || []).reduce((s, v) => s + v[1], 0); }
+  const max = Math.max(1, ...days.map(d => d.xp)), total = days.reduce((s, d) => s + d.xp, 0), today = dayStart(Date.now());
+  h += `<div class="hero" style="gap:6px"><div class="sechead" style="margin:0"><h3>Diese Woche</h3><b class="num xpchip">${fmt(total)} XP</b></div>
+    <div class="week" role="img" aria-label="XP pro Tag in dieser Woche">${days.map(d => `<div><b class="num">${d.xp ? fmt(d.xp) : ""}</b><i class="${d.t === today ? "today" : ""}" style="height:${(d.xp / max * 80).toFixed(0)}px"></i><span>${new Date(d.t).toLocaleDateString("de-DE", { weekday: "short" }).replace(".", "")}</span></div>`).join("")}</div></div>`;
+  const all = allEntries();
+  h += `<section><div class="sechead"><h3>Einträge</h3><span class="small muted">${all.length} gesamt</span></div>`;
+  if (!all.length) return h + `<div class="empty">Noch nichts eingetragen. Erledigte Aufgaben und neue Messwerte erscheinen hier und lassen sich rückgängig machen.</div></section>`;
+  let lastDay = null;
+  for (const e of all.slice(0, UI.logLimit)) {
+    const d = dayStart(e.t);
+    if (d !== lastDay) { h += `<div class="eyebrow" style="margin:14px 0 2px">${esc(fmtDay(e.t))}</div>`; lastDay = d; }
+    const xp = (e.x || []).reduce((s, v) => s + v[1], 0);
+    const what = e.k === "wert" ? `Messwert: ${fmtAmt(e.from)} → <b>${fmtAmt(e.to)}</b> ${esc(e.unit || "")}` : `${fmtAmt(e.a)} ${esc(e.unit || "")}${xp ? ` · <span class="xpchip">+${fmt(xp)} XP</span>` : ""}`;
+    h += `<div class="entry"><div class="main"><div style="font-weight:700;overflow-wrap:anywhere">${esc(e.name)}</div><div class="small muted">${what}</div></div><time class="num">${fmtTime(e.t)}</time><button class="btn" style="padding:7px 10px;font-size:13px" data-act="undo" data-id="${esc(e.id)}">Rückgängig</button></div>`;
+  }
+  if (all.length > UI.logLimit) h += `<button class="btn block" style="margin-top:12px" data-act="more">Ältere anzeigen</button>`;
+  return h + `</section>`;
+}
+
+/* Erster Start */
+function viewOnboarding() {
+  return `<div class="topbar"><div class="brand">Grind</div></div>
+  <div class="hero" style="margin-top:20px"><div class="eyebrow">Willkommen</div><h1 style="font-size:40px">Dein Leben als Charakterbogen</h1>
+  <p class="muted" style="margin:0">Erledigte Aufgaben geben XP, XP lässt Skills wachsen, Skills heben Attribute, Attribute heben Säulen und Säulen deinen Charakter. Alles bleibt offline auf diesem Gerät.</p>
+  <div class="field"><label for="ob-file">Startdaten oder Backup laden</label><input class="input" type="file" id="ob-file" accept="application/json,.json"><span class="hint">Wähle die Datei „grind-startdaten.json“, um deinen Charakter aus der Tabelle zu übernehmen.</span></div>
+  <div style="display:flex;align-items:center;gap:10px;color:var(--muted);font-size:13px"><span style="flex:1;height:1px;background:var(--line)"></span>oder<span style="flex:1;height:1px;background:var(--line)"></span></div>
+  <form class="field" data-form="newchar"><label for="ob-name">Neu beginnen</label><div class="stepper"><input class="input" id="ob-name" placeholder="Name deines Charakters" required><button class="btn primary" type="submit" style="width:auto;font-size:15px">Anlegen</button></div></form>
+  </div>`;
+}

@@ -1,0 +1,150 @@
+/* ========== Ansichten ========== */
+const UI = { tab: "held", stack: [], q: "", cat: "prio", showDone: false, logLimit: 60 };
+const ICON = {
+  held: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 4v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V7z"/><path d="M9 12l2 2 4-4"/></svg>',
+  tasks: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/></svg>',
+  goals: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>',
+  log: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>',
+  gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 01-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 010-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 014 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 010 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg>',
+  back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>',
+  edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',
+  plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+  check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>',
+  x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+};
+const bar = (p, cls = "") => `<div class="bar ${cls}"><i style="width:${clamp(p * 100, 0, 100).toFixed(1)}%"></i></div>`;
+const frac = L => L - Math.floor(L);
+const avatarHtml = () => AVATAR ? `<img src="${esc(AVATAR)}" alt="Profilbild">` : `<span>${esc((S.character.name || "?").trim().charAt(0).toUpperCase())}</span>`;
+
+function render() {
+  const v = $("#view");
+  if (!S) { v.innerHTML = viewOnboarding(); $("#tabs").hidden = true; return; }
+  $("#tabs").hidden = false;
+  let html = "";
+  if (UI.tab === "held") html = UI.stack.length && S.nodes[UI.stack[UI.stack.length - 1]] ? viewNode(UI.stack[UI.stack.length - 1]) : (UI.stack = [], viewHome());
+  else if (UI.tab === "tasks") html = viewTasks();
+  else if (UI.tab === "goals") html = viewGoals();
+  else html = viewLog();
+  v.innerHTML = html;
+  document.querySelectorAll("#tabs button").forEach(b => b.setAttribute("aria-current", b.dataset.tab === UI.tab ? "page" : "false"));
+  try { localStorage.setItem(KEY_UI, JSON.stringify({ tab: UI.tab, stack: UI.stack, cat: UI.cat })); } catch (e) {}
+}
+
+function topbar(left) {
+  return `<div class="topbar">${left || '<div class="brand">Grind</div>'}<div class="btnrow" style="align-items:center"><span class="status"><span id="savedot" class="dot"></span><span id="savelbl">Auf dem Gerät</span></span><button class="iconbtn" data-act="settings" aria-label="Einstellungen">${ICON.gear}</button></div></div>`;
+}
+
+function viewHome() {
+  const m = model(), L = m.level, rank = rankFor(L), nr = nextRank(L), cls = classFor(L);
+  const ws = weekStart(Date.now()), wk = entriesSince(ws);
+  const wxp = wk.reduce((s, e) => s + (e.x || []).reduce((a, v) => a + v[1], 0), 0);
+  const wTasks = wk.filter(e => e.k === "task").length;
+  const today = entriesSince(dayStart(Date.now())).filter(e => e.k === "task").length;
+  const title = S.character.title || rank[1];
+  let h = topbar();
+  h += `<div class="hero">
+    <div class="hero-top">
+      <button class="avatar" data-act="avatar" aria-label="Profilbild ändern">${avatarHtml()}</button>
+      <div class="who"><div class="eyebrow">Charakter</div><h1>${esc(S.character.name)}</h1>
+        <div class="rankline"><span class="chip gold">${esc(title)}</span><span class="chip">Klasse ${esc(cls[1])}</span></div></div>
+    </div>
+    <div class="lvlrow"><div class="bignum num"><small>LVL</small>${Math.floor(L)}</div>
+      <div class="lvlmeta"><div class="small muted num">${pct(frac(L))} bis Level ${Math.floor(L) + 1}</div>${bar(frac(L))}
+      <div class="small muted">${nr ? `Nächster Rang: <b>${esc(nr[1])}</b> ab Level ${nr[0]}` : "Höchster Rang erreicht"}</div></div></div>
+    <div class="stats">
+      <div class="stat"><b class="num">${fmt(wxp)}</b><span>XP diese Woche</span></div>
+      <div class="stat"><b class="num">${wTasks}</b><span>Einträge Woche</span></div>
+      <div class="stat"><b class="num">${today}</b><span>heute erledigt</span></div>
+    </div>
+    <div class="quote">„${esc(cls[2])}“</div>
+  </div>`;
+  // Säulenhalle
+  const roots = m.roots;
+  if (roots.length) {
+    const H = 150, maxL = Math.max(100, ...roots.map(r => m.info[r.id].level));
+    const y = l => (l / maxL) * H;
+    h += `<section><div class="sechead"><h2>Säulenhalle</h2><button class="link" data-act="addnode" data-parent="">+ Säule</button></div>
+      <div class="hall"><div class="hall-stage">
+        <div class="hall-grid" style="bottom:${(y(100) + 7).toFixed(0)}px"><span>100</span></div>
+        <div class="hall-grid" style="bottom:${(y(50) + 7).toFixed(0)}px"><span>50</span></div>
+        ${roots.map(r => { const i = m.info[r.id]; return `<button class="col${(+r.weight || 0) === 0 ? " zero" : ""}" style="--pc:var(--p${r.color || 7})" data-act="open" data-id="${esc(r.id)}" aria-label="${esc(r.name)}, Level ${Math.floor(i.level)}"><span class="lv num">${Math.floor(i.level)}</span><span class="cap"></span><span class="shaft" style="height:${y(i.level).toFixed(0)}px"></span></button>`; }).join("")}
+      </div><div class="stylobate"></div>
+      <div class="hall-names">${roots.map(r => `<div>${esc(r.name)}<em>${pct(m.info[r.id].share).replace(",0", "")}</em></div>`).join("")}</div></div></section>`;
+  }
+  h += `<section><div class="sechead"><h2>Säulen</h2><span class="small muted">Gewicht am Charakter</span></div><div class="list">`;
+  h += roots.length ? roots.map(r => nodeRow(r.id)).join("") : `<div class="empty">Noch keine Säulen. Lege deine erste Säule an, z. B. „Kraft“ oder „Freiheit“.<br><br><button class="btn primary" data-act="addnode" data-parent="">Säule anlegen</button></div>`;
+  h += `</div></section>`;
+  return h;
+}
+
+function nodeRow(id) {
+  const n = S.nodes[id], i = model().info[id];
+  const extra = i.group ? `${i.children.length} ${i.depth === 0 ? "Attribute" : "Einträge"}` : n.kind === "wert" ? `Wert ${fmtAmt(n.cur)} ${esc(n.unit || "")} · Ziel ${fmtAmt(n.goal)}` : n.kind === "quest" ? `${pct(i.quest)} erfüllt` : `${fmt(n.xp)} XP`;
+  return `<button class="row" data-act="open" data-id="${esc(id)}" style="--pc:${colorOf(id)}"><span class="swatch"></span>
+    <span class="main"><span class="title">${esc(n.name)}</span><span class="sub"><span class="tag${!i.group && (n.kind || "xp") === "xp" ? " xp" : ""}">${esc(typeLabel(n, i))}</span>${pct(i.share)} · ${extra}</span>
+    ${n.week ? `<span class="sub num">Woche ${fmt(i.week)} / ${fmt(n.week)} XP</span>${bar(i.week / n.week, "thin")}` : bar(frac(i.level), "thin")}</span>
+    <span class="lvbox"><b class="num">${Math.floor(i.level)}</b><span>Level</span></span></button>`;
+}
+
+function crumbs(id) {
+  const i = model().info[id];
+  return `<div class="crumbs"><button data-act="home">Charakter</button>${i.path.map(p => `<span>›</span><button data-act="open" data-id="${esc(p)}" data-replace="1">${esc(S.nodes[p].name)}</button>`).join("")}</div>`;
+}
+
+function viewNode(id) {
+  const n = S.nodes[id], m = model(), i = m.info[id], L = i.level;
+  let h = topbar(`<button class="iconbtn" data-act="back" aria-label="Zurück">${ICON.back}</button>`);
+  h += crumbs(id);
+  h += `<div class="dhead" style="--pc:${colorOf(id)}">
+    <div class="dhead-top"><div style="min-width:0"><div class="eyebrow">${esc(typeLabel(n, i))} · ${pct(i.share)} von ${esc(i.path.length ? S.nodes[i.path[i.path.length - 1]].name : "Charakter")}</div><h2>${esc(n.name)}</h2></div>
+      <button class="iconbtn" data-act="editnode" data-id="${esc(id)}" aria-label="Bearbeiten">${ICON.edit}</button></div>
+    <div class="lvlrow"><div class="bignum num"><small>LVL</small>${Math.floor(L)}</div><div class="lvlmeta">`;
+  if (!i.group && (n.kind || "xp") === "xp") {
+    const nxt = xpForLevel(Math.floor(L) + 1), cur = xpForLevel(Math.floor(L));
+    h += `<div class="small muted num">${fmt(n.xp)} XP · noch ${fmt(nxt - (n.xp || 0))} bis Level ${Math.floor(L) + 1}</div>${bar(((n.xp || 0) - cur) / (nxt - cur))}`;
+  } else h += `<div class="small muted num">${pct(frac(L))} bis Level ${Math.floor(L) + 1}</div>${bar(frac(L))}`;
+  h += `</div></div>`;
+  if (n.week) h += `<div><div class="small muted num">Wochenziel: ${fmt(i.week)} / ${fmt(n.week)} XP${i.group ? " (gewichtet)" : ""}</div>${bar(i.week / n.week, "thin")}</div>`;
+  if (n.desc) h += `<div class="desc">${esc(n.desc)}</div>`;
+  h += `</div>`;
+
+  if (i.group) {
+    const tw = (m.kids[id] || []).reduce((s, c) => s + (+c.weight || 0), 0);
+    h += `<section><div class="sechead"><h3>Teil-Eigenschaften</h3><button class="link" data-act="addnode" data-parent="${esc(id)}">+ Hinzufügen</button></div>`;
+    if (S.settings.normalize === false && Math.abs(tw - 100) > 0.5) h += `<p class="small" style="color:var(--warn)">Die Gewichte ergeben ${fmt1(tw)} % statt 100 %.</p>`;
+    h += `<div class="list">${i.children.map(nodeRow).join("")}</div></section>`;
+  } else if (n.kind === "wert") {
+    h += `<section><div class="sechead"><h3>Messwert</h3></div><div class="hero" style="gap:12px">
+      <div class="kv"><div class="stat"><b class="num">${fmtAmt(n.cur)}</b><span>Aktuell ${esc(n.unit || "")}</span></div><div class="stat"><b class="num">${fmtAmt(n.ref)}</b><span>Referenz = Lvl 30</span></div><div class="stat"><b class="num">${fmtAmt(n.goal)}</b><span>Ziel = Lvl 100</span></div></div>
+      ${sparkline(n.hist || [])}
+      <form class="stepper" data-form="value" data-id="${esc(id)}"><input class="input num" id="val-${esc(id)}" inputmode="decimal" placeholder="Neuer Wert" aria-label="Neuer Messwert"><button class="btn primary" style="width:auto;font-size:15px" type="submit">Eintragen</button></form>
+      <div class="small muted">${n.goal < n.ref ? "Niedriger ist besser (z. B. Zeit)." : "Höher ist besser."} Level = 30 + 70 × Fortschritt von Referenz zu Ziel.</div></div></section>`;
+  } else if (n.kind === "quest") {
+    h += questBlock(n, true);
+  } else {
+    const linked = Object.values(S.tasks).filter(t => t.links.some(l => l.node === id));
+    if (n.decay && n.decay.rate > 0 && S.settings.decay !== false) h += `<p class="small muted">Verfall: ${fmt1(n.decay.rate * 100)} % ${n.decay.mode === "rel" ? "des Stands" : "von 1 Mio. XP"} pro Monat${n.decay.mode === "rel" ? "" : ` (≈ ${fmt(n.decay.rate * MAX_XP / MONTH_DAYS)} XP pro Tag)`}.</p>`;
+    h += `<section><div class="sechead"><h3>Aufgaben, die hier XP geben</h3><button class="link" data-act="newtask" data-node="${esc(id)}">+ Aufgabe</button></div><div class="list">`;
+    h += linked.length ? linked.map(t => { const l = t.links.find(l => l.node === id); return taskRow(t, `${fmtAmt(l.xp)} XP pro ${esc(t.unit || "Einheit")} · ${pct(l.xp * l.units / MAX_XP)} Anteil`); }).join("") : `<div class="empty">Noch keine Aufgabe verknüpft. Verknüpfe eine Aufgabe, damit dieser Skill durch Erledigen wächst.</div>`;
+    h += `</div></section>`;
+  }
+  return h;
+}
+
+function sparkline(hist) {
+  if (hist.length < 2) return `<div class="small muted">Verlauf erscheint ab dem zweiten Messwert.</div>`;
+  const W = 300, H = 56, xs = hist.map(p => p[0]), ys = hist.map(p => p[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const px = t => 4 + (x1 > x0 ? (t - x0) / (x1 - x0) : 0.5) * (W - 8), py = v => H - 6 - (y1 > y0 ? (v - y0) / (y1 - y0) : 0.5) * (H - 12);
+  const pts = hist.map(p => `${px(p[0]).toFixed(1)},${py(p[1]).toFixed(1)}`).join(" ");
+  const last = hist[hist.length - 1];
+  return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Verlauf der Messwerte"><polyline points="${pts}" fill="none" stroke="var(--gold)" stroke-width="2" vector-effect="non-scaling-stroke"/><circle cx="${px(last[0])}" cy="${py(last[1])}" r="3.5" fill="var(--gold)"/></svg>`;
+}
+
+function questBlock(n, detail) {
+  const q = questProgress(n), reqs = n.reqs || [];
+  let h = `<section><div class="sechead"><h3>${detail ? "Anforderungen" : esc(n.name)}</h3>${detail ? `<button class="link" data-act="editnode" data-id="${esc(n.id)}">Bearbeiten</button>` : `<button class="link" data-act="open" data-id="${esc(n.id)}" data-tab="held">Öffnen</button>`}</div><div class="hero" style="gap:10px">`;
+  h += `<div class="small muted">${n.start || n.end ? `Zeitraum ${n.start ? fmtDate(n.start) : "…"} – ${n.end ? fmtDate(n.end) : "offen"} · ` : ""}${pct(q)} erfüllt${!detail ? " · " + esc(nodePath(n.id)) : ""}</div>${bar(q)}`;
+  h += reqs.length ? reqs.map(r => { const t = S.tasks[r.task]; return `<div style="display:grid;gap:4px"><div style="display:flex;justify-content:space-between;gap:8px;font-size:14px"><span style="min-width:0;overflow-wrap:anywhere">${esc(t ? t.name : "Gelöschte Aufgabe")}</span><span class="num muted" style="flex:none">${fmtAmt(r.done || 0)} / ${fmtAmt(r.target)} ${esc(t?.unit || "")}</span></div>${bar((r.done || 0) / r.target, "thin")}</div>`; }).join("") : `<div class="small muted">Noch keine Anforderungen. Füge über „Bearbeiten“ Aufgaben mit Zielmenge hinzu.</div>`;
+  return h + `</div></section>`;
+}

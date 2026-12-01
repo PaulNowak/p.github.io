@@ -1,0 +1,180 @@
+/* Einstellungen */
+function openSettings() {
+  const L = model().level;
+  let h = sheetHead("Einstellungen", "Charakter & Daten");
+  h += `<form data-form="settings" style="display:grid;gap:14px">
+    <div class="field"><label for="st-name">Name</label><input class="input" id="st-name" value="${esc(S.character.name)}"></div>
+    <div class="grid2"><div class="field"><label for="st-title">Titel</label><input class="input" id="st-title" value="${esc(S.character.title || "")}" placeholder="${esc(rankFor(L)[1])} (automatisch)"></div>
+      <div class="field"><label for="st-start">Startdatum</label><input class="input" type="date" id="st-start" value="${esc(S.character.startDate || "")}"></div></div>
+    <div class="btnrow"><button type="button" class="btn" data-act="avatar">Profilbild wählen</button>${AVATAR ? `<button type="button" class="btn" data-act="rmavatar">Profilbild entfernen</button>` : ""}</div>
+    <label class="switch"><span><b>Gewichte automatisch normieren</b><br><span class="small muted">Gewichte werden je Ebene auf 100 % umgerechnet. Aus: Level = Summe aus Level × Gewicht % wie in der Tabelle.</span></span><input type="checkbox" id="st-norm" ${S.settings.normalize !== false ? "checked" : ""}></label>
+    <label class="switch"><span><b>Verfall aktiv</b><br><span class="small muted">Skills mit Verfall verlieren täglich anteilig XP.</span></span><input type="checkbox" id="st-decay" ${S.settings.decay !== false ? "checked" : ""}></label>
+    <div class="field"><span class="lbl">Darstellung</span><div class="seg" role="group">${[["system", "System"], ["light", "Hell"], ["dark", "Dunkel"]].map(([k, v]) => `<button type="button" data-act="theme" data-theme="${k}" aria-pressed="${(S.settings.theme || "system") === k}">${v}</button>`).join("")}</div></div>
+    <button class="btn primary" type="submit">Speichern</button>
+  </form>
+  <div style="display:grid;gap:8px"><h3>Backup</h3><p class="small muted" style="margin:0">Alle Daten liegen nur auf diesem Gerät. Sichere sie regelmäßig als Datei, z. B. vor einem Handywechsel.</p>
+    <div class="btnrow"><button class="btn" data-act="export">Backup speichern</button><label class="btn" for="st-file" style="cursor:pointer">Backup laden</label><input type="file" id="st-file" accept="application/json,.json" hidden></div>
+    <p class="small muted" style="margin:0" id="st-persist"></p></div>
+  <div style="display:grid;gap:8px"><h3>Ränge & Klassen</h3>
+    <div class="small" style="display:grid;grid-template-columns:auto 1fr;gap:2px 12px">${S.ranks.map(r => `<span class="num muted">ab ${r[0]}</span><span${rankFor(L) === r ? ' style="font-weight:800;color:var(--gold)"' : ""}>${esc(r[1])}</span>`).join("")}</div>
+    <div class="small muted">Klassen: ${S.classes.map(c => `${esc(c[1])} bis ${c[0] >= 1000 ? "∞" : c[0]}`).join(" · ")}</div></div>
+  <p class="small muted" style="margin:0">Grind Version ${APP_VERSION} · <button class="link" data-act="checkupdate">Nach Update suchen</button></p>
+  <div style="display:grid;gap:8px"><h3>Zurücksetzen</h3><button class="btn danger" data-act="wipe">Alle Daten auf diesem Gerät löschen</button></div>`;
+  openSheet(h, { kind: "settings" });
+  if (navigator.storage && navigator.storage.persisted) navigator.storage.persisted().then(p => { const el = $("#st-persist"); if (el) el.textContent = p ? "Der Browser hat dauerhaften Speicher zugesagt." : "Tipp: Als App zum Startbildschirm hinzugefügt, wird der Speicher seltener vom Browser aufgeräumt."; }).catch(() => {});
+}
+function applyTheme() { const t = S?.settings?.theme || "system"; if (t === "system") document.documentElement.removeAttribute("data-theme"); else document.documentElement.setAttribute("data-theme", t); }
+
+/* Toast + Level-up */
+let toastTimer = null;
+function toast(html, undoId) {
+  let el = $("#toast"); if (el) el.remove();
+  el = document.createElement("div"); el.className = "toast"; el.id = "toast"; el.setAttribute("role", "status");
+  el.innerHTML = `<span>${html}</span>${undoId ? `<button data-act="undo" data-id="${esc(undoId)}">Rückgängig</button>` : ""}`;
+  document.body.appendChild(el);
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.remove(), undoId ? 5000 : 2600);
+}
+function showLevelUp(ups) {
+  const top = ups[0], rest = ups.slice(1, 5);
+  const el = document.createElement("div"); el.className = "levelup"; el.id = "levelup";
+  el.innerHTML = `<div class="card"><div class="eyebrow">Level up</div><div class="bignum num">${top.level}</div><h2>${esc(top.name)}</h2>${rest.length ? `<p class="small muted" style="margin:10px 0 0">${rest.map(u => `${esc(u.name)} → ${u.level}`).join("<br>")}</p>` : ""}<button class="btn gold block" style="margin-top:16px" data-act="closelevel">Weiter</button></div>`;
+  el.addEventListener("click", e => { if (e.target === el) el.remove(); });
+  document.body.appendChild(el);
+  if (navigator.vibrate) try { navigator.vibrate([30, 40, 60]); } catch (e) {}
+}
+
+/* Profilbild verkleinern (320 px, JPEG) */
+function readAvatar(file) {
+  const fr = new FileReader();
+  fr.onload = () => { const img = new Image(); img.onload = () => {
+    const s = Math.min(img.width, img.height), c = document.createElement("canvas"); c.width = c.height = 320;
+    c.getContext("2d").drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, 320, 320);
+    AVATAR = c.toDataURL("image/jpeg", 0.85); saveAvatar(); closeSheet(); render(); toast("Profilbild gespeichert"); };
+    img.onerror = () => toast("Dieses Bildformat kann der Browser nicht lesen. Versuche JPG oder PNG.");
+    img.src = fr.result; };
+  fr.readAsDataURL(file);
+}
+
+/* Backup speichern / laden */
+async function exportBackup() {
+  const name = `grind-backup-${toDateInput(Date.now())}.json`;
+  const blob = new Blob([JSON.stringify(backupData())], { type: "application/json" });
+  try {
+    const file = new File([blob], name, { type: "application/json" });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: "Grind Backup" }); return; }
+  } catch (e) { if (e && e.name === "AbortError") return; }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  toast("Backup gespeichert");
+}
+function importFile(file) {
+  const fr = new FileReader();
+  fr.onload = () => {
+    try { restoreBackup(JSON.parse(fr.result)); closeSheet(); UI.stack = []; UI.tab = "held"; applyTheme(); render(); toast("Daten geladen"); }
+    catch (e) { toast(esc(e.message || "Die Datei konnte nicht gelesen werden.")); }
+  };
+  fr.readAsText(file);
+}
+
+/* Zweistufige Bestätigung */
+function armed(btn, label) { if (btn.dataset.armed) return true; btn.dataset.armed = "1"; btn.textContent = label; setTimeout(() => { if (btn.isConnected) { delete btn.dataset.armed; } }, 4000); return false; }
+
+/* ========== Ereignisse ========== */
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-act]"); if (!b) return;
+  const a = b.dataset.act, id = b.dataset.id;
+  switch (a) {
+    case "tab": UI.tab = b.dataset.tab; if (UI.tab === "held" && b.closest("#tabs")) UI.stack = []; render(); window.scrollTo(0, 0); break;
+    case "open": if (b.dataset.tab) UI.tab = "held"; if (b.dataset.replace) { const i = UI.stack.indexOf(id); UI.stack = i >= 0 ? UI.stack.slice(0, i + 1) : [id]; } else UI.stack.push(id); render(); window.scrollTo(0, 0); break;
+    case "back": UI.stack.pop(); render(); window.scrollTo(0, 0); break;
+    case "home": UI.stack = []; render(); break;
+    case "settings": openSettings(); break;
+    case "close": closeSheet(); break;
+    case "closelevel": $("#levelup")?.remove(); break;
+    case "avatar": $("#avatar-file").click(); break;
+    case "rmavatar": AVATAR = null; saveAvatar(); closeSheet(); render(); break;
+    case "quick": { const t = S.tasks[id]; afterLog(logTask(id, t.step || 1)); break; }
+    case "logsheet": openLogSheet(id); break;
+    case "step": { const t = S.tasks[sheetCtx.id], inp = $("#log-amt"); const v = Math.max(0, (parseNum(inp.value) || 0) + (+b.dataset.d) * (t.step || 1)); inp.value = fmtAmt(v); updateLogPreview(); break; }
+    case "undo": if (undoEntry(id)) { $("#toast")?.remove(); render(); toast("Rückgängig gemacht"); } break;
+    case "more": UI.logLimit += 100; render(); break;
+    case "cat": UI.cat = b.dataset.cat; UI.q = ""; render(); break;
+    case "toggledone": UI.showDone = !UI.showDone; render(); break;
+    case "newtask": openTaskEditor(null, b.dataset.node); break;
+    case "edittask": openTaskEditor(id); break;
+    case "editnode": openNodeEditor(id); break;
+    case "addnode": openNodeEditor(null, { parent: b.dataset.parent || null, weight: b.dataset.parent ? 10 : 15 }); break;
+    case "newquest": { const firstAttr = Object.values(S.nodes).find(n => n.parent && !S.nodes[n.parent]?.parent); openNodeEditor(null, { parent: firstAttr ? firstAttr.id : null, kind: "quest", weight: 10, reqs: [] }); break; }
+    case "kind": { const k = b.dataset.kind; $("#ne-kind").value = k; b.parentElement.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); ["xp", "wert", "quest"].forEach(x => $("#ne-k-" + x).hidden = x !== k); break; }
+    case "pickcolor": document.querySelectorAll('[data-act="pickcolor"]').forEach(x => x.style.outline = x === b ? "3px solid var(--ink)" : "none"); break;
+    case "addreq": { const first = Object.keys(S.tasks)[0]; $("#ne-reqs").insertAdjacentHTML("beforeend", reqRow({ task: first, target: null, done: 0 })); break; }
+    case "addlink": { const leaf = Object.values(S.nodes).find(isXpLeaf); $("#te-links").insertAdjacentHTML("beforeend", linkRow({ node: leaf?.id, xp: 0, units: 0 })); updateLinkHint(); break; }
+    case "rmrow": b.parentElement.remove(); updateLinkHint(); break;
+    case "delnode": { const cnt = descendants(id).length; if (!armed(b, cnt ? `Mit ${cnt} Unterpunkten löschen?` : "Wirklich löschen?")) return; deleteNode(id); closeSheet(); UI.stack = UI.stack.filter(x => S.nodes[x]); render(); toast("Gelöscht"); break; }
+    case "deltask": if (!armed(b, "Wirklich löschen?")) return; deleteTask(id); closeSheet(); render(); toast("Aufgabe gelöscht"); break;
+    case "theme": S.settings.theme = b.dataset.theme; b.parentElement.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); applyTheme(); saveState(); break;
+    case "export": exportBackup(); break;
+    case "reloadapp": location.reload(); break;
+    case "checkupdate": checkUpdate(true); break;
+    case "wipe": if (!armed(b, "Wirklich alles löschen? Nochmal tippen.")) return; for (const k of store.keys()) if (k.startsWith("grind.")) store.del(k); S = null; LOGS = {}; AVATAR = null; closeSheet(); render(); break;
+  }
+});
+document.addEventListener("submit", e => {
+  const f = e.target.closest("form[data-form]"); if (!f) return;
+  e.preventDefault();
+  const k = f.dataset.form;
+  if (k === "log") { const a = parseNum($("#log-amt").value), tv = $("#log-time").value; const t = tv ? new Date(tv).getTime() : Date.now(); if (!(a > 0)) { toast("Bitte gib eine Menge größer als 0 ein."); return; } const res = logTask(sheetCtx.id, a, Math.min(t, Date.now())); closeSheet(); afterLog(res); }
+  else if (k === "value") { const v = parseNum($("#val-" + f.dataset.id).value); if (!isFinite(v)) { toast("Bitte gib eine Zahl ein."); return; } afterLog(setValue(f.dataset.id, v)); }
+  else if (k === "node") saveNodeForm();
+  else if (k === "task") saveTaskForm();
+  else if (k === "settings") { S.character.name = $("#st-name").value.trim() || S.character.name; S.character.title = $("#st-title").value.trim(); S.character.startDate = $("#st-start").value; S.settings.normalize = $("#st-norm").checked; S.settings.decay = $("#st-decay").checked; saveState(); closeSheet(); render(); toast("Gespeichert"); }
+  else if (k === "newchar") { const n = $("#ob-name").value.trim(); if (!n) return; S = emptyState(n); saveState(); render(); }
+});
+document.addEventListener("input", e => {
+  if (e.target.id === "q") { UI.q = e.target.value; const pos = e.target.selectionStart; render(); const q = $("#q"); q.focus(); try { q.setSelectionRange(pos, pos); } catch (x) {} }
+  else if (e.target.id === "log-amt") updateLogPreview();
+  else if (e.target.closest && e.target.closest("#te-links") || e.target.id === "te-unit") updateLinkHint();
+});
+document.addEventListener("change", e => {
+  const t = e.target;
+  if (t.id === "avatar-file" && t.files[0]) { readAvatar(t.files[0]); t.value = ""; }
+  else if ((t.id === "ob-file" || t.id === "st-file") && t.files[0]) { importFile(t.files[0]); t.value = ""; }
+  else if (t.closest && t.closest("#te-links")) updateLinkHint();
+  else if (t.id === "te-tag") $("#te-newtag").closest(".field").style.opacity = t.value === "__new" ? "1" : ".6";
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape") { if ($("#levelup")) $("#levelup").remove(); else closeSheet(); } });
+
+/* ========== Start ========== */
+function boot() {
+  loadAll();
+  try { const u = JSON.parse(localStorage.getItem(KEY_UI) || "null"); if (u) { UI.tab = u.tab || "held"; UI.stack = Array.isArray(u.stack) ? u.stack : []; UI.cat = u.cat || "prio"; } } catch (e) {}
+  applyTheme();
+  let lost = 0;
+  if (S) lost = applyDecay();
+  render();
+  if (lost >= 1) toast(`Verfall seit dem letzten Öffnen: −${fmt(lost)} XP`);
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  setupUpdates();
+}
+
+/* Updates: neue Version erkennen und anbieten */
+let swReg = null;
+function showUpdateBar() {
+  if ($("#updbar")) return;
+  const el = document.createElement("div"); el.className = "updbar"; el.id = "updbar"; el.setAttribute("role", "status");
+  el.innerHTML = `<span>Neue Version von Grind ist da.</span><button data-act="reloadapp">Neu laden</button>`;
+  document.body.appendChild(el);
+}
+function setupUpdates() {
+  if (!("serviceWorker" in navigator) || !/^https?:$/.test(location.protocol)) return;
+  const hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (hadController) showUpdateBar(); });
+  navigator.serviceWorker.register("sw.js").then(reg => { swReg = reg; }).catch(() => {});
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkUpdate(false); });
+}
+function checkUpdate(manual) {
+  if (!swReg) { if (manual) toast("Updates gibt es nur in der installierten App."); return; }
+  if (!navigator.onLine) { if (manual) toast("Offline. Für Updates brauchst du kurz Internet."); return; }
+  swReg.update().then(() => { if (manual && !swReg.installing && !swReg.waiting) toast(`Du hast die neueste Version (${APP_VERSION}).`); }).catch(() => { if (manual) toast("Update-Suche fehlgeschlagen. Versuche es später noch einmal."); });
+}
+boot();

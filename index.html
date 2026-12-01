@@ -1,0 +1,1089 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Grind</title>
+<meta name="theme-color" content="#E9ECEF" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0F1318" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Grind">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon-192.png">
+<style>
+/* Layout: Charakterbogen auf Kalkstein — Porträt oben, die Säulenhalle als Herzstück, darunter die Stufen der Eigenschaften. */
+:root{
+  --bg:#E9ECEF; --surface:#F6F7F9; --raised:#FFFFFF; --ink:#17202B; --muted:#5B6675; --line:#D2D8DF;
+  --gold:#9C620F; --gold-soft:#F2E4C8; --ok:#2F7D52; --warn:#B4541E; --scrim:rgba(14,18,24,.45);
+  --p1:#B8432F; --p2:#C27A1A; --p3:#2F8A5B; --p4:#2D63B8; --p5:#1F8796; --p6:#7A4FB5; --p7:#6B7480; --p8:#B23C7A;
+  --f-display:"Avenir Next Condensed","Bahnschrift","Roboto Condensed",sans-serif-condensed,"Arial Narrow",system-ui,sans-serif;
+  --f-body:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;
+  --r-s:8px; --r-m:14px; --tab-h:64px;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0F1318; --surface:#161B22; --raised:#1D242D; --ink:#E6EAF0; --muted:#95A1AF; --line:#2A323D;
+  --gold:#E3AE4A; --gold-soft:#3A2D14; --ok:#5DBE8B; --warn:#E89260; --scrim:rgba(0,0,0,.6);
+  --p1:#E07A63; --p2:#E7A54C; --p3:#5DBE8B; --p4:#6E9CE8; --p5:#4FC2CF; --p6:#A988DD; --p7:#8D97A3; --p8:#E07AB0;
+  color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0F1318; --surface:#161B22; --raised:#1D242D; --ink:#E6EAF0; --muted:#95A1AF; --line:#2A323D;
+  --gold:#E3AE4A; --gold-soft:#3A2D14; --ok:#5DBE8B; --warn:#E89260; --scrim:rgba(0,0,0,.6);
+  --p1:#E07A63; --p2:#E7A54C; --p3:#5DBE8B; --p4:#6E9CE8; --p5:#4FC2CF; --p6:#A988DD; --p7:#8D97A3; --p8:#E07AB0;
+  color-scheme:dark}
+*{box-sizing:border-box}
+html,body{background:var(--bg);margin:0}
+img{max-width:100%}
+[hidden]{display:none!important}
+body{color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.45;-webkit-tap-highlight-color:transparent}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.num{font-variant-numeric:tabular-nums}
+.wrap{max-width:600px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:calc(8px + env(safe-area-inset-top,0px)) calc(var(--tab-h) + 28px + env(safe-area-inset-bottom,0px))}
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-block:6px 10px}
+.brand{font-family:var(--f-display);font-weight:800;font-size:26px;letter-spacing:.06em;text-transform:uppercase;line-height:1}
+.status{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--ok)}
+.dot.saving{background:var(--gold)} .dot.local{background:var(--p7)} .dot.err{background:var(--warn)}
+.iconbtn{display:inline-grid;place-items:center;width:40px;height:40px;border-radius:12px;border:1px solid var(--line);background:var(--raised)}
+.iconbtn svg{width:20px;height:20px}
+h1,h2,h3{font-family:var(--f-display);font-weight:700;line-height:1.05;margin:0;text-wrap:balance}
+h2{font-size:24px;letter-spacing:.02em}
+h3{font-size:19px;letter-spacing:.02em}
+.eyebrow{font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.muted{color:var(--muted)}
+.small{font-size:13px}
+section{margin-top:22px}
+.sechead{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:10px}
+.link{background:none;border:0;padding:4px 0;color:var(--gold);font-weight:700;font-size:14px}
+
+/* Hero */
+.hero{background:var(--raised);border:1px solid var(--line);border-radius:20px;padding:18px;display:grid;gap:16px}
+.hero-top{display:flex;gap:14px;align-items:center}
+.avatar{flex:none;width:84px;height:84px;border-radius:22px;border:2px solid var(--gold);background:var(--gold-soft);overflow:hidden;display:grid;place-items:center;padding:0}
+.avatar img{width:100%;height:100%;object-fit:cover;display:block}
+.avatar span{font-family:var(--f-display);font-weight:800;font-size:34px;color:var(--gold)}
+.who{min-width:0}
+.who h1{font-size:30px;overflow-wrap:anywhere}
+.rankline{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}
+.chip{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:700;border:1px solid var(--line);background:var(--surface);white-space:nowrap}
+.chip.gold{background:var(--gold-soft);border-color:transparent;color:var(--gold)}
+.lvlrow{display:flex;align-items:flex-end;gap:14px}
+.bignum{font-family:var(--f-display);font-weight:800;font-size:76px;line-height:.82;letter-spacing:-.01em}
+.bignum small{font-size:22px;letter-spacing:.08em;margin-right:4px;color:var(--muted)}
+.lvlmeta{flex:1;min-width:0;display:grid;gap:6px;padding-bottom:4px}
+.bar{height:8px;border-radius:999px;background:var(--surface);border:1px solid var(--line);overflow:hidden}
+.bar>i{display:block;height:100%;background:var(--gold);border-radius:999px;transition:width .4s ease}
+.bar.thin{height:5px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.stat{background:var(--surface);border-radius:var(--r-s);padding:8px 10px;min-width:0}
+.stat b{display:block;font-family:var(--f-display);font-size:22px;font-weight:700;line-height:1.1}
+.stat span{font-size:11px;color:var(--muted)}
+.quote{font-size:13px;color:var(--muted);border-left:2px solid var(--gold);padding-left:10px}
+
+/* Säulenhalle */
+.hall{background:var(--raised);border:1px solid var(--line);border-radius:20px;padding:14px 10px 12px}
+.hall-stage{position:relative;height:200px;display:flex;align-items:flex-end;gap:6px;padding:0 4px 0 24px}
+.hall-grid{position:absolute;left:0;right:4px;border-top:1px dashed var(--line);font-size:10px;color:var(--muted)}
+.hall-grid span{position:absolute;left:0;top:-7px;background:var(--raised);padding-right:3px}
+.col{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;background:none;border:0;padding:0;position:relative;z-index:1;color:inherit}
+.col .lv{font-family:var(--f-display);font-weight:800;font-size:20px;line-height:1;margin-bottom:4px}
+.col .cap{width:86%;max-width:46px;height:7px;border-radius:3px 3px 1px 1px;background:var(--pc)}
+.col .shaft{width:64%;max-width:34px;background:repeating-linear-gradient(90deg,var(--pc) 0 22%,color-mix(in srgb,var(--pc) 72%,var(--raised)) 22% 33%);border-radius:1px;transition:height .5s ease}
+.col.zero .shaft,.col.zero .cap{opacity:.38}
+.col.zero .lv{color:var(--muted)}
+.stylobate{height:8px;margin:0 4px 0 24px;border-radius:2px;background:var(--line)}
+.hall-names{display:flex;gap:6px;padding:6px 4px 0 24px}
+.hall-names div{flex:1;min-width:0;text-align:center;font-size:10.5px;line-height:1.2;font-weight:700;hyphens:auto;-webkit-hyphens:auto;overflow-wrap:break-word}
+.hall-names em{display:block;font-style:normal;font-weight:500;color:var(--muted);margin-top:2px}
+
+/* Lists */
+.list{display:grid;gap:8px}
+.row{display:flex;align-items:center;gap:12px;background:var(--raised);border:1px solid var(--line);border-radius:var(--r-m);padding:12px;text-align:left;width:100%;color:inherit}
+.row .main{flex:1;min-width:0}
+.row .title{font-weight:700;overflow-wrap:anywhere}
+.row .sub{font-size:12px;color:var(--muted);margin-top:2px;overflow-wrap:anywhere}
+.row .lvbox{flex:none;text-align:right;min-width:52px}
+.row .lvbox b{font-family:var(--f-display);font-size:26px;font-weight:800;line-height:1}
+.row .lvbox span{display:block;font-size:10px;color:var(--muted);letter-spacing:.08em;text-transform:uppercase}
+.swatch{flex:none;width:6px;align-self:stretch;border-radius:3px;background:var(--pc,var(--line))}
+.tag{display:inline-block;font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;padding:2px 6px;border-radius:5px;background:var(--surface);color:var(--muted);margin-right:4px}
+.tag.xp{color:var(--gold);background:var(--gold-soft)}
+.empty{border:1px dashed var(--line);border-radius:var(--r-m);padding:18px;text-align:center;color:var(--muted);font-size:14px}
+
+/* Detail */
+.crumbs{display:flex;flex-wrap:wrap;gap:4px;align-items:center;font-size:12px;color:var(--muted);margin-bottom:8px}
+.crumbs button{background:none;border:0;padding:2px 0;color:var(--muted);font-weight:600;text-decoration:underline;text-underline-offset:2px}
+.dhead{background:var(--raised);border:1px solid var(--line);border-radius:20px;padding:16px;display:grid;gap:12px;border-top:5px solid var(--pc,var(--gold))}
+.dhead-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.dhead h2{font-size:30px;overflow-wrap:anywhere}
+.kv{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.desc{font-size:14px;color:var(--muted);white-space:pre-line}
+.spark{width:100%;height:56px;display:block}
+
+/* Tasks */
+.searchbar{display:flex;gap:8px;position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);padding-block:6px}
+.input{width:100%;min-width:0;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--raised)}
+textarea.input{min-height:72px;resize:vertical}
+.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;margin-top:6px;scrollbar-width:none}
+.chips button{flex:none;padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:var(--raised);font-size:13px;font-weight:600}
+.chips button[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.task{display:flex;align-items:center;gap:10px;background:var(--raised);border:1px solid var(--line);border-radius:var(--r-m);padding:10px 10px 10px 12px}
+.task .main{flex:1;min-width:0;background:none;border:0;padding:0;text-align:left;color:inherit}
+.task .title{font-weight:700;overflow-wrap:anywhere}
+.task .sub{font-size:12px;color:var(--muted);margin-top:2px}
+.task.done{opacity:.6}
+.plus{flex:none;width:44px;height:44px;border-radius:12px;border:0;background:var(--ink);color:var(--bg);display:grid;place-items:center}
+.plus svg{width:22px;height:22px}
+.plus:disabled{background:var(--line);color:var(--muted);cursor:default}
+.star{color:var(--gold)}
+.xpchip{font-weight:700;color:var(--gold)}
+
+/* Buttons */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:11px 16px;border-radius:12px;border:1px solid var(--line);background:var(--raised);font-weight:700}
+.btn.primary{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn.gold{background:var(--gold);color:var(--raised);border-color:var(--gold)}
+.btn.danger{color:var(--warn);border-color:var(--warn);background:transparent}
+.btn.block{width:100%}
+.btnrow{display:flex;flex-wrap:wrap;gap:8px}
+
+/* Sheet */
+.scrim{position:fixed;inset:0;background:var(--scrim);z-index:40;display:flex;align-items:flex-end;justify-content:center}
+.sheet{width:100%;max-width:600px;max-height:92vh;overflow:auto;background:var(--surface);border-radius:20px 20px 0 0;padding:18px max(16px,env(safe-area-inset-right,0px)) calc(20px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));display:grid;gap:14px;animation:up .22s ease}
+@keyframes up{from{transform:translateY(30px);opacity:.4}to{transform:none;opacity:1}}
+.sheet-head{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.field{display:grid;gap:5px;align-content:start}
+.field label,.field .lbl{font-size:12px;font-weight:700;color:var(--muted)}
+.field .hint{font-size:12px;color:var(--muted)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stepper{display:flex;align-items:stretch;gap:8px}
+.stepper button{flex:none;width:52px;border-radius:12px;border:1px solid var(--line);background:var(--raised);font-size:22px;font-weight:700}
+.stepper input{text-align:center;font-family:var(--f-display);font-size:26px;font-weight:700}
+.stepper input::placeholder{font-size:17px;font-family:var(--f-body);font-weight:500}
+.preview{background:var(--raised);border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:grid;gap:4px;font-size:13px}
+.preview div{display:flex;justify-content:space-between;gap:10px}
+.linkrow{display:grid;grid-template-columns:1fr 74px 92px 36px;gap:6px;align-items:center}
+.linkrow .x{width:36px;height:40px;border-radius:10px;border:1px solid var(--line);background:var(--raised)}
+.switch{display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--raised);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.switch input{width:20px;height:20px;accent-color:var(--gold)}
+.seg{display:flex;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--raised)}
+.seg button{flex:1;border:0;background:none;padding:9px 6px;font-size:13px;font-weight:700}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+
+/* Tabbar */
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--raised);border-top:1px solid var(--line);padding:0 max(8px,env(safe-area-inset-right,0px)) env(safe-area-inset-bottom,0px) max(8px,env(safe-area-inset-left,0px))}
+.tabbar nav{max-width:600px;margin:0 auto;display:grid;grid-template-columns:repeat(4,1fr);height:var(--tab-h)}
+.tabbar button{border:0;background:none;display:grid;place-items:center;align-content:center;gap:3px;font-size:11px;font-weight:700;color:var(--muted)}
+.tabbar svg{width:22px;height:22px}
+.tabbar button[aria-current="page"]{color:var(--ink)}
+.tabbar button[aria-current="page"] svg{color:var(--gold)}
+
+/* Toast + Level up */
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--tab-h) + 14px + env(safe-area-inset-bottom,0px));z-index:50;background:var(--ink);color:var(--bg);border-radius:14px;padding:10px 12px 10px 16px;display:flex;gap:12px;align-items:center;max-width:calc(100% - 32px);width:max-content;font-weight:600;font-size:14px;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.toast button{background:none;border:0;color:var(--gold);font-weight:800;padding:4px}
+.levelup{position:fixed;inset:0;z-index:60;display:grid;place-items:center;background:var(--scrim);padding:24px}
+.levelup .card{background:var(--raised);border:2px solid var(--gold);border-radius:24px;padding:26px 28px;text-align:center;max-width:340px;width:100%;animation:pop .45s cubic-bezier(.2,1.4,.4,1)}
+.levelup .card .eyebrow{color:var(--gold)}
+.levelup .card .bignum{font-size:96px;color:var(--gold);margin:8px 0}
+@keyframes pop{from{transform:scale(.7);opacity:0}to{transform:none;opacity:1}}
+.week{display:flex;align-items:flex-end;gap:6px;height:110px;padding-top:8px}
+.week div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:4px;min-width:0}
+.week i{display:block;width:100%;max-width:34px;background:var(--gold);border-radius:4px 4px 0 0;min-height:2px}
+.week i.today{background:var(--ink)}
+.week span{font-size:11px;color:var(--muted)}
+.week b{font-size:10px;font-weight:600;color:var(--muted)}
+.entry{display:flex;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.entry .main{flex:1;min-width:0}
+.entry time{font-size:12px;color:var(--muted)}
+.updbar{position:fixed;left:50%;transform:translateX(-50%);top:calc(10px + env(safe-area-inset-top,0px));z-index:55;width:calc(100% - 32px);max-width:568px;background:var(--gold);color:var(--raised);border-radius:14px;padding:10px 10px 10px 16px;display:flex;align-items:center;gap:12px;font-weight:700;font-size:14px;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.updbar span{flex:1;min-width:0}
+.updbar button{flex:none;border:0;border-radius:10px;padding:8px 12px;background:var(--raised);color:var(--ink);font-weight:800}
+.loading{display:grid;place-items:center;gap:10px;padding:80px 0;color:var(--muted);text-align:center}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media (max-width:380px){.bignum{font-size:64px}.linkrow{grid-template-columns:1fr 64px 80px 34px}}
+</style>
+</head>
+<body>
+<main class="wrap" id="view"><div class="loading">Lade Charakter …</div></main>
+<div class="tabbar" id="tabs" hidden><nav aria-label="Hauptnavigation">
+  <button data-act="tab" data-tab="held" aria-current="page"><span class="ti" data-icon="held"></span>Held</button>
+  <button data-act="tab" data-tab="tasks"><span class="ti" data-icon="tasks"></span>Erledigen</button>
+  <button data-act="tab" data-tab="goals"><span class="ti" data-icon="goals"></span>Ziele</button>
+  <button data-act="tab" data-tab="log"><span class="ti" data-icon="log"></span>Verlauf</button>
+</nav></div>
+<input type="file" id="avatar-file" accept="image/*" hidden>
+<noscript><p style="padding:24px">Grind braucht JavaScript.</p></noscript>
+<script>
+"use strict";
+/* ========== Grundlagen ========== */
+const APP_VERSION = "1.1";
+const MAX_XP = 1000000;               // XP für Level 100
+const DAY = 86400000, MONTH_DAYS = 30.4375;
+const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
+
+const $ = (s, el = document) => el.querySelector(s);
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const uid = () => Math.random().toString(16).slice(2, 10);
+const clone = o => JSON.parse(JSON.stringify(o));
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const nf0 = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 0 });
+const nf1 = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 1 });
+const nf2 = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 2 });
+const fmt = v => nf0.format(Math.round(v || 0));
+const fmt1 = v => nf1.format(v || 0);
+const fmtAmt = v => nf2.format(v || 0);
+const pct = v => nf1.format((v || 0) * 100) + " %";
+const parseNum = s => { if (s == null) return NaN; s = String(s).trim().replace(/\s/g, ""); if (/,/.test(s)) s = s.replace(/\./g, "").replace(",", "."); return s === "" ? NaN : Number(s); };
+
+/* Level-Kurve aus deiner Tabelle (LvlSystem 2.1): XP(L) = 81·L² + 1900·L → Level 100 bei 1.000.000 XP */
+const xpForLevel = L => { L = Math.max(0, L); return 81 * L * L + 1900 * L; };
+const levelForXp = x => (-1900 + Math.sqrt(1900 * 1900 + 324 * Math.max(0, x))) / 162;
+/* Messwert: Referenzwert = Level 30, Ziel = Level 100 (funktioniert auch invers, z. B. Laufzeit) */
+const levelForValue = n => { const span = (n.goal ?? 0) - (n.ref ?? 0); if (!span || n.cur == null || n.cur === "") return 0; return Math.max(0, 30 + 70 * (Number(n.cur) - n.ref) / span); };
+
+/* Datum */
+const monthKey = t => { const d = new Date(t); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); };
+const prevMonthKey = t => { const d = new Date(t); d.setDate(1); d.setMonth(d.getMonth() - 1); return monthKey(d); };
+const weekStart = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); const wd = (d.getDay() + 6) % 7; d.setDate(d.getDate() - wd); return d.getTime(); };
+const dayStart = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
+const fmtTime = t => new Date(t).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+const fmtDate = t => new Date(t).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
+const fmtDay = t => { const d = dayStart(t), today = dayStart(Date.now()); if (d === today) return "Heute"; if (d === today - DAY) return "Gestern"; return new Date(t).toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" }); };
+const toLocalInput = t => { const d = new Date(t); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
+const toDateInput = t => toLocalInput(t).slice(0, 10);
+
+/* ========== Zustand ========== */
+let S = null;          // gesamter Spielstand
+let LOGS = {};         // { "2026-12": [eintrag, ...] }
+let AVATAR = null;     // data-URL
+let ver = 0, CACHE = null;
+
+function emptyState(name) {
+  return { format: "grind-1", createdAt: Date.now(), decayAt: Date.now(),
+    character: { name: name || "Held", title: "", startDate: toDateInput(Date.now()) },
+    settings: { normalize: true, decay: true, theme: "system" },
+    ranks: DEFAULT_RANKS, classes: DEFAULT_CLASSES, tags: { ohne: "Ohne Kategorie" }, nodes: {}, tasks: {} };
+}
+const DEFAULT_RANKS = [[0,"Loser"],[9,"Schwächling"],[17,"Anfänger"],[25,"Neuling"],[32,"Lernender"],[37,"Herausforderer"],[42,"Fortgeschrittener"],[47,"Kämpfer"],[52,"Krieger"],[57,"Elite"],[62,"Boss"],[67,"Meister"],[71,"Champion"],[76,"Übermensch"],[82,"Titan"],[88,"Dämon"],[94,"Monster"],[100,"Legende"],[105,"Unsterblicher"]];
+const DEFAULT_CLASSES = [[20,"E","Irgendwo muss jeder ja mal anfangen."],[35,"D","Laufen kannst du also …"],[45,"D+","Laufen kannst du also …"],[55,"C","Du willst es, aber kannst du es auch?"],[65,"C+","99 % werden nicht wegen ihres Talents erfolgreich, sondern wegen ihres Einsatzes."],[75,"B","99 % werden nicht wegen ihres Talents erfolgreich, sondern wegen ihres Einsatzes."],[82,"B+","99 % werden nicht wegen ihres Talents erfolgreich, sondern wegen ihres Einsatzes."],[89,"A","Dir fällt das Leben leicht, weil du hart dafür arbeitest."],[95,"A+","Deine Klasse sagt alles."],[105,"S","Deine Klasse sagt alles."],[100000,"NL","Monster."]];
+
+function touch() { ver++; CACHE = null; }
+
+/* Baum + Level berechnen (zwischengespeichert bis zur nächsten Änderung) */
+function model() {
+  if (CACHE) return CACHE;
+  const nodes = S.nodes, kids = {}, info = {};
+  for (const n of Object.values(nodes)) {
+    const p = n.parent && nodes[n.parent] ? n.parent : null;
+    (kids[p] = kids[p] || []).push(n);
+  }
+  for (const k in kids) kids[k].sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.name.localeCompare(b.name));
+  // Wochen-XP pro Knoten aus dem Verlauf
+  const ws = weekStart(Date.now()), wxp = {};
+  for (const e of entriesSince(ws)) for (const [nid, x] of (e.x || [])) wxp[nid] = (wxp[nid] || 0) + x;
+  const norm = S.settings.normalize !== false;
+  function calc(n, depth, path) {
+    const ch = kids[n.id] || [];
+    const i = { id: n.id, depth, path, children: ch.map(c => c.id) };
+    info[n.id] = i;
+    if (ch.length) {
+      const tw = ch.reduce((s, c) => s + Math.max(0, +c.weight || 0), 0);
+      let L = 0, W = 0;
+      for (const c of ch) {
+        const ci = calc(c, depth + 1, path.concat(n.id));
+        const w = Math.max(0, +c.weight || 0);
+        ci.share = norm ? (tw ? w / tw : 0) : w / 100;
+        L += ci.level * ci.share; W += ci.week * ci.share;
+      }
+      i.level = L; i.week = W; i.group = true;
+    } else {
+      i.group = false;
+      if (n.kind === "wert") i.level = levelForValue(n);
+      else if (n.kind === "quest") { const q = questProgress(n); i.level = q * 100; i.quest = q; }
+      else i.level = levelForXp(n.xp || 0);
+      i.week = wxp[n.id] || 0;
+    }
+    return i;
+  }
+  const roots = kids[null] || [];
+  const tw = roots.reduce((s, c) => s + Math.max(0, +c.weight || 0), 0);
+  let L = 0;
+  for (const r of roots) { const ri = calc(r, 0, []); ri.share = norm ? (tw ? Math.max(0, +r.weight || 0) / tw : 0) : (+r.weight || 0) / 100; L += ri.level * ri.share; }
+  CACHE = { kids, info, roots, level: L };
+  return CACHE;
+}
+function questProgress(n) {
+  const reqs = n.reqs || []; if (!reqs.length) return 0;
+  const cap = Math.max(1, +n.cap || 1);
+  return reqs.reduce((s, r) => s + (r.target > 0 ? Math.min(cap, (r.done || 0) / r.target) : 0), 0) / reqs.length;
+}
+const rankFor = L => { let r = S.ranks[0]; for (const x of S.ranks) if (L >= x[0]) r = x; return r; };
+const nextRank = L => S.ranks.find(x => x[0] > L);
+const classFor = L => S.classes.find(c => L < c[0]) || S.classes[S.classes.length - 1];
+const typeLabel = (n, i) => i.group ? (i.depth === 0 ? "Säule" : i.depth === 1 ? "Attribut" : "Skill-Gruppe")
+  : (i.depth === 0 ? "Säule" : n.kind === "quest" ? "Quest" : n.kind === "wert" ? (i.depth === 1 ? "Attribut · Messwert" : "Messwert") : (i.depth === 1 ? "Attribut" : "Skill"));
+const colorOf = id => { const m = model(); const i = m.info[id]; if (!i) return "var(--gold)"; const root = i.path[0] || id; const c = S.nodes[root]?.color; return c ? `var(--p${c})` : "var(--gold)"; };
+const nodePath = id => { const i = model().info[id]; return i ? i.path.map(p => S.nodes[p]?.name).concat(S.nodes[id].name).join(" › ") : ""; };
+const linkXpPerUnit = l => +l.xp || 0;
+const taskXp = (t, amount) => (t.links || []).reduce((s, l) => { const n = S.nodes[l.node]; return n && !(model().kids[n.id] || []).length && (n.kind || "xp") === "xp" ? s + amount * linkXpPerUnit(l) : s; }, 0);
+
+/* Verlauf */
+function entriesSince(t) { const out = []; for (const k in LOGS) for (const e of LOGS[k]) if (e.t >= t) out.push(e); return out; }
+function allEntries() { const out = []; for (const k in LOGS) out.push(...LOGS[k]); return out.sort((a, b) => b.t - a.t); }
+
+/* ========== Speichern (nur auf diesem Gerät) ========== */
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } },
+  del(k) { try { localStorage.removeItem(k); } catch (e) {} },
+  keys() { try { return Object.keys(localStorage); } catch (e) { return []; } },
+};
+let saveOk = true;
+function loadAll() {
+  const raw = store.get(KEY_STATE);
+  if (raw) { try { S = JSON.parse(raw); } catch (e) { S = null; } }
+  AVATAR = store.get(KEY_AVATAR);
+  LOGS = {};
+  for (const k of store.keys()) if (k.startsWith(KEY_LOG)) { try { LOGS[k.slice(KEY_LOG.length)] = JSON.parse(store.get(k)) || []; } catch (e) {} }
+  if (S) migrate();
+}
+function migrate() {
+  S.settings = Object.assign({ normalize: true, decay: true, theme: "system" }, S.settings || {});
+  S.ranks = S.ranks || DEFAULT_RANKS; S.classes = S.classes || DEFAULT_CLASSES;
+  S.tags = S.tags || {}; if (!S.tags.ohne) S.tags.ohne = "Ohne Kategorie";
+  S.nodes = S.nodes || {}; S.tasks = S.tasks || {};
+  for (const t of Object.values(S.tasks)) { t.links = t.links || []; if (!S.tags[t.tag]) t.tag = "ohne"; }
+}
+function saveState() { touch(); saveOk = store.set(KEY_STATE, JSON.stringify(S)) && saveOk; flagSave(); }
+function saveLog(mk) { const arr = LOGS[mk] || []; if (arr.length) saveOk = store.set(KEY_LOG + mk, JSON.stringify(arr)) && saveOk; else store.del(KEY_LOG + mk); touch(); flagSave(); }
+function saveAvatar() { if (AVATAR) saveOk = store.set(KEY_AVATAR, AVATAR) && saveOk; else store.del(KEY_AVATAR); flagSave(); }
+function flagSave() { const d = $("#savedot"), l = $("#savelbl"); if (!d) return; d.className = "dot" + (saveOk ? "" : " err"); l.textContent = saveOk ? "Auf dem Gerät" : "Speicher voll"; if (!saveOk) toast("Speichern fehlgeschlagen. Exportiere ein Backup unter Einstellungen."); saveOk = true; }
+
+/* ========== Aktionen ========== */
+function levelsSnapshot() { const m = model(); const o = { __char: m.level }; for (const id in m.info) o[id] = m.info[id].level; return o; }
+function detectLevelUps(before) {
+  const m = model(), ups = [];
+  if (Math.floor(m.level) > Math.floor(before.__char)) ups.push({ name: S.character.name, level: Math.floor(m.level), char: true });
+  for (const id in m.info) if (before[id] != null && Math.floor(m.info[id].level) > Math.floor(before[id])) ups.push({ name: S.nodes[id].name, level: Math.floor(m.info[id].level), depth: m.info[id].depth });
+  return ups.sort((a, b) => (b.char ? 1 : 0) - (a.char ? 1 : 0) || (a.depth ?? 9) - (b.depth ?? 9));
+}
+
+function logTask(taskId, amount, time) {
+  const t = S.tasks[taskId]; if (!t || !(amount > 0)) return null;
+  if (t.limit && t.count >= t.limit) { toast("Limit erreicht: " + t.name); return null; }
+  time = time || Date.now();
+  const before = levelsSnapshot(), m = model(), x = [], q = [];
+  for (const l of t.links) {
+    const n = S.nodes[l.node];
+    if (!n || (m.kids[n.id] || []).length || (n.kind || "xp") !== "xp") continue;
+    const gain = Math.round(amount * linkXpPerUnit(l) * 100) / 100;
+    if (!gain) continue;
+    n.xp = (n.xp || 0) + gain; x.push([n.id, gain]);
+  }
+  for (const n of Object.values(S.nodes)) {
+    if (n.kind !== "quest" || !n.reqs) continue;
+    if (n.start && time < new Date(n.start + "T00:00").getTime()) continue;
+    if (n.end && time > new Date(n.end + "T23:59:59").getTime()) continue;
+    n.reqs.forEach((r, idx) => { if (r.task === taskId) { r.done = (r.done || 0) + amount; q.push([n.id, idx, amount]); } });
+  }
+  t.count = (t.count || 0) + amount;
+  const e = { id: uid(), t: time, k: "task", task: taskId, name: t.name, unit: t.unit, a: amount, x, q };
+  const mk = monthKey(time);
+  (LOGS[mk] = LOGS[mk] || []).push(e);
+  saveState(); saveLog(mk);
+  const ups = detectLevelUps(before);
+  return { entry: e, xp: x.reduce((s, v) => s + v[1], 0), ups };
+}
+
+function setValue(nodeId, value, time) {
+  const n = S.nodes[nodeId]; if (!n || !isFinite(value)) return null;
+  time = time || Date.now();
+  const before = levelsSnapshot();
+  const from = n.cur;
+  n.cur = value; n.hist = (n.hist || []).concat([[time, value]]).slice(-80);
+  const e = { id: uid(), t: time, k: "wert", node: nodeId, name: n.name, unit: n.unit || "", from, to: value };
+  const mk = monthKey(time); (LOGS[mk] = LOGS[mk] || []).push(e);
+  saveState(); saveLog(mk);
+  return { entry: e, ups: detectLevelUps(before) };
+}
+
+function undoEntry(id) {
+  for (const mk in LOGS) {
+    const i = LOGS[mk].findIndex(e => e.id === id);
+    if (i < 0) continue;
+    const e = LOGS[mk][i];
+    if (e.k === "task") {
+      for (const [nid, gain] of e.x || []) { const n = S.nodes[nid]; if (n) n.xp = Math.max(0, (n.xp || 0) - gain); }
+      for (const [nid, idx, amt] of e.q || []) { const r = S.nodes[nid]?.reqs?.[idx]; if (r) r.done = Math.max(0, (r.done || 0) - amt); }
+      const t = S.tasks[e.task]; if (t) t.count = Math.max(0, (t.count || 0) - e.a);
+    } else if (e.k === "wert") {
+      const n = S.nodes[e.node];
+      if (n) { n.cur = e.from; if (n.hist && n.hist.length && n.hist[n.hist.length - 1][0] === e.t) n.hist.pop(); }
+    }
+    LOGS[mk].splice(i, 1);
+    saveState(); saveLog(mk);
+    return true;
+  }
+  return false;
+}
+
+/* Verfall: einmal pro Tag beim Öffnen, anteilig nach vergangenen Tagen */
+function applyDecay() {
+  const now = Date.now();
+  if (!S.decayAt) { S.decayAt = now; saveState(); return 0; }
+  const days = Math.floor((now - S.decayAt) / DAY);
+  if (days < 1) return 0;
+  let lost = 0;
+  if (S.settings.decay !== false) {
+    const m = model();
+    for (const n of Object.values(S.nodes)) {
+      if ((n.kind || "xp") !== "xp" || !n.decay || !(n.decay.rate > 0) || (m.kids[n.id] || []).length) continue;
+      const before = n.xp || 0;
+      if (n.decay.mode === "rel") n.xp = before * Math.pow(1 - n.decay.rate, days / MONTH_DAYS);
+      else n.xp = Math.max(0, before - n.decay.rate * MAX_XP * days / MONTH_DAYS);
+      lost += before - n.xp;
+    }
+  }
+  S.decayAt += days * DAY;
+  saveState();
+  return lost;
+}
+
+/* Knoten & Aufgaben */
+function descendants(id) { const m = model(), out = []; (function rec(x) { for (const c of m.kids[x] || []) { out.push(c.id); rec(c.id); } })(id); return out; }
+function addNode(parent, data) {
+  const m = model(); const sib = m.kids[parent || null] || [];
+  const n = Object.assign({ id: uid(), parent: parent || null, name: "Neu", weight: 10, order: sib.length ? Math.max(...sib.map(s => s.order || 0)) + 1 : 0, kind: "xp", xp: 0 }, data);
+  if (!parent && !n.color) n.color = (Object.values(S.nodes).filter(x => !x.parent).length % 8) + 1;
+  S.nodes[n.id] = n; saveState(); return n;
+}
+function deleteNode(id) {
+  const ids = [id, ...descendants(id)];
+  for (const x of ids) delete S.nodes[x];
+  for (const t of Object.values(S.tasks)) t.links = t.links.filter(l => !ids.includes(l.node));
+  saveState();
+}
+function deleteTask(id) {
+  delete S.tasks[id];
+  for (const n of Object.values(S.nodes)) if (n.reqs) n.reqs = n.reqs.filter(r => r.task !== id);
+  saveState();
+}
+
+/* Backup */
+function backupData() { return { format: "grind-backup-1", exportedAt: new Date().toISOString(), state: S, avatar: AVATAR, logs: LOGS }; }
+function restoreBackup(obj) {
+  let st, logs = {}, av = null;
+  if (obj && obj.format === "grind-backup-1") { st = obj.state; logs = obj.logs || {}; av = obj.avatar || null; }
+  else if (obj && obj.format === "grind-1") st = obj;          // reine Startdaten
+  else throw new Error("Das ist keine Grind-Datei.");
+  if (!st || typeof st.nodes !== "object" || typeof st.tasks !== "object") throw new Error("Die Datei enthält keinen Charakter.");
+  for (const k of store.keys()) if (k.startsWith(KEY_LOG)) store.del(k);
+  S = st; migrate(); LOGS = logs; AVATAR = av;
+  if (!S.decayAt || obj.format === "grind-1") S.decayAt = Date.now();
+  saveState(); for (const mk in LOGS) saveLog(mk); saveAvatar();
+}
+
+/* ========== Ansichten ========== */
+const UI = { tab: "held", stack: [], q: "", cat: "prio", showDone: false, logLimit: 60 };
+const ICON = {
+  held: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 4v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V7z"/><path d="M9 12l2 2 4-4"/></svg>',
+  tasks: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/></svg>',
+  goals: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>',
+  log: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>',
+  gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 01-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 010-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 014 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 010 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg>',
+  back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>',
+  edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',
+  plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+  check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>',
+  x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+};
+const bar = (p, cls = "") => `<div class="bar ${cls}"><i style="width:${clamp(p * 100, 0, 100).toFixed(1)}%"></i></div>`;
+const frac = L => L - Math.floor(L);
+const avatarHtml = () => AVATAR ? `<img src="${esc(AVATAR)}" alt="Profilbild">` : `<span>${esc((S.character.name || "?").trim().charAt(0).toUpperCase())}</span>`;
+
+function render() {
+  const v = $("#view");
+  if (!S) { v.innerHTML = viewOnboarding(); $("#tabs").hidden = true; return; }
+  $("#tabs").hidden = false;
+  let html = "";
+  if (UI.tab === "held") html = UI.stack.length && S.nodes[UI.stack[UI.stack.length - 1]] ? viewNode(UI.stack[UI.stack.length - 1]) : (UI.stack = [], viewHome());
+  else if (UI.tab === "tasks") html = viewTasks();
+  else if (UI.tab === "goals") html = viewGoals();
+  else html = viewLog();
+  v.innerHTML = html;
+  document.querySelectorAll("#tabs button").forEach(b => b.setAttribute("aria-current", b.dataset.tab === UI.tab ? "page" : "false"));
+  try { localStorage.setItem(KEY_UI, JSON.stringify({ tab: UI.tab, stack: UI.stack, cat: UI.cat })); } catch (e) {}
+}
+
+function topbar(left) {
+  return `<div class="topbar">${left || '<div class="brand">Grind</div>'}<div class="btnrow" style="align-items:center"><span class="status"><span id="savedot" class="dot"></span><span id="savelbl">Auf dem Gerät</span></span><button class="iconbtn" data-act="settings" aria-label="Einstellungen">${ICON.gear}</button></div></div>`;
+}
+
+function viewHome() {
+  const m = model(), L = m.level, rank = rankFor(L), nr = nextRank(L), cls = classFor(L);
+  const ws = weekStart(Date.now()), wk = entriesSince(ws);
+  const wxp = wk.reduce((s, e) => s + (e.x || []).reduce((a, v) => a + v[1], 0), 0);
+  const wTasks = wk.filter(e => e.k === "task").length;
+  const today = entriesSince(dayStart(Date.now())).filter(e => e.k === "task").length;
+  const title = S.character.title || rank[1];
+  let h = topbar();
+  h += `<div class="hero">
+    <div class="hero-top">
+      <button class="avatar" data-act="avatar" aria-label="Profilbild ändern">${avatarHtml()}</button>
+      <div class="who"><div class="eyebrow">Charakter</div><h1>${esc(S.character.name)}</h1>
+        <div class="rankline"><span class="chip gold">${esc(title)}</span><span class="chip">Klasse ${esc(cls[1])}</span></div></div>
+    </div>
+    <div class="lvlrow"><div class="bignum num"><small>LVL</small>${Math.floor(L)}</div>
+      <div class="lvlmeta"><div class="small muted num">${pct(frac(L))} bis Level ${Math.floor(L) + 1}</div>${bar(frac(L))}
+      <div class="small muted">${nr ? `Nächster Rang: <b>${esc(nr[1])}</b> ab Level ${nr[0]}` : "Höchster Rang erreicht"}</div></div></div>
+    <div class="stats">
+      <div class="stat"><b class="num">${fmt(wxp)}</b><span>XP diese Woche</span></div>
+      <div class="stat"><b class="num">${wTasks}</b><span>Einträge Woche</span></div>
+      <div class="stat"><b class="num">${today}</b><span>heute erledigt</span></div>
+    </div>
+    <div class="quote">„${esc(cls[2])}“</div>
+  </div>`;
+  // Säulenhalle
+  const roots = m.roots;
+  if (roots.length) {
+    const H = 150, maxL = Math.max(100, ...roots.map(r => m.info[r.id].level));
+    const y = l => (l / maxL) * H;
+    h += `<section><div class="sechead"><h2>Säulenhalle</h2><button class="link" data-act="addnode" data-parent="">+ Säule</button></div>
+      <div class="hall"><div class="hall-stage">
+        <div class="hall-grid" style="bottom:${(y(100) + 7).toFixed(0)}px"><span>100</span></div>
+        <div class="hall-grid" style="bottom:${(y(50) + 7).toFixed(0)}px"><span>50</span></div>
+        ${roots.map(r => { const i = m.info[r.id]; return `<button class="col${(+r.weight || 0) === 0 ? " zero" : ""}" style="--pc:var(--p${r.color || 7})" data-act="open" data-id="${esc(r.id)}" aria-label="${esc(r.name)}, Level ${Math.floor(i.level)}"><span class="lv num">${Math.floor(i.level)}</span><span class="cap"></span><span class="shaft" style="height:${y(i.level).toFixed(0)}px"></span></button>`; }).join("")}
+      </div><div class="stylobate"></div>
+      <div class="hall-names">${roots.map(r => `<div>${esc(r.name)}<em>${pct(m.info[r.id].share).replace(",0", "")}</em></div>`).join("")}</div></div></section>`;
+  }
+  h += `<section><div class="sechead"><h2>Säulen</h2><span class="small muted">Gewicht am Charakter</span></div><div class="list">`;
+  h += roots.length ? roots.map(r => nodeRow(r.id)).join("") : `<div class="empty">Noch keine Säulen. Lege deine erste Säule an, z. B. „Kraft“ oder „Freiheit“.<br><br><button class="btn primary" data-act="addnode" data-parent="">Säule anlegen</button></div>`;
+  h += `</div></section>`;
+  return h;
+}
+
+function nodeRow(id) {
+  const n = S.nodes[id], i = model().info[id];
+  const extra = i.group ? `${i.children.length} ${i.depth === 0 ? "Attribute" : "Einträge"}` : n.kind === "wert" ? `Wert ${fmtAmt(n.cur)} ${esc(n.unit || "")} · Ziel ${fmtAmt(n.goal)}` : n.kind === "quest" ? `${pct(i.quest)} erfüllt` : `${fmt(n.xp)} XP`;
+  return `<button class="row" data-act="open" data-id="${esc(id)}" style="--pc:${colorOf(id)}"><span class="swatch"></span>
+    <span class="main"><span class="title">${esc(n.name)}</span><span class="sub"><span class="tag${!i.group && (n.kind || "xp") === "xp" ? " xp" : ""}">${esc(typeLabel(n, i))}</span>${pct(i.share)} · ${extra}</span>
+    ${n.week ? `<span class="sub num">Woche ${fmt(i.week)} / ${fmt(n.week)} XP</span>${bar(i.week / n.week, "thin")}` : bar(frac(i.level), "thin")}</span>
+    <span class="lvbox"><b class="num">${Math.floor(i.level)}</b><span>Level</span></span></button>`;
+}
+
+function crumbs(id) {
+  const i = model().info[id];
+  return `<div class="crumbs"><button data-act="home">Charakter</button>${i.path.map(p => `<span>›</span><button data-act="open" data-id="${esc(p)}" data-replace="1">${esc(S.nodes[p].name)}</button>`).join("")}</div>`;
+}
+
+function viewNode(id) {
+  const n = S.nodes[id], m = model(), i = m.info[id], L = i.level;
+  let h = topbar(`<button class="iconbtn" data-act="back" aria-label="Zurück">${ICON.back}</button>`);
+  h += crumbs(id);
+  h += `<div class="dhead" style="--pc:${colorOf(id)}">
+    <div class="dhead-top"><div style="min-width:0"><div class="eyebrow">${esc(typeLabel(n, i))} · ${pct(i.share)} von ${esc(i.path.length ? S.nodes[i.path[i.path.length - 1]].name : "Charakter")}</div><h2>${esc(n.name)}</h2></div>
+      <button class="iconbtn" data-act="editnode" data-id="${esc(id)}" aria-label="Bearbeiten">${ICON.edit}</button></div>
+    <div class="lvlrow"><div class="bignum num"><small>LVL</small>${Math.floor(L)}</div><div class="lvlmeta">`;
+  if (!i.group && (n.kind || "xp") === "xp") {
+    const nxt = xpForLevel(Math.floor(L) + 1), cur = xpForLevel(Math.floor(L));
+    h += `<div class="small muted num">${fmt(n.xp)} XP · noch ${fmt(nxt - (n.xp || 0))} bis Level ${Math.floor(L) + 1}</div>${bar(((n.xp || 0) - cur) / (nxt - cur))}`;
+  } else h += `<div class="small muted num">${pct(frac(L))} bis Level ${Math.floor(L) + 1}</div>${bar(frac(L))}`;
+  h += `</div></div>`;
+  if (n.week) h += `<div><div class="small muted num">Wochenziel: ${fmt(i.week)} / ${fmt(n.week)} XP${i.group ? " (gewichtet)" : ""}</div>${bar(i.week / n.week, "thin")}</div>`;
+  if (n.desc) h += `<div class="desc">${esc(n.desc)}</div>`;
+  h += `</div>`;
+
+  if (i.group) {
+    const tw = (m.kids[id] || []).reduce((s, c) => s + (+c.weight || 0), 0);
+    h += `<section><div class="sechead"><h3>Teil-Eigenschaften</h3><button class="link" data-act="addnode" data-parent="${esc(id)}">+ Hinzufügen</button></div>`;
+    if (S.settings.normalize === false && Math.abs(tw - 100) > 0.5) h += `<p class="small" style="color:var(--warn)">Die Gewichte ergeben ${fmt1(tw)} % statt 100 %.</p>`;
+    h += `<div class="list">${i.children.map(nodeRow).join("")}</div></section>`;
+  } else if (n.kind === "wert") {
+    h += `<section><div class="sechead"><h3>Messwert</h3></div><div class="hero" style="gap:12px">
+      <div class="kv"><div class="stat"><b class="num">${fmtAmt(n.cur)}</b><span>Aktuell ${esc(n.unit || "")}</span></div><div class="stat"><b class="num">${fmtAmt(n.ref)}</b><span>Referenz = Lvl 30</span></div><div class="stat"><b class="num">${fmtAmt(n.goal)}</b><span>Ziel = Lvl 100</span></div></div>
+      ${sparkline(n.hist || [])}
+      <form class="stepper" data-form="value" data-id="${esc(id)}"><input class="input num" id="val-${esc(id)}" inputmode="decimal" placeholder="Neuer Wert" aria-label="Neuer Messwert"><button class="btn primary" style="width:auto;font-size:15px" type="submit">Eintragen</button></form>
+      <div class="small muted">${n.goal < n.ref ? "Niedriger ist besser (z. B. Zeit)." : "Höher ist besser."} Level = 30 + 70 × Fortschritt von Referenz zu Ziel.</div></div></section>`;
+  } else if (n.kind === "quest") {
+    h += questBlock(n, true);
+  } else {
+    const linked = Object.values(S.tasks).filter(t => t.links.some(l => l.node === id));
+    if (n.decay && n.decay.rate > 0 && S.settings.decay !== false) h += `<p class="small muted">Verfall: ${fmt1(n.decay.rate * 100)} % ${n.decay.mode === "rel" ? "des Stands" : "von 1 Mio. XP"} pro Monat${n.decay.mode === "rel" ? "" : ` (≈ ${fmt(n.decay.rate * MAX_XP / MONTH_DAYS)} XP pro Tag)`}.</p>`;
+    h += `<section><div class="sechead"><h3>Aufgaben, die hier XP geben</h3><button class="link" data-act="newtask" data-node="${esc(id)}">+ Aufgabe</button></div><div class="list">`;
+    h += linked.length ? linked.map(t => { const l = t.links.find(l => l.node === id); return taskRow(t, `${fmtAmt(l.xp)} XP pro ${esc(t.unit || "Einheit")} · ${pct(l.xp * l.units / MAX_XP)} Anteil`); }).join("") : `<div class="empty">Noch keine Aufgabe verknüpft. Verknüpfe eine Aufgabe, damit dieser Skill durch Erledigen wächst.</div>`;
+    h += `</div></section>`;
+  }
+  return h;
+}
+
+function sparkline(hist) {
+  if (hist.length < 2) return `<div class="small muted">Verlauf erscheint ab dem zweiten Messwert.</div>`;
+  const W = 300, H = 56, xs = hist.map(p => p[0]), ys = hist.map(p => p[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const px = t => 4 + (x1 > x0 ? (t - x0) / (x1 - x0) : 0.5) * (W - 8), py = v => H - 6 - (y1 > y0 ? (v - y0) / (y1 - y0) : 0.5) * (H - 12);
+  const pts = hist.map(p => `${px(p[0]).toFixed(1)},${py(p[1]).toFixed(1)}`).join(" ");
+  const last = hist[hist.length - 1];
+  return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Verlauf der Messwerte"><polyline points="${pts}" fill="none" stroke="var(--gold)" stroke-width="2" vector-effect="non-scaling-stroke"/><circle cx="${px(last[0])}" cy="${py(last[1])}" r="3.5" fill="var(--gold)"/></svg>`;
+}
+
+function questBlock(n, detail) {
+  const q = questProgress(n), reqs = n.reqs || [];
+  let h = `<section><div class="sechead"><h3>${detail ? "Anforderungen" : esc(n.name)}</h3>${detail ? `<button class="link" data-act="editnode" data-id="${esc(n.id)}">Bearbeiten</button>` : `<button class="link" data-act="open" data-id="${esc(n.id)}" data-tab="held">Öffnen</button>`}</div><div class="hero" style="gap:10px">`;
+  h += `<div class="small muted">${n.start || n.end ? `Zeitraum ${n.start ? fmtDate(n.start) : "…"} – ${n.end ? fmtDate(n.end) : "offen"} · ` : ""}${pct(q)} erfüllt${!detail ? " · " + esc(nodePath(n.id)) : ""}</div>${bar(q)}`;
+  h += reqs.length ? reqs.map(r => { const t = S.tasks[r.task]; return `<div style="display:grid;gap:4px"><div style="display:flex;justify-content:space-between;gap:8px;font-size:14px"><span style="min-width:0;overflow-wrap:anywhere">${esc(t ? t.name : "Gelöschte Aufgabe")}</span><span class="num muted" style="flex:none">${fmtAmt(r.done || 0)} / ${fmtAmt(r.target)} ${esc(t?.unit || "")}</span></div>${bar((r.done || 0) / r.target, "thin")}</div>`; }).join("") : `<div class="small muted">Noch keine Anforderungen. Füge über „Bearbeiten“ Aufgaben mit Zielmenge hinzu.</div>`;
+  return h + `</div></section>`;
+}
+
+/* Aufgaben */
+function taskRow(t, subOverride) {
+  const done = t.limit && t.count >= t.limit;
+  const xp = taskXp(t, t.step || 1);
+  const sub = subOverride || [`${fmtAmt(t.step)} ${esc(t.unit || "")}`, xp ? `<span class="xpchip">+${fmt(xp)} XP</span>` : "", t.limit ? `${fmtAmt(t.count)} / ${fmtAmt(t.limit)}` : `${fmtAmt(t.count)} ${esc(t.unit || "")} gesamt`].filter(Boolean).join(" · ");
+  return `<div class="task${done ? " done" : ""}"><button class="main" data-act="logsheet" data-id="${esc(t.id)}"><div class="title">${t.prio ? '<span class="star" aria-label="Priorität">★</span> ' : ""}${esc(t.name)}</div><div class="sub">${sub}</div></button>
+    <button class="plus" data-act="quick" data-id="${esc(t.id)}" ${done ? "disabled" : ""} aria-label="${esc(t.name)} eintragen">${done ? ICON.check : ICON.plus}</button></div>`;
+}
+
+function viewTasks() {
+  let h = topbar(`<h2>Erledigen</h2>`);
+  const tags = Object.entries(S.tags).filter(([k]) => Object.values(S.tasks).some(t => t.tag === k));
+  h += `<div class="searchbar"><input class="input" id="q" type="search" placeholder="Aufgabe suchen" value="${esc(UI.q)}" autocomplete="off"><button class="iconbtn" data-act="newtask" aria-label="Neue Aufgabe">${ICON.plus}</button></div>`;
+  h += `<div class="chips" role="group" aria-label="Filter"><button data-act="cat" data-cat="prio" aria-pressed="${UI.cat === "prio"}">★ Priorität</button><button data-act="cat" data-cat="all" aria-pressed="${UI.cat === "all"}">Alle</button>${tags.map(([k, v]) => `<button data-act="cat" data-cat="${esc(k)}" aria-pressed="${UI.cat === k}">${esc(v)}</button>`).join("")}</div>`;
+  const q = UI.q.trim().toLowerCase();
+  let list = Object.values(S.tasks).filter(t => (!q || t.name.toLowerCase().includes(q) || (t.desc || "").toLowerCase().includes(q)));
+  if (!q) list = list.filter(t => UI.cat === "all" ? true : UI.cat === "prio" ? t.prio : t.tag === UI.cat);
+  const open = list.filter(t => !(t.limit && t.count >= t.limit)), closed = list.filter(t => t.limit && t.count >= t.limit);
+  const groups = {};
+  for (const t of open) (groups[t.tag] = groups[t.tag] || []).push(t);
+  h += `<div style="display:grid;gap:18px;margin-top:10px">`;
+  if (!open.length) h += `<div class="empty">${q ? "Keine Aufgabe gefunden." : "Hier ist nichts offen."}</div>`;
+  for (const [tag, ts] of Object.entries(groups).sort((a, b) => (S.tags[a[0]] || "").localeCompare(S.tags[b[0]] || ""))) {
+    ts.sort((a, b) => (b.prio - a.prio) || (a.order ?? 0) - (b.order ?? 0));
+    h += `<div><div class="eyebrow" style="margin-bottom:8px">${esc(S.tags[tag] || "Ohne Kategorie")}</div><div class="list">${ts.map(t => taskRow(t)).join("")}</div></div>`;
+  }
+  if (closed.length) h += `<div><button class="link" data-act="toggledone">${UI.showDone ? "Abgeschlossene ausblenden" : `${closed.length} abgeschlossene anzeigen`}</button>${UI.showDone ? `<div class="list" style="margin-top:8px">${closed.map(t => taskRow(t)).join("")}</div>` : ""}</div>`;
+  return h + `</div>`;
+}
+
+/* Ziele: Quests + Meilensteine */
+function viewGoals() {
+  let h = topbar(`<h2>Ziele</h2>`);
+  const quests = Object.values(S.nodes).filter(n => n.kind === "quest" && !(model().kids[n.id] || []).length);
+  h += `<section style="margin-top:6px"><div class="sechead"><h3>Quests</h3><button class="link" data-act="newquest">+ Quest</button></div>`;
+  h += quests.length ? quests.map(n => questBlock(n, false)).join("") : `<div class="empty">Eine Quest ist ein Ziel mit Anforderungen, z. B. „200 Sätze Latzug bis 31.12.“. Ihr Erfüllungsgrad ist ihr Level und zählt in ihr Attribut ein.<br><br><button class="btn primary" data-act="newquest">Quest anlegen</button></div>`;
+  h += `</section>`;
+  const ms = Object.values(S.tasks).filter(t => t.limit);
+  const reached = ms.filter(t => t.count >= t.limit), open = ms.filter(t => t.count < t.limit);
+  h += `<section><div class="sechead"><h3>Meilensteine</h3><span class="small muted">${reached.length} von ${ms.length} erreicht</span></div>`;
+  if (!ms.length) h += `<div class="empty">Aufgaben mit einem Limit (z. B. „1 Mal“) erscheinen hier als Meilensteine.</div>`;
+  else {
+    if (open.length) h += `<div class="eyebrow" style="margin:4px 0 8px">Offen</div><div class="list">${open.map(t => taskRow(t)).join("")}</div>`;
+    if (reached.length) h += `<div class="eyebrow" style="margin:16px 0 8px">Erreicht</div><div class="list">${reached.map(t => `<div class="row" style="--pc:var(--gold)"><span class="swatch"></span><span class="main"><span class="title">${esc(t.name)}</span><span class="sub">${fmtAmt(t.count)} / ${fmtAmt(t.limit)} ${esc(t.unit || "")}${t.links.length ? " · " + t.links.map(l => esc(S.nodes[l.node]?.name || "")).join(", ") : ""}</span></span><span class="lvbox" style="color:var(--gold)">${ICON.check.replace("<svg", '<svg width="26" height="26"')}</span></div>`).join("")}</div>`;
+  }
+  return h + `</section>`;
+}
+
+/* Verlauf */
+function viewLog() {
+  let h = topbar(`<h2>Verlauf</h2>`);
+  const ws = weekStart(Date.now()), days = [];
+  for (let d = 0; d < 7; d++) days.push({ t: ws + d * DAY, xp: 0 });
+  for (const e of entriesSince(ws)) { const i = Math.floor((dayStart(e.t) - ws) / DAY); if (days[i]) days[i].xp += (e.x || []).reduce((s, v) => s + v[1], 0); }
+  const max = Math.max(1, ...days.map(d => d.xp)), total = days.reduce((s, d) => s + d.xp, 0), today = dayStart(Date.now());
+  h += `<div class="hero" style="gap:6px"><div class="sechead" style="margin:0"><h3>Diese Woche</h3><b class="num xpchip">${fmt(total)} XP</b></div>
+    <div class="week" role="img" aria-label="XP pro Tag in dieser Woche">${days.map(d => `<div><b class="num">${d.xp ? fmt(d.xp) : ""}</b><i class="${d.t === today ? "today" : ""}" style="height:${(d.xp / max * 80).toFixed(0)}px"></i><span>${new Date(d.t).toLocaleDateString("de-DE", { weekday: "short" }).replace(".", "")}</span></div>`).join("")}</div></div>`;
+  const all = allEntries();
+  h += `<section><div class="sechead"><h3>Einträge</h3><span class="small muted">${all.length} gesamt</span></div>`;
+  if (!all.length) return h + `<div class="empty">Noch nichts eingetragen. Erledigte Aufgaben und neue Messwerte erscheinen hier und lassen sich rückgängig machen.</div></section>`;
+  let lastDay = null;
+  for (const e of all.slice(0, UI.logLimit)) {
+    const d = dayStart(e.t);
+    if (d !== lastDay) { h += `<div class="eyebrow" style="margin:14px 0 2px">${esc(fmtDay(e.t))}</div>`; lastDay = d; }
+    const xp = (e.x || []).reduce((s, v) => s + v[1], 0);
+    const what = e.k === "wert" ? `Messwert: ${fmtAmt(e.from)} → <b>${fmtAmt(e.to)}</b> ${esc(e.unit || "")}` : `${fmtAmt(e.a)} ${esc(e.unit || "")}${xp ? ` · <span class="xpchip">+${fmt(xp)} XP</span>` : ""}`;
+    h += `<div class="entry"><div class="main"><div style="font-weight:700;overflow-wrap:anywhere">${esc(e.name)}</div><div class="small muted">${what}</div></div><time class="num">${fmtTime(e.t)}</time><button class="btn" style="padding:7px 10px;font-size:13px" data-act="undo" data-id="${esc(e.id)}">Rückgängig</button></div>`;
+  }
+  if (all.length > UI.logLimit) h += `<button class="btn block" style="margin-top:12px" data-act="more">Ältere anzeigen</button>`;
+  return h + `</section>`;
+}
+
+/* Erster Start */
+function viewOnboarding() {
+  return `<div class="topbar"><div class="brand">Grind</div></div>
+  <div class="hero" style="margin-top:20px"><div class="eyebrow">Willkommen</div><h1 style="font-size:40px">Dein Leben als Charakterbogen</h1>
+  <p class="muted" style="margin:0">Erledigte Aufgaben geben XP, XP lässt Skills wachsen, Skills heben Attribute, Attribute heben Säulen und Säulen deinen Charakter. Alles bleibt offline auf diesem Gerät.</p>
+  <div class="field"><label for="ob-file">Startdaten oder Backup laden</label><input class="input" type="file" id="ob-file" accept="application/json,.json"><span class="hint">Wähle die Datei „grind-startdaten.json“, um deinen Charakter aus der Tabelle zu übernehmen.</span></div>
+  <div style="display:flex;align-items:center;gap:10px;color:var(--muted);font-size:13px"><span style="flex:1;height:1px;background:var(--line)"></span>oder<span style="flex:1;height:1px;background:var(--line)"></span></div>
+  <form class="field" data-form="newchar"><label for="ob-name">Neu beginnen</label><div class="stepper"><input class="input" id="ob-name" placeholder="Name deines Charakters" required><button class="btn primary" type="submit" style="width:auto;font-size:15px">Anlegen</button></div></form>
+  </div>`;
+}
+
+/* ========== Sheets (Dialoge) ========== */
+let sheetCtx = null;
+function openSheet(html, ctx) {
+  closeSheet();
+  sheetCtx = ctx || {};
+  const sc = document.createElement("div");
+  sc.className = "scrim"; sc.id = "scrim";
+  sc.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">${html}</div>`;
+  sc.addEventListener("click", e => { if (e.target === sc) closeSheet(); });
+  document.body.appendChild(sc);
+  const f = sc.querySelector("[autofocus]"); if (f) setTimeout(() => f.focus(), 50);
+}
+function closeSheet() { const s = $("#scrim"); if (s) s.remove(); sheetCtx = null; }
+const sheetHead = (title, eyebrow) => `<div class="sheet-head"><div style="min-width:0">${eyebrow ? `<div class="eyebrow">${esc(eyebrow)}</div>` : ""}<h2>${esc(title)}</h2></div><button class="iconbtn" data-act="close" aria-label="Schließen">${ICON.x}</button></div>`;
+const nodeOptions = (sel, filter) => { const m = model(), out = []; (function rec(p, d) { for (const n of m.kids[p] || []) { if (!filter || filter(n)) out.push(`<option value="${esc(n.id)}"${n.id === sel ? " selected" : ""}>${"  ".repeat(d)}${d ? "└ " : ""}${esc(n.name)}</option>`); rec(n.id, d + 1); } })(null, 0); return out.join(""); };
+const isXpLeaf = n => !(model().kids[n.id] || []).length && (n.kind || "xp") === "xp";
+
+/* Aufgabe eintragen */
+function openLogSheet(id) {
+  const t = S.tasks[id]; if (!t) return;
+  const done = t.limit && t.count >= t.limit;
+  openSheet(`${sheetHead(t.name, S.tags[t.tag] || "Aufgabe")}
+    ${t.desc ? `<div class="desc">${esc(t.desc)}</div>` : ""}
+    <form data-form="log" data-id="${esc(id)}" style="display:grid;gap:14px">
+      <div class="field"><span class="lbl">Menge in ${esc(t.unit || "Einheiten")}</span>
+        <div class="stepper"><button type="button" data-act="step" data-d="-1" aria-label="Weniger">−</button><input class="input num" id="log-amt" inputmode="decimal" value="${esc(fmtAmt(t.step))}" aria-label="Menge"><button type="button" data-act="step" data-d="1" aria-label="Mehr">+</button></div></div>
+      <div class="field"><label for="log-time">Zeitpunkt</label><input class="input" type="datetime-local" id="log-time" value="${toLocalInput(Date.now())}" max="${toLocalInput(Date.now() + 60000)}"></div>
+      <div id="log-preview" class="preview"></div>
+      <div class="small muted num">${t.limit ? `Fortschritt ${fmtAmt(t.count)} / ${fmtAmt(t.limit)} ${esc(t.unit || "")}` : `Bisher ${fmtAmt(t.count)} ${esc(t.unit || "")}`}</div>
+      <div class="btnrow"><button class="btn primary" type="submit" style="flex:1" ${done ? "disabled" : ""}>${done ? "Limit erreicht" : "Eintragen"}</button><button class="btn" type="button" data-act="edittask" data-id="${esc(id)}">Bearbeiten</button></div>
+    </form>`, { kind: "log", id });
+  updateLogPreview();
+}
+function updateLogPreview() {
+  const el = $("#log-preview"); if (!el || !sheetCtx) return;
+  const t = S.tasks[sheetCtx.id], a = parseNum($("#log-amt").value);
+  if (!(a > 0)) { el.innerHTML = `<div class="muted">Gib eine Menge größer als 0 ein.</div>`; return; }
+  const rows = t.links.filter(l => S.nodes[l.node] && isXpLeaf(S.nodes[l.node])).map(l => [S.nodes[l.node].name, a * l.xp]).sort((x, y) => y[1] - x[1]);
+  const qs = []; for (const n of Object.values(S.nodes)) if (n.kind === "quest") (n.reqs || []).forEach(r => { if (r.task === t.id) qs.push(n.name); });
+  const total = rows.reduce((s, r) => s + r[1], 0);
+  el.innerHTML = rows.length || qs.length ? `<div><b>Belohnung</b><b class="xpchip num">+${fmt(total)} XP</b></div>${rows.slice(0, 8).map(r => `<div><span>${esc(r[0])}</span><span class="num">+${fmt(r[1])}</span></div>`).join("")}${rows.length > 8 ? `<div class="muted">und ${rows.length - 8} weitere Skills</div>` : ""}${qs.map(q => `<div><span>Quest: ${esc(q)}</span><span class="num">+${fmtAmt(a)}</span></div>`).join("")}`
+    : `<div class="muted">Diese Aufgabe ist mit keinem Skill verknüpft und gibt noch keine XP. Über „Bearbeiten“ kannst du sie verknüpfen.</div>`;
+}
+function afterLog(res) {
+  if (!res) return;
+  render();
+  const xp = res.xp != null ? res.xp : 0;
+  toast(`${esc(res.entry.name)}${res.entry.k === "task" ? ` · <span class="num">+${fmt(xp)} XP</span>` : " gespeichert"}`, res.entry.id);
+  if (res.ups && res.ups.length) showLevelUp(res.ups);
+}
+
+/* Knoten bearbeiten / anlegen */
+function openNodeEditor(id, draft) {
+  const isNew = !id;
+  const n = isNew ? Object.assign({ name: "", weight: 10, kind: "xp", xp: 0 }, draft) : S.nodes[id];
+  const m = model(), i = isNew ? null : m.info[id];
+  const leaf = isNew || !(m.kids[id] || []).length;
+  const parent = n.parent || null, depth = parent ? (m.info[parent]?.depth ?? 0) + 1 : 0;
+  const label = depth === 0 ? "Säule" : depth === 1 ? "Attribut" : n.kind === "quest" ? "Quest" : "Skill";
+  const excl = new Set(isNew ? [] : [id, ...descendants(id)]);
+  const sibW = (m.kids[parent] || []).filter(s => s.id !== id).reduce((s, c) => s + (+c.weight || 0), 0);
+  const kind = n.kind || "xp";
+  let h = sheetHead(isNew ? `${label} anlegen` : n.name, isNew ? (parent ? "In " + S.nodes[parent].name : "Charakter") : typeLabel(n, i));
+  h += `<form data-form="node" style="display:grid;gap:14px">
+    <div class="field"><label for="ne-name">Name</label><input class="input" id="ne-name" value="${esc(n.name)}" required autofocus></div>
+    <div class="grid2"><div class="field"><label for="ne-weight">Gewicht</label><input class="input num" id="ne-weight" inputmode="decimal" value="${esc(fmtAmt(n.weight))}"></div>
+      <div class="field"><label for="ne-parent">Gehört zu</label><select class="input" id="ne-parent"><option value="">Charakter (Säule)</option>${nodeOptions(parent, x => !excl.has(x.id) && x.kind !== "quest")}</select></div></div>
+    <div class="hint small muted" id="ne-share">Geschwister zusammen: ${fmt1(sibW)}. ${S.settings.normalize !== false ? "Gewichte werden automatisch auf 100 % umgerechnet." : "Gewichte zählen als Prozent."}</div>
+    <div class="field"><label for="ne-desc">Beschreibung / Ziel</label><textarea class="input" id="ne-desc">${esc(n.desc || "")}</textarea></div>`;
+  if (!parent || depth === 0) h += `<div class="field"><span class="lbl">Farbe der Säule</span><div class="btnrow" role="radiogroup">${[1, 2, 3, 4, 5, 6, 7, 8].map(c => `<label style="display:inline-flex"><input type="radio" name="ne-color" value="${c}" ${(+n.color || 7) === c ? "checked" : ""} style="position:absolute;opacity:0"><span data-act="pickcolor" data-c="${c}" style="width:34px;height:34px;border-radius:10px;background:var(--p${c});display:block;outline:${(+n.color || 7) === c ? "3px solid var(--ink)" : "none"};outline-offset:2px;cursor:pointer" aria-label="Farbe ${c}"></span></label>`).join("")}</div></div>`;
+  if (leaf) {
+    h += `<div class="field"><span class="lbl">Wie wächst das Level?</span><div class="seg" role="group">${[["xp", "XP aus Aufgaben"], ["wert", "Messwert"], ["quest", "Quest"]].map(([k, v]) => `<button type="button" data-act="kind" data-kind="${k}" aria-pressed="${kind === k}">${v}</button>`).join("")}</div></div>
+      <input type="hidden" id="ne-kind" value="${kind}">
+      <div id="ne-k-xp" ${kind === "xp" ? "" : "hidden"} style="display:grid;gap:12px">
+        <div class="grid2"><div class="field"><label for="ne-level">Level</label><input class="input num" id="ne-level" inputmode="decimal" value="${esc(fmt1(levelForXp(n.xp || 0)))}"><span class="hint">Setzt die XP passend</span></div>
+        <div class="field"><label for="ne-week">Wochenziel XP</label><input class="input num" id="ne-week" inputmode="decimal" value="${n.week ? esc(fmtAmt(n.week)) : ""}" placeholder="optional"></div></div>
+        <div class="grid2"><div class="field"><label for="ne-dr">Verfall % pro Monat</label><input class="input num" id="ne-dr" inputmode="decimal" value="${n.decay?.rate ? esc(fmtAmt(n.decay.rate * 100)) : ""}" placeholder="0"></div>
+        <div class="field"><label for="ne-dm">Bezogen auf</label><select class="input" id="ne-dm"><option value="abs" ${n.decay?.mode !== "rel" ? "selected" : ""}>Level 100 (fest)</option><option value="rel" ${n.decay?.mode === "rel" ? "selected" : ""}>aktuellen Stand</option></select></div></div>
+      </div>
+      <div id="ne-k-wert" ${kind === "wert" ? "" : "hidden"} style="display:grid;gap:12px">
+        <div class="grid2"><div class="field"><label for="ne-cur">Aktueller Wert</label><input class="input num" id="ne-cur" inputmode="decimal" value="${n.cur != null ? esc(fmtAmt(n.cur)) : ""}"></div>
+        <div class="field"><label for="ne-unit">Einheit</label><input class="input" id="ne-unit" value="${esc(n.unit || "")}" placeholder="kg, s, €"></div></div>
+        <div class="grid2"><div class="field"><label for="ne-ref">Referenz (Level 30)</label><input class="input num" id="ne-ref" inputmode="decimal" value="${n.ref != null ? esc(fmtAmt(n.ref)) : ""}"></div>
+        <div class="field"><label for="ne-goal">Ziel (Level 100)</label><input class="input num" id="ne-goal" inputmode="decimal" value="${n.goal != null ? esc(fmtAmt(n.goal)) : ""}"></div></div>
+        <span class="hint small muted">Ist das Ziel kleiner als die Referenz (z. B. Laufzeit), gilt: niedriger ist besser.</span>
+      </div>
+      <div id="ne-k-quest" ${kind === "quest" ? "" : "hidden"} style="display:grid;gap:12px">
+        <div class="grid2"><div class="field"><label for="ne-start">Start</label><input class="input" type="date" id="ne-start" value="${esc(n.start || "")}"></div><div class="field"><label for="ne-end">Ende</label><input class="input" type="date" id="ne-end" value="${esc(n.end || "")}"></div></div>
+        <div class="field"><label for="ne-cap">Max. Übererfüllung je Anforderung in %</label><input class="input num" id="ne-cap" inputmode="decimal" value="${esc(fmtAmt((+n.cap || 1) * 100))}"><span class="hint">100 % heißt: mehr als das Ziel zählt nicht extra.</span></div>
+        <div class="field"><span class="lbl">Anforderungen (Aufgabe · Ziel · schon erledigt)</span><div id="ne-reqs" style="display:grid;gap:6px">${(n.reqs || []).map(reqRow).join("")}</div><button type="button" class="btn" data-act="addreq">+ Anforderung</button></div>
+      </div>`;
+  } else h += `<div class="small muted">Das Level ergibt sich aus ${i.children.length} Teil-Eigenschaften und ihrer Gewichtung.</div>`;
+  h += `<div class="btnrow"><button class="btn primary" type="submit" style="flex:1">${isNew ? "Anlegen" : "Speichern"}</button>${isNew ? "" : `<button class="btn danger" type="button" data-act="delnode" data-id="${esc(id)}">Löschen</button>`}</div></form>`;
+  openSheet(h, { kind: "node", id, draft: isNew ? n : null });
+}
+const taskOptions = sel => Object.values(S.tasks).sort((a, b) => a.name.localeCompare(b.name)).map(t => `<option value="${esc(t.id)}"${t.id === sel ? " selected" : ""}>${esc(t.name)}${t.unit ? ` (${esc(t.unit)})` : ""}</option>`).join("");
+const reqRow = r => `<div class="linkrow" data-req><select class="input" aria-label="Aufgabe">${taskOptions(r.task)}</select><input class="input num" inputmode="decimal" aria-label="Zielmenge" placeholder="Ziel" value="${r.target != null ? esc(fmtAmt(r.target)) : ""}"><input class="input num" inputmode="decimal" aria-label="Schon erledigt" placeholder="erledigt" value="${esc(fmtAmt(r.done || 0))}"><button type="button" class="x" data-act="rmrow" aria-label="Entfernen">×</button></div>`;
+
+function saveNodeForm() {
+  const ctx = sheetCtx, get = id => $("#" + id);
+  const name = get("ne-name").value.trim(); if (!name) { toast("Bitte gib einen Namen ein."); return; }
+  const parent = get("ne-parent").value || null;
+  const data = { name, weight: Math.max(0, parseNum(get("ne-weight").value) || 0), parent, desc: get("ne-desc").value.trim() };
+  const col = document.querySelector('input[name="ne-color"]:checked'); if (col && !parent) data.color = +col.value;
+  const kindEl = get("ne-kind");
+  if (kindEl) {
+    const kind = kindEl.value; data.kind = kind;
+    if (kind === "xp") {
+      const lv = parseNum(get("ne-level").value), wk = parseNum(get("ne-week").value), dr = parseNum(get("ne-dr").value);
+      const old = ctx.id ? S.nodes[ctx.id] : null;
+      if (isFinite(lv) && (!old || Math.abs(levelForXp(old.xp || 0) - lv) > 0.05)) data.xp = xpForLevel(lv);
+      data.week = wk > 0 ? wk : 0;
+      data.decay = dr > 0 ? { rate: dr / 100, mode: get("ne-dm").value } : null;
+    } else if (kind === "wert") {
+      const cur = parseNum(get("ne-cur").value), ref = parseNum(get("ne-ref").value), goal = parseNum(get("ne-goal").value);
+      if (!isFinite(ref) || !isFinite(goal) || ref === goal) { toast("Referenz und Ziel müssen Zahlen sein und sich unterscheiden."); return; }
+      Object.assign(data, { ref, goal, unit: get("ne-unit").value.trim() });
+      const old = ctx.id ? S.nodes[ctx.id] : null;
+      if (isFinite(cur)) { data.cur = cur; if (!old || old.cur !== cur) data.hist = ((old && old.hist) || []).concat([[Date.now(), cur]]).slice(-80); }
+    } else {
+      const cap = parseNum(get("ne-cap").value);
+      Object.assign(data, { start: get("ne-start").value || "", end: get("ne-end").value || "", cap: cap > 0 ? Math.max(1, cap / 100) : 1,
+        reqs: [...document.querySelectorAll("#ne-reqs [data-req]")].map(r => { const [s, a, b] = r.querySelectorAll("select,input"); return { task: s.value, target: parseNum(a.value), done: parseNum(b.value) || 0 }; }).filter(r => r.task && r.target > 0) });
+    }
+  }
+  let id = ctx.id;
+  if (id) {
+    const n = S.nodes[id];
+    if (n.parent !== parent) { const sib = model().kids[parent] || []; n.order = sib.length ? Math.max(...sib.map(s => s.order || 0)) + 1 : 0; }
+    Object.assign(n, data); if (data.decay === null) delete n.decay;
+    saveState();
+  } else { if (data.decay === null) delete data.decay; id = addNode(parent, data).id; }
+  closeSheet();
+  if (UI.tab === "held" && ctx.id == null) UI.stack.push(id);
+  render(); toast("Gespeichert");
+}
+
+/* Aufgabe bearbeiten / anlegen */
+function openTaskEditor(id, preNode) {
+  const isNew = !id;
+  const t = isNew ? { name: "", tag: UI.cat !== "all" && UI.cat !== "prio" && S.tags[UI.cat] ? UI.cat : "ohne", desc: "", unit: "Mal", step: 1, limit: null, prio: true, count: 0, links: preNode ? [{ node: preNode, xp: 100, units: 1000 }] : [] } : S.tasks[id];
+  let h = sheetHead(isNew ? "Aufgabe anlegen" : t.name, "Aufgabe");
+  h += `<form data-form="task" style="display:grid;gap:14px">
+    <div class="field"><label for="te-name">Name</label><input class="input" id="te-name" value="${esc(t.name)}" required autofocus></div>
+    <div class="grid2"><div class="field"><label for="te-tag">Kategorie</label><select class="input" id="te-tag">${Object.entries(S.tags).map(([k, v]) => `<option value="${esc(k)}"${k === t.tag ? " selected" : ""}>${esc(v)}</option>`).join("")}<option value="__new">+ Neue Kategorie …</option></select></div>
+      <div class="field"><label for="te-newtag">Neue Kategorie</label><input class="input" id="te-newtag" placeholder="nur bei „Neue“"></div></div>
+    <div class="grid2"><div class="field"><label for="te-unit">Einheit</label><input class="input" id="te-unit" value="${esc(t.unit || "")}" placeholder="Mal, Min, g"></div>
+      <div class="field"><label for="te-step">Standardmenge</label><input class="input num" id="te-step" inputmode="decimal" value="${esc(fmtAmt(t.step))}"></div></div>
+    <div class="grid2"><div class="field"><label for="te-limit">Limit gesamt</label><input class="input num" id="te-limit" inputmode="decimal" value="${t.limit ? esc(fmtAmt(t.limit)) : ""}" placeholder="unbegrenzt"><span class="hint">Mit Limit wird es ein Meilenstein.</span></div>
+      <div class="field"><label for="te-count">Bisher erledigt</label><input class="input num" id="te-count" inputmode="decimal" value="${esc(fmtAmt(t.count || 0))}"></div></div>
+    <label class="switch"><span>Priorität (oben unter ★)</span><input type="checkbox" id="te-prio" ${t.prio ? "checked" : ""}></label>
+    <div class="field"><label for="te-desc">Beschreibung</label><textarea class="input" id="te-desc">${esc(t.desc || "")}</textarea></div>
+    <div class="field"><span class="lbl">XP an Skills (Skill · Anteil % · Einheiten bis voll)</span>
+      <div id="te-links" style="display:grid;gap:6px">${t.links.map(linkRow).join("")}</div>
+      <div class="hint" id="te-linkhint"></div>
+      <button type="button" class="btn" data-act="addlink">+ Skill verknüpfen</button>
+      <span class="hint">Beispiel: 9 % Anteil, voll nach 50.000 g → 1,8 XP pro g. Der Anteil ist der Teil der XP bis Level 100, den diese Aufgabe beisteuern kann.</span></div>
+    <div class="btnrow"><button class="btn primary" type="submit" style="flex:1">${isNew ? "Anlegen" : "Speichern"}</button>${isNew ? "" : `<button class="btn danger" type="button" data-act="deltask" data-id="${esc(id)}">Löschen</button>`}</div></form>`;
+  openSheet(h, { kind: "task", id });
+  updateLinkHint();
+}
+const linkRow = l => `<div class="linkrow" data-link><select class="input" aria-label="Skill">${nodeOptions(l.node, n => isXpLeaf(n) || (model().kids[n.id] || []).length)}</select><input class="input num" inputmode="decimal" aria-label="Anteil in Prozent" placeholder="%" value="${l.xp && l.units ? esc(fmtAmt(l.xp * l.units / MAX_XP * 100)) : ""}"><input class="input num" inputmode="decimal" aria-label="Einheiten bis voll" placeholder="Einheiten" value="${l.units ? esc(fmtAmt(l.units)) : ""}"><button type="button" class="x" data-act="rmrow" aria-label="Entfernen">×</button></div>`;
+function readLinks() {
+  return [...document.querySelectorAll("#te-links [data-link]")].map(r => { const [s, p, u] = r.querySelectorAll("select,input"); const share = parseNum(p.value) / 100, units = parseNum(u.value); return { node: s.value, xp: share > 0 && units > 0 ? Math.round(share * MAX_XP / units * 100) / 100 : 0, units: units > 0 ? units : 0 }; });
+}
+function updateLinkHint() {
+  const el = $("#te-linkhint"); if (!el) return;
+  const ls = readLinks(); const unit = ($("#te-unit")?.value || "Einheit").trim();
+  const bad = ls.filter(l => S.nodes[l.node] && !isXpLeaf(S.nodes[l.node])).length;
+  el.innerHTML = ls.length ? ls.map(l => `${esc(S.nodes[l.node]?.name || "?")}: <b class="num">${fmtAmt(l.xp)} XP</b> pro ${esc(unit)}`).join(" · ") + (bad ? `<br><span style="color:var(--warn)">Gruppen sammeln keine XP direkt. Wähle einen Skill ohne Unterpunkte.</span>` : "") : "Noch kein Skill verknüpft.";
+}
+function saveTaskForm() {
+  const ctx = sheetCtx, g = id => $("#" + id);
+  const name = g("te-name").value.trim(); if (!name) { toast("Bitte gib einen Namen ein."); return; }
+  let tag = g("te-tag").value;
+  if (tag === "__new") { const nt = g("te-newtag").value.trim(); if (!nt) { toast("Bitte gib einen Namen für die neue Kategorie ein."); return; } tag = "k" + uid(); S.tags[tag] = nt; }
+  const step = parseNum(g("te-step").value), limit = parseNum(g("te-limit").value), count = parseNum(g("te-count").value);
+  const data = { name, tag, unit: g("te-unit").value.trim(), step: step > 0 ? step : 1, limit: limit > 0 ? limit : null, count: count >= 0 ? count : 0, prio: g("te-prio").checked, desc: g("te-desc").value.trim(), links: readLinks().filter(l => l.node && l.xp > 0) };
+  if (ctx.id) Object.assign(S.tasks[ctx.id], data);
+  else { const id = uid(); S.tasks[id] = Object.assign({ id, order: Object.keys(S.tasks).length }, data); }
+  saveState(); closeSheet(); render(); toast("Gespeichert");
+}
+
+/* Einstellungen */
+function openSettings() {
+  const L = model().level;
+  let h = sheetHead("Einstellungen", "Charakter & Daten");
+  h += `<form data-form="settings" style="display:grid;gap:14px">
+    <div class="field"><label for="st-name">Name</label><input class="input" id="st-name" value="${esc(S.character.name)}"></div>
+    <div class="grid2"><div class="field"><label for="st-title">Titel</label><input class="input" id="st-title" value="${esc(S.character.title || "")}" placeholder="${esc(rankFor(L)[1])} (automatisch)"></div>
+      <div class="field"><label for="st-start">Startdatum</label><input class="input" type="date" id="st-start" value="${esc(S.character.startDate || "")}"></div></div>
+    <div class="btnrow"><button type="button" class="btn" data-act="avatar">Profilbild wählen</button>${AVATAR ? `<button type="button" class="btn" data-act="rmavatar">Profilbild entfernen</button>` : ""}</div>
+    <label class="switch"><span><b>Gewichte automatisch normieren</b><br><span class="small muted">Gewichte werden je Ebene auf 100 % umgerechnet. Aus: Level = Summe aus Level × Gewicht % wie in der Tabelle.</span></span><input type="checkbox" id="st-norm" ${S.settings.normalize !== false ? "checked" : ""}></label>
+    <label class="switch"><span><b>Verfall aktiv</b><br><span class="small muted">Skills mit Verfall verlieren täglich anteilig XP.</span></span><input type="checkbox" id="st-decay" ${S.settings.decay !== false ? "checked" : ""}></label>
+    <div class="field"><span class="lbl">Darstellung</span><div class="seg" role="group">${[["system", "System"], ["light", "Hell"], ["dark", "Dunkel"]].map(([k, v]) => `<button type="button" data-act="theme" data-theme="${k}" aria-pressed="${(S.settings.theme || "system") === k}">${v}</button>`).join("")}</div></div>
+    <button class="btn primary" type="submit">Speichern</button>
+  </form>
+  <div style="display:grid;gap:8px"><h3>Backup</h3><p class="small muted" style="margin:0">Alle Daten liegen nur auf diesem Gerät. Sichere sie regelmäßig als Datei, z. B. vor einem Handywechsel.</p>
+    <div class="btnrow"><button class="btn" data-act="export">Backup speichern</button><label class="btn" for="st-file" style="cursor:pointer">Backup laden</label><input type="file" id="st-file" accept="application/json,.json" hidden></div>
+    <p class="small muted" style="margin:0" id="st-persist"></p></div>
+  <div style="display:grid;gap:8px"><h3>Ränge & Klassen</h3>
+    <div class="small" style="display:grid;grid-template-columns:auto 1fr;gap:2px 12px">${S.ranks.map(r => `<span class="num muted">ab ${r[0]}</span><span${rankFor(L) === r ? ' style="font-weight:800;color:var(--gold)"' : ""}>${esc(r[1])}</span>`).join("")}</div>
+    <div class="small muted">Klassen: ${S.classes.map(c => `${esc(c[1])} bis ${c[0] >= 1000 ? "∞" : c[0]}`).join(" · ")}</div></div>
+  <p class="small muted" style="margin:0">Grind Version ${APP_VERSION} · <button class="link" data-act="checkupdate">Nach Update suchen</button></p>
+  <div style="display:grid;gap:8px"><h3>Zurücksetzen</h3><button class="btn danger" data-act="wipe">Alle Daten auf diesem Gerät löschen</button></div>`;
+  openSheet(h, { kind: "settings" });
+  if (navigator.storage && navigator.storage.persisted) navigator.storage.persisted().then(p => { const el = $("#st-persist"); if (el) el.textContent = p ? "Der Browser hat dauerhaften Speicher zugesagt." : "Tipp: Als App zum Startbildschirm hinzugefügt, wird der Speicher seltener vom Browser aufgeräumt."; }).catch(() => {});
+}
+function applyTheme() { const t = S?.settings?.theme || "system"; if (t === "system") document.documentElement.removeAttribute("data-theme"); else document.documentElement.setAttribute("data-theme", t); }
+
+/* Toast + Level-up */
+let toastTimer = null;
+function toast(html, undoId) {
+  let el = $("#toast"); if (el) el.remove();
+  el = document.createElement("div"); el.className = "toast"; el.id = "toast"; el.setAttribute("role", "status");
+  el.innerHTML = `<span>${html}</span>${undoId ? `<button data-act="undo" data-id="${esc(undoId)}">Rückgängig</button>` : ""}`;
+  document.body.appendChild(el);
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.remove(), undoId ? 5000 : 2600);
+}
+function showLevelUp(ups) {
+  const top = ups[0], rest = ups.slice(1, 5);
+  const el = document.createElement("div"); el.className = "levelup"; el.id = "levelup";
+  el.innerHTML = `<div class="card"><div class="eyebrow">Level up</div><div class="bignum num">${top.level}</div><h2>${esc(top.name)}</h2>${rest.length ? `<p class="small muted" style="margin:10px 0 0">${rest.map(u => `${esc(u.name)} → ${u.level}`).join("<br>")}</p>` : ""}<button class="btn gold block" style="margin-top:16px" data-act="closelevel">Weiter</button></div>`;
+  el.addEventListener("click", e => { if (e.target === el) el.remove(); });
+  document.body.appendChild(el);
+  if (navigator.vibrate) try { navigator.vibrate([30, 40, 60]); } catch (e) {}
+}
+
+/* Profilbild verkleinern (320 px, JPEG) */
+function readAvatar(file) {
+  const fr = new FileReader();
+  fr.onload = () => { const img = new Image(); img.onload = () => {
+    const s = Math.min(img.width, img.height), c = document.createElement("canvas"); c.width = c.height = 320;
+    c.getContext("2d").drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, 320, 320);
+    AVATAR = c.toDataURL("image/jpeg", 0.85); saveAvatar(); closeSheet(); render(); toast("Profilbild gespeichert"); };
+    img.onerror = () => toast("Dieses Bildformat kann der Browser nicht lesen. Versuche JPG oder PNG.");
+    img.src = fr.result; };
+  fr.readAsDataURL(file);
+}
+
+/* Backup speichern / laden */
+async function exportBackup() {
+  const name = `grind-backup-${toDateInput(Date.now())}.json`;
+  const blob = new Blob([JSON.stringify(backupData())], { type: "application/json" });
+  try {
+    const file = new File([blob], name, { type: "application/json" });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: "Grind Backup" }); return; }
+  } catch (e) { if (e && e.name === "AbortError") return; }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  toast("Backup gespeichert");
+}
+function importFile(file) {
+  const fr = new FileReader();
+  fr.onload = () => {
+    try { restoreBackup(JSON.parse(fr.result)); closeSheet(); UI.stack = []; UI.tab = "held"; applyTheme(); render(); toast("Daten geladen"); }
+    catch (e) { toast(esc(e.message || "Die Datei konnte nicht gelesen werden.")); }
+  };
+  fr.readAsText(file);
+}
+
+/* Zweistufige Bestätigung */
+function armed(btn, label) { if (btn.dataset.armed) return true; btn.dataset.armed = "1"; btn.textContent = label; setTimeout(() => { if (btn.isConnected) { delete btn.dataset.armed; } }, 4000); return false; }
+
+/* ========== Ereignisse ========== */
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-act]"); if (!b) return;
+  const a = b.dataset.act, id = b.dataset.id;
+  switch (a) {
+    case "tab": UI.tab = b.dataset.tab; if (UI.tab === "held" && b.closest("#tabs")) UI.stack = []; render(); window.scrollTo(0, 0); break;
+    case "open": if (b.dataset.tab) UI.tab = "held"; if (b.dataset.replace) { const i = UI.stack.indexOf(id); UI.stack = i >= 0 ? UI.stack.slice(0, i + 1) : [id]; } else UI.stack.push(id); render(); window.scrollTo(0, 0); break;
+    case "back": UI.stack.pop(); render(); window.scrollTo(0, 0); break;
+    case "home": UI.stack = []; render(); break;
+    case "settings": openSettings(); break;
+    case "close": closeSheet(); break;
+    case "closelevel": $("#levelup")?.remove(); break;
+    case "avatar": $("#avatar-file").click(); break;
+    case "rmavatar": AVATAR = null; saveAvatar(); closeSheet(); render(); break;
+    case "quick": { const t = S.tasks[id]; afterLog(logTask(id, t.step || 1)); break; }
+    case "logsheet": openLogSheet(id); break;
+    case "step": { const t = S.tasks[sheetCtx.id], inp = $("#log-amt"); const v = Math.max(0, (parseNum(inp.value) || 0) + (+b.dataset.d) * (t.step || 1)); inp.value = fmtAmt(v); updateLogPreview(); break; }
+    case "undo": if (undoEntry(id)) { $("#toast")?.remove(); render(); toast("Rückgängig gemacht"); } break;
+    case "more": UI.logLimit += 100; render(); break;
+    case "cat": UI.cat = b.dataset.cat; UI.q = ""; render(); break;
+    case "toggledone": UI.showDone = !UI.showDone; render(); break;
+    case "newtask": openTaskEditor(null, b.dataset.node); break;
+    case "edittask": openTaskEditor(id); break;
+    case "editnode": openNodeEditor(id); break;
+    case "addnode": openNodeEditor(null, { parent: b.dataset.parent || null, weight: b.dataset.parent ? 10 : 15 }); break;
+    case "newquest": { const firstAttr = Object.values(S.nodes).find(n => n.parent && !S.nodes[n.parent]?.parent); openNodeEditor(null, { parent: firstAttr ? firstAttr.id : null, kind: "quest", weight: 10, reqs: [] }); break; }
+    case "kind": { const k = b.dataset.kind; $("#ne-kind").value = k; b.parentElement.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); ["xp", "wert", "quest"].forEach(x => $("#ne-k-" + x).hidden = x !== k); break; }
+    case "pickcolor": document.querySelectorAll('[data-act="pickcolor"]').forEach(x => x.style.outline = x === b ? "3px solid var(--ink)" : "none"); break;
+    case "addreq": { const first = Object.keys(S.tasks)[0]; $("#ne-reqs").insertAdjacentHTML("beforeend", reqRow({ task: first, target: null, done: 0 })); break; }
+    case "addlink": { const leaf = Object.values(S.nodes).find(isXpLeaf); $("#te-links").insertAdjacentHTML("beforeend", linkRow({ node: leaf?.id, xp: 0, units: 0 })); updateLinkHint(); break; }
+    case "rmrow": b.parentElement.remove(); updateLinkHint(); break;
+    case "delnode": { const cnt = descendants(id).length; if (!armed(b, cnt ? `Mit ${cnt} Unterpunkten löschen?` : "Wirklich löschen?")) return; deleteNode(id); closeSheet(); UI.stack = UI.stack.filter(x => S.nodes[x]); render(); toast("Gelöscht"); break; }
+    case "deltask": if (!armed(b, "Wirklich löschen?")) return; deleteTask(id); closeSheet(); render(); toast("Aufgabe gelöscht"); break;
+    case "theme": S.settings.theme = b.dataset.theme; b.parentElement.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); applyTheme(); saveState(); break;
+    case "export": exportBackup(); break;
+    case "reloadapp": location.reload(); break;
+    case "checkupdate": checkUpdate(true); break;
+    case "wipe": if (!armed(b, "Wirklich alles löschen? Nochmal tippen.")) return; for (const k of store.keys()) if (k.startsWith("grind.")) store.del(k); S = null; LOGS = {}; AVATAR = null; closeSheet(); render(); break;
+  }
+});
+document.addEventListener("submit", e => {
+  const f = e.target.closest("form[data-form]"); if (!f) return;
+  e.preventDefault();
+  const k = f.dataset.form;
+  if (k === "log") { const a = parseNum($("#log-amt").value), tv = $("#log-time").value; const t = tv ? new Date(tv).getTime() : Date.now(); if (!(a > 0)) { toast("Bitte gib eine Menge größer als 0 ein."); return; } const res = logTask(sheetCtx.id, a, Math.min(t, Date.now())); closeSheet(); afterLog(res); }
+  else if (k === "value") { const v = parseNum($("#val-" + f.dataset.id).value); if (!isFinite(v)) { toast("Bitte gib eine Zahl ein."); return; } afterLog(setValue(f.dataset.id, v)); }
+  else if (k === "node") saveNodeForm();
+  else if (k === "task") saveTaskForm();
+  else if (k === "settings") { S.character.name = $("#st-name").value.trim() || S.character.name; S.character.title = $("#st-title").value.trim(); S.character.startDate = $("#st-start").value; S.settings.normalize = $("#st-norm").checked; S.settings.decay = $("#st-decay").checked; saveState(); closeSheet(); render(); toast("Gespeichert"); }
+  else if (k === "newchar") { const n = $("#ob-name").value.trim(); if (!n) return; S = emptyState(n); saveState(); render(); }
+});
+document.addEventListener("input", e => {
+  if (e.target.id === "q") { UI.q = e.target.value; const pos = e.target.selectionStart; render(); const q = $("#q"); q.focus(); try { q.setSelectionRange(pos, pos); } catch (x) {} }
+  else if (e.target.id === "log-amt") updateLogPreview();
+  else if (e.target.closest && e.target.closest("#te-links") || e.target.id === "te-unit") updateLinkHint();
+});
+document.addEventListener("change", e => {
+  const t = e.target;
+  if (t.id === "avatar-file" && t.files[0]) { readAvatar(t.files[0]); t.value = ""; }
+  else if ((t.id === "ob-file" || t.id === "st-file") && t.files[0]) { importFile(t.files[0]); t.value = ""; }
+  else if (t.closest && t.closest("#te-links")) updateLinkHint();
+  else if (t.id === "te-tag") $("#te-newtag").closest(".field").style.opacity = t.value === "__new" ? "1" : ".6";
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape") { if ($("#levelup")) $("#levelup").remove(); else closeSheet(); } });
+
+/* ========== Start ========== */
+function boot() {
+  loadAll();
+  try { const u = JSON.parse(localStorage.getItem(KEY_UI) || "null"); if (u) { UI.tab = u.tab || "held"; UI.stack = Array.isArray(u.stack) ? u.stack : []; UI.cat = u.cat || "prio"; } } catch (e) {}
+  applyTheme();
+  let lost = 0;
+  if (S) lost = applyDecay();
+  render();
+  if (lost >= 1) toast(`Verfall seit dem letzten Öffnen: −${fmt(lost)} XP`);
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  setupUpdates();
+}
+
+/* Updates: neue Version erkennen und anbieten */
+let swReg = null;
+function showUpdateBar() {
+  if ($("#updbar")) return;
+  const el = document.createElement("div"); el.className = "updbar"; el.id = "updbar"; el.setAttribute("role", "status");
+  el.innerHTML = `<span>Neue Version von Grind ist da.</span><button data-act="reloadapp">Neu laden</button>`;
+  document.body.appendChild(el);
+}
+function setupUpdates() {
+  if (!("serviceWorker" in navigator) || !/^https?:$/.test(location.protocol)) return;
+  const hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (hadController) showUpdateBar(); });
+  navigator.serviceWorker.register("sw.js").then(reg => { swReg = reg; }).catch(() => {});
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkUpdate(false); });
+}
+function checkUpdate(manual) {
+  if (!swReg) { if (manual) toast("Updates gibt es nur in der installierten App."); return; }
+  if (!navigator.onLine) { if (manual) toast("Offline. Für Updates brauchst du kurz Internet."); return; }
+  swReg.update().then(() => { if (manual && !swReg.installing && !swReg.waiting) toast(`Du hast die neueste Version (${APP_VERSION}).`); }).catch(() => { if (manual) toast("Update-Suche fehlgeschlagen. Versuche es später noch einmal."); });
+}
+document.querySelectorAll(".ti").forEach(s => s.outerHTML = ICON[s.dataset.icon]);
+boot();
+
+</script>
+</body>
+</html>

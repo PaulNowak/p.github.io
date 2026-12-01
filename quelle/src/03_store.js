@@ -1,0 +1,151 @@
+/* ========== Speichern (nur auf diesem Gerät) ========== */
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } },
+  del(k) { try { localStorage.removeItem(k); } catch (e) {} },
+  keys() { try { return Object.keys(localStorage); } catch (e) { return []; } },
+};
+let saveOk = true;
+function loadAll() {
+  const raw = store.get(KEY_STATE);
+  if (raw) { try { S = JSON.parse(raw); } catch (e) { S = null; } }
+  AVATAR = store.get(KEY_AVATAR);
+  LOGS = {};
+  for (const k of store.keys()) if (k.startsWith(KEY_LOG)) { try { LOGS[k.slice(KEY_LOG.length)] = JSON.parse(store.get(k)) || []; } catch (e) {} }
+  if (S) migrate();
+}
+function migrate() {
+  S.settings = Object.assign({ normalize: true, decay: true, theme: "system" }, S.settings || {});
+  S.ranks = S.ranks || DEFAULT_RANKS; S.classes = S.classes || DEFAULT_CLASSES;
+  S.tags = S.tags || {}; if (!S.tags.ohne) S.tags.ohne = "Ohne Kategorie";
+  S.nodes = S.nodes || {}; S.tasks = S.tasks || {};
+  for (const t of Object.values(S.tasks)) { t.links = t.links || []; if (!S.tags[t.tag]) t.tag = "ohne"; }
+}
+function saveState() { touch(); saveOk = store.set(KEY_STATE, JSON.stringify(S)) && saveOk; flagSave(); }
+function saveLog(mk) { const arr = LOGS[mk] || []; if (arr.length) saveOk = store.set(KEY_LOG + mk, JSON.stringify(arr)) && saveOk; else store.del(KEY_LOG + mk); touch(); flagSave(); }
+function saveAvatar() { if (AVATAR) saveOk = store.set(KEY_AVATAR, AVATAR) && saveOk; else store.del(KEY_AVATAR); flagSave(); }
+function flagSave() { const d = $("#savedot"), l = $("#savelbl"); if (!d) return; d.className = "dot" + (saveOk ? "" : " err"); l.textContent = saveOk ? "Auf dem Gerät" : "Speicher voll"; if (!saveOk) toast("Speichern fehlgeschlagen. Exportiere ein Backup unter Einstellungen."); saveOk = true; }
+
+/* ========== Aktionen ========== */
+function levelsSnapshot() { const m = model(); const o = { __char: m.level }; for (const id in m.info) o[id] = m.info[id].level; return o; }
+function detectLevelUps(before) {
+  const m = model(), ups = [];
+  if (Math.floor(m.level) > Math.floor(before.__char)) ups.push({ name: S.character.name, level: Math.floor(m.level), char: true });
+  for (const id in m.info) if (before[id] != null && Math.floor(m.info[id].level) > Math.floor(before[id])) ups.push({ name: S.nodes[id].name, level: Math.floor(m.info[id].level), depth: m.info[id].depth });
+  return ups.sort((a, b) => (b.char ? 1 : 0) - (a.char ? 1 : 0) || (a.depth ?? 9) - (b.depth ?? 9));
+}
+
+function logTask(taskId, amount, time) {
+  const t = S.tasks[taskId]; if (!t || !(amount > 0)) return null;
+  if (t.limit && t.count >= t.limit) { toast("Limit erreicht: " + t.name); return null; }
+  time = time || Date.now();
+  const before = levelsSnapshot(), m = model(), x = [], q = [];
+  for (const l of t.links) {
+    const n = S.nodes[l.node];
+    if (!n || (m.kids[n.id] || []).length || (n.kind || "xp") !== "xp") continue;
+    const gain = Math.round(amount * linkXpPerUnit(l) * 100) / 100;
+    if (!gain) continue;
+    n.xp = (n.xp || 0) + gain; x.push([n.id, gain]);
+  }
+  for (const n of Object.values(S.nodes)) {
+    if (n.kind !== "quest" || !n.reqs) continue;
+    if (n.start && time < new Date(n.start + "T00:00").getTime()) continue;
+    if (n.end && time > new Date(n.end + "T23:59:59").getTime()) continue;
+    n.reqs.forEach((r, idx) => { if (r.task === taskId) { r.done = (r.done || 0) + amount; q.push([n.id, idx, amount]); } });
+  }
+  t.count = (t.count || 0) + amount;
+  const e = { id: uid(), t: time, k: "task", task: taskId, name: t.name, unit: t.unit, a: amount, x, q };
+  const mk = monthKey(time);
+  (LOGS[mk] = LOGS[mk] || []).push(e);
+  saveState(); saveLog(mk);
+  const ups = detectLevelUps(before);
+  return { entry: e, xp: x.reduce((s, v) => s + v[1], 0), ups };
+}
+
+function setValue(nodeId, value, time) {
+  const n = S.nodes[nodeId]; if (!n || !isFinite(value)) return null;
+  time = time || Date.now();
+  const before = levelsSnapshot();
+  const from = n.cur;
+  n.cur = value; n.hist = (n.hist || []).concat([[time, value]]).slice(-80);
+  const e = { id: uid(), t: time, k: "wert", node: nodeId, name: n.name, unit: n.unit || "", from, to: value };
+  const mk = monthKey(time); (LOGS[mk] = LOGS[mk] || []).push(e);
+  saveState(); saveLog(mk);
+  return { entry: e, ups: detectLevelUps(before) };
+}
+
+function undoEntry(id) {
+  for (const mk in LOGS) {
+    const i = LOGS[mk].findIndex(e => e.id === id);
+    if (i < 0) continue;
+    const e = LOGS[mk][i];
+    if (e.k === "task") {
+      for (const [nid, gain] of e.x || []) { const n = S.nodes[nid]; if (n) n.xp = Math.max(0, (n.xp || 0) - gain); }
+      for (const [nid, idx, amt] of e.q || []) { const r = S.nodes[nid]?.reqs?.[idx]; if (r) r.done = Math.max(0, (r.done || 0) - amt); }
+      const t = S.tasks[e.task]; if (t) t.count = Math.max(0, (t.count || 0) - e.a);
+    } else if (e.k === "wert") {
+      const n = S.nodes[e.node];
+      if (n) { n.cur = e.from; if (n.hist && n.hist.length && n.hist[n.hist.length - 1][0] === e.t) n.hist.pop(); }
+    }
+    LOGS[mk].splice(i, 1);
+    saveState(); saveLog(mk);
+    return true;
+  }
+  return false;
+}
+
+/* Verfall: einmal pro Tag beim Öffnen, anteilig nach vergangenen Tagen */
+function applyDecay() {
+  const now = Date.now();
+  if (!S.decayAt) { S.decayAt = now; saveState(); return 0; }
+  const days = Math.floor((now - S.decayAt) / DAY);
+  if (days < 1) return 0;
+  let lost = 0;
+  if (S.settings.decay !== false) {
+    const m = model();
+    for (const n of Object.values(S.nodes)) {
+      if ((n.kind || "xp") !== "xp" || !n.decay || !(n.decay.rate > 0) || (m.kids[n.id] || []).length) continue;
+      const before = n.xp || 0;
+      if (n.decay.mode === "rel") n.xp = before * Math.pow(1 - n.decay.rate, days / MONTH_DAYS);
+      else n.xp = Math.max(0, before - n.decay.rate * MAX_XP * days / MONTH_DAYS);
+      lost += before - n.xp;
+    }
+  }
+  S.decayAt += days * DAY;
+  saveState();
+  return lost;
+}
+
+/* Knoten & Aufgaben */
+function descendants(id) { const m = model(), out = []; (function rec(x) { for (const c of m.kids[x] || []) { out.push(c.id); rec(c.id); } })(id); return out; }
+function addNode(parent, data) {
+  const m = model(); const sib = m.kids[parent || null] || [];
+  const n = Object.assign({ id: uid(), parent: parent || null, name: "Neu", weight: 10, order: sib.length ? Math.max(...sib.map(s => s.order || 0)) + 1 : 0, kind: "xp", xp: 0 }, data);
+  if (!parent && !n.color) n.color = (Object.values(S.nodes).filter(x => !x.parent).length % 8) + 1;
+  S.nodes[n.id] = n; saveState(); return n;
+}
+function deleteNode(id) {
+  const ids = [id, ...descendants(id)];
+  for (const x of ids) delete S.nodes[x];
+  for (const t of Object.values(S.tasks)) t.links = t.links.filter(l => !ids.includes(l.node));
+  saveState();
+}
+function deleteTask(id) {
+  delete S.tasks[id];
+  for (const n of Object.values(S.nodes)) if (n.reqs) n.reqs = n.reqs.filter(r => r.task !== id);
+  saveState();
+}
+
+/* Backup */
+function backupData() { return { format: "grind-backup-1", exportedAt: new Date().toISOString(), state: S, avatar: AVATAR, logs: LOGS }; }
+function restoreBackup(obj) {
+  let st, logs = {}, av = null;
+  if (obj && obj.format === "grind-backup-1") { st = obj.state; logs = obj.logs || {}; av = obj.avatar || null; }
+  else if (obj && obj.format === "grind-1") st = obj;          // reine Startdaten
+  else throw new Error("Das ist keine Grind-Datei.");
+  if (!st || typeof st.nodes !== "object" || typeof st.tasks !== "object") throw new Error("Die Datei enthält keinen Charakter.");
+  for (const k of store.keys()) if (k.startsWith(KEY_LOG)) store.del(k);
+  S = st; migrate(); LOGS = logs; AVATAR = av;
+  if (!S.decayAt || obj.format === "grind-1") S.decayAt = Date.now();
+  saveState(); for (const mk in LOGS) saveLog(mk); saveAvatar();
+}
