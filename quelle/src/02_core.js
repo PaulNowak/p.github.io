@@ -1,6 +1,6 @@
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "1.4";
+const APP_VERSION = "1.5";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -46,10 +46,10 @@ function emptyState(name) {
   return { format: "grind-1", createdAt: Date.now(), decayAt: Date.now(),
     character: { name: name || "Held", title: "", startDate: toDateInput(Date.now()) },
     settings: { normalize: true, decay: true, theme: "dark", accent: "blue", bars: "gradient" },
-    ranks: DEFAULT_RANKS, classes: DEFAULT_CLASSES, tags: { ohne: "Ohne Kategorie" }, nodes: {}, tasks: {} };
+    rankSet: 2, ranks: DEFAULT_RANKS, classes: DEFAULT_CLASSES, tags: { ohne: "Ohne Kategorie" }, nodes: {}, tasks: {} };
 }
-const DEFAULT_RANKS = [[0,"Loser"],[9,"Schwächling"],[17,"Anfänger"],[25,"Neuling"],[32,"Lernender"],[37,"Herausforderer"],[42,"Fortgeschrittener"],[47,"Kämpfer"],[52,"Krieger"],[57,"Elite"],[62,"Boss"],[67,"Meister"],[71,"Champion"],[76,"Übermensch"],[82,"Titan"],[88,"Dämon"],[94,"Monster"],[100,"Legende"],[105,"Unsterblicher"]];
-const DEFAULT_CLASSES = [[20,"E","Irgendwo muss jeder ja mal anfangen."],[35,"D","Laufen kannst du also …"],[45,"D+","Laufen kannst du also …"],[55,"C","Du willst es, aber kannst du es auch?"],[65,"C+","99 % werden nicht wegen ihres Talents erfolgreich, sondern wegen ihres Einsatzes."],[75,"B","99 % werden nicht wegen ihres Talents erfolgreich, sondern wegen ihres Einsatzes."],[82,"B+","99 % werden nicht wegen ihres Talents erfolgreich, sondern wegen ihres Einsatzes."],[89,"A","Dir fällt das Leben leicht, weil du hart dafür arbeitest."],[95,"A+","Deine Klasse sagt alles."],[105,"S","Deine Klasse sagt alles."],[100000,"NL","Monster."]];
+const DEFAULT_RANKS = [[0,"Namenloser"],[9,"Novize"],[17,"Lehrling"],[25,"Abenteurer"],[32,"Waffenknecht"],[37,"Söldner"],[42,"Veteran"],[47,"Kämpfer"],[52,"Krieger"],[57,"Elite"],[62,"Champion"],[67,"Meister"],[71,"Held"],[76,"Titan"],[82,"Halbgott"],[88,"Weltenwandler"],[94,"Legende"],[100,"Mythos"],[105,"Unsterblicher"]];
+const DEFAULT_CLASSES = [[20,"E","Jede Legende beginnt bei null."],[35,"D","Die ersten Schritte sind getan."],[45,"D+","Du bist unterwegs. Bleib dran."],[55,"C","Du willst es. Jetzt beweise es."],[65,"C+","Gewohnheit schlägt Talent."],[75,"B","Disziplin ist deine Waffe."],[82,"B+","Du gehörst zur Spitze."],[89,"A","Dir fällt das Leben leicht, weil du hart dafür arbeitest."],[95,"A+","Nur wenige sind auf deinem Niveau."],[105,"S","Deine Klasse sagt alles."],[100000,"NL","Jenseits aller Skalen."]];
 
 function touch() { ver++; CACHE = null; }
 
@@ -104,6 +104,12 @@ function questProgress(n) {
 const LV_TIERS = [[25, "#E8392A", "#C0281A"], [45, "#F0A040", "#B8650A"], [60, "#E8D23C", "#8A7A00"], [70, "#6EDB5A", "#2A8A3A"], [80, "#3FD0B8", "#0F7F70"], [90, "#5B9BFF", "#1F5FBF"], [100, "#B58CFF", "#7A4FB5"], [1e9, "#FFC24A", "#9C620F"]];
 const lvColor = L => { if (S?.settings?.lvcolor === false) return ""; const t = LV_TIERS.find(x => L < x[0]); return isDark() ? t[1] : t[2]; };
 const lvStyle = L => { const c = lvColor(L); return c ? ` style="color:${c}"` : ""; };
+/* Serie: aufeinanderfolgende Tage mit mindestens einem Eintrag (heute noch offen zählt nicht als Bruch) */
+function streak() {
+  const days = new Set(allEntries().map(e => dayStart(e.t)));
+  let d = dayStart(Date.now()), n = 0; if (!days.has(d)) d -= DAY;
+  while (days.has(d)) { n++; d -= DAY; } return n;
+}
 const rankFor = L => { let r = S.ranks[0]; for (const x of S.ranks) if (L >= x[0]) r = x; return r; };
 const nextRank = L => S.ranks.find(x => x[0] > L);
 const classFor = L => S.classes.find(c => L < c[0]) || S.classes[S.classes.length - 1];

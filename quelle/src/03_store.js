@@ -17,6 +17,7 @@ function loadAll() {
 function migrate() {
   S.settings = Object.assign({ normalize: true, decay: true, theme: "system", accent: "blue", bars: "gradient" }, S.settings || {});
   S.ranks = S.ranks || DEFAULT_RANKS; S.classes = S.classes || DEFAULT_CLASSES;
+  if ((S.rankSet || 1) < 2) { S.ranks = DEFAULT_RANKS; S.classes = DEFAULT_CLASSES; S.rankSet = 2; }
   S.tags = S.tags || {}; if (!S.tags.ohne) S.tags.ohne = "Ohne Kategorie";
   S.nodes = S.nodes || {}; S.tasks = S.tasks || {};
   for (const t of Object.values(S.tasks)) { t.links = t.links || []; if (!S.tags[t.tag]) t.tag = "ohne"; }

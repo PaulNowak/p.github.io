@@ -38,7 +38,6 @@ function viewHome() {
   const m = model(), L = m.level, rank = rankFor(L), nr = nextRank(L), cls = classFor(L);
   const ws = weekStart(Date.now()), wk = entriesSince(ws);
   const wxp = wk.reduce((s, e) => s + (e.x || []).reduce((a, v) => a + v[1], 0), 0);
-  const wTasks = wk.filter(e => e.k === "task").length;
   const today = entriesSince(dayStart(Date.now())).filter(e => e.k === "task").length;
   const title = S.character.title || rank[1];
   const R = 52, C = 2 * Math.PI * R, f = frac(L);
@@ -51,18 +50,17 @@ function viewHome() {
         <span class="lvbadge num"${lvStyle(L)}>LVL ${Math.floor(L)}</span>
       </button>
       <div class="who"><div class="eyebrow">${esc(title)}</div><h1>${esc(S.character.name)}</h1>
-        <div class="rankline"><span class="classgem" aria-label="Klasse ${esc(cls[1])}">${esc(cls[1])}</span><span class="small muted">Klasse</span></div></div>
+        <div class="rankline"><span class="classgem" aria-label="Klasse ${esc(cls[1])}">${esc(cls[1])}</span><span class="small muted">Noch <b class="num">${fmt1(100 - f * 100)} %</b> bis Level ${Math.floor(L) + 1}${nr ? `<br>Nächster Rang: <b>${esc(nr[1])}</b> ab ${nr[0]}` : "<br>Höchster Rang erreicht"}</span></div></div>
     </div>
-    <div class="xpline"><div class="small muted num" style="display:flex;justify-content:space-between;gap:8px"><span>${pct(f)} bis Level ${Math.floor(L) + 1}</span><span>${nr ? `Rang <b>${esc(nr[1])}</b> ab ${nr[0]}` : "Höchster Rang"}</span></div>${bar(f, "xp seg")}</div>
     <div class="stats">
       <div class="stat"><b class="num">${fmt(wxp)}</b><span>XP diese Woche</span></div>
-      <div class="stat"><b class="num">${wTasks}</b><span>Einträge Woche</span></div>
       <div class="stat"><b class="num">${today}</b><span>heute erledigt</span></div>
+      <div class="stat"><b class="num">${streak()}</b><span>${streak() === 1 ? "Tag" : "Tage"} in Folge</span></div>
     </div>
     <div class="quote">„${esc(cls[2])}“</div>
   </div>`;
   const roots = m.roots, radarRoots = roots.filter(r => (+r.weight || 0) > 0);
-  if (radarRoots.length >= 3) h += `<section><div class="sechead"><h2>Profil</h2><span class="small muted">Level je Attribut</span></div><div class="sheetcard radarcard">${radar(radarRoots)}</div></section>`;
+  if (radarRoots.length >= 3) h += `<section><div class="sechead"><h2>Profil</h2><span class="small muted">Verhältnis deiner Attribute</span></div><div class="sheetcard radarcard">${radar(radarRoots)}</div></section>`;
   h += `<section><div class="sechead"><h2>Attribute</h2><button class="link" data-act="addnode" data-parent="">+ Attribut</button></div><div class="list">`;
   h += roots.length ? roots.map(r => attrCard(r.id)).join("") : `<div class="empty">Noch keine Attribute. Lege dein erstes an, z. B. „Kraft“ oder „Freiheit“.<br><br><button class="btn primary" data-act="addnode" data-parent="">Attribut anlegen</button></div>`;
   return h + `</div></section>`;
@@ -83,7 +81,7 @@ function radar(roots) {
     const [x, y] = pt(k, vals[k]), [lx, ly] = pt(k, 1.22), L = m.info[r.id].level;
     const anchor = Math.abs(lx - cx) < 8 ? "middle" : lx > cx ? "start" : "end";
     s += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4" style="fill:${colorOf(r.id)}"/>`;
-    s += `<g class="rlabel" data-act="open" data-id="${esc(r.id)}"><text x="${lx.toFixed(1)}" y="${(ly - 2).toFixed(1)}" text-anchor="${anchor}">${esc(r.name)}</text><text x="${lx.toFixed(1)}" y="${(ly + 14).toFixed(1)}" text-anchor="${anchor}" class="rnum"${lvColor(L) ? ` style="fill:${lvColor(L)}"` : ""}>${Math.floor(L)}</text></g>`;
+    s += `<g class="rlabel" data-act="open" data-id="${esc(r.id)}"><text x="${lx.toFixed(1)}" y="${(ly + 4).toFixed(1)}" text-anchor="${anchor}">${esc(r.name)}</text></g>`;
   });
   return s + `</svg>`;
 }
@@ -114,7 +112,7 @@ function nodeRow(id) {
   const n = S.nodes[id], i = model().info[id], vid = through(id);
   const extra = vid !== id ? `${(model().kids[vid] || []).length} Skills` : nodeExtra(id);
   return `<button class="row" data-act="open" data-id="${esc(id)}" style="--pc:${colorOf(id)}">${emblem(id, "sm")}
-    <span class="main"><span class="title">${esc(n.name)}</span><span class="sub"><span class="tag${!i.group && (n.kind || "xp") === "xp" ? " xp" : ""}">${esc(typeLabel(n, i))}</span>${pct(i.share)} · ${extra}</span>
+    <span class="main"><span class="title">${esc(n.name)}</span><span class="sub">${!i.group && n.kind && n.kind !== "xp" ? `<span class="tag">${esc(typeLabel(n, i))}</span>` : ""}${pct(i.share)} · ${extra}</span>
     ${n.week ? `<span class="sub num">Woche ${fmt(i.week)} / ${fmt(n.week)} XP</span>${bar(i.week / n.week, "thin xp")}` : bar(i.level / 100, "thin")}</span>
     <span class="lvbox"><b class="num"${lvStyle(i.level)}>${Math.floor(i.level)}</b><span>Level</span></span></button>`;
 }
@@ -133,7 +131,7 @@ function viewNode(id) {
   h += crumbs(id);
   h += `<div class="sheetcard dcard" style="--pc:${colorOf(id)}">
     <div class="dhead-top">${emblem(id, "lg")}<div style="min-width:0;flex:1"><div class="eyebrow">${esc(typeLabel(n, i))} · ${pct(i.share)} von ${esc(parentName)}</div><h2>${esc(n.name)}</h2>
-      <div class="rankline"><span class="chip gold">${esc(rankFor(L)[1])}</span><span class="classgem sm">${esc(cls[1])}</span></div></div>
+      <div class="rankline"><span class="chip gold">${esc(rankFor(L)[1])}</span></div></div>
       <button class="iconbtn" data-act="editnode" data-id="${esc(id)}" aria-label="Bearbeiten">${ICON.edit}</button></div>
     <div class="lvlrow"><div class="bignum num"${lvStyle(L)}><small>LVL</small>${Math.floor(L)}</div><div class="lvlmeta">`;
   if (!i.group && (n.kind || "xp") === "xp") {
