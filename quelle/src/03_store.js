@@ -36,7 +36,7 @@ function detectLevelUps(before) {
   return ups.sort((a, b) => (b.char ? 1 : 0) - (a.char ? 1 : 0) || (a.depth ?? 9) - (b.depth ?? 9));
 }
 
-function logTask(taskId, amount, time) {
+function logTask(taskId, amount, time, his) {
   const t = S.tasks[taskId]; if (!t || !(amount > 0)) return null;
   if (t.limit && t.count >= t.limit) { toast("Limit erreicht: " + t.name); return null; }
   time = time || Date.now();
@@ -56,6 +56,7 @@ function logTask(taskId, amount, time) {
   }
   t.count = (t.count || 0) + amount;
   const e = { id: uid(), t: time, k: "task", task: taskId, name: t.name, unit: t.unit, a: amount, x, q };
+  if (his) e.his = true;
   const mk = monthKey(time);
   (LOGS[mk] = LOGS[mk] || []).push(e);
   const bonus = isDaily(t) ? syncBonuses(time) : [];
@@ -74,6 +75,26 @@ function setValue(nodeId, value, time) {
   const mk = monthKey(time); (LOGS[mk] = LOGS[mk] || []).push(e);
   saveState(); saveLog(mk);
   return { entry: e, ups: detectLevelUps(before) };
+}
+
+/* Eintrag nachträglich ändern: Zeitpunkt und „historisch“ (zählt nicht für Woche, Dailies, Serie) */
+function updateEntry(id, newT, his) {
+  newT = Math.min(newT, Date.now());
+  for (const mk in LOGS) {
+    const i = LOGS[mk].findIndex(e => e.id === id); if (i < 0) continue;
+    const e = LOGS[mk][i], oldT = e.t, nk = monthKey(newT);
+    if (e.k === "bonus") return false;
+    if (e.k === "wert") {
+      const n = S.nodes[e.node];
+      if (n && n.hist) { const h = n.hist.find(p => p[0] === oldT && p[1] === e.to); if (h) { h[0] = newT; n.hist.sort((a, b) => a[0] - b[0]); } }
+    } else if (his) e.his = true; else delete e.his;
+    e.t = newT;
+    if (nk !== mk) { LOGS[mk].splice(i, 1); (LOGS[nk] = LOGS[nk] || []).push(e); }
+    if (e.k === "task") { syncBonuses(oldT); syncBonuses(newT); }
+    saveState(); saveLog(mk); saveLog(nk);
+    return true;
+  }
+  return false;
 }
 
 function undoEntry(id) {

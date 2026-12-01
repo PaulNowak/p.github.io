@@ -146,6 +146,7 @@ document.addEventListener("click", e => {
     case "logsheet": openLogSheet(id); break;
     case "step": { const t = S.tasks[sheetCtx.id], inp = $("#log-amt"); const v = Math.max(0, (parseNum(inp.value) || 0) + (+b.dataset.d) * (t.step || 1)); inp.value = fmtAmt(v); updateLogPreview(); break; }
     case "undo": if (undoEntry(id)) { $("#toast")?.remove(); render(); toast("Rückgängig gemacht"); } break;
+    case "editentry": openEntrySheet(id); break;
     case "more": UI.logLimit += 100; render(); break;
     case "cat": UI.cat = b.dataset.cat; UI.q = ""; render(); break;
     case "toggledone": UI.showDone = !UI.showDone; render(); break;
@@ -177,8 +178,9 @@ document.addEventListener("submit", e => {
   const f = e.target.closest("form[data-form]"); if (!f) return;
   e.preventDefault();
   const k = f.dataset.form;
-  if (k === "log") { const a = parseNum($("#log-amt").value), tv = $("#log-time").value; const t = tv ? new Date(tv).getTime() : Date.now(); if (!(a > 0)) { toast("Bitte gib eine Menge größer als 0 ein."); return; } const res = logTask(sheetCtx.id, a, Math.min(t, Date.now())); closeSheet(); afterLog(res); }
+  if (k === "log") { const a = parseNum($("#log-amt").value), tv = $("#log-time").value; const t = tv ? new Date(tv).getTime() : Date.now(); if (!(a > 0)) { toast("Bitte gib eine Menge größer als 0 ein."); return; } const res = logTask(sheetCtx.id, a, Math.min(t, Date.now()), $("#log-his")?.checked); closeSheet(); afterLog(res); }
   else if (k === "value") { const v = parseNum($("#val-" + f.dataset.id).value); if (!isFinite(v)) { toast("Bitte gib eine Zahl ein."); return; } afterLog(setValue(f.dataset.id, v)); }
+  else if (k === "entry") { const tv = $("#en-time").value, t = tv ? new Date(tv).getTime() : NaN; if (!isFinite(t)) { toast("Bitte gib ein Datum ein."); return; } updateEntry(sheetCtx.id, t, $("#en-his")?.checked); closeSheet(); render(); toast("Eintrag geändert"); }
   else if (k === "node") saveNodeForm();
   else if (k === "task") saveTaskForm();
   else if (k === "settings") { S.character.name = $("#st-name").value.trim() || S.character.name; S.character.title = $("#st-title").value.trim(); S.character.startDate = $("#st-start").value; S.settings.normalize = $("#st-norm").checked; S.settings.decay = $("#st-decay").checked; readDailySettings(); syncBonuses(Date.now()); saveState(); closeSheet(); render(); toast("Gespeichert"); }

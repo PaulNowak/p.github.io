@@ -1,6 +1,6 @@
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "1.13";
+const APP_VERSION = "1.14";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -111,7 +111,7 @@ const lvColor = L => (S?.settings?.lvcolor === false ? "" : clsOf(L).color);
 const lvStyle = L => { const c = lvColor(L); return c ? ` style="color:${c}"` : ""; };
 /* Serie: aufeinanderfolgende Tage mit mindestens einem Eintrag (heute noch offen zählt nicht als Bruch) */
 function streak() {
-  const days = new Set(allEntries().map(e => dayStart(e.t)));
+  const days = new Set(allEntries().filter(e => !e.his).map(e => dayStart(e.t)));
   let d = dayStart(Date.now()), n = 0; if (!days.has(d)) d -= DAY;
   while (days.has(d)) { n++; d -= DAY; } return n;
 }
@@ -131,5 +131,6 @@ const linkXpPerUnit = l => +l.xp || 0;
 const taskXp = (t, amount) => (t.links || []).reduce((s, l) => { const n = S.nodes[l.node]; return n && !(model().kids[n.id] || []).length && (n.kind || "xp") === "xp" ? s + amount * linkXpPerUnit(l) : s; }, 0);
 
 /* Verlauf */
-function entriesSince(t) { const out = []; for (const k in LOGS) for (const e of LOGS[k]) if (e.t >= t) out.push(e); return out; }
+/* „Historische“ Einträge (e.his) geben XP, zählen aber nicht für Woche, Dailies und Serie */
+function entriesSince(t) { const out = []; for (const k in LOGS) for (const e of LOGS[k]) if (e.t >= t && !e.his) out.push(e); return out; }
 function allEntries() { const out = []; for (const k in LOGS) out.push(...LOGS[k]); return out.sort((a, b) => b.t - a.t); }

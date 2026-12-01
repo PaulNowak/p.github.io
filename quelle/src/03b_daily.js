@@ -14,7 +14,7 @@ const dailyDaysLabel = t => { const ks = Object.keys(t.daily || {}).map(Number).
 
 function dayAmount(taskId, day) {
   const d0 = dayStart(day), d1 = d0 + DAY; let s = 0;
-  for (const e of LOGS[monthKey(d0)] || []) if (e.k === "task" && e.task === taskId && e.t >= d0 && e.t < d1) s += e.a;
+  for (const e of LOGS[monthKey(d0)] || []) if (e.k === "task" && !e.his && e.task === taskId && e.t >= d0 && e.t < d1) s += e.a;
   return s;
 }
 const dailyDone = (t, day) => { const g = dailyTarget(t, day); return g != null && dayAmount(t.id, day) >= g - 1e-9; };

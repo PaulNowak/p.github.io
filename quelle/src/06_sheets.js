@@ -15,6 +15,19 @@ const sheetHead = (title, eyebrow) => `<div class="sheet-head"><div style="min-w
 const nodeOptions = (sel, filter) => { const m = model(), out = []; (function rec(p, d) { for (const n of m.kids[p] || []) { if (!filter || filter(n)) out.push(`<option value="${esc(n.id)}"${n.id === sel ? " selected" : ""}>${"  ".repeat(d)}${d ? "└ " : ""}${esc(n.name)}</option>`); rec(n.id, d + 1); } })(null, 0); return out.join(""); };
 const isXpLeaf = n => !(model().kids[n.id] || []).length && (n.kind || "xp") === "xp";
 
+/* Verlaufseintrag ändern */
+function openEntrySheet(id) {
+  const e = allEntries().find(x => x.id === id); if (!e || e.k === "bonus") return;
+  const what = e.k === "wert" ? `Messwert ${fmtAmt(e.from)} → ${fmtAmt(e.to)} ${esc(e.unit || "")}` : `${fmtAmt(e.a)} ${esc(e.unit || "")}`;
+  openSheet(`${sheetHead(e.name, "Eintrag ändern")}
+    <form data-form="entry" style="display:grid;gap:14px">
+      <div class="small muted">${what}</div>
+      <div class="field"><label for="en-time">Datum und Uhrzeit</label><input class="input" type="datetime-local" id="en-time" value="${toLocalInput(e.t)}" max="${toLocalInput(Date.now() + 60000)}" required></div>
+      ${e.k === "task" ? `<label class="switch"><span><b>Historisch</b><br><span class="small muted">Gibt XP, zählt aber nicht für Woche, Dailies und Serie.</span></span><input type="checkbox" id="en-his" ${e.his ? "checked" : ""}></label>` : ""}
+      <div class="btnrow"><button class="btn primary" type="submit" style="flex:1">Speichern</button></div>
+    </form>`, { kind: "entry", id });
+}
+
 /* Aufgabe eintragen */
 function openLogSheet(id) {
   const t = S.tasks[id]; if (!t) return;
@@ -25,6 +38,7 @@ function openLogSheet(id) {
       <div class="field"><span class="lbl">Menge in ${esc(t.unit || "Einheiten")}</span>
         <div class="stepper"><button type="button" data-act="step" data-d="-1" aria-label="Weniger">−</button><input class="input num" id="log-amt" inputmode="decimal" value="${esc(fmtAmt(t.step))}" aria-label="Menge"><button type="button" data-act="step" data-d="1" aria-label="Mehr">+</button></div></div>
       <div class="field"><label for="log-time">Zeitpunkt</label><input class="input" type="datetime-local" id="log-time" value="${toLocalInput(Date.now())}" max="${toLocalInput(Date.now() + 60000)}"></div>
+      <label class="switch"><span><b>Historisch</b><br><span class="small muted">Gibt XP, zählt aber nicht für Woche, Dailies und Serie.</span></span><input type="checkbox" id="log-his"></label>
       <div id="log-preview" class="preview"></div>
       <div class="small muted num">${t.limit ? `Fortschritt ${fmtAmt(t.count)} / ${fmtAmt(t.limit)} ${esc(t.unit || "")}` : `Bisher ${fmtAmt(t.count)} ${esc(t.unit || "")}`}</div>
       <div class="btnrow"><button class="btn primary" type="submit" style="flex:1" ${done ? "disabled" : ""}>${done ? "Limit erreicht" : "Eintragen"}</button><button class="btn" type="button" data-act="edittask" data-id="${esc(id)}">Bearbeiten</button></div>

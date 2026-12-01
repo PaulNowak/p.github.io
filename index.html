@@ -303,7 +303,7 @@ textarea.input{min-height:72px;resize:vertical}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "1.13";
+const APP_VERSION = "1.14";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -414,7 +414,7 @@ const lvColor = L => (S?.settings?.lvcolor === false ? "" : clsOf(L).color);
 const lvStyle = L => { const c = lvColor(L); return c ? ` style="color:${c}"` : ""; };
 /* Serie: aufeinanderfolgende Tage mit mindestens einem Eintrag (heute noch offen zählt nicht als Bruch) */
 function streak() {
-  const days = new Set(allEntries().map(e => dayStart(e.t)));
+  const days = new Set(allEntries().filter(e => !e.his).map(e => dayStart(e.t)));
   let d = dayStart(Date.now()), n = 0; if (!days.has(d)) d -= DAY;
   while (days.has(d)) { n++; d -= DAY; } return n;
 }
@@ -434,7 +434,8 @@ const linkXpPerUnit = l => +l.xp || 0;
 const taskXp = (t, amount) => (t.links || []).reduce((s, l) => { const n = S.nodes[l.node]; return n && !(model().kids[n.id] || []).length && (n.kind || "xp") === "xp" ? s + amount * linkXpPerUnit(l) : s; }, 0);
 
 /* Verlauf */
-function entriesSince(t) { const out = []; for (const k in LOGS) for (const e of LOGS[k]) if (e.t >= t) out.push(e); return out; }
+/* „Historische“ Einträge (e.his) geben XP, zählen aber nicht für Woche, Dailies und Serie */
+function entriesSince(t) { const out = []; for (const k in LOGS) for (const e of LOGS[k]) if (e.t >= t && !e.his) out.push(e); return out; }
 function allEntries() { const out = []; for (const k in LOGS) out.push(...LOGS[k]); return out.sort((a, b) => b.t - a.t); }
 
 /* ========== Speichern (nur auf diesem Gerät) ========== */
@@ -475,7 +476,7 @@ function detectLevelUps(before) {
   return ups.sort((a, b) => (b.char ? 1 : 0) - (a.char ? 1 : 0) || (a.depth ?? 9) - (b.depth ?? 9));
 }
 
-function logTask(taskId, amount, time) {
+function logTask(taskId, amount, time, his) {
   const t = S.tasks[taskId]; if (!t || !(amount > 0)) return null;
   if (t.limit && t.count >= t.limit) { toast("Limit erreicht: " + t.name); return null; }
   time = time || Date.now();
@@ -495,6 +496,7 @@ function logTask(taskId, amount, time) {
   }
   t.count = (t.count || 0) + amount;
   const e = { id: uid(), t: time, k: "task", task: taskId, name: t.name, unit: t.unit, a: amount, x, q };
+  if (his) e.his = true;
   const mk = monthKey(time);
   (LOGS[mk] = LOGS[mk] || []).push(e);
   const bonus = isDaily(t) ? syncBonuses(time) : [];
@@ -513,6 +515,26 @@ function setValue(nodeId, value, time) {
   const mk = monthKey(time); (LOGS[mk] = LOGS[mk] || []).push(e);
   saveState(); saveLog(mk);
   return { entry: e, ups: detectLevelUps(before) };
+}
+
+/* Eintrag nachträglich ändern: Zeitpunkt und „historisch“ (zählt nicht für Woche, Dailies, Serie) */
+function updateEntry(id, newT, his) {
+  newT = Math.min(newT, Date.now());
+  for (const mk in LOGS) {
+    const i = LOGS[mk].findIndex(e => e.id === id); if (i < 0) continue;
+    const e = LOGS[mk][i], oldT = e.t, nk = monthKey(newT);
+    if (e.k === "bonus") return false;
+    if (e.k === "wert") {
+      const n = S.nodes[e.node];
+      if (n && n.hist) { const h = n.hist.find(p => p[0] === oldT && p[1] === e.to); if (h) { h[0] = newT; n.hist.sort((a, b) => a[0] - b[0]); } }
+    } else if (his) e.his = true; else delete e.his;
+    e.t = newT;
+    if (nk !== mk) { LOGS[mk].splice(i, 1); (LOGS[nk] = LOGS[nk] || []).push(e); }
+    if (e.k === "task") { syncBonuses(oldT); syncBonuses(newT); }
+    saveState(); saveLog(mk); saveLog(nk);
+    return true;
+  }
+  return false;
 }
 
 function undoEntry(id) {
@@ -657,7 +679,7 @@ const dailyDaysLabel = t => { const ks = Object.keys(t.daily || {}).map(Number).
 
 function dayAmount(taskId, day) {
   const d0 = dayStart(day), d1 = d0 + DAY; let s = 0;
-  for (const e of LOGS[monthKey(d0)] || []) if (e.k === "task" && e.task === taskId && e.t >= d0 && e.t < d1) s += e.a;
+  for (const e of LOGS[monthKey(d0)] || []) if (e.k === "task" && !e.his && e.task === taskId && e.t >= d0 && e.t < d1) s += e.a;
   return s;
 }
 const dailyDone = (t, day) => { const g = dailyTarget(t, day); return g != null && dayAmount(t.id, day) >= g - 1e-9; };
@@ -1131,7 +1153,7 @@ function viewLog() {
     const xp = (e.x || []).reduce((s, v) => s + v[1], 0);
     if (e.k === "bonus") { h += `<div class="entry bonus"><div class="main"><div style="font-weight:700;overflow-wrap:anywhere">${e.kind === "perfect" ? "🔥 Perfekter Tag" : "Tagesziel: " + esc(e.name)}</div><div class="small muted">Bonus +${fmt1(e.pct)} % · <span class="xpchip">+${fmt(xp)} XP</span></div></div><time class="num">${fmtTime(e.t)}</time><span class="small muted" style="width:86px;text-align:center">automatisch</span></div>`; continue; }
     const what = e.k === "wert" ? `Messwert: ${fmtAmt(e.from)} → <b>${fmtAmt(e.to)}</b> ${esc(e.unit || "")}` : `${fmtAmt(e.a)} ${esc(e.unit || "")}${xp ? ` · <span class="xpchip">+${fmt(xp)} XP</span>` : ""}`;
-    h += `<div class="entry"><div class="main"><div style="font-weight:700;overflow-wrap:anywhere">${esc(e.name)}</div><div class="small muted">${what}</div></div><time class="num">${fmtTime(e.t)}</time><button class="btn" style="padding:7px 10px;font-size:13px" data-act="undo" data-id="${esc(e.id)}">Rückgängig</button></div>`;
+    h += `<div class="entry"><div class="main"><div style="font-weight:700;overflow-wrap:anywhere">${esc(e.name)}</div><div class="small muted">${what}${e.his ? ' · <span class="tag">Historisch</span>' : ""}</div></div><time class="num">${fmtTime(e.t)}</time><div style="display:grid;gap:6px"><button class="btn" style="padding:7px 10px;font-size:13px" data-act="editentry" data-id="${esc(e.id)}">Ändern</button><button class="btn" style="padding:7px 10px;font-size:13px" data-act="undo" data-id="${esc(e.id)}">Rückgängig</button></div></div>`;
   }
   if (all.length > UI.logLimit) h += `<button class="btn block" style="margin-top:12px" data-act="more">Ältere anzeigen</button>`;
   return h + `</section>`;
@@ -1165,6 +1187,19 @@ const sheetHead = (title, eyebrow) => `<div class="sheet-head"><div style="min-w
 const nodeOptions = (sel, filter) => { const m = model(), out = []; (function rec(p, d) { for (const n of m.kids[p] || []) { if (!filter || filter(n)) out.push(`<option value="${esc(n.id)}"${n.id === sel ? " selected" : ""}>${"  ".repeat(d)}${d ? "└ " : ""}${esc(n.name)}</option>`); rec(n.id, d + 1); } })(null, 0); return out.join(""); };
 const isXpLeaf = n => !(model().kids[n.id] || []).length && (n.kind || "xp") === "xp";
 
+/* Verlaufseintrag ändern */
+function openEntrySheet(id) {
+  const e = allEntries().find(x => x.id === id); if (!e || e.k === "bonus") return;
+  const what = e.k === "wert" ? `Messwert ${fmtAmt(e.from)} → ${fmtAmt(e.to)} ${esc(e.unit || "")}` : `${fmtAmt(e.a)} ${esc(e.unit || "")}`;
+  openSheet(`${sheetHead(e.name, "Eintrag ändern")}
+    <form data-form="entry" style="display:grid;gap:14px">
+      <div class="small muted">${what}</div>
+      <div class="field"><label for="en-time">Datum und Uhrzeit</label><input class="input" type="datetime-local" id="en-time" value="${toLocalInput(e.t)}" max="${toLocalInput(Date.now() + 60000)}" required></div>
+      ${e.k === "task" ? `<label class="switch"><span><b>Historisch</b><br><span class="small muted">Gibt XP, zählt aber nicht für Woche, Dailies und Serie.</span></span><input type="checkbox" id="en-his" ${e.his ? "checked" : ""}></label>` : ""}
+      <div class="btnrow"><button class="btn primary" type="submit" style="flex:1">Speichern</button></div>
+    </form>`, { kind: "entry", id });
+}
+
 /* Aufgabe eintragen */
 function openLogSheet(id) {
   const t = S.tasks[id]; if (!t) return;
@@ -1175,6 +1210,7 @@ function openLogSheet(id) {
       <div class="field"><span class="lbl">Menge in ${esc(t.unit || "Einheiten")}</span>
         <div class="stepper"><button type="button" data-act="step" data-d="-1" aria-label="Weniger">−</button><input class="input num" id="log-amt" inputmode="decimal" value="${esc(fmtAmt(t.step))}" aria-label="Menge"><button type="button" data-act="step" data-d="1" aria-label="Mehr">+</button></div></div>
       <div class="field"><label for="log-time">Zeitpunkt</label><input class="input" type="datetime-local" id="log-time" value="${toLocalInput(Date.now())}" max="${toLocalInput(Date.now() + 60000)}"></div>
+      <label class="switch"><span><b>Historisch</b><br><span class="small muted">Gibt XP, zählt aber nicht für Woche, Dailies und Serie.</span></span><input type="checkbox" id="log-his"></label>
       <div id="log-preview" class="preview"></div>
       <div class="small muted num">${t.limit ? `Fortschritt ${fmtAmt(t.count)} / ${fmtAmt(t.limit)} ${esc(t.unit || "")}` : `Bisher ${fmtAmt(t.count)} ${esc(t.unit || "")}`}</div>
       <div class="btnrow"><button class="btn primary" type="submit" style="flex:1" ${done ? "disabled" : ""}>${done ? "Limit erreicht" : "Eintragen"}</button><button class="btn" type="button" data-act="edittask" data-id="${esc(id)}">Bearbeiten</button></div>
@@ -1502,6 +1538,7 @@ document.addEventListener("click", e => {
     case "logsheet": openLogSheet(id); break;
     case "step": { const t = S.tasks[sheetCtx.id], inp = $("#log-amt"); const v = Math.max(0, (parseNum(inp.value) || 0) + (+b.dataset.d) * (t.step || 1)); inp.value = fmtAmt(v); updateLogPreview(); break; }
     case "undo": if (undoEntry(id)) { $("#toast")?.remove(); render(); toast("Rückgängig gemacht"); } break;
+    case "editentry": openEntrySheet(id); break;
     case "more": UI.logLimit += 100; render(); break;
     case "cat": UI.cat = b.dataset.cat; UI.q = ""; render(); break;
     case "toggledone": UI.showDone = !UI.showDone; render(); break;
@@ -1533,8 +1570,9 @@ document.addEventListener("submit", e => {
   const f = e.target.closest("form[data-form]"); if (!f) return;
   e.preventDefault();
   const k = f.dataset.form;
-  if (k === "log") { const a = parseNum($("#log-amt").value), tv = $("#log-time").value; const t = tv ? new Date(tv).getTime() : Date.now(); if (!(a > 0)) { toast("Bitte gib eine Menge größer als 0 ein."); return; } const res = logTask(sheetCtx.id, a, Math.min(t, Date.now())); closeSheet(); afterLog(res); }
+  if (k === "log") { const a = parseNum($("#log-amt").value), tv = $("#log-time").value; const t = tv ? new Date(tv).getTime() : Date.now(); if (!(a > 0)) { toast("Bitte gib eine Menge größer als 0 ein."); return; } const res = logTask(sheetCtx.id, a, Math.min(t, Date.now()), $("#log-his")?.checked); closeSheet(); afterLog(res); }
   else if (k === "value") { const v = parseNum($("#val-" + f.dataset.id).value); if (!isFinite(v)) { toast("Bitte gib eine Zahl ein."); return; } afterLog(setValue(f.dataset.id, v)); }
+  else if (k === "entry") { const tv = $("#en-time").value, t = tv ? new Date(tv).getTime() : NaN; if (!isFinite(t)) { toast("Bitte gib ein Datum ein."); return; } updateEntry(sheetCtx.id, t, $("#en-his")?.checked); closeSheet(); render(); toast("Eintrag geändert"); }
   else if (k === "node") saveNodeForm();
   else if (k === "task") saveTaskForm();
   else if (k === "settings") { S.character.name = $("#st-name").value.trim() || S.character.name; S.character.title = $("#st-title").value.trim(); S.character.startDate = $("#st-start").value; S.settings.normalize = $("#st-norm").checked; S.settings.decay = $("#st-decay").checked; readDailySettings(); syncBonuses(Date.now()); saveState(); closeSheet(); render(); toast("Gespeichert"); }
