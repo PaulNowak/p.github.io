@@ -114,7 +114,16 @@ section{margin-top:22px}
 .radar{width:100%;height:auto;display:block;overflow:visible}
 .rgrid{fill:none;stroke:var(--line);stroke-width:1}
 .rgrid.outer{stroke:color-mix(in srgb,var(--gold) 40%,var(--line))}
-.rshape{fill:color-mix(in srgb,var(--gold) 26%,transparent);stroke:var(--gold);stroke-width:2;filter:drop-shadow(0 0 6px color-mix(in srgb,var(--gold) 60%,transparent))}
+.rshape{fill:url(#rfill);stroke:var(--gold);stroke-width:2.5;stroke-linejoin:round;filter:drop-shadow(0 0 8px color-mix(in srgb,var(--gold) 70%,transparent))}
+.rgoal{fill:none;stroke:var(--gold);stroke-width:1.5;stroke-dasharray:5 5;opacity:.75}
+.rdot{stroke:var(--bg);stroke-width:2}
+.insights{display:grid;gap:8px;margin-top:10px}
+.insight{display:flex;align-items:center;gap:12px;padding:12px 14px;text-align:left;color:inherit;border:0;background:linear-gradient(160deg,color-mix(in srgb,var(--pc,var(--gold)) 12%,var(--raised)),var(--raised) 65%);box-shadow:inset 0 0 0 1px var(--line),inset 3px 0 0 var(--pc,var(--gold));clip-path:polygon(0 0,calc(100% - 10px) 0,100% 10px,100% 100%,10px 100%,0 calc(100% - 10px));width:100%}
+.insight.idle{--pc:var(--p7)}
+.ins-ico{flex:none;display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:color-mix(in srgb,var(--pc,var(--gold)) 22%,transparent);color:var(--pc,var(--gold));font-size:17px}
+.ins-main{flex:1;min-width:0;display:grid;gap:1px}
+.ins-name{font-family:var(--f-display);font-weight:800;font-size:19px;text-transform:uppercase;letter-spacing:.03em;line-height:1.1}
+.ins-big{flex:none;font-family:var(--f-display);font-weight:800;font-size:28px}
 .rlabel{cursor:pointer}
 .rlabel text{fill:var(--ink);font-family:var(--f-display);font-weight:700;font-size:13px;text-transform:uppercase;letter-spacing:.04em}
 .rlabel .rnum{font-size:15px;font-weight:800;fill:var(--muted)}

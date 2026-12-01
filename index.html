@@ -114,7 +114,16 @@ section{margin-top:22px}
 .radar{width:100%;height:auto;display:block;overflow:visible}
 .rgrid{fill:none;stroke:var(--line);stroke-width:1}
 .rgrid.outer{stroke:color-mix(in srgb,var(--gold) 40%,var(--line))}
-.rshape{fill:color-mix(in srgb,var(--gold) 26%,transparent);stroke:var(--gold);stroke-width:2;filter:drop-shadow(0 0 6px color-mix(in srgb,var(--gold) 60%,transparent))}
+.rshape{fill:url(#rfill);stroke:var(--gold);stroke-width:2.5;stroke-linejoin:round;filter:drop-shadow(0 0 8px color-mix(in srgb,var(--gold) 70%,transparent))}
+.rgoal{fill:none;stroke:var(--gold);stroke-width:1.5;stroke-dasharray:5 5;opacity:.75}
+.rdot{stroke:var(--bg);stroke-width:2}
+.insights{display:grid;gap:8px;margin-top:10px}
+.insight{display:flex;align-items:center;gap:12px;padding:12px 14px;text-align:left;color:inherit;border:0;background:linear-gradient(160deg,color-mix(in srgb,var(--pc,var(--gold)) 12%,var(--raised)),var(--raised) 65%);box-shadow:inset 0 0 0 1px var(--line),inset 3px 0 0 var(--pc,var(--gold));clip-path:polygon(0 0,calc(100% - 10px) 0,100% 10px,100% 100%,10px 100%,0 calc(100% - 10px));width:100%}
+.insight.idle{--pc:var(--p7)}
+.ins-ico{flex:none;display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:color-mix(in srgb,var(--pc,var(--gold)) 22%,transparent);color:var(--pc,var(--gold));font-size:17px}
+.ins-main{flex:1;min-width:0;display:grid;gap:1px}
+.ins-name{font-family:var(--f-display);font-weight:800;font-size:19px;text-transform:uppercase;letter-spacing:.03em;line-height:1.1}
+.ins-big{flex:none;font-family:var(--f-display);font-weight:800;font-size:28px}
 .rlabel{cursor:pointer}
 .rlabel text{fill:var(--ink);font-family:var(--f-display);font-weight:700;font-size:13px;text-transform:uppercase;letter-spacing:.04em}
 .rlabel .rnum{font-size:15px;font-weight:800;fill:var(--muted)}
@@ -260,7 +269,7 @@ textarea.input{min-height:72px;resize:vertical}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "1.6";
+const APP_VERSION = "1.7";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -604,7 +613,7 @@ function viewHome() {
     <div class="quote">„${esc(cls[2])}“</div>
   </div>`;
   const roots = m.roots, radarRoots = roots.filter(r => (+r.weight || 0) > 0);
-  if (radarRoots.length >= 3) h += `<section><div class="sechead"><h2>Profil</h2><span class="small muted">Verhältnis deiner Attribute</span></div><div class="sheetcard radarcard">${radar(radarRoots)}</div></section>`;
+  if (radarRoots.length >= 3) h += `<section><div class="sechead"><h2>Profil</h2><span class="small muted">${nextRank(L) && nextRank(L)[0] <= 100 ? `Gestrichelt: Rang ${esc(nextRank(L)[1])} (Level ${nextRank(L)[0]})` : "Verhältnis deiner Attribute"}</span></div><div class="sheetcard radarcard">${radar(radarRoots)}</div>${insights(radarRoots)}</section>`;
   h += `<section><div class="sechead"><h2>Attribute</h2><button class="link" data-act="addnode" data-parent="">+ Attribut</button></div><div class="list">`;
   h += roots.length ? roots.map(r => attrCard(r.id)).join("") : `<div class="empty">Noch keine Attribute. Lege dein erstes an, z. B. „Kraft“ oder „Freiheit“.<br><br><button class="btn primary" data-act="addnode" data-parent="">Attribut anlegen</button></div>`;
   return h + `</div></section>`;
@@ -613,21 +622,37 @@ function viewHome() {
 const emblem = (id, cls = "") => `<span class="emblem ${cls}" style="--pc:${colorOf(id)}" aria-hidden="true">${esc((S.nodes[id].name || "?").trim().charAt(0).toUpperCase())}</span>`;
 
 function radar(roots) {
-  const m = model(), N = roots.length, cx = 170, cy = 140, Rr = 92;
+  const m = model(), N = roots.length, cx = 170, cy = 138, Rr = 108, nr = nextRank(m.level);
   const pt = (k, v) => { const a = -Math.PI / 2 + k * 2 * Math.PI / N; return [cx + Math.cos(a) * Rr * v, cy + Math.sin(a) * Rr * v]; };
   const poly = v => roots.map((_, k) => pt(k, v).map(x => x.toFixed(1)).join(",")).join(" ");
-  let s = `<svg class="radar" viewBox="-40 0 420 280" role="img" aria-label="Profil: ${roots.map(r => `${esc(r.name)} ${Math.floor(m.info[r.id].level)}`).join(", ")}">`;
+  let s = `<svg class="radar" viewBox="-48 4 436 268" role="img" aria-label="Profil: ${roots.map(r => `${esc(r.name)} ${Math.floor(m.info[r.id].level)}`).join(", ")}"><defs><radialGradient id="rfill" cx="50%" cy="50%" r="60%"><stop offset="0" stop-color="var(--gold)" stop-opacity=".55"/><stop offset="1" stop-color="var(--gold)" stop-opacity=".12"/></radialGradient></defs>`;
   for (const v of [0.25, 0.5, 0.75, 1]) s += `<polygon points="${poly(v)}" class="rgrid${v === 1 ? " outer" : ""}"/>`;
   roots.forEach((_, k) => { const [x, y] = pt(k, 1); s += `<line x1="${cx}" y1="${cy}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" class="rgrid"/>`; });
-  const vals = roots.map(r => clamp(m.info[r.id].level / 100, 0.02, 1.1));
+  if (nr && nr[0] <= 100) s += `<polygon points="${poly(nr[0] / 100)}" class="rgoal"/>`;
+  const vals = roots.map(r => clamp(m.info[r.id].level / 100, 0.03, 1.1));
   s += `<polygon class="rshape" points="${vals.map((v, k) => pt(k, v).map(x => x.toFixed(1)).join(",")).join(" ")}"/>`;
   roots.forEach((r, k) => {
-    const [x, y] = pt(k, vals[k]), [lx, ly] = pt(k, 1.22), L = m.info[r.id].level;
+    const [x, y] = pt(k, vals[k]), [lx, ly] = pt(k, 1.16), L = m.info[r.id].level;
     const anchor = Math.abs(lx - cx) < 8 ? "middle" : lx > cx ? "start" : "end";
-    s += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4" style="fill:${colorOf(r.id)}"/>`;
+    s += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="6" class="rdot" style="fill:${colorOf(r.id)}"/>`;
     s += `<g class="rlabel" data-act="open" data-id="${esc(r.id)}"><text x="${lx.toFixed(1)}" y="${(ly + 4).toFixed(1)}" text-anchor="${anchor}">${esc(r.name)}</text></g>`;
   });
   return s + `</svg>`;
+}
+
+/* Motivation unter dem Profil: Stärke, größter Hebel, aktivster Bereich der Woche */
+function insights(roots) {
+  const m = model(), L = m.level, nr = nextRank(L);
+  const list = roots.map(r => ({ r, i: m.info[r.id] }));
+  const best = list.reduce((a, b) => b.i.level > a.i.level ? b : a);
+  const lever = list.filter(x => x.i.level < 100).reduce((a, b) => (b.i.share * (100 - b.i.level) > a.i.share * (100 - a.i.level) ? b : a), list[0]);
+  const active = list.filter(x => x.i.week > 0).reduce((a, b) => (!a || b.i.week > a.i.week ? b : a), null);
+  const tile = (icon, label, id, big, text) => `<button class="insight" data-act="open" data-id="${esc(id)}" style="--pc:${colorOf(id)}"><span class="ins-ico" aria-hidden="true">${icon}</span><span class="ins-main"><span class="eyebrow">${label}</span><span class="ins-name">${esc(S.nodes[id].name)}</span><span class="small muted">${text}</span></span><b class="num ins-big"${lvStyle(m.info[id].level)}>${big}</b></button>`;
+  let h = `<div class="insights">`;
+  h += tile("★", "Deine Stärke", best.r.id, Math.floor(best.i.level), best === lever ? "Ganz vorn und noch Luft nach oben." : `Das ${best.i.level >= 60 ? "ist schon richtig stark" : "ist dein bester Bereich"}.`);
+  if (lever && lever !== best || list.length > 1) { const gain = lever.i.share * 10; h += tile("▲", "Größter Hebel", lever.r.id, Math.floor(lever.i.level), `+10 Level hier bringen dir <b>+${fmt1(gain)}</b> Charakter-Level${nr && gain > 0 ? ` (Rang ${esc(nr[1])} ab ${nr[0]})` : ""}.`); }
+  h += active ? tile("⚡", "Diese Woche stark", active.r.id, "+" + fmt(active.i.week), `${fmt(active.i.week)} XP gesammelt. Weiter so!`) : `<div class="insight idle"><span class="ins-ico" aria-hidden="true">⚡</span><span class="ins-main"><span class="eyebrow">Diese Woche</span><span class="ins-name">Noch kein Eintrag</span><span class="small muted">Erledige eine Aufgabe und starte deine Serie.</span></span></div>`;
+  return h + `</div>`;
 }
 
 /* Attribut-Karte auf der Startseite: Kopf + eingeblendete Unterwerte */
