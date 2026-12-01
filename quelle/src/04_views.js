@@ -54,7 +54,7 @@ function viewHome() {
     </div>
     <div class="stats">
       <div class="stat"><b class="num">${fmt(wxp)}</b><span>XP diese Woche</span></div>
-      <div class="stat"><b class="num">${today}</b><span>heute erledigt</span></div>
+      ${dailyCfg().on && dailiesOn(Date.now()).length ? `<button class="stat" data-act="tab" data-tab="tasks" style="text-align:left;border:0;color:inherit"><b class="num">${dailiesOn(Date.now()).filter(t => dailyDone(t, Date.now())).length} / ${dailiesOn(Date.now()).length}</b><span>Dailies heute</span></button>` : `<div class="stat"><b class="num">${today}</b><span>heute erledigt</span></div>`}
       <div class="stat"><b class="num">${streak()}</b><span>${streak() === 1 ? "Tag" : "Tage"} in Folge</span></div>
     </div>
     <div class="quote">„${esc(cls[2])}“</div>

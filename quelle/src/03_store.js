@@ -58,9 +58,10 @@ function logTask(taskId, amount, time) {
   const e = { id: uid(), t: time, k: "task", task: taskId, name: t.name, unit: t.unit, a: amount, x, q };
   const mk = monthKey(time);
   (LOGS[mk] = LOGS[mk] || []).push(e);
+  const bonus = isDaily(t) ? syncBonuses(time) : [];
   saveState(); saveLog(mk);
   const ups = detectLevelUps(before);
-  return { entry: e, xp: x.reduce((s, v) => s + v[1], 0), ups };
+  return { entry: e, xp: x.reduce((s, v) => s + v[1], 0), ups, bonus };
 }
 
 function setValue(nodeId, value, time) {
@@ -87,8 +88,9 @@ function undoEntry(id) {
     } else if (e.k === "wert") {
       const n = S.nodes[e.node];
       if (n) { n.cur = e.from; if (n.hist && n.hist.length && n.hist[n.hist.length - 1][0] === e.t) n.hist.pop(); }
-    }
+    } else if (e.k === "bonus") revertXp(e);
     LOGS[mk].splice(i, 1);
+    if (e.k === "task") syncBonuses(e.t);   // Bonus zurücknehmen, wenn das Tagesziel nicht mehr erreicht ist
     saveState(); saveLog(mk);
     return true;
   }
@@ -149,4 +151,35 @@ function restoreBackup(obj) {
   S = st; migrate(); LOGS = logs; AVATAR = av;
   if (!S.decayAt || obj.format === "grind-1") S.decayAt = Date.now();
   saveState(); for (const mk in LOGS) saveLog(mk); saveAvatar();
+}
+
+/* Reparatur für den Zahlenfehler bis Version 1.10: „4.500“ wurde beim Speichern als 4,5 gelesen.
+   Vergleicht mit den Startdaten und setzt Werte zurück, die genau um den Faktor 1000 verrutscht sind.
+   Bereits verbuchte XP aus betroffenen Verknüpfungen werden im Verlauf und bei den Skills korrigiert. */
+function repairFromSeed(seed) {
+  if (!seed || !seed.tasks || !seed.nodes) return null;
+  const near = (a, b) => isFinite(a) && isFinite(b) && b !== 0 && Math.abs(a - b) <= Math.abs(b) * 0.005;
+  const r = { links: 0, xp: 0, fields: 0 }, fixes = [];
+  for (const [id, t] of Object.entries(S.tasks)) {
+    const st = seed.tasks[id]; if (!st) continue;
+    for (const l of t.links || []) {
+      const sl = (st.links || []).find(x => x.node === l.node); if (!sl) continue;
+      if (near(l.units * 1000, sl.units) && near(l.xp, sl.xp * 1000)) { fixes.push([id, l.node, l.xp, sl.xp]); l.xp = sl.xp; l.units = sl.units; r.links++; }
+    }
+    for (const k of ["limit", "step"]) if (t[k] != null && st[k] != null && near(t[k] * 1000, st[k])) { t[k] = st[k]; r.fields++; }
+    // „Bisher erledigt“: Startwert + alles, was seit dem Import eingetragen wurde
+    const logged = allEntries().filter(e => e.k === "task" && e.task === id).reduce((s, e) => s + e.a, 0);
+    if (st.count >= 1000 && near((t.count - logged) * 1000, st.count)) { t.count = st.count + logged; r.fields++; }
+  }
+  for (const [id, n] of Object.entries(S.nodes)) {
+    const sn = seed.nodes[id]; if (!sn) continue;
+    for (const k of ["week", "ref", "goal", "cur"]) if (n[k] != null && sn[k] != null && near(n[k] * 1000, sn[k])) { n[k] = sn[k]; r.fields++; }
+  }
+  if (fixes.length) for (const mk in LOGS) { let ch = false;
+    for (const e of LOGS[mk]) { if (e.k !== "task") continue;
+      for (const [tid, nid, bad, good] of fixes) { if (e.task !== tid) continue;
+        for (const pair of e.x || []) if (pair[0] === nid && near(pair[1], e.a * bad)) { const ng = Math.round(e.a * good * 100) / 100, n = S.nodes[nid]; if (n) n.xp = Math.max(0, (n.xp || 0) - (pair[1] - ng)); r.xp += pair[1] - ng; pair[1] = ng; ch = true; } } }
+    if (ch) saveLog(mk); }
+  saveState();
+  return r;
 }

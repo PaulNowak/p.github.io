@@ -45,7 +45,8 @@ function afterLog(res) {
   if (!res) return;
   render();
   const xp = res.xp != null ? res.xp : 0;
-  toast(`${esc(res.entry.name)}${res.entry.k === "task" ? ` · <span class="num">+${fmt(xp)} XP</span>` : " gespeichert"}`, res.entry.id);
+  const bx = (res.bonus || []).reduce((s, e) => s + sumX(e.x), 0), perfect = (res.bonus || []).some(e => e.kind === "perfect");
+  toast(`${esc(res.entry.name)}${res.entry.k === "task" ? ` · <span class="num">+${fmt(xp)} XP</span>` : " gespeichert"}${bx ? `<br>${perfect ? "🔥 Perfekter Tag! " : "Tagesziel erreicht! "}<span class="num">Bonus +${fmt(bx)} XP</span>` : ""}`, res.entry.id);
   if (res.ups && res.ups.length) showLevelUp(res.ups);
 }
 
@@ -155,6 +156,7 @@ function openTaskEditor(id, preNode) {
       <div class="field"><label for="te-step">Standardmenge</label><input class="input num" id="te-step" inputmode="decimal" value="${esc(fmtAmt(t.step))}"></div></div>
     <div class="grid2"><div class="field"><label for="te-limit">Limit gesamt</label><input class="input num" id="te-limit" inputmode="decimal" value="${t.limit ? esc(fmtAmt(t.limit)) : ""}" placeholder="unbegrenzt"><span class="hint">Mit Limit wird es ein Meilenstein.</span></div>
       <div class="field"><label for="te-count">Bisher erledigt</label><input class="input num" id="te-count" inputmode="decimal" value="${esc(fmtAmt(t.count || 0))}"></div></div>
+    ${dailyEditor(t)}
     <label class="switch"><span>Priorität (oben unter ★)</span><input type="checkbox" id="te-prio" ${t.prio ? "checked" : ""}></label>
     <div class="field"><label for="te-desc">Beschreibung</label><textarea class="input" id="te-desc">${esc(t.desc || "")}</textarea></div>
     <div class="field"><span class="lbl">XP an Skills (Skill · Anteil % · Einheiten bis voll)</span>
@@ -182,8 +184,9 @@ function saveTaskForm() {
   let tag = g("te-tag").value;
   if (tag === "__new") { const nt = g("te-newtag").value.trim(); if (!nt) { toast("Bitte gib einen Namen für die neue Kategorie ein."); return; } tag = "k" + uid(); S.tags[tag] = nt; }
   const step = parseNum(g("te-step").value), limit = parseNum(g("te-limit").value), count = parseNum(g("te-count").value);
-  const data = { name, tag, unit: g("te-unit").value.trim(), step: step > 0 ? step : 1, limit: limit > 0 ? limit : null, count: count >= 0 ? count : 0, prio: g("te-prio").checked, desc: g("te-desc").value.trim(), links: readLinks().filter(l => l.node && l.xp > 0) };
+  const data = { name, tag, unit: g("te-unit").value.trim(), step: step > 0 ? step : 1, limit: limit > 0 ? limit : null, count: count >= 0 ? count : 0, prio: g("te-prio").checked, desc: g("te-desc").value.trim(), links: readLinks().filter(l => l.node && l.xp > 0), daily: readDaily(step > 0 ? step : 1) };
   if (ctx.id) Object.assign(S.tasks[ctx.id], data);
   else { const id = uid(); S.tasks[id] = Object.assign({ id, order: Object.keys(S.tasks).length }, data); }
+  syncBonuses(Date.now());
   saveState(); closeSheet(); render(); toast("Gespeichert");
 }

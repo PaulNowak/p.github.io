@@ -178,6 +178,28 @@ section{margin-top:22px}
 .searchbar{display:flex;gap:8px;position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);padding-block:6px}
 .input{width:100%;min-width:0;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--raised)}
 textarea.input{min-height:72px;resize:vertical}
+/* Dailies */
+.todayhead{display:grid;gap:6px;margin-bottom:10px}
+.todayhead.perfect .small b{color:var(--gold)}
+.streak{white-space:nowrap;font-weight:700;color:var(--warn)}
+.task.daily{align-items:center}
+.task.daily.ok{border-color:color-mix(in srgb,var(--gold) 55%,var(--line));background:linear-gradient(160deg,color-mix(in srgb,var(--gold) 10%,var(--raised)),var(--raised) 60%)}
+.task.daily .bar{margin-top:6px}
+.okmark{color:var(--gold);font-weight:800}
+.wdots{display:flex;gap:4px;margin-top:6px}
+.wd{display:grid;place-items:center;width:18px;height:18px;border-radius:50%;font-size:9px;font-style:normal;font-weight:800;color:var(--muted);border:1px solid transparent}
+.wd.off{opacity:.3}
+.wd.plan{border-color:var(--line)}
+.wd.today{border-color:var(--gold);color:var(--gold)}
+.wd.done{background:var(--gold);color:var(--bg)}
+.wd.miss{border-color:color-mix(in srgb,#E5493D 70%,transparent);color:#E5493D}
+.wdgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
+.wdcol{display:grid;gap:5px}
+.wdbtn{border:1px solid var(--line);background:var(--raised);border-radius:10px;padding:8px 0;font-size:13px;font-weight:700}
+.wdbtn[aria-pressed="true"]{background:var(--gold);color:var(--bg);border-color:var(--gold)}
+.wdin{padding:8px 2px;text-align:center;font-size:13px}
+.wdin:disabled{opacity:.35}
+.entry.bonus .main>div:first-child{color:var(--gold)}
 .sortrow{display:flex;align-items:center;gap:10px;margin-top:6px}
 .sortrow .seg{flex:1}
 .sortrow .seg button{padding:7px 4px}
@@ -279,7 +301,7 @@ textarea.input{min-height:72px;resize:vertical}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "1.10";
+const APP_VERSION = "1.11";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -296,7 +318,8 @@ const fmt = v => nf0.format(Math.round(v || 0));
 const fmt1 = v => nf1.format(v || 0);
 const fmtAmt = v => nf2.format(v || 0);
 const pct = v => nf1.format((v || 0) * 100) + " %";
-const parseNum = s => { if (s == null) return NaN; s = String(s).trim().replace(/\s/g, ""); if (/,/.test(s)) s = s.replace(/\./g, "").replace(",", "."); return s === "" ? NaN : Number(s); };
+/* Deutsche Zahlen: „1.234,5“ → 1234.5; „4.500“ (Tausenderpunkt, wie die App sie anzeigt) → 4500; „1.5“ → 1.5 */
+const parseNum = s => { if (s == null) return NaN; s = String(s).trim().replace(/\s/g, ""); if (/,/.test(s)) s = s.replace(/\./g, "").replace(",", "."); else if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, ""); return s === "" ? NaN : Number(s); };
 
 /* Level-Kurve aus deiner Tabelle (LvlSystem 2.1): XP(L) = 81·L² + 1900·L → Level 100 bei 1.000.000 XP */
 const xpForLevel = L => { L = Math.max(0, L); return 81 * L * L + 1900 * L; };
@@ -472,9 +495,10 @@ function logTask(taskId, amount, time) {
   const e = { id: uid(), t: time, k: "task", task: taskId, name: t.name, unit: t.unit, a: amount, x, q };
   const mk = monthKey(time);
   (LOGS[mk] = LOGS[mk] || []).push(e);
+  const bonus = isDaily(t) ? syncBonuses(time) : [];
   saveState(); saveLog(mk);
   const ups = detectLevelUps(before);
-  return { entry: e, xp: x.reduce((s, v) => s + v[1], 0), ups };
+  return { entry: e, xp: x.reduce((s, v) => s + v[1], 0), ups, bonus };
 }
 
 function setValue(nodeId, value, time) {
@@ -501,8 +525,9 @@ function undoEntry(id) {
     } else if (e.k === "wert") {
       const n = S.nodes[e.node];
       if (n) { n.cur = e.from; if (n.hist && n.hist.length && n.hist[n.hist.length - 1][0] === e.t) n.hist.pop(); }
-    }
+    } else if (e.k === "bonus") revertXp(e);
     LOGS[mk].splice(i, 1);
+    if (e.k === "task") syncBonuses(e.t);   // Bonus zurücknehmen, wenn das Tagesziel nicht mehr erreicht ist
     saveState(); saveLog(mk);
     return true;
   }
@@ -565,6 +590,185 @@ function restoreBackup(obj) {
   saveState(); for (const mk in LOGS) saveLog(mk); saveAvatar();
 }
 
+/* Reparatur für den Zahlenfehler bis Version 1.10: „4.500“ wurde beim Speichern als 4,5 gelesen.
+   Vergleicht mit den Startdaten und setzt Werte zurück, die genau um den Faktor 1000 verrutscht sind.
+   Bereits verbuchte XP aus betroffenen Verknüpfungen werden im Verlauf und bei den Skills korrigiert. */
+function repairFromSeed(seed) {
+  if (!seed || !seed.tasks || !seed.nodes) return null;
+  const near = (a, b) => isFinite(a) && isFinite(b) && b !== 0 && Math.abs(a - b) <= Math.abs(b) * 0.005;
+  const r = { links: 0, xp: 0, fields: 0 }, fixes = [];
+  for (const [id, t] of Object.entries(S.tasks)) {
+    const st = seed.tasks[id]; if (!st) continue;
+    for (const l of t.links || []) {
+      const sl = (st.links || []).find(x => x.node === l.node); if (!sl) continue;
+      if (near(l.units * 1000, sl.units) && near(l.xp, sl.xp * 1000)) { fixes.push([id, l.node, l.xp, sl.xp]); l.xp = sl.xp; l.units = sl.units; r.links++; }
+    }
+    for (const k of ["limit", "step"]) if (t[k] != null && st[k] != null && near(t[k] * 1000, st[k])) { t[k] = st[k]; r.fields++; }
+    // „Bisher erledigt“: Startwert + alles, was seit dem Import eingetragen wurde
+    const logged = allEntries().filter(e => e.k === "task" && e.task === id).reduce((s, e) => s + e.a, 0);
+    if (st.count >= 1000 && near((t.count - logged) * 1000, st.count)) { t.count = st.count + logged; r.fields++; }
+  }
+  for (const [id, n] of Object.entries(S.nodes)) {
+    const sn = seed.nodes[id]; if (!sn) continue;
+    for (const k of ["week", "ref", "goal", "cur"]) if (n[k] != null && sn[k] != null && near(n[k] * 1000, sn[k])) { n[k] = sn[k]; r.fields++; }
+  }
+  if (fixes.length) for (const mk in LOGS) { let ch = false;
+    for (const e of LOGS[mk]) { if (e.k !== "task") continue;
+      for (const [tid, nid, bad, good] of fixes) { if (e.task !== tid) continue;
+        for (const pair of e.x || []) if (pair[0] === nid && near(pair[1], e.a * bad)) { const ng = Math.round(e.a * good * 100) / 100, n = S.nodes[nid]; if (n) n.xp = Math.max(0, (n.xp || 0) - (pair[1] - ng)); r.xp += pair[1] - ng; pair[1] = ng; ch = true; } } }
+    if (ch) saveLog(mk); }
+  saveState();
+  return r;
+}
+
+/* ========== Tägliche Aufgaben (Dailies) mit Bonus ==========
+   Plan pro Aufgabe: t.daily = { "0": Ziel Mo, "2": Ziel Mi, … } (Wochentag Mo = 0).
+   Wird das Tagesziel erreicht, gibt es Bonus-XP auf dieselben Skills. Sind alle Dailies des Tages erfüllt,
+   kommt der Bonus „Perfekter Tag“ dazu. Jeder perfekte Tag in Folge erhöht beide Boni (Serie).
+   Boni sind eigene Verlaufseinträge (k: "bonus") und verschwinden automatisch, wenn ihre Bedingung entfällt. */
+const WD = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
+const wdOf = t => (new Date(t).getDay() + 6) % 7;
+const DAILY_DEFAULTS = { on: true, bonus: 25, perfect: 25, streakStep: 5, streakMax: 50 };
+const dailyCfg = () => Object.assign({}, DAILY_DEFAULTS, (S && S.settings.daily) || {});
+const isDaily = t => !!(t && t.daily && Object.keys(t.daily).length);
+const dailyTarget = (t, day) => (isDaily(t) && t.daily[wdOf(day)] != null ? +t.daily[wdOf(day)] : null);
+const dailiesOn = day => Object.values(S.tasks).filter(t => dailyTarget(t, day) != null);
+const dailyDaysLabel = t => { const ks = Object.keys(t.daily || {}).map(Number).sort(); if (ks.length === 7) return "Jeden Tag"; if (ks.join() === "0,1,2,3,4") return "Mo–Fr"; if (ks.join() === "5,6") return "Wochenende"; return ks.map(k => WD[k]).join(" "); };
+
+function dayAmount(taskId, day) {
+  const d0 = dayStart(day), d1 = d0 + DAY; let s = 0;
+  for (const e of LOGS[monthKey(d0)] || []) if (e.k === "task" && e.task === taskId && e.t >= d0 && e.t < d1) s += e.a;
+  return s;
+}
+const dailyDone = (t, day) => { const g = dailyTarget(t, day); return g != null && dayAmount(t.id, day) >= g - 1e-9; };
+function perfectDay(day) { const ds = dailiesOn(day); return ds.length > 0 && ds.every(t => dailyDone(t, day)); }
+function firstLogDay() { const ks = Object.keys(LOGS).filter(k => (LOGS[k] || []).length).sort(); return ks.length ? new Date(ks[0] + "-01T00:00").getTime() : Infinity; }
+/* Perfekte Tage in Folge vor „day“. Tage ohne geplante Dailies werden übersprungen und brechen die Serie nicht. */
+function dailyStreak(day) {
+  const first = firstLogDay(); let d = dayStart(day) - DAY, n = 0;
+  for (let k = 0; k < 400 && d >= first; k++, d -= DAY) { if (!dailiesOn(d).length) continue; if (!perfectDay(d)) break; n++; }
+  return n;
+}
+const streakExtra = day => { const c = dailyCfg(); return Math.min(c.streakMax, dailyStreak(day) * c.streakStep); };
+
+/* XP-Anteile einer Aufgabe auf ihre Skills, mit Faktor */
+function linkParts(t, amount, factor) {
+  const m = model(), out = [];
+  for (const l of t.links || []) {
+    const n = S.nodes[l.node];
+    if (!n || (m.kids[n.id] || []).length || (n.kind || "xp") !== "xp") continue;
+    const g = Math.round(amount * linkXpPerUnit(l) * factor * 100) / 100;
+    if (g) out.push([n.id, g]);
+  }
+  return out;
+}
+const sumX = x => (x || []).reduce((s, v) => s + v[1], 0);
+function revertXp(e) { for (const [nid, g] of e.x || []) { const n = S.nodes[nid]; if (n) n.xp = Math.max(0, (n.xp || 0) - g); } }
+
+/* Boni eines Tages abgleichen: fehlende vergeben, ungültige zurücknehmen. Gibt neu vergebene Boni zurück. */
+function syncBonuses(time) {
+  if (!S) return [];
+  const d0 = dayStart(time), mk = monthKey(d0), list = (LOGS[mk] = LOGS[mk] || []), cfg = dailyCfg(), added = [];
+  let changed = false;
+  for (const e of list.filter(e => e.k === "bonus" && e.day === d0)) {
+    const t = S.tasks[e.task];
+    const valid = e.kind === "daily" ? !!t && dailyDone(t, d0) : perfectDay(d0);
+    if (!valid) { revertXp(e); list.splice(list.indexOf(e), 1); changed = true; }
+  }
+  if (cfg.on) {
+    const ds = dailiesOn(d0);
+    if (ds.length) {
+      const extra = streakExtra(d0), t0 = Math.min(Math.max(time, d0), d0 + DAY - 1);
+      const has = (kind, tid) => list.some(e => e.k === "bonus" && e.day === d0 && e.kind === kind && (kind !== "daily" || e.task === tid));
+      const give = (kind, t, x, pct) => {
+        for (const [nid, g] of x) S.nodes[nid].xp = (S.nodes[nid].xp || 0) + g;
+        const e = { id: uid(), t: t0, k: "bonus", kind, task: t ? t.id : null, day: d0, pct, x, name: kind === "daily" ? t.name : "Perfekter Tag" };
+        list.push(e); added.push(e); changed = true;
+      };
+      for (const t of ds) if (dailyDone(t, d0) && !has("daily", t.id)) { const pct = cfg.bonus + extra, x = linkParts(t, dailyTarget(t, d0), pct / 100); if (x.length) give("daily", t, x, pct); }
+      if (ds.every(t => dailyDone(t, d0)) && !has("perfect")) {
+        const pct = cfg.perfect + extra, agg = {};
+        for (const t of ds) for (const [nid, g] of linkParts(t, dailyTarget(t, d0), pct / 100)) agg[nid] = Math.round(((agg[nid] || 0) + g) * 100) / 100;
+        const x = Object.entries(agg); if (x.length) give("perfect", null, x, pct);
+      }
+    }
+  }
+  if (changed) { saveState(); saveLog(mk); }
+  return added;
+}
+
+/* ---------- Ansicht: Bereich „Heute“ unter Erledigen ---------- */
+function weekDots(t, now) {
+  const ws = weekStart(now), today = dayStart(now);
+  return `<span class="wdots" aria-hidden="true">${WD.map((w, k) => {
+    const d = ws + k * DAY, g = t.daily[k];
+    const st = g == null ? "off" : d > today ? "plan" : dailyDone(t, d) ? "done" : d === today ? "today" : "miss";
+    return `<i class="wd ${st}">${w[0]}</i>`;
+  }).join("")}</span>`;
+}
+function dailyRow(t, now, pct) {
+  const g = dailyTarget(t, now), a = dayAmount(t.id, now), ok = a >= g - 1e-9;
+  const bonusXp = sumX(linkParts(t, g, pct / 100));
+  return `<div class="task daily${ok ? " ok" : ""}"><button class="main" data-act="logsheet" data-id="${esc(t.id)}">
+    <div class="title">${ok ? `<span class="okmark" aria-label="erfüllt">✓</span> ` : ""}${esc(t.name)}</div>
+    <div class="sub num">${fmtAmt(a)} / ${fmtAmt(g)} ${esc(t.unit || "")} · ${ok ? `<span class="xpchip">Bonus erhalten</span>` : bonusXp ? `<span class="xpchip">+${pct} % = +${fmt(bonusXp)} XP</span>` : `<span>ohne Skill-Verknüpfung kein Bonus</span>`}</div>
+    ${bar(a / g, "thin xp")}${weekDots(t, now)}</button>
+    <button class="plus" data-act="quick" data-id="${esc(t.id)}" aria-label="${esc(t.name)} eintragen">${ICON.plus}</button></div>`;
+}
+function todayBlock() {
+  const cfg = dailyCfg(); if (!cfg.on) return "";
+  const now = Date.now(), ds = dailiesOn(now); if (!ds.length) return "";
+  const done = ds.filter(t => dailyDone(t, now)).length, st = dailyStreak(now), extra = Math.min(cfg.streakMax, st * cfg.streakStep), perfect = done === ds.length;
+  ds.sort((a, b) => dailyDone(a, now) - dailyDone(b, now) || (b.prio - a.prio) || a.name.localeCompare(b.name));
+  return `<section class="today" style="margin-top:14px"><div class="sechead"><h3>Heute · ${WD[wdOf(now)]}</h3><span class="small muted num">${done} / ${ds.length} erledigt</span></div>
+    <div class="todayhead${perfect ? " perfect" : ""}">${bar(done / ds.length, "xp seg")}
+      <div class="small">${perfect ? `<b>Perfekter Tag!</b> Bonus +${cfg.perfect + extra} % erhalten.` : `Alle schaffen: <b>+${cfg.perfect + extra} %</b> Bonus für den perfekten Tag.`}${st ? ` <span class="streak">🔥 ${st} ${st === 1 ? "Tag" : "Tage"} in Folge${extra ? ` · +${extra} %` : ""}</span>` : ""}</div></div>
+    <div class="list">${ds.map(t => dailyRow(t, now, cfg.bonus + extra)).join("")}</div></section>`;
+}
+
+/* ---------- Editor: Wochentage und Tagesziele ---------- */
+function dailyEditor(t) {
+  const d = t.daily || {}, b = dailyCfg().bonus;
+  return `<div class="field"><span class="lbl">Täglich planen (Tagesziel je Wochentag)</span>
+    <div class="wdgrid">${WD.map((w, k) => { const on = d[k] != null; return `<div class="wdcol"><button type="button" class="wdbtn" data-act="wdtoggle" data-k="${k}" aria-pressed="${on}">${w}</button><input class="input num wdin" id="te-wd-${k}" inputmode="decimal" placeholder="–" value="${on ? esc(fmtAmt(d[k])) : ""}" ${on ? "" : "disabled"} aria-label="Tagesziel ${w}"></div>`; }).join("")}</div>
+    <div class="btnrow" style="gap:14px"><button type="button" class="link" data-act="wdpreset" data-p="all">Jeden Tag</button><button type="button" class="link" data-act="wdpreset" data-p="work">Mo–Fr</button><button type="button" class="link" data-act="wdpreset" data-p="none">Nicht täglich</button></div>
+    <span class="hint">Erreichst du das Tagesziel, gibt es ${b} % Bonus-XP (plus Serienbonus). Geplante Aufgaben erscheinen unter Erledigen oben bei „Heute“.</span></div>`;
+}
+function readDaily(step) {
+  const out = {};
+  for (let k = 0; k < 7; k++) {
+    const btn = document.querySelector(`[data-act="wdtoggle"][data-k="${k}"]`);
+    if (btn && btn.getAttribute("aria-pressed") === "true") { const v = parseNum($("#te-wd-" + k).value); out[k] = v > 0 ? v : step; }
+  }
+  return Object.keys(out).length ? out : null;
+}
+function wdSet(k, on) {
+  const btn = document.querySelector(`[data-act="wdtoggle"][data-k="${k}"]`), inp = $("#te-wd-" + k); if (!btn) return;
+  btn.setAttribute("aria-pressed", on); inp.disabled = !on;
+  if (on && !inp.value) { const other = [...document.querySelectorAll(".wdin")].find(x => !x.disabled && x.value); inp.value = other ? other.value : ($("#te-step")?.value || "1"); }
+  if (!on) inp.value = "";
+}
+
+/* ---------- Einstellungen ---------- */
+function dailySettingsPanel(active) {
+  const c = dailyCfg(), st = dailyStreak(Date.now());
+  const ex = 100, exStreak = Math.min(c.streakMax, 4 * c.streakStep);
+  return `<div data-panel="daily" style="display:grid;gap:14px" ${active ? "" : "hidden"}>
+    <label class="switch"><span><b>Tägliche Aufgaben & Bonus</b><br><span class="small muted">Plane Aufgaben im Aufgaben-Editor unter „Täglich planen“.</span></span><input type="checkbox" id="st-d-on" ${c.on ? "checked" : ""}></label>
+    <div class="grid2"><div class="field"><label for="st-d-bonus">Bonus je erfülltem Tagesziel</label><input class="input num" id="st-d-bonus" inputmode="decimal" value="${c.bonus}"><span class="hint">% der XP des Tagesziels</span></div>
+      <div class="field"><label for="st-d-perfect">Bonus perfekter Tag</label><input class="input num" id="st-d-perfect" inputmode="decimal" value="${c.perfect}"><span class="hint">% auf alle Tagesziele, wenn alle erfüllt sind</span></div></div>
+    <div class="grid2"><div class="field"><label for="st-d-step">Serienbonus pro Tag</label><input class="input num" id="st-d-step" inputmode="decimal" value="${c.streakStep}"><span class="hint">% je perfektem Tag in Folge</span></div>
+      <div class="field"><label for="st-d-max">Serienbonus höchstens</label><input class="input num" id="st-d-max" inputmode="decimal" value="${c.streakMax}"><span class="hint">%</span></div></div>
+    <div class="preview"><div><b>Beispiel</b><span></span></div><div><span>Tagesziel bringt ${ex} XP → Bonus</span><span class="num">+${fmt(ex * c.bonus / 100)} XP</span></div><div><span>nach 4 perfekten Tagen in Folge</span><span class="num">+${fmt(ex * (c.bonus + exStreak) / 100)} XP</span></div><div><span>Deine Serie aktuell</span><span class="num">${st} ${st === 1 ? "Tag" : "Tage"}</span></div></div>
+    <p class="small muted" style="margin:0">Boni erscheinen im Verlauf als eigene Einträge. Machst du einen Eintrag rückgängig und das Ziel ist nicht mehr erreicht, wird der Bonus automatisch zurückgenommen.</p>
+  </div>`;
+}
+function readDailySettings() {
+  if (!$("#st-d-on")) return;
+  const n = (id, def) => { const v = parseNum($(id).value); return isFinite(v) && v >= 0 ? v : def; };
+  S.settings.daily = { on: $("#st-d-on").checked, bonus: n("#st-d-bonus", 25), perfect: n("#st-d-perfect", 25), streakStep: n("#st-d-step", 5), streakMax: n("#st-d-max", 50) };
+}
+
 /* ========== Ansichten ========== */
 const UI = { sort: "group", profileOpen: false, tab: "held", stack: [], q: "", cat: "prio", showDone: false, logLimit: 60 };
 const ICON = {
@@ -621,7 +825,7 @@ function viewHome() {
     </div>
     <div class="stats">
       <div class="stat"><b class="num">${fmt(wxp)}</b><span>XP diese Woche</span></div>
-      <div class="stat"><b class="num">${today}</b><span>heute erledigt</span></div>
+      ${dailyCfg().on && dailiesOn(Date.now()).length ? `<button class="stat" data-act="tab" data-tab="tasks" style="text-align:left;border:0;color:inherit"><b class="num">${dailiesOn(Date.now()).filter(t => dailyDone(t, Date.now())).length} / ${dailiesOn(Date.now()).length}</b><span>Dailies heute</span></button>` : `<div class="stat"><b class="num">${today}</b><span>heute erledigt</span></div>`}
       <div class="stat"><b class="num">${streak()}</b><span>${streak() === 1 ? "Tag" : "Tage"} in Folge</span></div>
     </div>
     <div class="quote">„${esc(cls[2])}“</div>
@@ -776,7 +980,7 @@ function questBlock(n, detail) {
 function taskRow(t, subOverride, showTag) {
   const done = t.limit && t.count >= t.limit;
   const xp = taskXp(t, t.step || 1);
-  const sub = subOverride || (showTag ? `<span class="tag">${esc(S.tags[t.tag] || "Ohne Kategorie")}</span>` : "") + [`${fmtAmt(t.step)} ${esc(t.unit || "")}`, xp ? `<span class="xpchip">+${fmt(xp)} XP</span>` : "", t.limit ? `${fmtAmt(t.count)} / ${fmtAmt(t.limit)}` : `${fmtAmt(t.count)} ${esc(t.unit || "")} gesamt`].filter(Boolean).join(" · ");
+  const sub = subOverride || (showTag ? `<span class="tag">${esc(S.tags[t.tag] || "Ohne Kategorie")}</span>` : "") + (isDaily(t) ? `<span class="tag xp">${esc(dailyDaysLabel(t))}</span>` : "") + [`${fmtAmt(t.step)} ${esc(t.unit || "")}`, xp ? `<span class="xpchip">+${fmt(xp)} XP</span>` : "", t.limit ? `${fmtAmt(t.count)} / ${fmtAmt(t.limit)}` : `${fmtAmt(t.count)} ${esc(t.unit || "")} gesamt`].filter(Boolean).join(" · ");
   return `<div class="task${done ? " done" : ""}"><button class="main" data-act="logsheet" data-id="${esc(t.id)}"><div class="title">${t.prio ? '<span class="star" aria-label="Priorität">★</span> ' : ""}${esc(t.name)}</div><div class="sub">${sub}</div></button>
     <button class="plus" data-act="quick" data-id="${esc(t.id)}" ${done ? "disabled" : ""} aria-label="${esc(t.name)} eintragen">${done ? ICON.check : ICON.plus}</button></div>`;
 }
@@ -785,11 +989,14 @@ function viewTasks() {
   let h = topbar(`<h2>Erledigen</h2>`);
   const tags = Object.entries(S.tags).filter(([k]) => Object.values(S.tasks).some(t => t.tag === k));
   h += `<div class="searchbar"><input class="input" id="q" type="search" placeholder="Aufgabe suchen" value="${esc(UI.q)}" autocomplete="off"><button class="iconbtn" data-act="newtask" aria-label="Neue Aufgabe">${ICON.plus}</button></div>`;
-  h += `<div class="chips" role="group" aria-label="Filter"><button data-act="cat" data-cat="prio" aria-pressed="${UI.cat === "prio"}">★ Priorität</button><button data-act="cat" data-cat="all" aria-pressed="${UI.cat === "all"}">Alle</button>${tags.map(([k, v]) => `<button data-act="cat" data-cat="${esc(k)}" aria-pressed="${UI.cat === k}">${esc(v)}</button>`).join("")}</div>`;
+  h += `<div class="chips" role="group" aria-label="Filter"><button data-act="cat" data-cat="prio" aria-pressed="${UI.cat === "prio"}">★ Priorität</button><button data-act="cat" data-cat="all" aria-pressed="${UI.cat === "all"}">Alle</button>${Object.values(S.tasks).some(isDaily) ? `<button data-act="cat" data-cat="daily" aria-pressed="${UI.cat === "daily"}">Täglich</button>` : ""}${tags.map(([k, v]) => `<button data-act="cat" data-cat="${esc(k)}" aria-pressed="${UI.cat === k}">${esc(v)}</button>`).join("")}</div>`;
   h += `<div class="sortrow"><span class="small muted">Sortieren</span><div class="seg" role="group" aria-label="Sortierung">${[["group", "Kategorie"], ["xpdesc", "XP ↓"], ["xpasc", "XP ↑"], ["name", "A–Z"]].map(([k, v]) => `<button type="button" data-act="sort" data-sort="${k}" aria-pressed="${UI.sort === k}">${v}</button>`).join("")}</div></div>`;
   const q = UI.q.trim().toLowerCase();
   let list = Object.values(S.tasks).filter(t => (!q || t.name.toLowerCase().includes(q) || (t.desc || "").toLowerCase().includes(q)));
-  if (!q) list = list.filter(t => UI.cat === "all" ? true : UI.cat === "prio" ? t.prio : t.tag === UI.cat);
+  if (!q) list = list.filter(t => UI.cat === "all" ? true : UI.cat === "prio" ? t.prio : UI.cat === "daily" ? isDaily(t) : t.tag === UI.cat);
+  // Heute geplante Dailies stehen oben bei „Heute“ und nicht noch einmal in der Liste
+  const showToday = !q && UI.cat !== "daily" && dailyCfg().on;
+  if (showToday) { h += todayBlock(); list = list.filter(t => dailyTarget(t, Date.now()) == null); }
   const open = list.filter(t => !(t.limit && t.count >= t.limit)), closed = list.filter(t => t.limit && t.count >= t.limit);
   const groups = {};
   for (const t of open) (groups[t.tag] = groups[t.tag] || []).push(t);
@@ -840,6 +1047,7 @@ function viewLog() {
     const d = dayStart(e.t);
     if (d !== lastDay) { h += `<div class="eyebrow" style="margin:14px 0 2px">${esc(fmtDay(e.t))}</div>`; lastDay = d; }
     const xp = (e.x || []).reduce((s, v) => s + v[1], 0);
+    if (e.k === "bonus") { h += `<div class="entry bonus"><div class="main"><div style="font-weight:700;overflow-wrap:anywhere">${e.kind === "perfect" ? "🔥 Perfekter Tag" : "Tagesziel: " + esc(e.name)}</div><div class="small muted">Bonus +${fmt1(e.pct)} % · <span class="xpchip">+${fmt(xp)} XP</span></div></div><time class="num">${fmtTime(e.t)}</time><span class="small muted" style="width:86px;text-align:center">automatisch</span></div>`; continue; }
     const what = e.k === "wert" ? `Messwert: ${fmtAmt(e.from)} → <b>${fmtAmt(e.to)}</b> ${esc(e.unit || "")}` : `${fmtAmt(e.a)} ${esc(e.unit || "")}${xp ? ` · <span class="xpchip">+${fmt(xp)} XP</span>` : ""}`;
     h += `<div class="entry"><div class="main"><div style="font-weight:700;overflow-wrap:anywhere">${esc(e.name)}</div><div class="small muted">${what}</div></div><time class="num">${fmtTime(e.t)}</time><button class="btn" style="padding:7px 10px;font-size:13px" data-act="undo" data-id="${esc(e.id)}">Rückgängig</button></div>`;
   }
@@ -905,7 +1113,8 @@ function afterLog(res) {
   if (!res) return;
   render();
   const xp = res.xp != null ? res.xp : 0;
-  toast(`${esc(res.entry.name)}${res.entry.k === "task" ? ` · <span class="num">+${fmt(xp)} XP</span>` : " gespeichert"}`, res.entry.id);
+  const bx = (res.bonus || []).reduce((s, e) => s + sumX(e.x), 0), perfect = (res.bonus || []).some(e => e.kind === "perfect");
+  toast(`${esc(res.entry.name)}${res.entry.k === "task" ? ` · <span class="num">+${fmt(xp)} XP</span>` : " gespeichert"}${bx ? `<br>${perfect ? "🔥 Perfekter Tag! " : "Tagesziel erreicht! "}<span class="num">Bonus +${fmt(bx)} XP</span>` : ""}`, res.entry.id);
   if (res.ups && res.ups.length) showLevelUp(res.ups);
 }
 
@@ -1015,6 +1224,7 @@ function openTaskEditor(id, preNode) {
       <div class="field"><label for="te-step">Standardmenge</label><input class="input num" id="te-step" inputmode="decimal" value="${esc(fmtAmt(t.step))}"></div></div>
     <div class="grid2"><div class="field"><label for="te-limit">Limit gesamt</label><input class="input num" id="te-limit" inputmode="decimal" value="${t.limit ? esc(fmtAmt(t.limit)) : ""}" placeholder="unbegrenzt"><span class="hint">Mit Limit wird es ein Meilenstein.</span></div>
       <div class="field"><label for="te-count">Bisher erledigt</label><input class="input num" id="te-count" inputmode="decimal" value="${esc(fmtAmt(t.count || 0))}"></div></div>
+    ${dailyEditor(t)}
     <label class="switch"><span>Priorität (oben unter ★)</span><input type="checkbox" id="te-prio" ${t.prio ? "checked" : ""}></label>
     <div class="field"><label for="te-desc">Beschreibung</label><textarea class="input" id="te-desc">${esc(t.desc || "")}</textarea></div>
     <div class="field"><span class="lbl">XP an Skills (Skill · Anteil % · Einheiten bis voll)</span>
@@ -1042,9 +1252,10 @@ function saveTaskForm() {
   let tag = g("te-tag").value;
   if (tag === "__new") { const nt = g("te-newtag").value.trim(); if (!nt) { toast("Bitte gib einen Namen für die neue Kategorie ein."); return; } tag = "k" + uid(); S.tags[tag] = nt; }
   const step = parseNum(g("te-step").value), limit = parseNum(g("te-limit").value), count = parseNum(g("te-count").value);
-  const data = { name, tag, unit: g("te-unit").value.trim(), step: step > 0 ? step : 1, limit: limit > 0 ? limit : null, count: count >= 0 ? count : 0, prio: g("te-prio").checked, desc: g("te-desc").value.trim(), links: readLinks().filter(l => l.node && l.xp > 0) };
+  const data = { name, tag, unit: g("te-unit").value.trim(), step: step > 0 ? step : 1, limit: limit > 0 ? limit : null, count: count >= 0 ? count : 0, prio: g("te-prio").checked, desc: g("te-desc").value.trim(), links: readLinks().filter(l => l.node && l.xp > 0), daily: readDaily(step > 0 ? step : 1) };
   if (ctx.id) Object.assign(S.tasks[ctx.id], data);
   else { const id = uid(); S.tasks[id] = Object.assign({ id, order: Object.keys(S.tasks).length }, data); }
+  syncBonuses(Date.now());
   saveState(); closeSheet(); render(); toast("Gespeichert");
 }
 
@@ -1059,9 +1270,9 @@ function swatchRow(act, items, cur) {
 function openSettings(panel) {
   const L = model().level, st = S.settings, acc = st.accent || "blue", tx = st.textColor || "", bars = st.bars || "gradient";
   const accCustom = isHex(acc) ? acc : "#6EA8FF", txCustom = isHex(tx) ? tx : "#E6EAF0";
-  const tabs = [["char", "Charakter"], ["game", "Spiel"], ["ui", "UI-Design"], ["data", "Daten"]];
+  const tabs = [["char", "Charakter"], ["game", "Spiel"], ["daily", "Dailies"], ["ui", "Design"], ["data", "Daten"]];
   panel = panel || UI.setTab || "char";
-  let h = sheetHead("Einstellungen", "Charakter, Spiel, Design & Daten");
+  let h = sheetHead("Einstellungen", "Grind " + APP_VERSION);
   h += `<div class="seg" role="group" aria-label="Kategorie">${tabs.map(([k, v]) => `<button type="button" data-act="settab" data-tab="${k}" aria-pressed="${panel === k}">${v}</button>`).join("")}</div>`;
   h += `<form data-form="settings" style="display:grid;gap:14px">
   <div data-panel="char" style="display:grid;gap:14px" ${panel === "char" ? "" : "hidden"}>
@@ -1078,6 +1289,7 @@ function openSettings(panel) {
       <h3 style="margin-top:6px">Klassen</h3><p class="small muted" style="margin:0">Bewertung für Attribute, Talente, Skills und den Charakter.</p>
       <div class="small" style="display:grid;grid-template-columns:auto auto 1fr;gap:6px 12px;align-items:center">${S.classes.map((c, k) => `<span class="classgem sm" style="--cc:${classColor(c[1])}">${esc(c[1])}</span><span class="num muted">${k ? "ab " + S.classes[k - 1][0] : "ab 0"}</span><span>${esc(c[2])}</span>`).join("")}</div></div>
   </div>
+  ${dailySettingsPanel(panel === "daily")}
   <div data-panel="ui" style="display:grid;gap:16px" ${panel === "ui" ? "" : "hidden"}>
     <div class="field"><span class="lbl">Darstellung</span><div class="seg" role="group">${[["system", "System"], ["light", "Hell"], ["dark", "Dunkel"]].map(([k, v]) => `<button type="button" data-act="theme" data-theme="${k}" aria-pressed="${(st.theme || "system") === k}">${v}</button>`).join("")}</div></div>
     <div class="field"><span class="lbl">Akzentfarbe (Hervorhebungen, Symbole, Buttons)</span><div class="swatches" id="st-acc">${swatchRow("accent", ACCENTS.map(a => [a[0], a[1], a[2]]), acc)}</div>
@@ -1093,6 +1305,8 @@ function openSettings(panel) {
     <div style="display:grid;gap:8px"><h3>Backup</h3><p class="small muted" style="margin:0">Alle Daten liegen nur auf diesem Gerät. Sichere sie regelmäßig als Datei, z. B. vor einem Handywechsel.</p>
       <div class="btnrow"><button type="button" class="btn" data-act="export">Backup speichern</button><label class="btn" for="st-file" style="cursor:pointer">Backup laden</label><input type="file" id="st-file" accept="application/json,.json" hidden></div>
       <p class="small muted" style="margin:0" id="st-persist"></p></div>
+    <div style="display:grid;gap:8px"><h3>Zahlenfehler reparieren</h3><p class="small muted" style="margin:0">Bis Version 1.10 wurden Zahlen mit Tausenderpunkt (z. B. „4.500“) beim Speichern im Editor falsch gelesen. Wähle deine Datei „grind-startdaten.json“: Werte, die dadurch um den Faktor 1000 verrutscht sind, werden zurückgesetzt und zu viel verbuchte XP abgezogen. Alles andere bleibt unverändert.</p>
+      <label class="btn" for="st-repair" style="cursor:pointer;text-align:center">Mit Startdaten prüfen und reparieren</label><input type="file" id="st-repair" accept="application/json,.json" hidden></div>
     <p class="small muted" style="margin:0">Grind Version ${APP_VERSION} · <button type="button" class="link" data-act="checkupdate">Nach Update suchen</button></p>
     <div style="display:grid;gap:8px"><h3>Zurücksetzen</h3><button type="button" class="btn danger" data-act="wipe">Alle Daten auf diesem Gerät löschen</button></div>
   </div>
@@ -1178,6 +1392,8 @@ document.addEventListener("click", e => {
     case "open": { if (b.dataset.tab) UI.tab = "held"; let nid = id; if (isThrough(nid)) nid = S.nodes[nid].parent; const via = b.dataset.via;
       if (via && via !== nid && UI.stack[UI.stack.length - 1] !== via) UI.stack.push(via);
       if (b.dataset.replace) { const k = UI.stack.indexOf(nid); UI.stack = k >= 0 ? UI.stack.slice(0, k + 1) : [nid]; } else UI.stack.push(nid); render(); window.scrollTo(0, 0); break; }
+    case "wdtoggle": wdSet(+b.dataset.k, b.getAttribute("aria-pressed") !== "true"); break;
+    case "wdpreset": for (let k = 0; k < 7; k++) wdSet(k, b.dataset.p === "all" || (b.dataset.p === "work" && k < 5)); break;
     case "sort": UI.sort = b.dataset.sort; render(); break;
     case "toggleprofile": UI.profileOpen = !UI.profileOpen; render(); break;
     case "back": UI.stack.pop(); render(); window.scrollTo(0, 0); break;
@@ -1226,7 +1442,7 @@ document.addEventListener("submit", e => {
   else if (k === "value") { const v = parseNum($("#val-" + f.dataset.id).value); if (!isFinite(v)) { toast("Bitte gib eine Zahl ein."); return; } afterLog(setValue(f.dataset.id, v)); }
   else if (k === "node") saveNodeForm();
   else if (k === "task") saveTaskForm();
-  else if (k === "settings") { S.character.name = $("#st-name").value.trim() || S.character.name; S.character.title = $("#st-title").value.trim(); S.character.startDate = $("#st-start").value; S.settings.normalize = $("#st-norm").checked; S.settings.decay = $("#st-decay").checked; saveState(); closeSheet(); render(); toast("Gespeichert"); }
+  else if (k === "settings") { S.character.name = $("#st-name").value.trim() || S.character.name; S.character.title = $("#st-title").value.trim(); S.character.startDate = $("#st-start").value; S.settings.normalize = $("#st-norm").checked; S.settings.decay = $("#st-decay").checked; readDailySettings(); syncBonuses(Date.now()); saveState(); closeSheet(); render(); toast("Gespeichert"); }
   else if (k === "newchar") { const n = $("#ob-name").value.trim(); if (!n) return; S = emptyState(n); saveState(); render(); }
 });
 document.addEventListener("input", e => {
@@ -1240,6 +1456,7 @@ document.addEventListener("change", e => {
   else if (t.id === "st-acc-custom") { S.settings.accent = t.value; applyTheme(); saveState(); refreshUiPanel(); }
   else if (t.id === "st-txt-custom") { S.settings.textColor = t.value; applyTheme(); saveState(); refreshUiPanel(); }
   else if (t.id === "avatar-file" && t.files[0]) { readAvatar(t.files[0]); t.value = ""; }
+  else if (t.id === "st-repair" && t.files[0]) { const fr = new FileReader(); fr.onload = () => { let r = null; try { r = repairFromSeed(JSON.parse(fr.result)); } catch (x) {} closeSheet(); render(); toast(!r ? "Diese Datei passt nicht. Bitte „grind-startdaten.json“ wählen." : r.links + r.fields ? `Repariert: ${r.links} Verknüpfungen, ${r.fields} Werte${r.xp > 0 ? `, ${fmt(r.xp)} XP korrigiert` : ""}.` : "Alles in Ordnung, nichts zu reparieren."); }; fr.readAsText(t.files[0]); t.value = ""; }
   else if ((t.id === "ob-file" || t.id === "st-file") && t.files[0]) { importFile(t.files[0]); t.value = ""; }
   else if (t.closest && t.closest("#te-links")) updateLinkHint();
   else if (t.id === "te-tag") $("#te-newtag").closest(".field").style.opacity = t.value === "__new" ? "1" : ".6";

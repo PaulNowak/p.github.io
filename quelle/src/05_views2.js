@@ -2,7 +2,7 @@
 function taskRow(t, subOverride, showTag) {
   const done = t.limit && t.count >= t.limit;
   const xp = taskXp(t, t.step || 1);
-  const sub = subOverride || (showTag ? `<span class="tag">${esc(S.tags[t.tag] || "Ohne Kategorie")}</span>` : "") + [`${fmtAmt(t.step)} ${esc(t.unit || "")}`, xp ? `<span class="xpchip">+${fmt(xp)} XP</span>` : "", t.limit ? `${fmtAmt(t.count)} / ${fmtAmt(t.limit)}` : `${fmtAmt(t.count)} ${esc(t.unit || "")} gesamt`].filter(Boolean).join(" · ");
+  const sub = subOverride || (showTag ? `<span class="tag">${esc(S.tags[t.tag] || "Ohne Kategorie")}</span>` : "") + (isDaily(t) ? `<span class="tag xp">${esc(dailyDaysLabel(t))}</span>` : "") + [`${fmtAmt(t.step)} ${esc(t.unit || "")}`, xp ? `<span class="xpchip">+${fmt(xp)} XP</span>` : "", t.limit ? `${fmtAmt(t.count)} / ${fmtAmt(t.limit)}` : `${fmtAmt(t.count)} ${esc(t.unit || "")} gesamt`].filter(Boolean).join(" · ");
   return `<div class="task${done ? " done" : ""}"><button class="main" data-act="logsheet" data-id="${esc(t.id)}"><div class="title">${t.prio ? '<span class="star" aria-label="Priorität">★</span> ' : ""}${esc(t.name)}</div><div class="sub">${sub}</div></button>
     <button class="plus" data-act="quick" data-id="${esc(t.id)}" ${done ? "disabled" : ""} aria-label="${esc(t.name)} eintragen">${done ? ICON.check : ICON.plus}</button></div>`;
 }
@@ -11,11 +11,14 @@ function viewTasks() {
   let h = topbar(`<h2>Erledigen</h2>`);
   const tags = Object.entries(S.tags).filter(([k]) => Object.values(S.tasks).some(t => t.tag === k));
   h += `<div class="searchbar"><input class="input" id="q" type="search" placeholder="Aufgabe suchen" value="${esc(UI.q)}" autocomplete="off"><button class="iconbtn" data-act="newtask" aria-label="Neue Aufgabe">${ICON.plus}</button></div>`;
-  h += `<div class="chips" role="group" aria-label="Filter"><button data-act="cat" data-cat="prio" aria-pressed="${UI.cat === "prio"}">★ Priorität</button><button data-act="cat" data-cat="all" aria-pressed="${UI.cat === "all"}">Alle</button>${tags.map(([k, v]) => `<button data-act="cat" data-cat="${esc(k)}" aria-pressed="${UI.cat === k}">${esc(v)}</button>`).join("")}</div>`;
+  h += `<div class="chips" role="group" aria-label="Filter"><button data-act="cat" data-cat="prio" aria-pressed="${UI.cat === "prio"}">★ Priorität</button><button data-act="cat" data-cat="all" aria-pressed="${UI.cat === "all"}">Alle</button>${Object.values(S.tasks).some(isDaily) ? `<button data-act="cat" data-cat="daily" aria-pressed="${UI.cat === "daily"}">Täglich</button>` : ""}${tags.map(([k, v]) => `<button data-act="cat" data-cat="${esc(k)}" aria-pressed="${UI.cat === k}">${esc(v)}</button>`).join("")}</div>`;
   h += `<div class="sortrow"><span class="small muted">Sortieren</span><div class="seg" role="group" aria-label="Sortierung">${[["group", "Kategorie"], ["xpdesc", "XP ↓"], ["xpasc", "XP ↑"], ["name", "A–Z"]].map(([k, v]) => `<button type="button" data-act="sort" data-sort="${k}" aria-pressed="${UI.sort === k}">${v}</button>`).join("")}</div></div>`;
   const q = UI.q.trim().toLowerCase();
   let list = Object.values(S.tasks).filter(t => (!q || t.name.toLowerCase().includes(q) || (t.desc || "").toLowerCase().includes(q)));
-  if (!q) list = list.filter(t => UI.cat === "all" ? true : UI.cat === "prio" ? t.prio : t.tag === UI.cat);
+  if (!q) list = list.filter(t => UI.cat === "all" ? true : UI.cat === "prio" ? t.prio : UI.cat === "daily" ? isDaily(t) : t.tag === UI.cat);
+  // Heute geplante Dailies stehen oben bei „Heute“ und nicht noch einmal in der Liste
+  const showToday = !q && UI.cat !== "daily" && dailyCfg().on;
+  if (showToday) { h += todayBlock(); list = list.filter(t => dailyTarget(t, Date.now()) == null); }
   const open = list.filter(t => !(t.limit && t.count >= t.limit)), closed = list.filter(t => t.limit && t.count >= t.limit);
   const groups = {};
   for (const t of open) (groups[t.tag] = groups[t.tag] || []).push(t);
@@ -66,6 +69,7 @@ function viewLog() {
     const d = dayStart(e.t);
     if (d !== lastDay) { h += `<div class="eyebrow" style="margin:14px 0 2px">${esc(fmtDay(e.t))}</div>`; lastDay = d; }
     const xp = (e.x || []).reduce((s, v) => s + v[1], 0);
+    if (e.k === "bonus") { h += `<div class="entry bonus"><div class="main"><div style="font-weight:700;overflow-wrap:anywhere">${e.kind === "perfect" ? "🔥 Perfekter Tag" : "Tagesziel: " + esc(e.name)}</div><div class="small muted">Bonus +${fmt1(e.pct)} % · <span class="xpchip">+${fmt(xp)} XP</span></div></div><time class="num">${fmtTime(e.t)}</time><span class="small muted" style="width:86px;text-align:center">automatisch</span></div>`; continue; }
     const what = e.k === "wert" ? `Messwert: ${fmtAmt(e.from)} → <b>${fmtAmt(e.to)}</b> ${esc(e.unit || "")}` : `${fmtAmt(e.a)} ${esc(e.unit || "")}${xp ? ` · <span class="xpchip">+${fmt(xp)} XP</span>` : ""}`;
     h += `<div class="entry"><div class="main"><div style="font-weight:700;overflow-wrap:anywhere">${esc(e.name)}</div><div class="small muted">${what}</div></div><time class="num">${fmtTime(e.t)}</time><button class="btn" style="padding:7px 10px;font-size:13px" data-act="undo" data-id="${esc(e.id)}">Rückgängig</button></div>`;
   }

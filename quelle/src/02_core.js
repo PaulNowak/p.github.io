@@ -1,6 +1,6 @@
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "1.10";
+const APP_VERSION = "1.11";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -17,7 +17,8 @@ const fmt = v => nf0.format(Math.round(v || 0));
 const fmt1 = v => nf1.format(v || 0);
 const fmtAmt = v => nf2.format(v || 0);
 const pct = v => nf1.format((v || 0) * 100) + " %";
-const parseNum = s => { if (s == null) return NaN; s = String(s).trim().replace(/\s/g, ""); if (/,/.test(s)) s = s.replace(/\./g, "").replace(",", "."); return s === "" ? NaN : Number(s); };
+/* Deutsche Zahlen: „1.234,5“ → 1234.5; „4.500“ (Tausenderpunkt, wie die App sie anzeigt) → 4500; „1.5“ → 1.5 */
+const parseNum = s => { if (s == null) return NaN; s = String(s).trim().replace(/\s/g, ""); if (/,/.test(s)) s = s.replace(/\./g, "").replace(",", "."); else if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, ""); return s === "" ? NaN : Number(s); };
 
 /* Level-Kurve aus deiner Tabelle (LvlSystem 2.1): XP(L) = 81·L² + 1900·L → Level 100 bei 1.000.000 XP */
 const xpForLevel = L => { L = Math.max(0, L); return 81 * L * L + 1900 * L; };
