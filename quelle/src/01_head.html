@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <title>Grind</title>
 <meta name="theme-color" content="#E9ECEF" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0F1318" media="(prefers-color-scheme: dark)">
@@ -38,6 +38,8 @@ img{max-width:100%}
 [hidden]{display:none!important}
 body{color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.45;-webkit-tap-highlight-color:transparent}
 button,input,select,textarea{font:inherit;color:inherit}
+/* iOS zoomt beim Fokus in Felder unter 16 px hinein und bleibt dann vergrößert */
+input,select,textarea{font-size:16px}
 button{cursor:pointer}
 :focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .num{font-variant-numeric:tabular-nums}
@@ -199,7 +201,7 @@ textarea.input{min-height:72px;resize:vertical}
 .wdcol{display:grid;gap:5px}
 .wdbtn{border:1px solid var(--line);background:var(--raised);border-radius:10px;padding:8px 0;font-size:13px;font-weight:700}
 .wdbtn[aria-pressed="true"]{background:var(--gold);color:var(--bg);border-color:var(--gold)}
-.wdin{padding:8px 2px;text-align:center;font-size:13px}
+.wdin{padding:8px 0;text-align:center;font-size:16px;min-width:0}
 .wdin:disabled{opacity:.35}
 .entry.bonus .main>div:first-child{color:var(--gold)}
 .sortrow{display:flex;align-items:center;gap:10px;margin-top:6px}
