@@ -303,7 +303,7 @@ textarea.input{min-height:72px;resize:vertical}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "1.12";
+const APP_VERSION = "1.13";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -546,6 +546,14 @@ function applyDecay() {
   if (S.settings.decay !== false) {
     const m = model();
     for (const n of Object.values(S.nodes)) {
+      if (n.kind === "wert" && n.decay && n.decay.rate > 0 && n.cur != null && n.cur !== "" && n.ref != null && n.goal != null && n.goal !== n.ref) {
+        const c0 = Number(n.cur), span = n.goal - n.ref, prog = (c0 - n.ref) / span;   // 0 = Referenz, 1 = Ziel
+        if (!(prog > 0)) continue;
+        const prog1 = n.decay.mode === "rel" ? prog * Math.pow(1 - n.decay.rate, days / MONTH_DAYS) : Math.max(0, prog - n.decay.rate * days / MONTH_DAYS);
+        const l0 = levelForValue(n); n.cur = Math.round((n.ref + prog1 * span) * 1e6) / 1e6;
+        lost += Math.max(0, xpForLevel(l0) - xpForLevel(levelForValue(n)));
+        continue;
+      }
       if ((n.kind || "xp") !== "xp" || !n.decay || !(n.decay.rate > 0) || (m.kids[n.id] || []).length) continue;
       const before = n.xp || 0;
       if (n.decay.mode === "rel") n.xp = before * Math.pow(1 - n.decay.rate, days / MONTH_DAYS);
@@ -1018,7 +1026,7 @@ function viewNode(id) {
       <div class="kv"><div class="stat"><b class="num">${fmtAmt(n.cur)}</b><span>Aktuell ${esc(n.unit || "")}</span></div><div class="stat"><b class="num">${fmtAmt(n.ref)}</b><span>Referenz = Lvl 30</span></div><div class="stat"><b class="num">${fmtAmt(n.goal)}</b><span>Ziel = Lvl 100</span></div></div>
       ${sparkline(n.hist || [])}
       <form class="stepper" data-form="value" data-id="${esc(id)}"><input class="input num" id="val-${esc(id)}" inputmode="decimal" placeholder="Neuer Wert" aria-label="Neuer Messwert"><button class="btn primary" style="width:auto;font-size:15px" type="submit">Eintragen</button></form>
-      <div class="small muted">${n.goal < n.ref ? "Niedriger ist besser (z. B. Zeit)." : "Höher ist besser."} Level = 30 + 70 × Fortschritt von Referenz zu Ziel.</div></div></section>`;
+      <div class="small muted">${n.goal < n.ref ? "Niedriger ist besser (z. B. Zeit)." : "Höher ist besser."} Level = 30 + 70 × Fortschritt von Referenz zu Ziel.${n.decay && n.decay.rate > 0 && S.settings.decay !== false ? ` Verfall: ${fmt1(n.decay.rate * 100)} % ${n.decay.mode === "rel" ? "des erreichten Fortschritts" : "der Spanne Referenz → Ziel"} pro Monat.` : ""}</div></div></section>`;
   } else if (n.kind === "quest") {
     h += questBlock(n, true);
   } else {
@@ -1227,6 +1235,9 @@ function openNodeEditor(id, draft) {
         <div class="grid2"><div class="field"><label for="ne-ref">Referenz (Level 30)</label><input class="input num" id="ne-ref" inputmode="decimal" value="${n.ref != null ? esc(fmtAmt(n.ref)) : ""}"></div>
         <div class="field"><label for="ne-goal">Ziel (Level 100)</label><input class="input num" id="ne-goal" inputmode="decimal" value="${n.goal != null ? esc(fmtAmt(n.goal)) : ""}"></div></div>
         <span class="hint small muted">Ist das Ziel kleiner als die Referenz (z. B. Laufzeit), gilt: niedriger ist besser.</span>
+        <div class="grid2"><div class="field"><label for="ne-wdr">Verfall % pro Monat</label><input class="input num" id="ne-wdr" inputmode="decimal" value="${n.kind === "wert" && n.decay?.rate ? esc(fmtAmt(n.decay.rate * 100)) : ""}" placeholder="0 = aus"></div>
+        <div class="field"><label for="ne-wdm">Bezogen auf</label><select class="input" id="ne-wdm"><option value="abs" ${n.decay?.mode !== "rel" ? "selected" : ""}>Spanne Referenz → Ziel</option><option value="rel" ${n.decay?.mode === "rel" ? "selected" : ""}>erreichten Fortschritt</option></select></div></div>
+        <span class="hint small muted">Der Wert fällt langsam zurück Richtung Referenz (Level 30), nie darunter. Ein neuer Eintrag setzt ihn wieder auf den echten Stand.</span>
       </div>
       <div id="ne-k-quest" ${kind === "quest" ? "" : "hidden"} style="display:grid;gap:12px">
         <div class="grid2"><div class="field"><label for="ne-start">Start</label><input class="input" type="date" id="ne-start" value="${esc(n.start || "")}"></div><div class="field"><label for="ne-end">Ende</label><input class="input" type="date" id="ne-end" value="${esc(n.end || "")}"></div></div>
@@ -1261,6 +1272,8 @@ function saveNodeForm() {
       if (!isFinite(ref) || !isFinite(goal) || ref === goal) { toast("Referenz und Ziel müssen Zahlen sein und sich unterscheiden."); return; }
       Object.assign(data, { ref, goal, unit: get("ne-unit").value.trim() });
       const old = ctx.id ? S.nodes[ctx.id] : null;
+      const wr = parseNum(get("ne-wdr").value);
+      data.decay = wr > 0 ? { rate: Math.min(wr, 100) / 100, mode: get("ne-wdm").value } : null;
       if (isFinite(cur)) { data.cur = cur; if (!old || old.cur !== cur) data.hist = ((old && old.hist) || []).concat([[Date.now(), cur]]).slice(-80); }
     } else {
       const cap = parseNum(get("ne-cap").value);

@@ -173,7 +173,7 @@ function viewNode(id) {
       <div class="kv"><div class="stat"><b class="num">${fmtAmt(n.cur)}</b><span>Aktuell ${esc(n.unit || "")}</span></div><div class="stat"><b class="num">${fmtAmt(n.ref)}</b><span>Referenz = Lvl 30</span></div><div class="stat"><b class="num">${fmtAmt(n.goal)}</b><span>Ziel = Lvl 100</span></div></div>
       ${sparkline(n.hist || [])}
       <form class="stepper" data-form="value" data-id="${esc(id)}"><input class="input num" id="val-${esc(id)}" inputmode="decimal" placeholder="Neuer Wert" aria-label="Neuer Messwert"><button class="btn primary" style="width:auto;font-size:15px" type="submit">Eintragen</button></form>
-      <div class="small muted">${n.goal < n.ref ? "Niedriger ist besser (z. B. Zeit)." : "Höher ist besser."} Level = 30 + 70 × Fortschritt von Referenz zu Ziel.</div></div></section>`;
+      <div class="small muted">${n.goal < n.ref ? "Niedriger ist besser (z. B. Zeit)." : "Höher ist besser."} Level = 30 + 70 × Fortschritt von Referenz zu Ziel.${n.decay && n.decay.rate > 0 && S.settings.decay !== false ? ` Verfall: ${fmt1(n.decay.rate * 100)} % ${n.decay.mode === "rel" ? "des erreichten Fortschritts" : "der Spanne Referenz → Ziel"} pro Monat.` : ""}</div></div></section>`;
   } else if (n.kind === "quest") {
     h += questBlock(n, true);
   } else {

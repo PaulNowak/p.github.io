@@ -85,6 +85,9 @@ function openNodeEditor(id, draft) {
         <div class="grid2"><div class="field"><label for="ne-ref">Referenz (Level 30)</label><input class="input num" id="ne-ref" inputmode="decimal" value="${n.ref != null ? esc(fmtAmt(n.ref)) : ""}"></div>
         <div class="field"><label for="ne-goal">Ziel (Level 100)</label><input class="input num" id="ne-goal" inputmode="decimal" value="${n.goal != null ? esc(fmtAmt(n.goal)) : ""}"></div></div>
         <span class="hint small muted">Ist das Ziel kleiner als die Referenz (z. B. Laufzeit), gilt: niedriger ist besser.</span>
+        <div class="grid2"><div class="field"><label for="ne-wdr">Verfall % pro Monat</label><input class="input num" id="ne-wdr" inputmode="decimal" value="${n.kind === "wert" && n.decay?.rate ? esc(fmtAmt(n.decay.rate * 100)) : ""}" placeholder="0 = aus"></div>
+        <div class="field"><label for="ne-wdm">Bezogen auf</label><select class="input" id="ne-wdm"><option value="abs" ${n.decay?.mode !== "rel" ? "selected" : ""}>Spanne Referenz → Ziel</option><option value="rel" ${n.decay?.mode === "rel" ? "selected" : ""}>erreichten Fortschritt</option></select></div></div>
+        <span class="hint small muted">Der Wert fällt langsam zurück Richtung Referenz (Level 30), nie darunter. Ein neuer Eintrag setzt ihn wieder auf den echten Stand.</span>
       </div>
       <div id="ne-k-quest" ${kind === "quest" ? "" : "hidden"} style="display:grid;gap:12px">
         <div class="grid2"><div class="field"><label for="ne-start">Start</label><input class="input" type="date" id="ne-start" value="${esc(n.start || "")}"></div><div class="field"><label for="ne-end">Ende</label><input class="input" type="date" id="ne-end" value="${esc(n.end || "")}"></div></div>
@@ -119,6 +122,8 @@ function saveNodeForm() {
       if (!isFinite(ref) || !isFinite(goal) || ref === goal) { toast("Referenz und Ziel müssen Zahlen sein und sich unterscheiden."); return; }
       Object.assign(data, { ref, goal, unit: get("ne-unit").value.trim() });
       const old = ctx.id ? S.nodes[ctx.id] : null;
+      const wr = parseNum(get("ne-wdr").value);
+      data.decay = wr > 0 ? { rate: Math.min(wr, 100) / 100, mode: get("ne-wdm").value } : null;
       if (isFinite(cur)) { data.cur = cur; if (!old || old.cur !== cur) data.hist = ((old && old.hist) || []).concat([[Date.now(), cur]]).slice(-80); }
     } else {
       const cap = parseNum(get("ne-cap").value);

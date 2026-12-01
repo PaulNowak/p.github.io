@@ -107,6 +107,14 @@ function applyDecay() {
   if (S.settings.decay !== false) {
     const m = model();
     for (const n of Object.values(S.nodes)) {
+      if (n.kind === "wert" && n.decay && n.decay.rate > 0 && n.cur != null && n.cur !== "" && n.ref != null && n.goal != null && n.goal !== n.ref) {
+        const c0 = Number(n.cur), span = n.goal - n.ref, prog = (c0 - n.ref) / span;   // 0 = Referenz, 1 = Ziel
+        if (!(prog > 0)) continue;
+        const prog1 = n.decay.mode === "rel" ? prog * Math.pow(1 - n.decay.rate, days / MONTH_DAYS) : Math.max(0, prog - n.decay.rate * days / MONTH_DAYS);
+        const l0 = levelForValue(n); n.cur = Math.round((n.ref + prog1 * span) * 1e6) / 1e6;
+        lost += Math.max(0, xpForLevel(l0) - xpForLevel(levelForValue(n)));
+        continue;
+      }
       if ((n.kind || "xp") !== "xp" || !n.decay || !(n.decay.rate > 0) || (m.kids[n.id] || []).length) continue;
       const before = n.xp || 0;
       if (n.decay.mode === "rel") n.xp = before * Math.pow(1 - n.decay.rate, days / MONTH_DAYS);
