@@ -1,6 +1,6 @@
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "1.14.2";
+const APP_VERSION = "1.15";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -62,7 +62,8 @@ function model() {
     const p = n.parent && nodes[n.parent] ? n.parent : null;
     (kids[p] = kids[p] || []).push(n);
   }
-  for (const k in kids) kids[k].sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.name.localeCompare(b.name));
+  /* Überall nach Gewicht absteigend, bei Gleichstand nach Reihenfolge und Name */
+  for (const k in kids) kids[k].sort((a, b) => (+b.weight || 0) - (+a.weight || 0) || (a.order ?? 0) - (b.order ?? 0) || a.name.localeCompare(b.name));
   // Wochen-XP pro Knoten aus dem Verlauf
   const ws = weekStart(Date.now()), wxp = {};
   for (const e of entriesSince(ws)) for (const [nid, x] of (e.x || [])) wxp[nid] = (wxp[nid] || 0) + x;

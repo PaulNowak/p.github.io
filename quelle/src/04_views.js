@@ -68,8 +68,11 @@ function viewHome() {
 
 const emblem = (id, cls = "") => `<span class="emblem ${cls}" style="--pc:${colorOf(id)}" aria-hidden="true">${esc((S.nodes[id].name || "?").trim().charAt(0).toUpperCase())}</span>`;
 
-function radar(roots, links) {
-  const m = model(), N = roots.length, cx = 170, cy = 138, Rr = 108, nr = nextRank(m.level);
+function radar(sorted, links) {
+  // Wichtigstes Attribut oben, danach Zeile für Zeile von links nach rechts (nach Gewicht absteigend)
+  const N = sorted.length, slots = [...Array(N).keys()].map(k => { const a = -Math.PI / 2 + k * 2 * Math.PI / N; return { k, y: Math.round(Math.sin(a) * 1000), x: Math.cos(a) }; }).sort((p, q) => p.y - q.y || p.x - q.x);
+  const roots = []; slots.forEach((s, rank) => { roots[s.k] = sorted[rank]; });
+  const m = model(), cx = 170, cy = 138, Rr = 108, nr = nextRank(m.level);
   const pt = (k, v) => { const a = -Math.PI / 2 + k * 2 * Math.PI / N; return [cx + Math.cos(a) * Rr * v, cy + Math.sin(a) * Rr * v]; };
   const poly = v => roots.map((_, k) => pt(k, v).map(x => x.toFixed(1)).join(",")).join(" ");
   let s = `<svg class="radar" viewBox="-48 4 436 268" role="img" aria-label="Profil: ${roots.map(r => `${esc(r.name)} ${Math.floor(m.info[r.id].level)}`).join(", ")}"><defs><radialGradient id="rfill" cx="50%" cy="50%" r="60%"><stop offset="0" stop-color="var(--gold)" stop-opacity=".55"/><stop offset="1" stop-color="var(--gold)" stop-opacity=".12"/></radialGradient></defs>`;
