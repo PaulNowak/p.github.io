@@ -129,7 +129,7 @@ function nodeRow(id) {
   const extra = vid !== id ? `${(model().kids[vid] || []).length} Skills` : nodeExtra(id);
   return `<button class="row" data-act="open" data-id="${esc(id)}" style="--pc:${colorOf(id)}">${emblem(id, "sm")}
     <span class="main"><span class="title">${esc(n.name)}</span><span class="sub">${!i.group && n.kind && n.kind !== "xp" ? `<span class="tag">${esc(typeLabel(n, i))}</span>` : ""}${pct(i.share)} · ${extra}</span>
-    ${n.week ? `<span class="sub num">Woche ${fmt(i.week)} / ${fmt(n.week)} XP</span>${bar(i.week / n.week, "thin xp")}` : bar(i.level / 100, "thin")}</span>
+    ${bar(i.level / 100, "thin")}${n.week ? `<span class="wkline"><span class="small muted num">Woche ${fmt(i.week)} / ${fmt(n.week)} XP</span>${bar(i.week / n.week, "xp")}</span>` : ""}</span>
     <span class="lvbox"><b class="num"${lvStyle(i.level)}>${Math.floor(i.level)}</b>${clsBadge(i.level)}</span></button>`;
 }
 

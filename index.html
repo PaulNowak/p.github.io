@@ -158,6 +158,8 @@ section{margin-top:22px}
 .row .main{flex:1;min-width:0}
 .row .title{font-weight:700;overflow-wrap:anywhere}
 .row .bar{margin-top:6px}
+.wkline{display:flex;align-items:center;gap:8px;margin-top:6px;flex-wrap:wrap}
+.wkline .bar{flex:1;min-width:36px;height:3px;margin:0}
 .row .main>.title,.row .main>.sub{display:block}
 .row .sub{font-size:12px;color:var(--muted);margin-top:2px;overflow-wrap:anywhere}
 .row .lvbox{flex:none;text-align:right;min-width:52px}
@@ -305,7 +307,7 @@ textarea.input{min-height:72px;resize:vertical}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "1.14.1";
+const APP_VERSION = "1.14.2";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -1006,7 +1008,7 @@ function nodeRow(id) {
   const extra = vid !== id ? `${(model().kids[vid] || []).length} Skills` : nodeExtra(id);
   return `<button class="row" data-act="open" data-id="${esc(id)}" style="--pc:${colorOf(id)}">${emblem(id, "sm")}
     <span class="main"><span class="title">${esc(n.name)}</span><span class="sub">${!i.group && n.kind && n.kind !== "xp" ? `<span class="tag">${esc(typeLabel(n, i))}</span>` : ""}${pct(i.share)} · ${extra}</span>
-    ${n.week ? `<span class="sub num">Woche ${fmt(i.week)} / ${fmt(n.week)} XP</span>${bar(i.week / n.week, "thin xp")}` : bar(i.level / 100, "thin")}</span>
+    ${bar(i.level / 100, "thin")}${n.week ? `<span class="wkline"><span class="small muted num">Woche ${fmt(i.week)} / ${fmt(n.week)} XP</span>${bar(i.week / n.week, "xp")}</span>` : ""}</span>
     <span class="lvbox"><b class="num"${lvStyle(i.level)}>${Math.floor(i.level)}</b>${clsBadge(i.level)}</span></button>`;
 }
 
