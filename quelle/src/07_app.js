@@ -25,7 +25,8 @@ function openSettings(panel) {
     <label class="switch"><span><b>Verfall aktiv</b><br><span class="small muted">Skills mit Verfall verlieren täglich anteilig XP.</span></span><input type="checkbox" id="st-decay" ${st.decay !== false ? "checked" : ""}></label>
     <div style="display:grid;gap:8px"><h3>Ränge & Klassen</h3>
       <div class="small" style="display:grid;grid-template-columns:auto 1fr;gap:2px 12px">${S.ranks.map(r => `<span class="num muted">ab ${r[0]}</span><span${rankFor(L) === r ? ' style="font-weight:800;color:var(--gold)"' : ""}>${esc(r[1])}</span>`).join("")}</div>
-      <div class="small muted">Klassen: ${S.classes.map(c => `${esc(c[1])} bis ${c[0] >= 1000 ? "∞" : c[0]}`).join(" · ")}</div></div>
+      <h3 style="margin-top:6px">Klassen</h3><p class="small muted" style="margin:0">Bewertung für Attribute, Talente, Skills und den Charakter.</p>
+      <div class="small" style="display:grid;grid-template-columns:auto auto 1fr;gap:6px 12px;align-items:center">${S.classes.map((c, k) => `<span class="classgem sm" style="--cc:${classColor(c[1])}">${esc(c[1])}</span><span class="num muted">${k ? "ab " + S.classes[k - 1][0] : "ab 0"}</span><span>${esc(c[2])}</span>`).join("")}</div></div>
   </div>
   <div data-panel="ui" style="display:grid;gap:16px" ${panel === "ui" ? "" : "hidden"}>
     <div class="field"><span class="lbl">Darstellung</span><div class="seg" role="group">${[["system", "System"], ["light", "Hell"], ["dark", "Dunkel"]].map(([k, v]) => `<button type="button" data-act="theme" data-theme="${k}" aria-pressed="${(st.theme || "system") === k}">${v}</button>`).join("")}</div></div>
@@ -35,7 +36,7 @@ function openSettings(panel) {
       <label class="colorpick"><input type="color" id="st-txt-custom" value="${txCustom}"><span>Eigene Farbe wählen</span></label></div>
     <div class="field"><span class="lbl">Erfolgsbalken</span><div class="seg" role="group">${[["gradient", "Farbverlauf"], ["accent", "Akzentfarbe"]].map(([k, v]) => `<button type="button" data-act="barstyle" data-v="${k}" aria-pressed="${bars === k}">${v}</button>`).join("")}</div>
       <div class="bar" style="margin-top:8px"><i style="width:70%;--w:70"></i></div></div>
-    <label class="switch"><span><b>Level-Zahlen farbig</b><br><span class="small muted">Rot, Orange, Gelb, Grün, Türkis, Blau, Violett, Gold – je nach Level.</span></span><input type="checkbox" id="st-lvc" ${st.lvcolor !== false ? "checked" : ""}></label>
+    <label class="switch"><span><b>Level-Zahlen farbig</b><br><span class="small muted">Farbe nach Klasse, von Rot (E) über Gelb und Grün bis Blau, Violett, Gold (S) und Magenta (NL).</span></span><input type="checkbox" id="st-lvc" ${st.lvcolor !== false ? "checked" : ""}></label>
     <button type="button" class="btn" data-act="resetui">Design zurücksetzen</button>
   </div>
   <div data-panel="data" style="display:grid;gap:14px" ${panel === "data" ? "" : "hidden"}>

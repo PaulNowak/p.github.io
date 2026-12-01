@@ -1,6 +1,6 @@
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "1.8.1";
+const APP_VERSION = "1.9";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -101,8 +101,12 @@ function questProgress(n) {
   const cap = Math.max(1, +n.cap || 1);
   return reqs.reduce((s, r) => s + (r.target > 0 ? Math.min(cap, (r.done || 0) / r.target) : 0), 0) / reqs.length;
 }
-const LV_TIERS = [[25, "#E8392A", "#C0281A"], [45, "#F0A040", "#B8650A"], [60, "#E8D23C", "#8A7A00"], [70, "#6EDB5A", "#2A8A3A"], [80, "#3FD0B8", "#0F7F70"], [90, "#5B9BFF", "#1F5FBF"], [100, "#B58CFF", "#7A4FB5"], [1e9, "#FFC24A", "#9C620F"]];
-const lvColor = L => { if (S?.settings?.lvcolor === false) return ""; const t = LV_TIERS.find(x => L < x[0]); return isDark() ? t[1] : t[2]; };
+/* Farbe je Klasse (dunkel, hell): E rot → D/D+ orange → C/C+ gelb/limette → B grün → B+ türkis → A blau → A+ violett → S gold → NL magenta */
+const CLASS_COLORS = { "E": ["#E5493D", "#B3261E"], "D": ["#F26B3A", "#C2410C"], "D+": ["#F59E3B", "#B45309"], "C": ["#F2D13B", "#8A7A00"], "C+": ["#B7E04B", "#5C8A00"], "B": ["#5BD66F", "#1E8A3C"], "B+": ["#2FD3B0", "#0F7F70"], "A": ["#4DA8FF", "#1F5FBF"], "A+": ["#A98BFF", "#6B46C1"], "S": ["#FFC24A", "#9C620F"], "NL": ["#FF5FD2", "#B0158A"] };
+const classColor = letter => { const c = CLASS_COLORS[letter] || CLASS_COLORS.E; return isDark() ? c[0] : c[1]; };
+const clsOf = L => { const c = classFor(L); return { letter: c[1], color: classColor(c[1]), quote: c[2] }; };
+const clsBadge = (L, sm = true) => { const c = clsOf(L); return `<span class="classgem${sm ? " sm" : ""}" style="--cc:${c.color}" role="img" aria-label="Klasse ${esc(c.letter)}">${esc(c.letter)}</span>`; };
+const lvColor = L => (S?.settings?.lvcolor === false ? "" : clsOf(L).color);
 const lvStyle = L => { const c = lvColor(L); return c ? ` style="color:${c}"` : ""; };
 /* Serie: aufeinanderfolgende Tage mit mindestens einem Eintrag (heute noch offen zählt nicht als Bruch) */
 function streak() {

@@ -104,7 +104,9 @@ section{margin-top:22px}
 .who{min-width:0}
 .who h1{font-size:30px;overflow-wrap:anywhere;text-transform:uppercase;letter-spacing:.03em}
 .who .eyebrow{color:var(--gold)}
-.classgem{display:inline-grid;place-items:center;min-width:34px;height:34px;padding:0 6px;font-family:var(--f-display);font-weight:800;font-size:17px;color:var(--bg);background:linear-gradient(135deg,color-mix(in srgb,var(--gold) 70%,#fff),var(--gold));clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);min-width:38px;height:38px}
+.classgem{display:inline-grid;place-items:center;min-width:34px;height:34px;padding:0 6px;font-family:var(--f-display);font-weight:800;font-size:17px;color:var(--bg);background:linear-gradient(135deg,color-mix(in srgb,var(--cc,var(--gold)) 70%,#fff),var(--cc,var(--gold)));clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);min-width:38px;height:38px}
+.lvbox{display:grid;justify-items:end;gap:3px}
+.attr .lvbox .classgem,.row .lvbox .classgem{display:inline-grid;font-size:13px;letter-spacing:0;text-transform:none;color:var(--bg);margin-top:0}
 .classgem.sm{min-width:30px;height:30px;font-size:13px}
 .emblem{flex:none;display:grid;place-items:center;width:46px;height:52px;font-family:var(--f-display);font-weight:800;font-size:22px;color:#0b0e12;
   background:linear-gradient(160deg,color-mix(in srgb,var(--pc) 65%,#fff),var(--pc) 55%,color-mix(in srgb,var(--pc) 70%,#000));clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}
@@ -152,6 +154,7 @@ section{margin-top:22px}
 .row .main{flex:1;min-width:0}
 .row .title{font-weight:700;overflow-wrap:anywhere}
 .row .bar{margin-top:6px}
+.row .main>.title,.row .main>.sub{display:block}
 .row .sub{font-size:12px;color:var(--muted);margin-top:2px;overflow-wrap:anywhere}
 .row .lvbox{flex:none;text-align:right;min-width:52px}
 .row .lvbox b{font-family:var(--f-display);font-size:26px;font-weight:800;line-height:1}
@@ -273,7 +276,7 @@ textarea.input{min-height:72px;resize:vertical}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "1.8.1";
+const APP_VERSION = "1.9";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -374,8 +377,12 @@ function questProgress(n) {
   const cap = Math.max(1, +n.cap || 1);
   return reqs.reduce((s, r) => s + (r.target > 0 ? Math.min(cap, (r.done || 0) / r.target) : 0), 0) / reqs.length;
 }
-const LV_TIERS = [[25, "#E8392A", "#C0281A"], [45, "#F0A040", "#B8650A"], [60, "#E8D23C", "#8A7A00"], [70, "#6EDB5A", "#2A8A3A"], [80, "#3FD0B8", "#0F7F70"], [90, "#5B9BFF", "#1F5FBF"], [100, "#B58CFF", "#7A4FB5"], [1e9, "#FFC24A", "#9C620F"]];
-const lvColor = L => { if (S?.settings?.lvcolor === false) return ""; const t = LV_TIERS.find(x => L < x[0]); return isDark() ? t[1] : t[2]; };
+/* Farbe je Klasse (dunkel, hell): E rot → D/D+ orange → C/C+ gelb/limette → B grün → B+ türkis → A blau → A+ violett → S gold → NL magenta */
+const CLASS_COLORS = { "E": ["#E5493D", "#B3261E"], "D": ["#F26B3A", "#C2410C"], "D+": ["#F59E3B", "#B45309"], "C": ["#F2D13B", "#8A7A00"], "C+": ["#B7E04B", "#5C8A00"], "B": ["#5BD66F", "#1E8A3C"], "B+": ["#2FD3B0", "#0F7F70"], "A": ["#4DA8FF", "#1F5FBF"], "A+": ["#A98BFF", "#6B46C1"], "S": ["#FFC24A", "#9C620F"], "NL": ["#FF5FD2", "#B0158A"] };
+const classColor = letter => { const c = CLASS_COLORS[letter] || CLASS_COLORS.E; return isDark() ? c[0] : c[1]; };
+const clsOf = L => { const c = classFor(L); return { letter: c[1], color: classColor(c[1]), quote: c[2] }; };
+const clsBadge = (L, sm = true) => { const c = clsOf(L); return `<span class="classgem${sm ? " sm" : ""}" style="--cc:${c.color}" role="img" aria-label="Klasse ${esc(c.letter)}">${esc(c.letter)}</span>`; };
+const lvColor = L => (S?.settings?.lvcolor === false ? "" : clsOf(L).color);
 const lvStyle = L => { const c = lvColor(L); return c ? ` style="color:${c}"` : ""; };
 /* Serie: aufeinanderfolgende Tage mit mindestens einem Eintrag (heute noch offen zählt nicht als Bruch) */
 function streak() {
@@ -607,7 +614,7 @@ function viewHome() {
         <span class="lvbadge num"${lvStyle(L)}>LVL ${Math.floor(L)}</span>
       </button>
       <div class="who"><div class="eyebrow">${esc(title)}</div><h1>${esc(S.character.name)}</h1>
-        <div class="rankline"><span class="classgem" aria-label="Klasse ${esc(cls[1])}">${esc(cls[1])}</span><span class="small muted">Noch <b class="num">${fmt1(100 - f * 100)} %</b> bis Level ${Math.floor(L) + 1}${nr ? `<br>Nächster Rang: <b>${esc(nr[1])}</b> ab ${nr[0]}` : "<br>Höchster Rang erreicht"}</span></div></div>
+        <div class="rankline">${clsBadge(L, false)}<span class="small muted">Noch <b class="num">${fmt1(100 - f * 100)} %</b> bis Level ${Math.floor(L) + 1}${nr ? `<br>Nächster Rang: <b>${esc(nr[1])}</b> ab ${nr[0]}` : "<br>Höchster Rang erreicht"}</span></div></div>
     </div>
     <div class="stats">
       <div class="stat"><b class="num">${fmt(wxp)}</b><span>XP diese Woche</span></div>
@@ -665,8 +672,8 @@ function attrCard(id) {
   const kids = (m.kids[via] || []).map(c => c.id);
   let h = `<div class="attr${(+n.weight || 0) === 0 ? " zero" : ""}" style="--pc:${colorOf(id)}">
     <button class="attr-head" data-act="open" data-id="${esc(id)}">${emblem(id)}
-      <span class="main"><span class="eyebrow">${esc(rankFor(L)[1])} · ${pct(i.share)}</span><span class="title">${esc(n.name)}</span></span>
-      <span class="lvbox"><b class="num"${lvStyle(L)}>${Math.floor(L)}</b><span>Level</span></span></button>
+      <span class="main"><span class="eyebrow">${pct(i.share)} Gewicht</span><span class="title">${esc(n.name)}</span></span>
+      <span class="lvbox"><b class="num"${lvStyle(L)}>${Math.floor(L)}</b>${clsBadge(L)}</span></button>
     ${bar(L / 100, "seg")}`;
   if (kids.length) h += `<div class="subs">${kids.map(c => subRow(c, id)).join("")}</div>`;
   else if (!i.group) h += `<div class="small muted">${nodeExtra(id)}</div>`;
@@ -687,7 +694,7 @@ function nodeRow(id) {
   return `<button class="row" data-act="open" data-id="${esc(id)}" style="--pc:${colorOf(id)}">${emblem(id, "sm")}
     <span class="main"><span class="title">${esc(n.name)}</span><span class="sub">${!i.group && n.kind && n.kind !== "xp" ? `<span class="tag">${esc(typeLabel(n, i))}</span>` : ""}${pct(i.share)} · ${extra}</span>
     ${n.week ? `<span class="sub num">Woche ${fmt(i.week)} / ${fmt(n.week)} XP</span>${bar(i.week / n.week, "thin xp")}` : bar(i.level / 100, "thin")}</span>
-    <span class="lvbox"><b class="num"${lvStyle(i.level)}>${Math.floor(i.level)}</b><span>Level</span></span></button>`;
+    <span class="lvbox"><b class="num"${lvStyle(i.level)}>${Math.floor(i.level)}</b>${clsBadge(i.level)}</span></button>`;
 }
 
 function crumbs(id) {
@@ -704,7 +711,7 @@ function viewNode(id) {
   h += crumbs(id);
   h += `<div class="sheetcard dcard" style="--pc:${colorOf(id)}">
     <div class="dhead-top">${emblem(id, "lg")}<div style="min-width:0;flex:1"><div class="eyebrow">${esc(typeLabel(n, i))} · ${pct(i.share)} von ${esc(parentName)}</div><h2>${esc(n.name)}</h2>
-      <div class="rankline"><span class="chip gold">${esc(rankFor(L)[1])}</span></div></div>
+      <div class="rankline">${clsBadge(L)}<span class="small muted">Klasse ${esc(cls[1])}</span></div></div>
       <button class="iconbtn" data-act="editnode" data-id="${esc(id)}" aria-label="Bearbeiten">${ICON.edit}</button></div>
     <div class="lvlrow"><div class="bignum num"${lvStyle(L)}><small>LVL</small>${Math.floor(L)}</div><div class="lvlmeta">`;
   if (!i.group && (n.kind || "xp") === "xp") {
@@ -1062,7 +1069,8 @@ function openSettings(panel) {
     <label class="switch"><span><b>Verfall aktiv</b><br><span class="small muted">Skills mit Verfall verlieren täglich anteilig XP.</span></span><input type="checkbox" id="st-decay" ${st.decay !== false ? "checked" : ""}></label>
     <div style="display:grid;gap:8px"><h3>Ränge & Klassen</h3>
       <div class="small" style="display:grid;grid-template-columns:auto 1fr;gap:2px 12px">${S.ranks.map(r => `<span class="num muted">ab ${r[0]}</span><span${rankFor(L) === r ? ' style="font-weight:800;color:var(--gold)"' : ""}>${esc(r[1])}</span>`).join("")}</div>
-      <div class="small muted">Klassen: ${S.classes.map(c => `${esc(c[1])} bis ${c[0] >= 1000 ? "∞" : c[0]}`).join(" · ")}</div></div>
+      <h3 style="margin-top:6px">Klassen</h3><p class="small muted" style="margin:0">Bewertung für Attribute, Talente, Skills und den Charakter.</p>
+      <div class="small" style="display:grid;grid-template-columns:auto auto 1fr;gap:6px 12px;align-items:center">${S.classes.map((c, k) => `<span class="classgem sm" style="--cc:${classColor(c[1])}">${esc(c[1])}</span><span class="num muted">${k ? "ab " + S.classes[k - 1][0] : "ab 0"}</span><span>${esc(c[2])}</span>`).join("")}</div></div>
   </div>
   <div data-panel="ui" style="display:grid;gap:16px" ${panel === "ui" ? "" : "hidden"}>
     <div class="field"><span class="lbl">Darstellung</span><div class="seg" role="group">${[["system", "System"], ["light", "Hell"], ["dark", "Dunkel"]].map(([k, v]) => `<button type="button" data-act="theme" data-theme="${k}" aria-pressed="${(st.theme || "system") === k}">${v}</button>`).join("")}</div></div>
@@ -1072,7 +1080,7 @@ function openSettings(panel) {
       <label class="colorpick"><input type="color" id="st-txt-custom" value="${txCustom}"><span>Eigene Farbe wählen</span></label></div>
     <div class="field"><span class="lbl">Erfolgsbalken</span><div class="seg" role="group">${[["gradient", "Farbverlauf"], ["accent", "Akzentfarbe"]].map(([k, v]) => `<button type="button" data-act="barstyle" data-v="${k}" aria-pressed="${bars === k}">${v}</button>`).join("")}</div>
       <div class="bar" style="margin-top:8px"><i style="width:70%;--w:70"></i></div></div>
-    <label class="switch"><span><b>Level-Zahlen farbig</b><br><span class="small muted">Rot, Orange, Gelb, Grün, Türkis, Blau, Violett, Gold – je nach Level.</span></span><input type="checkbox" id="st-lvc" ${st.lvcolor !== false ? "checked" : ""}></label>
+    <label class="switch"><span><b>Level-Zahlen farbig</b><br><span class="small muted">Farbe nach Klasse, von Rot (E) über Gelb und Grün bis Blau, Violett, Gold (S) und Magenta (NL).</span></span><input type="checkbox" id="st-lvc" ${st.lvcolor !== false ? "checked" : ""}></label>
     <button type="button" class="btn" data-act="resetui">Design zurücksetzen</button>
   </div>
   <div data-panel="data" style="display:grid;gap:14px" ${panel === "data" ? "" : "hidden"}>

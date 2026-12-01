@@ -50,7 +50,7 @@ function viewHome() {
         <span class="lvbadge num"${lvStyle(L)}>LVL ${Math.floor(L)}</span>
       </button>
       <div class="who"><div class="eyebrow">${esc(title)}</div><h1>${esc(S.character.name)}</h1>
-        <div class="rankline"><span class="classgem" aria-label="Klasse ${esc(cls[1])}">${esc(cls[1])}</span><span class="small muted">Noch <b class="num">${fmt1(100 - f * 100)} %</b> bis Level ${Math.floor(L) + 1}${nr ? `<br>Nächster Rang: <b>${esc(nr[1])}</b> ab ${nr[0]}` : "<br>Höchster Rang erreicht"}</span></div></div>
+        <div class="rankline">${clsBadge(L, false)}<span class="small muted">Noch <b class="num">${fmt1(100 - f * 100)} %</b> bis Level ${Math.floor(L) + 1}${nr ? `<br>Nächster Rang: <b>${esc(nr[1])}</b> ab ${nr[0]}` : "<br>Höchster Rang erreicht"}</span></div></div>
     </div>
     <div class="stats">
       <div class="stat"><b class="num">${fmt(wxp)}</b><span>XP diese Woche</span></div>
@@ -108,8 +108,8 @@ function attrCard(id) {
   const kids = (m.kids[via] || []).map(c => c.id);
   let h = `<div class="attr${(+n.weight || 0) === 0 ? " zero" : ""}" style="--pc:${colorOf(id)}">
     <button class="attr-head" data-act="open" data-id="${esc(id)}">${emblem(id)}
-      <span class="main"><span class="eyebrow">${esc(rankFor(L)[1])} · ${pct(i.share)}</span><span class="title">${esc(n.name)}</span></span>
-      <span class="lvbox"><b class="num"${lvStyle(L)}>${Math.floor(L)}</b><span>Level</span></span></button>
+      <span class="main"><span class="eyebrow">${pct(i.share)} Gewicht</span><span class="title">${esc(n.name)}</span></span>
+      <span class="lvbox"><b class="num"${lvStyle(L)}>${Math.floor(L)}</b>${clsBadge(L)}</span></button>
     ${bar(L / 100, "seg")}`;
   if (kids.length) h += `<div class="subs">${kids.map(c => subRow(c, id)).join("")}</div>`;
   else if (!i.group) h += `<div class="small muted">${nodeExtra(id)}</div>`;
@@ -130,7 +130,7 @@ function nodeRow(id) {
   return `<button class="row" data-act="open" data-id="${esc(id)}" style="--pc:${colorOf(id)}">${emblem(id, "sm")}
     <span class="main"><span class="title">${esc(n.name)}</span><span class="sub">${!i.group && n.kind && n.kind !== "xp" ? `<span class="tag">${esc(typeLabel(n, i))}</span>` : ""}${pct(i.share)} · ${extra}</span>
     ${n.week ? `<span class="sub num">Woche ${fmt(i.week)} / ${fmt(n.week)} XP</span>${bar(i.week / n.week, "thin xp")}` : bar(i.level / 100, "thin")}</span>
-    <span class="lvbox"><b class="num"${lvStyle(i.level)}>${Math.floor(i.level)}</b><span>Level</span></span></button>`;
+    <span class="lvbox"><b class="num"${lvStyle(i.level)}>${Math.floor(i.level)}</b>${clsBadge(i.level)}</span></button>`;
 }
 
 function crumbs(id) {
@@ -147,7 +147,7 @@ function viewNode(id) {
   h += crumbs(id);
   h += `<div class="sheetcard dcard" style="--pc:${colorOf(id)}">
     <div class="dhead-top">${emblem(id, "lg")}<div style="min-width:0;flex:1"><div class="eyebrow">${esc(typeLabel(n, i))} · ${pct(i.share)} von ${esc(parentName)}</div><h2>${esc(n.name)}</h2>
-      <div class="rankline"><span class="chip gold">${esc(rankFor(L)[1])}</span></div></div>
+      <div class="rankline">${clsBadge(L)}<span class="small muted">Klasse ${esc(cls[1])}</span></div></div>
       <button class="iconbtn" data-act="editnode" data-id="${esc(id)}" aria-label="Bearbeiten">${ICON.edit}</button></div>
     <div class="lvlrow"><div class="bignum num"${lvStyle(L)}><small>LVL</small>${Math.floor(L)}</div><div class="lvlmeta">`;
   if (!i.group && (n.kind || "xp") === "xp") {
