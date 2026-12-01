@@ -15,7 +15,7 @@ function loadAll() {
   if (S) migrate();
 }
 function migrate() {
-  S.settings = Object.assign({ normalize: true, decay: true, theme: "system" }, S.settings || {});
+  S.settings = Object.assign({ normalize: true, decay: true, theme: "system", accent: "blue", bars: "gradient" }, S.settings || {});
   S.ranks = S.ranks || DEFAULT_RANKS; S.classes = S.classes || DEFAULT_CLASSES;
   S.tags = S.tags || {}; if (!S.tags.ohne) S.tags.ohne = "Ohne Kategorie";
   S.nodes = S.nodes || {}; S.tasks = S.tasks || {};

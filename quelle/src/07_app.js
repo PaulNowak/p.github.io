@@ -1,29 +1,67 @@
 /* Einstellungen */
-function openSettings() {
-  const L = model().level;
-  let h = sheetHead("Einstellungen", "Charakter & Daten");
+const ACCENTS = [["blue", "Blau", "#6EA8FF", "#1F5FBF"], ["cyan", "Türkis", "#4FC2CF", "#13727F"], ["green", "Grün", "#5DBE8B", "#2F7D52"], ["gold", "Gold", "#E3AE4A", "#9C620F"], ["red", "Rot", "#E87B6B", "#B8432F"], ["violet", "Violett", "#A988DD", "#7A4FB5"]];
+const TEXTS = [["", "Standard"], ["#FFFFFF", "Weiß"], ["#C9D1DB", "Hellgrau"], ["#DCE8FF", "Bläulich"], ["#F3E9D2", "Warm"]];
+const isDark = () => { const t = S?.settings?.theme || "system"; return t === "dark" || (t === "system" && matchMedia("(prefers-color-scheme: dark)").matches); };
+const isHex = v => /^#[0-9a-f]{6}$/i.test(v || "");
+function swatchRow(act, items, cur) {
+  return items.map(([k, label, col]) => `<button type="button" class="swatch-btn" data-act="${act}" data-v="${esc(k)}" aria-pressed="${cur === k}" aria-label="${esc(label)}" title="${esc(label)}"><span style="background:${col}"></span><small>${esc(label)}</small></button>`).join("");
+}
+function openSettings(panel) {
+  const L = model().level, st = S.settings, acc = st.accent || "blue", tx = st.textColor || "", bars = st.bars || "gradient";
+  const accCustom = isHex(acc) ? acc : "#6EA8FF", txCustom = isHex(tx) ? tx : "#E6EAF0";
+  const tabs = [["char", "Charakter"], ["game", "Spiel"], ["ui", "UI-Design"], ["data", "Daten"]];
+  panel = panel || UI.setTab || "char";
+  let h = sheetHead("Einstellungen", "Charakter, Spiel, Design & Daten");
+  h += `<div class="seg" role="group" aria-label="Kategorie">${tabs.map(([k, v]) => `<button type="button" data-act="settab" data-tab="${k}" aria-pressed="${panel === k}">${v}</button>`).join("")}</div>`;
   h += `<form data-form="settings" style="display:grid;gap:14px">
+  <div data-panel="char" style="display:grid;gap:14px" ${panel === "char" ? "" : "hidden"}>
     <div class="field"><label for="st-name">Name</label><input class="input" id="st-name" value="${esc(S.character.name)}"></div>
     <div class="grid2"><div class="field"><label for="st-title">Titel</label><input class="input" id="st-title" value="${esc(S.character.title || "")}" placeholder="${esc(rankFor(L)[1])} (automatisch)"></div>
       <div class="field"><label for="st-start">Startdatum</label><input class="input" type="date" id="st-start" value="${esc(S.character.startDate || "")}"></div></div>
     <div class="btnrow"><button type="button" class="btn" data-act="avatar">Profilbild wählen</button>${AVATAR ? `<button type="button" class="btn" data-act="rmavatar">Profilbild entfernen</button>` : ""}</div>
-    <label class="switch"><span><b>Gewichte automatisch normieren</b><br><span class="small muted">Gewichte werden je Ebene auf 100 % umgerechnet. Aus: Level = Summe aus Level × Gewicht % wie in der Tabelle.</span></span><input type="checkbox" id="st-norm" ${S.settings.normalize !== false ? "checked" : ""}></label>
-    <label class="switch"><span><b>Verfall aktiv</b><br><span class="small muted">Skills mit Verfall verlieren täglich anteilig XP.</span></span><input type="checkbox" id="st-decay" ${S.settings.decay !== false ? "checked" : ""}></label>
-    <div class="field"><span class="lbl">Darstellung</span><div class="seg" role="group">${[["system", "System"], ["light", "Hell"], ["dark", "Dunkel"]].map(([k, v]) => `<button type="button" data-act="theme" data-theme="${k}" aria-pressed="${(S.settings.theme || "system") === k}">${v}</button>`).join("")}</div></div>
-    <button class="btn primary" type="submit">Speichern</button>
-  </form>
-  <div style="display:grid;gap:8px"><h3>Backup</h3><p class="small muted" style="margin:0">Alle Daten liegen nur auf diesem Gerät. Sichere sie regelmäßig als Datei, z. B. vor einem Handywechsel.</p>
-    <div class="btnrow"><button class="btn" data-act="export">Backup speichern</button><label class="btn" for="st-file" style="cursor:pointer">Backup laden</label><input type="file" id="st-file" accept="application/json,.json" hidden></div>
-    <p class="small muted" style="margin:0" id="st-persist"></p></div>
-  <div style="display:grid;gap:8px"><h3>Ränge & Klassen</h3>
-    <div class="small" style="display:grid;grid-template-columns:auto 1fr;gap:2px 12px">${S.ranks.map(r => `<span class="num muted">ab ${r[0]}</span><span${rankFor(L) === r ? ' style="font-weight:800;color:var(--gold)"' : ""}>${esc(r[1])}</span>`).join("")}</div>
-    <div class="small muted">Klassen: ${S.classes.map(c => `${esc(c[1])} bis ${c[0] >= 1000 ? "∞" : c[0]}`).join(" · ")}</div></div>
-  <p class="small muted" style="margin:0">Grind Version ${APP_VERSION} · <button class="link" data-act="checkupdate">Nach Update suchen</button></p>
-  <div style="display:grid;gap:8px"><h3>Zurücksetzen</h3><button class="btn danger" data-act="wipe">Alle Daten auf diesem Gerät löschen</button></div>`;
+  </div>
+  <div data-panel="game" style="display:grid;gap:14px" ${panel === "game" ? "" : "hidden"}>
+    <label class="switch"><span><b>Gewichte automatisch normieren</b><br><span class="small muted">Gewichte werden je Ebene auf 100 % umgerechnet. Aus: Level = Summe aus Level × Gewicht % wie in der Tabelle.</span></span><input type="checkbox" id="st-norm" ${st.normalize !== false ? "checked" : ""}></label>
+    <label class="switch"><span><b>Verfall aktiv</b><br><span class="small muted">Skills mit Verfall verlieren täglich anteilig XP.</span></span><input type="checkbox" id="st-decay" ${st.decay !== false ? "checked" : ""}></label>
+    <div style="display:grid;gap:8px"><h3>Ränge & Klassen</h3>
+      <div class="small" style="display:grid;grid-template-columns:auto 1fr;gap:2px 12px">${S.ranks.map(r => `<span class="num muted">ab ${r[0]}</span><span${rankFor(L) === r ? ' style="font-weight:800;color:var(--gold)"' : ""}>${esc(r[1])}</span>`).join("")}</div>
+      <div class="small muted">Klassen: ${S.classes.map(c => `${esc(c[1])} bis ${c[0] >= 1000 ? "∞" : c[0]}`).join(" · ")}</div></div>
+  </div>
+  <div data-panel="ui" style="display:grid;gap:16px" ${panel === "ui" ? "" : "hidden"}>
+    <div class="field"><span class="lbl">Darstellung</span><div class="seg" role="group">${[["system", "System"], ["light", "Hell"], ["dark", "Dunkel"]].map(([k, v]) => `<button type="button" data-act="theme" data-theme="${k}" aria-pressed="${(st.theme || "system") === k}">${v}</button>`).join("")}</div></div>
+    <div class="field"><span class="lbl">Akzentfarbe (Hervorhebungen, Symbole, Buttons)</span><div class="swatches" id="st-acc">${swatchRow("accent", ACCENTS.map(a => [a[0], a[1], a[2]]), acc)}</div>
+      <label class="colorpick"><input type="color" id="st-acc-custom" value="${accCustom}"><span>Eigene Farbe wählen</span></label></div>
+    <div class="field"><span class="lbl">Schriftfarbe</span><div class="swatches" id="st-txt">${swatchRow("textcolor", TEXTS.map(t => [t[0] || "default", t[1], t[0] || "var(--ink)"]), tx || "default")}</div>
+      <label class="colorpick"><input type="color" id="st-txt-custom" value="${txCustom}"><span>Eigene Farbe wählen</span></label></div>
+    <div class="field"><span class="lbl">Erfolgsbalken</span><div class="seg" role="group">${[["gradient", "Farbverlauf"], ["accent", "Akzentfarbe"]].map(([k, v]) => `<button type="button" data-act="barstyle" data-v="${k}" aria-pressed="${bars === k}">${v}</button>`).join("")}</div>
+      <div class="bar" style="margin-top:8px"><i style="width:70%;--w:70"></i></div></div>
+    <button type="button" class="btn" data-act="resetui">Design zurücksetzen</button>
+  </div>
+  <div data-panel="data" style="display:grid;gap:14px" ${panel === "data" ? "" : "hidden"}>
+    <div style="display:grid;gap:8px"><h3>Backup</h3><p class="small muted" style="margin:0">Alle Daten liegen nur auf diesem Gerät. Sichere sie regelmäßig als Datei, z. B. vor einem Handywechsel.</p>
+      <div class="btnrow"><button type="button" class="btn" data-act="export">Backup speichern</button><label class="btn" for="st-file" style="cursor:pointer">Backup laden</label><input type="file" id="st-file" accept="application/json,.json" hidden></div>
+      <p class="small muted" style="margin:0" id="st-persist"></p></div>
+    <p class="small muted" style="margin:0">Grind Version ${APP_VERSION} · <button type="button" class="link" data-act="checkupdate">Nach Update suchen</button></p>
+    <div style="display:grid;gap:8px"><h3>Zurücksetzen</h3><button type="button" class="btn danger" data-act="wipe">Alle Daten auf diesem Gerät löschen</button></div>
+  </div>
+  <button class="btn primary" type="submit">Speichern</button>
+  </form>`;
   openSheet(h, { kind: "settings" });
   if (navigator.storage && navigator.storage.persisted) navigator.storage.persisted().then(p => { const el = $("#st-persist"); if (el) el.textContent = p ? "Der Browser hat dauerhaften Speicher zugesagt." : "Tipp: Als App zum Startbildschirm hinzugefügt, wird der Speicher seltener vom Browser aufgeräumt."; }).catch(() => {});
 }
-function applyTheme() { const t = S?.settings?.theme || "system"; if (t === "system") document.documentElement.removeAttribute("data-theme"); else document.documentElement.setAttribute("data-theme", t); }
+function refreshUiPanel() { const p = $('[data-panel="ui"]'); if (p && !p.hidden) { const y = document.querySelector(".sheet")?.scrollTop; openSettings("ui"); const s = document.querySelector(".sheet"); if (s && y) s.scrollTop = y; } }
+function applyTheme() {
+  const st = S?.settings || {}, t = st.theme || "system";
+  if (t === "system") document.documentElement.removeAttribute("data-theme"); else document.documentElement.setAttribute("data-theme", t);
+  document.documentElement.dataset.bars = st.bars || "gradient";
+  const dark = isDark(), key = st.accent || "blue";
+  const a = isHex(key) ? key : (() => { const x = ACCENTS.find(v => v[0] === key) || ACCENTS[0]; return dark ? x[2] : x[3]; })();
+  let css = `--gold:${a};--gold-soft:color-mix(in srgb,${a} ${dark ? 20 : 16}%,var(--bg));`;
+  if (isHex(st.textColor)) css += `--ink:${st.textColor};--muted:color-mix(in srgb,${st.textColor} 62%,var(--bg));`;
+  let el = $("#user-theme"); if (!el) { el = document.createElement("style"); el.id = "user-theme"; document.head.appendChild(el); }
+  el.textContent = `:root:root{${css}}`;
+  const m = document.querySelector('meta[name="theme-color"]'); if (m && !m.media) m.content = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim() || m.content;
+}
 
 /* Toast + Level-up */
 let toastTimer = null;
@@ -112,7 +150,12 @@ document.addEventListener("click", e => {
     case "rmrow": b.parentElement.remove(); updateLinkHint(); break;
     case "delnode": { const cnt = descendants(id).length; if (!armed(b, cnt ? `Mit ${cnt} Unterpunkten löschen?` : "Wirklich löschen?")) return; deleteNode(id); closeSheet(); UI.stack = UI.stack.filter(x => S.nodes[x]); render(); toast("Gelöscht"); break; }
     case "deltask": if (!armed(b, "Wirklich löschen?")) return; deleteTask(id); closeSheet(); render(); toast("Aufgabe gelöscht"); break;
-    case "theme": S.settings.theme = b.dataset.theme; b.parentElement.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); applyTheme(); saveState(); break;
+    case "theme": S.settings.theme = b.dataset.theme; b.parentElement.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); applyTheme(); saveState(); refreshUiPanel(); break;
+    case "settab": UI.setTab = b.dataset.tab; b.parentElement.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); document.querySelectorAll("[data-panel]").forEach(p => p.hidden = p.dataset.panel !== b.dataset.tab); break;
+    case "accent": S.settings.accent = b.dataset.v; applyTheme(); saveState(); refreshUiPanel(); break;
+    case "textcolor": S.settings.textColor = b.dataset.v === "default" ? "" : b.dataset.v; applyTheme(); saveState(); refreshUiPanel(); break;
+    case "barstyle": S.settings.bars = b.dataset.v; applyTheme(); saveState(); refreshUiPanel(); break;
+    case "resetui": delete S.settings.accent; delete S.settings.textColor; delete S.settings.bars; applyTheme(); saveState(); refreshUiPanel(); break;
     case "export": exportBackup(); break;
     case "reloadapp": location.reload(); break;
     case "checkupdate": checkUpdate(true); break;
@@ -137,7 +180,9 @@ document.addEventListener("input", e => {
 });
 document.addEventListener("change", e => {
   const t = e.target;
-  if (t.id === "avatar-file" && t.files[0]) { readAvatar(t.files[0]); t.value = ""; }
+  if (t.id === "st-acc-custom") { S.settings.accent = t.value; applyTheme(); saveState(); refreshUiPanel(); }
+  else if (t.id === "st-txt-custom") { S.settings.textColor = t.value; applyTheme(); saveState(); refreshUiPanel(); }
+  else if (t.id === "avatar-file" && t.files[0]) { readAvatar(t.files[0]); t.value = ""; }
   else if ((t.id === "ob-file" || t.id === "st-file") && t.files[0]) { importFile(t.files[0]); t.value = ""; }
   else if (t.closest && t.closest("#te-links")) updateLinkHint();
   else if (t.id === "te-tag") $("#te-newtag").closest(".field").style.opacity = t.value === "__new" ? "1" : ".6";

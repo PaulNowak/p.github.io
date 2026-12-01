@@ -1,6 +1,6 @@
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "1.1";
+const APP_VERSION = "1.2";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -45,7 +45,7 @@ let ver = 0, CACHE = null;
 function emptyState(name) {
   return { format: "grind-1", createdAt: Date.now(), decayAt: Date.now(),
     character: { name: name || "Held", title: "", startDate: toDateInput(Date.now()) },
-    settings: { normalize: true, decay: true, theme: "system" },
+    settings: { normalize: true, decay: true, theme: "dark", accent: "blue", bars: "gradient" },
     ranks: DEFAULT_RANKS, classes: DEFAULT_CLASSES, tags: { ohne: "Ohne Kategorie" }, nodes: {}, tasks: {} };
 }
 const DEFAULT_RANKS = [[0,"Loser"],[9,"Schwächling"],[17,"Anfänger"],[25,"Neuling"],[32,"Lernender"],[37,"Herausforderer"],[42,"Fortgeschrittener"],[47,"Kämpfer"],[52,"Krieger"],[57,"Elite"],[62,"Boss"],[67,"Meister"],[71,"Champion"],[76,"Übermensch"],[82,"Titan"],[88,"Dämon"],[94,"Monster"],[100,"Legende"],[105,"Unsterblicher"]];
