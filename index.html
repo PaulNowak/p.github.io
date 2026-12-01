@@ -226,7 +226,7 @@ textarea.input{min-height:72px;resize:vertical}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "1.2";
+const APP_VERSION = "1.3";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -327,6 +327,9 @@ function questProgress(n) {
   const cap = Math.max(1, +n.cap || 1);
   return reqs.reduce((s, r) => s + (r.target > 0 ? Math.min(cap, (r.done || 0) / r.target) : 0), 0) / reqs.length;
 }
+const LV_TIERS = [[25, "#E8392A", "#C0281A"], [45, "#F0A040", "#B8650A"], [60, "#E8D23C", "#8A7A00"], [70, "#6EDB5A", "#2A8A3A"], [80, "#3FD0B8", "#0F7F70"], [90, "#5B9BFF", "#1F5FBF"], [100, "#B58CFF", "#7A4FB5"], [1e9, "#FFC24A", "#9C620F"]];
+const lvColor = L => { if (S?.settings?.lvcolor === false) return ""; const t = LV_TIERS.find(x => L < x[0]); return isDark() ? t[1] : t[2]; };
+const lvStyle = L => { const c = lvColor(L); return c ? ` style="color:${c}"` : ""; };
 const rankFor = L => { let r = S.ranks[0]; for (const x of S.ranks) if (L >= x[0]) r = x; return r; };
 const nextRank = L => S.ranks.find(x => x[0] > L);
 const classFor = L => S.classes.find(c => L < c[0]) || S.classes[S.classes.length - 1];
@@ -543,7 +546,7 @@ function viewHome() {
       <div class="who"><div class="eyebrow">Charakter</div><h1>${esc(S.character.name)}</h1>
         <div class="rankline"><span class="chip gold">${esc(title)}</span><span class="chip">Klasse ${esc(cls[1])}</span></div></div>
     </div>
-    <div class="lvlrow"><div class="bignum num"><small>LVL</small>${Math.floor(L)}</div>
+    <div class="lvlrow"><div class="bignum num"${lvStyle(L).replace(" style=\"","  style=\"")}><small>LVL</small>${Math.floor(L)}</div>
       <div class="lvlmeta"><div class="small muted num">${pct(frac(L))} bis Level ${Math.floor(L) + 1}</div>${bar(frac(L))}
       <div class="small muted">${nr ? `Nächster Rang: <b>${esc(nr[1])}</b> ab Level ${nr[0]}` : "Höchster Rang erreicht"}</div></div></div>
     <div class="stats">
@@ -562,7 +565,7 @@ function viewHome() {
       <div class="hall"><div class="hall-stage">
         <div class="hall-grid" style="bottom:${(y(100) + 7).toFixed(0)}px"><span>100</span></div>
         <div class="hall-grid" style="bottom:${(y(50) + 7).toFixed(0)}px"><span>50</span></div>
-        ${roots.map(r => { const i = m.info[r.id]; return `<button class="col${(+r.weight || 0) === 0 ? " zero" : ""}" style="--pc:var(--p${r.color || 7})" data-act="open" data-id="${esc(r.id)}" aria-label="${esc(r.name)}, Level ${Math.floor(i.level)}"><span class="lv num">${Math.floor(i.level)}</span><span class="cap"></span><span class="shaft" style="height:${y(i.level).toFixed(0)}px"></span></button>`; }).join("")}
+        ${roots.map(r => { const i = m.info[r.id]; return `<button class="col${(+r.weight || 0) === 0 ? " zero" : ""}" style="--pc:var(--p${r.color || 7})" data-act="open" data-id="${esc(r.id)}" aria-label="${esc(r.name)}, Level ${Math.floor(i.level)}"><span class="lv num"${lvStyle(i.level)}>${Math.floor(i.level)}</span><span class="cap"></span><span class="shaft" style="height:${y(i.level).toFixed(0)}px"></span></button>`; }).join("")}
       </div><div class="stylobate"></div>
       <div class="hall-names">${roots.map(r => `<div>${esc(r.name)}<em>${pct(m.info[r.id].share).replace(",0", "")}</em></div>`).join("")}</div></div></section>`;
   }
@@ -578,7 +581,7 @@ function nodeRow(id) {
   return `<button class="row" data-act="open" data-id="${esc(id)}" style="--pc:${colorOf(id)}"><span class="swatch"></span>
     <span class="main"><span class="title">${esc(n.name)}</span><span class="sub"><span class="tag${!i.group && (n.kind || "xp") === "xp" ? " xp" : ""}">${esc(typeLabel(n, i))}</span>${pct(i.share)} · ${extra}</span>
     ${n.week ? `<span class="sub num">Woche ${fmt(i.week)} / ${fmt(n.week)} XP</span>${bar(i.week / n.week, "thin")}` : bar(frac(i.level), "thin")}</span>
-    <span class="lvbox"><b class="num">${Math.floor(i.level)}</b><span>Level</span></span></button>`;
+    <span class="lvbox"><b class="num"${lvStyle(i.level)}>${Math.floor(i.level)}</b><span>Level</span></span></button>`;
 }
 
 function crumbs(id) {
@@ -593,7 +596,7 @@ function viewNode(id) {
   h += `<div class="dhead" style="--pc:${colorOf(id)}">
     <div class="dhead-top"><div style="min-width:0"><div class="eyebrow">${esc(typeLabel(n, i))} · ${pct(i.share)} von ${esc(i.path.length ? S.nodes[i.path[i.path.length - 1]].name : "Charakter")}</div><h2>${esc(n.name)}</h2></div>
       <button class="iconbtn" data-act="editnode" data-id="${esc(id)}" aria-label="Bearbeiten">${ICON.edit}</button></div>
-    <div class="lvlrow"><div class="bignum num"><small>LVL</small>${Math.floor(L)}</div><div class="lvlmeta">`;
+    <div class="lvlrow"><div class="bignum num"${lvStyle(L).replace(" style=\"","  style=\"")}><small>LVL</small>${Math.floor(L)}</div><div class="lvlmeta">`;
   if (!i.group && (n.kind || "xp") === "xp") {
     const nxt = xpForLevel(Math.floor(L) + 1), cur = xpForLevel(Math.floor(L));
     h += `<div class="small muted num">${fmt(n.xp)} XP · noch ${fmt(nxt - (n.xp || 0))} bis Level ${Math.floor(L) + 1}</div>${bar(((n.xp || 0) - cur) / (nxt - cur))}`;
@@ -947,6 +950,7 @@ function openSettings(panel) {
       <label class="colorpick"><input type="color" id="st-txt-custom" value="${txCustom}"><span>Eigene Farbe wählen</span></label></div>
     <div class="field"><span class="lbl">Erfolgsbalken</span><div class="seg" role="group">${[["gradient", "Farbverlauf"], ["accent", "Akzentfarbe"]].map(([k, v]) => `<button type="button" data-act="barstyle" data-v="${k}" aria-pressed="${bars === k}">${v}</button>`).join("")}</div>
       <div class="bar" style="margin-top:8px"><i style="width:70%;--w:70"></i></div></div>
+    <label class="switch"><span><b>Level-Zahlen farbig</b><br><span class="small muted">Rot, Orange, Gelb, Grün, Türkis, Blau, Violett, Gold – je nach Level.</span></span><input type="checkbox" id="st-lvc" ${st.lvcolor !== false ? "checked" : ""}></label>
     <button type="button" class="btn" data-act="resetui">Design zurücksetzen</button>
   </div>
   <div data-panel="data" style="display:grid;gap:14px" ${panel === "data" ? "" : "hidden"}>
@@ -1067,7 +1071,7 @@ document.addEventListener("click", e => {
     case "accent": S.settings.accent = b.dataset.v; applyTheme(); saveState(); refreshUiPanel(); break;
     case "textcolor": S.settings.textColor = b.dataset.v === "default" ? "" : b.dataset.v; applyTheme(); saveState(); refreshUiPanel(); break;
     case "barstyle": S.settings.bars = b.dataset.v; applyTheme(); saveState(); refreshUiPanel(); break;
-    case "resetui": delete S.settings.accent; delete S.settings.textColor; delete S.settings.bars; applyTheme(); saveState(); refreshUiPanel(); break;
+    case "resetui": delete S.settings.accent; delete S.settings.textColor; delete S.settings.bars; delete S.settings.lvcolor; applyTheme(); saveState(); refreshUiPanel(); break;
     case "export": exportBackup(); break;
     case "reloadapp": location.reload(); break;
     case "checkupdate": checkUpdate(true); break;
@@ -1092,7 +1096,8 @@ document.addEventListener("input", e => {
 });
 document.addEventListener("change", e => {
   const t = e.target;
-  if (t.id === "st-acc-custom") { S.settings.accent = t.value; applyTheme(); saveState(); refreshUiPanel(); }
+  if (t.id === "st-lvc") { S.settings.lvcolor = t.checked; saveState(); render(); }
+  else if (t.id === "st-acc-custom") { S.settings.accent = t.value; applyTheme(); saveState(); refreshUiPanel(); }
   else if (t.id === "st-txt-custom") { S.settings.textColor = t.value; applyTheme(); saveState(); refreshUiPanel(); }
   else if (t.id === "avatar-file" && t.files[0]) { readAvatar(t.files[0]); t.value = ""; }
   else if ((t.id === "ob-file" || t.id === "st-file") && t.files[0]) { importFile(t.files[0]); t.value = ""; }

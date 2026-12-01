@@ -1,6 +1,6 @@
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "1.2";
+const APP_VERSION = "1.3";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -101,6 +101,9 @@ function questProgress(n) {
   const cap = Math.max(1, +n.cap || 1);
   return reqs.reduce((s, r) => s + (r.target > 0 ? Math.min(cap, (r.done || 0) / r.target) : 0), 0) / reqs.length;
 }
+const LV_TIERS = [[25, "#E8392A", "#C0281A"], [45, "#F0A040", "#B8650A"], [60, "#E8D23C", "#8A7A00"], [70, "#6EDB5A", "#2A8A3A"], [80, "#3FD0B8", "#0F7F70"], [90, "#5B9BFF", "#1F5FBF"], [100, "#B58CFF", "#7A4FB5"], [1e9, "#FFC24A", "#9C620F"]];
+const lvColor = L => { if (S?.settings?.lvcolor === false) return ""; const t = LV_TIERS.find(x => L < x[0]); return isDark() ? t[1] : t[2]; };
+const lvStyle = L => { const c = lvColor(L); return c ? ` style="color:${c}"` : ""; };
 const rankFor = L => { let r = S.ranks[0]; for (const x of S.ranks) if (L >= x[0]) r = x; return r; };
 const nextRank = L => S.ranks.find(x => x[0] > L);
 const classFor = L => S.classes.find(c => L < c[0]) || S.classes[S.classes.length - 1];

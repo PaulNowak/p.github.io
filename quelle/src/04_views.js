@@ -48,7 +48,7 @@ function viewHome() {
       <div class="who"><div class="eyebrow">Charakter</div><h1>${esc(S.character.name)}</h1>
         <div class="rankline"><span class="chip gold">${esc(title)}</span><span class="chip">Klasse ${esc(cls[1])}</span></div></div>
     </div>
-    <div class="lvlrow"><div class="bignum num"><small>LVL</small>${Math.floor(L)}</div>
+    <div class="lvlrow"><div class="bignum num"${lvStyle(L).replace(" style=\"","  style=\"")}><small>LVL</small>${Math.floor(L)}</div>
       <div class="lvlmeta"><div class="small muted num">${pct(frac(L))} bis Level ${Math.floor(L) + 1}</div>${bar(frac(L))}
       <div class="small muted">${nr ? `Nächster Rang: <b>${esc(nr[1])}</b> ab Level ${nr[0]}` : "Höchster Rang erreicht"}</div></div></div>
     <div class="stats">
@@ -67,7 +67,7 @@ function viewHome() {
       <div class="hall"><div class="hall-stage">
         <div class="hall-grid" style="bottom:${(y(100) + 7).toFixed(0)}px"><span>100</span></div>
         <div class="hall-grid" style="bottom:${(y(50) + 7).toFixed(0)}px"><span>50</span></div>
-        ${roots.map(r => { const i = m.info[r.id]; return `<button class="col${(+r.weight || 0) === 0 ? " zero" : ""}" style="--pc:var(--p${r.color || 7})" data-act="open" data-id="${esc(r.id)}" aria-label="${esc(r.name)}, Level ${Math.floor(i.level)}"><span class="lv num">${Math.floor(i.level)}</span><span class="cap"></span><span class="shaft" style="height:${y(i.level).toFixed(0)}px"></span></button>`; }).join("")}
+        ${roots.map(r => { const i = m.info[r.id]; return `<button class="col${(+r.weight || 0) === 0 ? " zero" : ""}" style="--pc:var(--p${r.color || 7})" data-act="open" data-id="${esc(r.id)}" aria-label="${esc(r.name)}, Level ${Math.floor(i.level)}"><span class="lv num"${lvStyle(i.level)}>${Math.floor(i.level)}</span><span class="cap"></span><span class="shaft" style="height:${y(i.level).toFixed(0)}px"></span></button>`; }).join("")}
       </div><div class="stylobate"></div>
       <div class="hall-names">${roots.map(r => `<div>${esc(r.name)}<em>${pct(m.info[r.id].share).replace(",0", "")}</em></div>`).join("")}</div></div></section>`;
   }
@@ -83,7 +83,7 @@ function nodeRow(id) {
   return `<button class="row" data-act="open" data-id="${esc(id)}" style="--pc:${colorOf(id)}"><span class="swatch"></span>
     <span class="main"><span class="title">${esc(n.name)}</span><span class="sub"><span class="tag${!i.group && (n.kind || "xp") === "xp" ? " xp" : ""}">${esc(typeLabel(n, i))}</span>${pct(i.share)} · ${extra}</span>
     ${n.week ? `<span class="sub num">Woche ${fmt(i.week)} / ${fmt(n.week)} XP</span>${bar(i.week / n.week, "thin")}` : bar(frac(i.level), "thin")}</span>
-    <span class="lvbox"><b class="num">${Math.floor(i.level)}</b><span>Level</span></span></button>`;
+    <span class="lvbox"><b class="num"${lvStyle(i.level)}>${Math.floor(i.level)}</b><span>Level</span></span></button>`;
 }
 
 function crumbs(id) {
@@ -98,7 +98,7 @@ function viewNode(id) {
   h += `<div class="dhead" style="--pc:${colorOf(id)}">
     <div class="dhead-top"><div style="min-width:0"><div class="eyebrow">${esc(typeLabel(n, i))} · ${pct(i.share)} von ${esc(i.path.length ? S.nodes[i.path[i.path.length - 1]].name : "Charakter")}</div><h2>${esc(n.name)}</h2></div>
       <button class="iconbtn" data-act="editnode" data-id="${esc(id)}" aria-label="Bearbeiten">${ICON.edit}</button></div>
-    <div class="lvlrow"><div class="bignum num"><small>LVL</small>${Math.floor(L)}</div><div class="lvlmeta">`;
+    <div class="lvlrow"><div class="bignum num"${lvStyle(L).replace(" style=\"","  style=\"")}><small>LVL</small>${Math.floor(L)}</div><div class="lvlmeta">`;
   if (!i.group && (n.kind || "xp") === "xp") {
     const nxt = xpForLevel(Math.floor(L) + 1), cur = xpForLevel(Math.floor(L));
     h += `<div class="small muted num">${fmt(n.xp)} XP · noch ${fmt(nxt - (n.xp || 0))} bis Level ${Math.floor(L) + 1}</div>${bar(((n.xp || 0) - cur) / (nxt - cur))}`;

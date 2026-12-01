@@ -35,6 +35,7 @@ function openSettings(panel) {
       <label class="colorpick"><input type="color" id="st-txt-custom" value="${txCustom}"><span>Eigene Farbe wählen</span></label></div>
     <div class="field"><span class="lbl">Erfolgsbalken</span><div class="seg" role="group">${[["gradient", "Farbverlauf"], ["accent", "Akzentfarbe"]].map(([k, v]) => `<button type="button" data-act="barstyle" data-v="${k}" aria-pressed="${bars === k}">${v}</button>`).join("")}</div>
       <div class="bar" style="margin-top:8px"><i style="width:70%;--w:70"></i></div></div>
+    <label class="switch"><span><b>Level-Zahlen farbig</b><br><span class="small muted">Rot, Orange, Gelb, Grün, Türkis, Blau, Violett, Gold – je nach Level.</span></span><input type="checkbox" id="st-lvc" ${st.lvcolor !== false ? "checked" : ""}></label>
     <button type="button" class="btn" data-act="resetui">Design zurücksetzen</button>
   </div>
   <div data-panel="data" style="display:grid;gap:14px" ${panel === "data" ? "" : "hidden"}>
@@ -155,7 +156,7 @@ document.addEventListener("click", e => {
     case "accent": S.settings.accent = b.dataset.v; applyTheme(); saveState(); refreshUiPanel(); break;
     case "textcolor": S.settings.textColor = b.dataset.v === "default" ? "" : b.dataset.v; applyTheme(); saveState(); refreshUiPanel(); break;
     case "barstyle": S.settings.bars = b.dataset.v; applyTheme(); saveState(); refreshUiPanel(); break;
-    case "resetui": delete S.settings.accent; delete S.settings.textColor; delete S.settings.bars; applyTheme(); saveState(); refreshUiPanel(); break;
+    case "resetui": delete S.settings.accent; delete S.settings.textColor; delete S.settings.bars; delete S.settings.lvcolor; applyTheme(); saveState(); refreshUiPanel(); break;
     case "export": exportBackup(); break;
     case "reloadapp": location.reload(); break;
     case "checkupdate": checkUpdate(true); break;
@@ -180,7 +181,8 @@ document.addEventListener("input", e => {
 });
 document.addEventListener("change", e => {
   const t = e.target;
-  if (t.id === "st-acc-custom") { S.settings.accent = t.value; applyTheme(); saveState(); refreshUiPanel(); }
+  if (t.id === "st-lvc") { S.settings.lvcolor = t.checked; saveState(); render(); }
+  else if (t.id === "st-acc-custom") { S.settings.accent = t.value; applyTheme(); saveState(); refreshUiPanel(); }
   else if (t.id === "st-txt-custom") { S.settings.textColor = t.value; applyTheme(); saveState(); refreshUiPanel(); }
   else if (t.id === "avatar-file" && t.files[0]) { readAvatar(t.files[0]); t.value = ""; }
   else if ((t.id === "ob-file" || t.id === "st-file") && t.files[0]) { importFile(t.files[0]); t.value = ""; }
