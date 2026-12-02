@@ -60,6 +60,7 @@ function syncBonuses(time) {
       const give = (kind, t, x, pct) => {
         for (const [nid, g] of x) S.nodes[nid].xp = (S.nodes[nid].xp || 0) + g;
         const e = { id: uid(), t: t0, k: "bonus", kind, task: t ? t.id : null, day: d0, pct, x, target: t ? dailyTarget(t, d0) : null, name: kind === "daily" ? t.name : "Perfekter Tag" };
+        rewardBonus(e);   // Gold, beim perfekten Tag zusätzlich eine seltene Truhe
         list.push(e); added.push(e); changed = true;
       };
       for (const t of ds) if (dailyDone(t, d0) && !has("daily", t.id)) { const pct = cfg.bonus + extra, x = linkParts(t, dailyTarget(t, d0), pct / 100); if (x.length) give("daily", t, x, pct); }

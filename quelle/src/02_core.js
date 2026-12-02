@@ -1,6 +1,6 @@
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "1.17.1";
+const APP_VERSION = "1.18";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -46,7 +46,7 @@ let ver = 0, CACHE = null;
 function emptyState(name) {
   return { format: "grind-1", createdAt: Date.now(), decayAt: Date.now(),
     character: { name: name || "Held", title: "", startDate: toDateInput(Date.now()) },
-    settings: { normalize: true, decay: true, theme: "dark", accent: "blue", bars: "gradient" },
+    settings: { normalize: true, decay: true, theme: "dark", accent: "blue", bars: "gradient", luck: "normal" },
     rankSet: 2, ranks: DEFAULT_RANKS, classes: DEFAULT_CLASSES, tags: { ohne: "Ohne Kategorie" }, nodes: {}, tasks: {} };
 }
 const DEFAULT_RANKS = [[0,"Namenloser"],[9,"Novize"],[17,"Lehrling"],[25,"Abenteurer"],[32,"Waffenknecht"],[37,"Söldner"],[42,"Veteran"],[47,"Kämpfer"],[52,"Krieger"],[57,"Elite"],[62,"Champion"],[67,"Meister"],[71,"Held"],[76,"Titan"],[82,"Halbgott"],[88,"Weltenwandler"],[94,"Legende"],[100,"Mythos"],[105,"Unsterblicher"]];
@@ -112,7 +112,7 @@ const lvColor = L => (S?.settings?.lvcolor === false ? "" : clsOf(L).color);
 const lvStyle = L => { const c = lvColor(L); return c ? ` style="color:${c}"` : ""; };
 /* Serie: aufeinanderfolgende Tage mit mindestens einem Eintrag (heute noch offen zählt nicht als Bruch) */
 function streak() {
-  const days = new Set(allEntries().filter(e => !e.his).map(e => dayStart(e.t)));
+  const days = new Set(allEntries().filter(e => !e.his && e.k !== "buy").map(e => dayStart(e.t)));
   let d = dayStart(Date.now()), n = 0; if (!days.has(d)) d -= DAY;
   while (days.has(d)) { n++; d -= DAY; } return n;
 }

@@ -1,0 +1,298 @@
+/* ========== Belohnungen: Zufalls-XP, Gold, Truhen, Belohnungsshop, Abzeichen ==========
+   Zufalls-XP: Jeder neue (nicht historische) Eintrag würfelt einen Faktor, Erwartungswert genau 1.
+     Der Faktor wird am Eintrag gespeichert (e.m, e.r = "gut"/"krit") und gilt auch bei Neubewertung und Trainingsreiz.
+     So bleiben die kalibrierten Gleichgewichte (Grundlagen → Level 40, Trainingsreiz) im Mittel unverändert.
+   Gold: zweite Währung, beeinflusst kein Level. Jeder Eintrag gibt 1 Gold + XP ÷ 1.000 × Kurs (zufällig gerundet).
+     Kontostand = Summe aus dem Verlauf (e.g, Käufe negativ) + geöffnete Truhen + Übertrag nach Neustart.
+     Rückgängig nimmt Gold und Truhen eines Eintrags automatisch mit.
+   Truhen (e.ch bzw. S.ch): neuer Rekord-Level (S.best), perfekter Tag, Abzeichen, zufälliger Fund. Inhalt erst beim Öffnen,
+     bemessen am durchschnittlichen Gold pro Tag; seltene und epische Truhen enthalten manchmal einen Gutschein aus dem Shop.
+   Abzeichen (S.badges): Meilensteine, einmal verdient bleiben sie. */
+const LUCK_LEVELS = {
+  soft:   { label: "Sanft",  rolls: [[0.85, 0.95, ""], [0.13, 1.25, "gut"], [0.02, 1.5, "krit"]] },
+  normal: { label: "Normal", rolls: [[0.80, 0.9, ""], [0.15, 1.2, "gut"], [0.05, 2, "krit"]] },
+  wild:   { label: "Wild",   rolls: [[0.65, 0.7, ""], [0.25, 1.3, "gut"], [0.10, 2.2, "krit"]] },
+};
+let rng = Math.random;   // in Tests austauschbar
+const luckCfg = () => LUCK_LEVELS[S?.settings?.luck] || null;
+function rollLuck() {
+  const c = luckCfg(); if (!c) return null;
+  let u = rng();
+  for (const [p, m, r] of c.rolls) { if (u < p) return { m, r }; u -= p; }
+  const l = c.rolls[c.rolls.length - 1]; return { m: l[1], r: l[2] };
+}
+const luckEv = c => c.rolls.reduce((s, r) => s + r[0] * r[1], 0);
+const fmtMult = m => "×" + nf2.format(m);
+const luckRangeText = c => `${fmtMult(c.rolls[0][1])} bis ${fmtMult(Math.max(...c.rolls.map(r => r[1])))}`;
+const luckTag = e => e.r === "krit" ? `<span class="tag luck krit">⚡ Kritisch ${fmtMult(e.m)}</span>` : e.r === "gut" ? `<span class="tag luck">✦ Glück ${fmtMult(e.m)}</span>` : "";
+
+const GOLD_DEFAULTS = { on: true, rate: 1, chests: true, drop: 6 };
+const goldCfg = () => Object.assign({}, GOLD_DEFAULTS, (S && S.settings.gold) || {});
+const sround = v => { const f = Math.floor(v); return f + (rng() < v - f ? 1 : 0); };   // zufällig runden, im Mittel exakt
+const coin = '<i class="coin" aria-hidden="true"></i>';
+const goldTxt = (g, sign) => `<span class="goldtxt num">${coin}${sign && g > 0 ? "+" : g < 0 ? "−" : ""}${fmt(Math.abs(g))}</span>`;
+
+const CHEST_TIERS = {
+  1: { name: "Gewöhnliche Truhe", short: "Gewöhnlich", color: "#C8874A", loot: [0.15, 0.4, 0] },
+  2: { name: "Seltene Truhe", short: "Selten", color: "#4DA8FF", loot: [0.4, 1, 0.15] },
+  3: { name: "Epische Truhe", short: "Episch", color: "#A98BFF", loot: [1.2, 2.5, 0.4] },
+};
+const chestSvg = (tier, open) => { const c = CHEST_TIERS[tier] || CHEST_TIERS[1];
+  return `<svg class="chest${open ? " open" : ""}" viewBox="0 0 48 42" aria-hidden="true" style="--cc:${c.color}"><path class="lid" d="M5 17c0-8 7-13 19-13s19 5 19 13z"/><rect class="box" x="5" y="18" width="38" height="20" rx="3"/><path class="band" d="M5 24h38"/><rect class="lock" x="20" y="20" width="8" height="9" rx="2"/></svg>`; };
+
+function migrateRewards() {
+  S.shop = Array.isArray(S.shop) ? S.shop : [];
+  S.badges = S.badges || {};
+  S.best = S.best || {};
+  S.ch = Array.isArray(S.ch) ? S.ch : [];
+}
+function addChest(holder, tier, why) {
+  const c = { id: uid(), tier: clamp(tier, 1, 3), why, t: Date.now() };
+  (holder.ch = holder.ch || []).push(c);
+  return c;
+}
+const dropTier = () => { const u = rng(); return u < 0.03 ? 3 : u < 0.2 ? 2 : 1; };
+
+/* Nach einem Eintrag: Gold, Rekord-Level, zufälliger Fund */
+function rewardTask(e, before) {
+  const g = goldCfg(); if (!g.on) return null;
+  e.g = 1 + sround(Math.max(0, sumX(e.x)) / 1000 * g.rate);
+  touch();   // Level-Cache verwerfen: die XP dieses Eintrags sind schon verbucht
+  const out = { g: e.g, chests: [] }, m = model(), rec = [];
+  let tier = 0, top = null;
+  for (const id in before) {
+    const lv = id === "__char" ? m.level : m.info[id]?.level; if (lv == null) continue;
+    const prev = S.best[id] ?? Math.floor(before[id]), now = Math.floor(lv);
+    if (S.best[id] == null) S.best[id] = prev;
+    if (now > prev) {
+      rec.push([id, prev, now]); S.best[id] = now;
+      const tr = id === "__char" ? 3 : m.info[id].depth === 0 ? 2 : 1;
+      if (tr > tier || !top) { tier = Math.max(tier, tr); top = [id, now]; }
+    }
+  }
+  if (rec.length) {
+    e.rec = rec;
+    if (g.chests) out.chests.push(addChest(e, tier, `Rekord: ${top[0] === "__char" ? S.character.name : S.nodes[top[0]].name} Level ${top[1]}`));
+  }
+  if (g.chests && rng() < g.drop / 100) out.chests.push(addChest(e, dropTier(), "Zufälliger Fund"));
+  return out;
+}
+function undoRecords(e) { for (const [id, prev, now] of e.rec || []) if (S.best[id] === now) S.best[id] = prev; }
+/* Daily-Boni: Gold, perfekter Tag zusätzlich eine seltene Truhe */
+function rewardBonus(e) {
+  const g = goldCfg(); if (!g.on) return;
+  e.g = sround(Math.max(0, sumX(e.x)) / 1000 * g.rate);
+  if (e.kind === "perfect" && g.chests) addChest(e, 2, "Perfekter Tag");
+}
+
+/* Kontostand, Truhen, Gutscheine und Zahlen für Abzeichen (zwischengespeichert bis zur nächsten Änderung) */
+let rewardCache = { ver: -1 };
+function rewardStats() {
+  if (rewardCache.ver === ver && rewardCache.S === S) return rewardCache;
+  const st = { ver, S, bal: S.goldCarry || 0, earned: 0, closed: [], opened: [], bought: 0, vouch: Object.assign({}, S.vouchCarry || {}), tasks: 0, crit: 0, perfect: 0, sets: 0, today: 0, recent: 0 };
+  const now = Date.now(), today = dayStart(now), from = today - 13 * DAY;
+  let first = Infinity;
+  const isSet = {}; for (const t of Object.values(S.tasks)) isSet[t.id] = SET_UNIT_RX.test(t.unit || "");
+  const chest = (c, mk, e) => { if (c.open) { st.opened.push(c); st.bal += c.g || 0; st.earned += c.g || 0; if (c.v) st.vouch[c.v] = (st.vouch[c.v] || 0) + 1; } else st.closed.push({ c, mk, e }); };
+  for (const mk in LOGS) for (const e of LOGS[mk]) {
+    if (e.g) { st.bal += e.g; if (e.g > 0) st.earned += e.g; }
+    if (e.k === "buy") { st.bought++; if (e.v) st.vouch[e.reward] = (st.vouch[e.reward] || 0) - 1; }
+    else if (!e.his && (e.k === "task" || e.k === "bonus")) {
+      if (e.k === "task") { st.tasks++; if (e.r === "krit") st.crit++; if (isSet[e.task]) st.sets += e.a; first = Math.min(first, e.t); }
+      else if (e.kind === "perfect") st.perfect++;
+      if (e.g > 0 && e.t >= from) { st.recent += e.g; if (e.t >= today) st.today += e.g; }
+    }
+    for (const c of e.ch || []) chest(c, mk, e);
+  }
+  for (const c of S.ch || []) chest(c, null, null);
+  st.closed.sort((a, b) => b.c.t - a.c.t); st.opened.sort((a, b) => (b.ot || 0) - (a.ot || 0));
+  const days = first === Infinity ? 1 : clamp(Math.floor((today - dayStart(first)) / DAY) + 1, 1, 14);
+  st.avgDay = st.recent / days;
+  rewardCache = st;
+  return st;
+}
+const goldBalance = () => rewardStats().bal;
+function findChest(cid) {
+  for (const mk in LOGS) for (const e of LOGS[mk]) for (const c of e.ch || []) if (c.id === cid) return { c, save: () => { saveLog(mk); saveState(); } };
+  for (const c of S.ch || []) if (c.id === cid) return { c, save: saveState };
+  return null;
+}
+function openChest(cid) {
+  const f = findChest(cid); if (!f || f.c.open) return null;
+  const c = f.c, D = Math.max(10, rewardStats().avgDay), [lo, hi, vp] = (CHEST_TIERS[c.tier] || CHEST_TIERS[1]).loot;
+  let g = D * (lo + rng() * (hi - lo));
+  if (vp && S.shop.length && rng() < vp) {
+    const pool = S.shop.filter(r => c.tier >= 3 || r.price <= D * 3);
+    if (pool.length) {
+      const w = pool.map(r => 1 / Math.max(1, r.price)), tot = w.reduce((a, b) => a + b, 0);
+      let u = rng() * tot, pick = pool[pool.length - 1];
+      for (let k = 0; k < pool.length; k++) { if (u < w[k]) { pick = pool[k]; break; } u -= w[k]; }
+      c.v = pick.id; c.vn = pick.name; g /= 2;
+    }
+  }
+  c.g = Math.max(1, Math.round(g)); c.open = true; c.ot = Date.now();
+  f.save();
+  return c;
+}
+
+/* Belohnungsshop */
+function buyReward(rid, voucher) {
+  const r = S.shop.find(x => x.id === rid); if (!r) return null;
+  const st = rewardStats();
+  if (voucher ? !(st.vouch[rid] > 0) : st.bal < r.price) return null;
+  const now = Date.now(), mk = monthKey(now);
+  const e = { id: uid(), t: now, k: "buy", reward: rid, name: r.name, g: voucher ? 0 : -r.price };
+  if (voucher) e.v = true;
+  (LOGS[mk] = LOGS[mk] || []).push(e);
+  saveState(); saveLog(mk);
+  return e;
+}
+const roundPrice = v => Math.max(5, Math.round(v / 5) * 5);
+function addExampleRewards() {
+  const D = Math.max(20, rewardStats().avgDay || 50);
+  for (const [name, f, desc] of [["Kaffee auswärts", 1, "Ein guter Kaffee in einem Café."], ["Serienabend", 2, "Ein Abend nur für dich."], ["Neues Ausrüstungsteil", 10, "z. B. 20 € für Training oder Hobby."]])
+    S.shop.push({ id: uid(), name, price: roundPrice(D * f), desc });
+  saveState();
+}
+
+/* Abzeichen */
+const BADGES = [
+  { id: "e10", icon: "➤", name: "Erste Schritte", desc: "10 Einträge", tier: 1, val: s => s.tasks, goal: 10 },
+  { id: "e100", icon: "➤", name: "Fleißig", desc: "100 Einträge", tier: 1, val: s => s.tasks, goal: 100 },
+  { id: "e500", icon: "➤", name: "Unermüdlich", desc: "500 Einträge", tier: 2, val: s => s.tasks, goal: 500 },
+  { id: "e2000", icon: "➤", name: "Maschine", desc: "2.000 Einträge", tier: 3, val: s => s.tasks, goal: 2000 },
+  { id: "s3", icon: "🔥", name: "Dranbleiben", desc: "3 Tage in Folge", tier: 1, val: s => s.streak, goal: 3 },
+  { id: "s7", icon: "🔥", name: "Eine Woche", desc: "7 Tage in Folge", tier: 1, val: s => s.streak, goal: 7 },
+  { id: "s30", icon: "🔥", name: "Ein Monat", desc: "30 Tage in Folge", tier: 2, val: s => s.streak, goal: 30 },
+  { id: "s100", icon: "🔥", name: "Hundert Tage", desc: "100 Tage in Folge", tier: 3, val: s => s.streak, goal: 100 },
+  { id: "p1", icon: "✦", name: "Perfekter Tag", desc: "Alle Dailies eines Tages", tier: 1, val: s => s.perfect, goal: 1 },
+  { id: "p10", icon: "✦", name: "Zehn perfekte Tage", desc: "10 perfekte Tage", tier: 2, val: s => s.perfect, goal: 10 },
+  { id: "p50", icon: "✦", name: "Makellos", desc: "50 perfekte Tage", tier: 3, val: s => s.perfect, goal: 50 },
+  { id: "k1", icon: "⚡", name: "Volltreffer", desc: "Erster kritischer Treffer", tier: 1, val: s => s.crit, goal: 1 },
+  { id: "k25", icon: "⚡", name: "Glückspilz", desc: "25 kritische Treffer", tier: 2, val: s => s.crit, goal: 25 },
+  { id: "sets100", icon: "▲", name: "100 Sätze", desc: "100 harte Sätze", tier: 1, val: s => s.sets, goal: 100 },
+  { id: "sets500", icon: "▲", name: "500 Sätze", desc: "500 harte Sätze", tier: 2, val: s => s.sets, goal: 500 },
+  { id: "sets2000", icon: "▲", name: "2.000 Sätze", desc: "2.000 harte Sätze", tier: 3, val: s => s.sets, goal: 2000 },
+  { id: "lv50", icon: "◆", name: "Fortgeschritten", desc: "Ein Skill auf Level 50", tier: 1, val: s => s.maxSkill, goal: 50 },
+  { id: "lv70", icon: "◆", name: "Experte", desc: "Ein Skill auf Level 70", tier: 2, val: s => s.maxSkill, goal: 70 },
+  { id: "lv90", icon: "◆", name: "Meisterschaft", desc: "Ein Skill auf Level 90", tier: 3, val: s => s.maxSkill, goal: 90 },
+  { id: "clsC", icon: "♛", name: "Klasse C", desc: "Charakter erreicht Klasse C", tier: 1, val: s => s.cls, goal: "C" },
+  { id: "clsB", icon: "♛", name: "Klasse B", desc: "Charakter erreicht Klasse B", tier: 2, val: s => s.cls, goal: "B" },
+  { id: "clsA", icon: "♛", name: "Klasse A", desc: "Charakter erreicht Klasse A", tier: 3, val: s => s.cls, goal: "A" },
+  { id: "clsS", icon: "♛", name: "Klasse S", desc: "Charakter erreicht Klasse S", tier: 3, val: s => s.cls, goal: "S" },
+  { id: "ch10", icon: "▣", name: "Schatzsucher", desc: "10 Truhen geöffnet", tier: 1, val: s => s.opened.length, goal: 10 },
+  { id: "ch50", icon: "▣", name: "Schatzjäger", desc: "50 Truhen geöffnet", tier: 2, val: s => s.opened.length, goal: 50 },
+  { id: "buy1", icon: "♥", name: "Gönn dir", desc: "Erste Belohnung eingelöst", tier: 1, val: s => s.bought, goal: 1 },
+  { id: "buy25", icon: "♥", name: "Genießer", desc: "25 Belohnungen eingelöst", tier: 2, val: s => s.bought, goal: 25 },
+];
+const classIdx = letter => S.classes.findIndex(c => c[1] === letter);
+const badgeGoal = b => typeof b.goal === "string" ? classIdx(b.goal) : b.goal;
+function badgeStats() {
+  const st = Object.assign({}, rewardStats()), m = model();
+  st.streak = streak();
+  st.maxSkill = 0;
+  for (const n of Object.values(S.nodes)) if (isXpLeafId(n.id)) st.maxSkill = Math.max(st.maxSkill, S.best[n.id] || 0, Math.floor(m.info[n.id]?.level || 0));
+  st.cls = S.classes.indexOf(classFor(Math.max(m.level, S.best.__char || 0)));
+  return st;
+}
+const badgeDone = (b, st) => { const g = badgeGoal(b); return g >= 0 && b.val(st) >= g; };
+/* Neue Abzeichen vergeben. Beim allerersten Mal werden schon erfüllte still eingetragen, dafür gibt es eine Startertruhe. */
+function checkBadges() {
+  if (!S) return [];
+  const st = badgeStats(), init = !S.badgesInit, out = [], g = goldCfg();
+  for (const b of BADGES) if (!S.badges[b.id] && badgeDone(b, st)) {
+    S.badges[b.id] = { t: Date.now() };
+    if (!init) { out.push(b); if (g.on && g.chests) addChest(S, b.tier, "Abzeichen: " + b.name); }
+  }
+  if (init) { S.badgesInit = true; if (g.on && g.chests) addChest(S, 3, "Startertruhe"); }
+  if (init || out.length) saveState();
+  return out;
+}
+/* Neustart mit „Verlauf leeren“: Gold, Gutscheine und ungeöffnete Truhen bleiben erhalten */
+function carryRewards() {
+  const st = rewardStats(), keepG = (S.ch || []).reduce((s, c) => s + (c.open ? c.g || 0 : 0), 0), keepV = {};
+  for (const c of S.ch || []) if (c.open && c.v) keepV[c.v] = (keepV[c.v] || 0) + 1;   // Truhen in S.ch zählen nach dem Leeren weiter
+  S.goldCarry = st.bal - keepG;
+  S.vouchCarry = Object.fromEntries(Object.entries(st.vouch).map(([k, v]) => [k, v - (keepV[k] || 0)]).filter(([, v]) => v));
+  for (const { c, e } of st.closed) if (e) S.ch.push(c);
+}
+
+/* ---------- Ansicht: Schatz ---------- */
+function viewLoot() {
+  let h = topbar(`<h2>Schatz</h2>`);
+  const g = goldCfg(), lc = luckCfg();
+  if (!g.on) return h + `<div class="empty">Gold, Truhen und Belohnungen sind ausgeschaltet.<br><br><button class="btn" data-act="settings" data-panel="game">Einstellungen öffnen</button></div>`;
+  const st = rewardStats();
+  h += `<div class="sheetcard goldcard"><div class="goldhead"><div><div class="eyebrow">Dein Gold</div><div class="goldbig num">${coin}${st.bal < 0 ? "−" : ""}${fmt(Math.abs(st.bal))}</div></div>
+    <div class="small muted num" style="text-align:right">Heute ${goldTxt(st.today, true)}<br>Ø ${fmt(st.avgDay)} pro Tag</div></div>
+    <div class="small muted">Gold gibt es für jeden Eintrag (1 + ${fmtAmt(g.rate)} pro 1.000 XP) und in Truhen. Es verändert keine Level.${lc ? ` Zufalls-XP: <b>${esc(lc.label)}</b> (${luckRangeText(lc)}, im Schnitt ×1).` : ""}</div></div>`;
+  // Truhen
+  h += `<section><div class="sechead"><h3>Truhen</h3>${st.closed.length > 1 ? `<button class="link" data-act="openall">Alle öffnen</button>` : ""}</div>`;
+  if (st.closed.length) h += `<div class="list">${st.closed.map(({ c }) => `<div class="chestrow t${c.tier}">${chestSvg(c.tier)}<span class="main"><b>${esc(CHEST_TIERS[c.tier].name)}</b><span class="small muted">${esc(c.why || "")} · ${esc(fmtDay(c.t))}</span></span><button class="btn gold" data-act="openchest" data-id="${esc(c.id)}">Öffnen</button></div>`).join("")}</div>`;
+  else h += `<div class="empty">Keine Truhe offen. Truhen gibt es für neue Rekord-Level, perfekte Tage, Abzeichen und manchmal einfach so (${fmtAmt(g.drop)} % je Eintrag).</div>`;
+  if (st.opened.length) h += `<div class="eyebrow" style="margin:14px 0 6px">Zuletzt gefunden</div><div class="small muted" style="display:grid;gap:3px">${st.opened.slice(0, 4).map(c => `<div class="lootline"><span>${esc(CHEST_TIERS[c.tier].short)} · ${esc(c.why || "")}</span><span>${goldTxt(c.g, true)}${c.v ? ` · Gutschein` : ""}</span></div>`).join("")}</div>`;
+  h += `</section>`;
+  // Belohnungen
+  h += `<section><div class="sechead"><h3>Belohnungen</h3><button class="link" data-act="newreward">+ Belohnung</button></div>`;
+  if (S.shop.length) h += `<div class="list">${[...S.shop].sort((a, b) => a.price - b.price || a.name.localeCompare(b.name)).map(r => {
+      const v = st.vouch[r.id] || 0, can = st.bal >= r.price;
+      return `<div class="task reward"><button class="main" data-act="editreward" data-id="${esc(r.id)}"><div class="title">${esc(r.name)}</div><div class="sub">${goldTxt(r.price)}${v > 0 ? ` · <span class="tag xp">${v} ${v === 1 ? "Gutschein" : "Gutscheine"}</span>` : can ? "" : ` · noch ${fmt(r.price - st.bal)}`}</div>${!v ? bar(st.bal / r.price, "thin xp") : ""}</button>
+        <button class="btn${v || can ? " gold" : ""}" data-act="buy" data-id="${esc(r.id)}" ${v || can ? "" : "disabled"}>${v ? "Einlösen" : "Kaufen"}</button></div>`; }).join("")}</div>`;
+  else h += `<div class="empty">Lege echte Belohnungen mit einem Gold-Preis an, z. B. „Kaffee auswärts“. Gold verdienst du mit jeder Aufgabe.<br><br><button class="btn" data-act="examplerewards">Beispiele anlegen</button></div>`;
+  h += `</section>`;
+  // Abzeichen
+  const bs = badgeStats(), got = BADGES.filter(b => S.badges[b.id]).length;
+  h += `<section><div class="sechead"><h3>Abzeichen</h3><span class="small muted num">${got} / ${BADGES.length}</span></div><div class="badges">${BADGES.map(b => {
+      const on = !!S.badges[b.id], goal = badgeGoal(b), v = b.val(bs), p = typeof b.goal === "string" ? (on ? 1 : 0) : clamp(v / goal, 0, 1);
+      return `<div class="badge${on ? " on" : ""}" style="--pc:${CHEST_TIERS[b.tier].color}"><span class="emblem sm">${b.icon}</span><b>${esc(b.name)}</b><span class="small muted">${esc(b.desc)}</span>${on ? `<span class="small muted num">${fmtDate(S.badges[b.id].t)}</span>` : typeof b.goal === "string" ? "" : `<span class="small muted num">${fmt(Math.min(v, goal))} / ${fmt(goal)}</span>${bar(p, "thin")}`}</div>`; }).join("")}</div></section>`;
+  return h;
+}
+/* Truhe öffnen: Karte mit Inhalt */
+function showChest(cs) {
+  if (!cs.length) return;
+  const g = cs.reduce((s, c) => s + c.g, 0), vs = cs.filter(c => c.v), top = cs.reduce((a, c) => c.tier > a.tier ? c : a, cs[0]);
+  const el = document.createElement("div"); el.className = "levelup"; el.id = "levelup";
+  el.innerHTML = `<div class="card chestcard" style="--cc:${CHEST_TIERS[top.tier].color}">${chestSvg(top.tier, true)}<div class="eyebrow">${cs.length > 1 ? `${cs.length} Truhen geöffnet` : esc(CHEST_TIERS[top.tier].name)}</div><div class="bignum num">+${fmt(g)}</div><div class="small muted">Gold</div>${vs.map(c => `<p class="voucher">Gutschein: <b>${esc(c.vn || S.shop.find(r => r.id === c.v)?.name || "Belohnung")}</b></p>`).join("")}<button class="btn gold block" style="margin-top:16px" data-act="closelevel">Weiter</button></div>`;
+  el.addEventListener("click", e => { if (e.target === el) el.remove(); });
+  $("#levelup")?.remove(); document.body.appendChild(el);
+}
+/* Belohnung bearbeiten / anlegen */
+function openRewardEditor(id) {
+  const r = id ? S.shop.find(x => x.id === id) : { name: "", price: roundPrice(Math.max(20, rewardStats().avgDay)), desc: "" }; if (!r) return;
+  openSheet(`${sheetHead(id ? r.name : "Belohnung anlegen", "Belohnung")}
+    <form data-form="reward" style="display:grid;gap:14px">
+      <div class="field"><label for="rw-name">Name</label><input class="input" id="rw-name" value="${esc(r.name)}" required autofocus></div>
+      <div class="field"><label for="rw-price">Preis in Gold</label><input class="input num" id="rw-price" inputmode="decimal" value="${esc(fmtAmt(r.price))}"><span class="hint">Zum Vergleich: im Schnitt verdienst du ${fmt(rewardStats().avgDay)} Gold pro Tag.</span></div>
+      <div class="field"><label for="rw-desc">Beschreibung</label><textarea class="input" id="rw-desc">${esc(r.desc || "")}</textarea></div>
+      <div class="btnrow"><button class="btn primary" type="submit" style="flex:1">${id ? "Speichern" : "Anlegen"}</button>${id ? `<button class="btn danger" type="button" data-act="delreward" data-id="${esc(id)}">Löschen</button>` : ""}</div>
+    </form>`, { kind: "reward", id });
+}
+function saveRewardForm() {
+  const name = $("#rw-name").value.trim(), price = parseNum($("#rw-price").value);
+  if (!name) { toast("Bitte gib einen Namen ein."); return; }
+  if (!(price > 0)) { toast("Der Preis muss größer als 0 sein."); return; }
+  const data = { name, price: Math.round(price), desc: $("#rw-desc").value.trim() };
+  if (sheetCtx.id) Object.assign(S.shop.find(x => x.id === sheetCtx.id), data); else S.shop.push(Object.assign({ id: uid() }, data));
+  saveState(); closeSheet(); render(); toast("Gespeichert");
+}
+
+/* ---------- Einstellungen → Spiel ---------- */
+function rewardSettingsHtml() {
+  const g = goldCfg(), cur = S.settings.luck || "off";
+  const rows = Object.entries(LUCK_LEVELS).map(([k, c]) => `<div><span>${esc(c.label)}</span><span class="num" style="text-align:right">${c.rolls.slice(1).map(r => `${nf0.format(r[0] * 100)} % ${fmtMult(r[1])}`).join(" · ")} · sonst ${fmtMult(c.rolls[0][1])}</span></div>`).join("");
+  return `<div style="display:grid;gap:10px"><h3>Zufalls-XP</h3>
+    <div class="field"><label for="st-luck">Stärke</label><select class="input" id="st-luck"><option value="off" ${!LUCK_LEVELS[cur] ? "selected" : ""}>Aus</option>${Object.entries(LUCK_LEVELS).map(([k, c]) => `<option value="${k}" ${cur === k ? "selected" : ""}>${esc(c.label)}</option>`).join("")}</select>
+      <span class="hint">Jeder neue Eintrag würfelt einen Faktor auf seine XP. Im Schnitt genau ×1, darum bleiben deine Gleichgewichte (Grundlagen, Trainingsreiz) gleich. Historische Einträge würfeln nicht.</span></div>
+    <div class="preview">${rows}</div></div>
+  <div style="display:grid;gap:10px"><h3>Gold & Truhen</h3>
+    <label class="switch"><span><b>Gold, Truhen und Belohnungen</b><br><span class="small muted">Eigene Währung für echte Belohnungen im Tab „Schatz“. Verändert keine Level.</span></span><input type="checkbox" id="st-gold" ${g.on ? "checked" : ""}></label>
+    <div class="grid2"><div class="field"><label for="st-grate">Gold pro 1.000 XP</label><input class="input num" id="st-grate" inputmode="decimal" value="${esc(fmtAmt(g.rate))}"><span class="hint">plus 1 Gold je Eintrag</span></div>
+      <div class="field"><label for="st-gdrop">Zufällige Truhe</label><input class="input num" id="st-gdrop" inputmode="decimal" value="${esc(fmtAmt(g.drop))}"><span class="hint">% Chance je Eintrag</span></div></div>
+    <label class="switch"><span><b>Truhen</b><br><span class="small muted">Für neue Rekord-Level, perfekte Tage, Abzeichen und zufällige Funde.</span></span><input type="checkbox" id="st-gchest" ${g.chests ? "checked" : ""}></label></div>`;
+}
+function readRewardSettings() {
+  if (!$("#st-luck")) return;
+  S.settings.luck = $("#st-luck").value;
+  const n = (id, def, max) => { const v = parseNum($(id).value); return isFinite(v) && v >= 0 ? Math.min(v, max) : def; };
+  S.settings.gold = { on: $("#st-gold").checked, rate: n("#st-grate", 1, 1000), drop: n("#st-gdrop", 6, 100), chests: $("#st-gchest").checked };
+}

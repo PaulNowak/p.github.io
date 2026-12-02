@@ -53,15 +53,21 @@ function updateLogPreview() {
     .concat(trainPreview(t, a).map(([nid, g]) => [S.nodes[nid].name + " (Satz)", g])).sort((x, y) => y[1] - x[1]);
   const qs = []; for (const n of Object.values(S.nodes)) if (n.kind === "quest") (n.reqs || []).forEach(r => { if (r.task === t.id) qs.push(n.name); });
   const total = rows.reduce((s, r) => s + r[1], 0);
-  el.innerHTML = rows.length || qs.length ? `<div><b>Belohnung</b><b class="xpchip num">+${fmt(total)} XP</b></div>${rows.slice(0, 8).map(r => `<div><span>${esc(r[0])}</span><span class="num">+${fmt(r[1])}</span></div>`).join("")}${rows.length > 8 ? `<div class="muted">und ${rows.length - 8} weitere Skills</div>` : ""}${qs.map(q => `<div><span>Quest: ${esc(q)}</span><span class="num">+${fmtAmt(a)}</span></div>`).join("")}`
-    : `<div class="muted">Diese Aufgabe ist mit keinem Skill verknüpft und gibt noch keine XP. Über „Bearbeiten“ kannst du sie verknüpfen.</div>`;
+  const lc = luckCfg(), gc = goldCfg();
+  const extra = (lc && total ? `<div class="muted"><span>Zufall ${luckRangeText(lc)}</span><span>im Schnitt wie angezeigt</span></div>` : "") + (gc.on ? `<div class="muted"><span>Gold</span><span class="num">≈ ${goldTxt(1 + total / 1000 * gc.rate, true)}</span></div>` : "");
+  el.innerHTML = (rows.length || qs.length ? `<div><b>Belohnung</b><b class="xpchip num">+${fmt(total)} XP</b></div>${rows.slice(0, 8).map(r => `<div><span>${esc(r[0])}</span><span class="num">+${fmt(r[1])}</span></div>`).join("")}${rows.length > 8 ? `<div class="muted">und ${rows.length - 8} weitere Skills</div>` : ""}${qs.map(q => `<div><span>Quest: ${esc(q)}</span><span class="num">+${fmtAmt(a)}</span></div>`).join("")}`
+    : `<div class="muted">Diese Aufgabe ist mit keinem Skill verknüpft und gibt noch keine XP. Über „Bearbeiten“ kannst du sie verknüpfen.</div>`) + extra;
 }
 function afterLog(res) {
   if (!res) return;
   render();
   const xp = res.xp != null ? res.xp : 0;
   const bx = (res.bonus || []).reduce((s, e) => s + sumX(e.x), 0), perfect = (res.bonus || []).some(e => e.kind === "perfect");
-  toast(`${esc(res.entry.name)}${res.entry.k === "task" ? ` · <span class="num">+${fmt(xp)} XP</span>` : " gespeichert"}${bx ? `<br>${perfect ? "🔥 Perfekter Tag! " : "Tagesziel erreicht! "}<span class="num">Bonus +${fmt(bx)} XP</span>` : ""}`, res.entry.id);
+  const e = res.entry, bg = (res.bonus || []).reduce((s, b) => s + (b.g || 0), 0);
+  const chests = [...(res.loot?.chests || []), ...(res.bonus || []).flatMap(b => b.ch || [])], badges = res.badges || [];
+  const luck = e.r === "krit" ? `<br><b class="luckline krit">⚡ Kritischer Treffer! ${fmtMult(e.m)}</b>` : e.r === "gut" ? `<br><b class="luckline">✦ Glückstreffer ${fmtMult(e.m)}</b>` : "";
+  toast(`${esc(e.name)}${e.k === "task" ? ` · <span class="num">+${fmt(xp)} XP</span>${e.g ? " · " + goldTxt(e.g + bg, true) : ""}` : " gespeichert"}${luck}${bx ? `<br>${perfect ? "🔥 Perfekter Tag! " : "Tagesziel erreicht! "}<span class="num">Bonus +${fmt(bx)} XP</span>` : ""}${chests.length ? `<br>🎁 ${chests.length === 1 ? esc(CHEST_TIERS[chests[0].tier].name) + " gefunden" : chests.length + " Truhen gefunden"}` : ""}${badges.length ? `<br>🏅 Abzeichen: ${badges.map(b => esc(b.name)).join(", ")}` : ""}`, e.id);
+  if (e.r === "krit") document.getElementById("toast")?.classList.add("krit");
   if (res.ups && res.ups.length) showLevelUp(res.ups);
 }
 

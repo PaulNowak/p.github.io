@@ -147,7 +147,7 @@ function saveRestartForm() {
     t.synced = true;   // kein späterer Abgleich mit den alten Startdaten
     if ($("#rs-counts")?.checked && !t.limit && t.count) { t.count = 0; cnt++; }
   }
-  if ($("#rs-log")?.checked) { for (const k of Object.keys(LOGS)) { delete LOGS[k]; store.del(KEY_LOG + k); } touch(); }
+  if ($("#rs-log")?.checked) { carryRewards(); for (const k of Object.keys(LOGS)) { delete LOGS[k]; store.del(KEY_LOG + k); } touch(); }
   S.decayAt = now; S.restartAt = now;
   saveState(); closeSheet(); render();
   toast([`Neustart erledigt.`, lv + cur ? `${lv + cur} ${lv + cur === 1 ? "Wert" : "Werte"} eingestellt.` : "", dec ? `${dec} Skills mit Grundlagen-Verfall.` : "", cnt ? `${cnt} Zähler auf 0.` : ""].filter(Boolean).join(" "));

@@ -25,6 +25,7 @@ function openSettings(panel) {
     <label class="switch"><span><b>Verfall aktiv</b><br><span class="small muted">Skills mit Verfall verlieren täglich anteilig XP.</span></span><input type="checkbox" id="st-decay" ${st.decay !== false ? "checked" : ""}></label>
     <div style="display:grid;gap:8px"><h3>Trainingsreiz</h3><p class="small muted" style="margin:0">Harte Sätze mit abnehmendem Grenznutzen pro Tag und Woche für deine Muskel-Skills.</p>
       <button type="button" class="btn" data-act="trainsetup">Trainingsreiz einrichten</button></div>
+    ${rewardSettingsHtml()}
     <div style="display:grid;gap:8px"><h3>Ränge & Klassen</h3>
       <div class="small" style="display:grid;grid-template-columns:auto 1fr;gap:2px 12px">${S.ranks.map(r => `<span class="num muted">ab ${r[0]}</span><span${rankFor(L) === r ? ' style="font-weight:800;color:var(--gold)"' : ""}>${esc(r[1])}</span>`).join("")}</div>
       <h3 style="margin-top:6px">Klassen</h3><p class="small muted" style="margin:0">Bewertung für Attribute, Talente, Skills und den Charakter.</p>
@@ -117,7 +118,7 @@ async function exportBackup() {
 function importFile(file) {
   const fr = new FileReader();
   fr.onload = () => {
-    try { restoreBackup(JSON.parse(fr.result)); closeSheet(); UI.stack = []; UI.tab = "held"; applyTheme(); render(); toast("Daten geladen"); }
+    try { restoreBackup(JSON.parse(fr.result)); checkBadges(); closeSheet(); UI.stack = []; UI.tab = "held"; applyTheme(); render(); toast("Daten geladen"); }
     catch (e) { toast(esc(e.message || "Die Datei konnte nicht gelesen werden.")); }
   };
   fr.readAsText(file);
@@ -141,7 +142,17 @@ document.addEventListener("click", e => {
     case "toggleprofile": UI.profileOpen = !UI.profileOpen; render(); break;
     case "back": UI.stack.pop(); render(); window.scrollTo(0, 0); break;
     case "home": UI.stack = []; render(); break;
-    case "settings": openSettings(); break;
+    case "settings": openSettings(b.dataset.panel); break;
+    case "openchest": { const c = openChest(id); if (c) { const nb = checkBadges(); render(); showChest([c]); if (nb.length) toast(`🏅 Abzeichen: ${nb.map(x => esc(x.name)).join(", ")}`); } break; }
+    case "openall": { const cs = rewardStats().closed.map(x => openChest(x.c.id)).filter(Boolean); const nb = checkBadges(); render(); showChest(cs); if (nb.length) toast(`🏅 Abzeichen: ${nb.map(x => esc(x.name)).join(", ")}`); break; }
+    case "buy": { const r = S.shop.find(x => x.id === id); if (!r) break; const v = (rewardStats().vouch[id] || 0) > 0;
+      if (!armed(b, v ? "Gutschein einlösen?" : `Für ${fmt(r.price)} kaufen?`)) return;
+      const e = buyReward(id, v); if (!e) { toast("Nicht genug Gold."); break; } const nb = checkBadges(); render();
+      toast(`♥ ${esc(r.name)} – ${v ? "Gutschein eingelöst" : goldTxt(-r.price)}. Viel Spaß!${nb.length ? `<br>🏅 Abzeichen: ${nb.map(x => esc(x.name)).join(", ")}` : ""}`, e.id); break; }
+    case "newreward": openRewardEditor(null); break;
+    case "editreward": openRewardEditor(id); break;
+    case "delreward": if (!armed(b, "Wirklich löschen?")) return; S.shop = S.shop.filter(x => x.id !== id); saveState(); closeSheet(); render(); toast("Belohnung gelöscht"); break;
+    case "examplerewards": addExampleRewards(); render(); toast("3 Beispiele angelegt. Tippe auf eine Belohnung, um Name und Preis anzupassen."); break;
     case "close": closeSheet(); break;
     case "closelevel": $("#levelup")?.remove(); break;
     case "avatar": $("#avatar-file").click(); break;
@@ -190,8 +201,9 @@ document.addEventListener("submit", e => {
   else if (k === "trainsetup") saveTrainSetup();
   else if (k === "entry") { const tv = $("#en-time").value, t = tv ? new Date(tv).getTime() : NaN; if (!isFinite(t)) { toast("Bitte gib ein Datum ein."); return; } updateEntry(sheetCtx.id, t, $("#en-his")?.checked); closeSheet(); render(); toast("Eintrag geändert"); }
   else if (k === "node") saveNodeForm();
+  else if (k === "reward") saveRewardForm();
   else if (k === "task") saveTaskForm();
-  else if (k === "settings") { S.character.name = $("#st-name").value.trim() || S.character.name; S.character.title = $("#st-title").value.trim(); S.character.startDate = $("#st-start").value; S.settings.normalize = $("#st-norm").checked; S.settings.decay = $("#st-decay").checked; readDailySettings(); syncBonuses(Date.now()); saveState(); closeSheet(); render(); toast("Gespeichert"); }
+  else if (k === "settings") { S.character.name = $("#st-name").value.trim() || S.character.name; S.character.title = $("#st-title").value.trim(); S.character.startDate = $("#st-start").value; S.settings.normalize = $("#st-norm").checked; S.settings.decay = $("#st-decay").checked; readDailySettings(); readRewardSettings(); syncBonuses(Date.now()); saveState(); closeSheet(); render(); toast("Gespeichert"); }
   else if (k === "newchar") { const n = $("#ob-name").value.trim(); if (!n) return; S = emptyState(n); saveState(); render(); }
 });
 document.addEventListener("input", e => {
@@ -228,8 +240,10 @@ function boot() {
   applyTheme();
   let lost = 0;
   if (S) lost = applyDecay();
+  const nb = S ? checkBadges() : [];
   render();
   if (lost >= 1) toast(`Verfall seit dem letzten Öffnen: −${fmt(lost)} XP`);
+  else if (nb.length) toast(`🏅 Abzeichen: ${nb.map(x => esc(x.name)).join(", ")}`);
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   setupUpdates();
 }

@@ -60,7 +60,7 @@ function syncTrainWeek(nid, t0) {
     let gain = 0;
     if (cfg && it.sf > 0) {
       const d = dayStart(it.e.t), c0 = day[d] || 0, c1 = c0 + it.e.a * it.sf, s1 = s + sessionValue(c1, cfg.w) - sessionValue(c0, cfg.w);
-      gain = Math.round((weekXp(n, trainShare(s1, cfg.a)) - weekXp(n, trainShare(s, cfg.a))) * 100) / 100;
+      gain = Math.round((weekXp(n, trainShare(s1, cfg.a)) - weekXp(n, trainShare(s, cfg.a))) * (it.e.m || 1) * 100) / 100;   // Zufallsfaktor des Eintrags
       day[d] = c1; s = s1;
     }
     const old = txOf(it.e, nid);

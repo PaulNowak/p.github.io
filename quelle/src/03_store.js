@@ -15,7 +15,8 @@ function loadAll() {
   if (S) migrate();
 }
 function migrate() {
-  S.settings = Object.assign({ normalize: true, decay: true, theme: "system", accent: "blue", bars: "gradient" }, S.settings || {});
+  S.settings = Object.assign({ normalize: true, decay: true, theme: "system", accent: "blue", bars: "gradient", luck: "normal" }, S.settings || {});
+  migrateRewards();
   S.ranks = S.ranks || DEFAULT_RANKS; S.classes = S.classes || DEFAULT_CLASSES;
   for (const n of Object.values(S.nodes || {})) if (n.train && n.train.vol && n.train.vol !== 1) n.train.vol = n.train.vol < 1 ? 2 / 3 : 4 / 3;   // Volumenbedarf ab 1.17.1: geringer / normal / erhöht
   if ((S.rankSet || 1) < 2) { S.ranks = DEFAULT_RANKS; S.classes = DEFAULT_CLASSES; S.rankSet = 2; }
@@ -42,10 +43,12 @@ function logTask(taskId, amount, time, his) {
   if (t.limit && t.count >= t.limit) { toast("Limit erreicht: " + t.name); return null; }
   time = time || Date.now();
   const before = levelsSnapshot(), m = model(), x = [], q = [];
+  const luck = his ? null : rollLuck();   // Zufalls-XP: Faktor mit Erwartungswert 1, gilt für feste und Trainings-XP
+  const mult = luck ? luck.m : 1;
   for (const l of t.links) {
     const n = S.nodes[l.node];
     if (!n || (m.kids[n.id] || []).length || (n.kind || "xp") !== "xp") continue;
-    const gain = Math.round(amount * linkXpPerUnit(l) * 100) / 100;
+    const gain = Math.round(amount * linkXpPerUnit(l) * mult * 100) / 100;
     if (!gain) continue;
     n.xp = (n.xp || 0) + gain; x.push([n.id, gain]);
   }
@@ -58,14 +61,17 @@ function logTask(taskId, amount, time, his) {
   t.count = (t.count || 0) + amount;
   const e = { id: uid(), t: time, k: "task", task: taskId, name: t.name, unit: t.unit, a: amount, x, q };
   if (his) e.his = true;
+  if (luck && luck.m !== 1) { e.m = luck.m; if (luck.r) e.r = luck.r; }
   const mk = monthKey(time);
   (LOGS[mk] = LOGS[mk] || []).push(e);
   const tn = (t.links || []).filter(l => l.sf > 0).map(l => l.node);
   if (tn.length) resyncTrain(tn, [time]);   // Trainingsreiz: XP dieses Satzes und der Woche neu
   const bonus = isDaily(t) ? syncBonuses(time) : [];
+  const loot = his ? null : rewardTask(e, before);   // Gold, Truhen, Rekord-Level
   saveState(); saveLog(mk);
   const ups = detectLevelUps(before);
-  return { entry: e, xp: sumX(e.x), ups, bonus };
+  const badges = checkBadges();
+  return { entry: e, xp: sumX(e.x), ups, bonus, loot, badges };
 }
 
 function setValue(nodeId, value, time) {
@@ -113,6 +119,7 @@ function undoEntry(id) {
       const n = S.nodes[e.node];
       if (n) { n.cur = e.from; if (n.hist && n.hist.length && n.hist[n.hist.length - 1][0] === e.t) n.hist.pop(); }
     } else if (e.k === "bonus") revertXp(e);
+    if (e.rec) undoRecords(e);   // Rekord-Level wieder freigeben, damit ein korrigierter Eintrag die Truhe erneut bringt
     LOGS[mk].splice(i, 1);
     if (e.k === "task") { const tn = [...(e.tx || []).map(p => p[0]), ...(S.tasks[e.task]?.links || []).filter(l => l.sf > 0).map(l => l.node)]; if (tn.length) resyncTrain(tn, [e.t]); }
     if (e.k === "task") syncBonuses(e.t);   // Bonus zurücknehmen, wenn das Tagesziel nicht mehr erreicht ist
@@ -211,7 +218,7 @@ function repairFromSeed(seed) {
   if (fixes.length) for (const mk in LOGS) { let ch = false;
     for (const e of LOGS[mk]) { if (e.k !== "task") continue;
       for (const [tid, nid, bad, good] of fixes) { if (e.task !== tid) continue;
-        for (const pair of e.x || []) if (pair[0] === nid && near(pair[1], e.a * bad)) { const ng = Math.round(e.a * good * 100) / 100, n = S.nodes[nid]; if (n) n.xp = Math.max(0, (n.xp || 0) - (pair[1] - ng)); r.xp += pair[1] - ng; pair[1] = ng; ch = true; } } }
+        for (const pair of e.x || []) if (pair[0] === nid && near(pair[1], e.a * bad * (e.m || 1))) { const ng = Math.round(e.a * good * (e.m || 1) * 100) / 100, n = S.nodes[nid]; if (n) n.xp = Math.max(0, (n.xp || 0) - (pair[1] - ng)); r.xp += pair[1] - ng; pair[1] = ng; ch = true; } } }
     if (ch) saveLog(mk); }
   // (2) Rückwirkend neu bewerten: Aufgaben, die vor 1.12 geändert wurden (noch nicht „synced“)
   r.rebased = 0; const total = {};
