@@ -17,6 +17,7 @@ function loadAll() {
 function migrate() {
   S.settings = Object.assign({ normalize: true, decay: true, theme: "system", accent: "blue", bars: "gradient" }, S.settings || {});
   S.ranks = S.ranks || DEFAULT_RANKS; S.classes = S.classes || DEFAULT_CLASSES;
+  for (const n of Object.values(S.nodes || {})) if (n.train && n.train.vol && n.train.vol !== 1) n.train.vol = n.train.vol < 1 ? 2 / 3 : 4 / 3;   // Volumenbedarf ab 1.17.1: geringer / normal / erhöht
   if ((S.rankSet || 1) < 2) { S.ranks = DEFAULT_RANKS; S.classes = DEFAULT_CLASSES; S.rankSet = 2; }
   S.tags = S.tags || {}; if (!S.tags.ohne) S.tags.ohne = "Ohne Kategorie";
   S.nodes = S.nodes || {}; S.tasks = S.tasks || {};

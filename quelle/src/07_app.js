@@ -216,6 +216,7 @@ document.addEventListener("change", e => {
     updateLinkHint();
   }
   else if (t.id === "ne-train" || t.id === "ne-tpre" || t.id === "ne-tvol") updateTrainHint();
+  else if (t.id === "ts-pre") { const h = $("#ts-volhint"); if (h) h.innerHTML = volExplainHtml(t.value); }
   else if (t.id === "te-tag") $("#te-newtag").closest(".field").style.opacity = t.value === "__new" ? "1" : ".6";
 });
 document.addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && e.target.matches && e.target.matches("[role=button][data-act]")) { e.preventDefault(); e.target.click(); return; } if (e.key === "Escape") { if ($("#levelup")) $("#levelup").remove(); else closeSheet(); } });

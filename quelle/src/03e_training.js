@@ -11,7 +11,16 @@ const TRAIN_PRESETS = {
   A: { w: [1, 0.6, 0.35, 0.15, 0.05], sat: 2.258, label: "Steiler Abfall je Einheit: 2×2 gut, 3×3 ≈ 92 %" },
   B: { w: [1, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2, 0.1], sat: 5.34, label: "Nah an den Studien: 3×3 ≈ 78 %, 4×5 ≈ 95 %" }
 };
-const TRAIN_VOLS = [[1, "normal"], [1.33, "erhöht (+33 %)"], [1.67, "hoch (+67 %)"]];
+/* Volumenbedarf multipliziert die Sättigung a. Die Faktoren sind so gewählt, dass derselbe Reiz wie bei 3×3 (normal)
+   mit 2×3 = 6 Sätzen (geringer) bzw. 4×3 = 12 Sätzen (erhöht) erreicht wird. */
+const TRAIN_VOLS = [[2 / 3, "geringer", 6, "2×3"], [1, "normal", 9, "3×3"], [4 / 3, "erhöht", 12, "4×3"]];
+const volIndex = v => TRAIN_VOLS.reduce((bi, o, i) => Math.abs(o[0] - (v || 1)) < Math.abs(TRAIN_VOLS[bi][0] - (v || 1)) ? i : bi, 1);
+const volOptions = v => TRAIN_VOLS.map(([f, l, s, d], i) => `<option value="${f}" ${i === volIndex(v) ? "selected" : ""}>${l} · Referenz ${s} Sätze (${d})</option>`).join("");
+/* Erläuterung: Referenz = Sätze pro Woche für den Reiz, den ein normaler Muskel mit 3×3 bekommt */
+function volExplainHtml(preset) {
+  const p = TRAIN_PRESETS[preset] || TRAIN_PRESETS.A, g = trainShare(3 * sessionValue(3, p.w), p.sat), L = Math.round((S.basis?.target ?? 40) + (100 - (S.basis?.target ?? 40)) * g);
+  return `Volumenbedarf: Referenz ist die Zahl harter Sätze pro Woche, mit der ein Muskel ${pct(g)} Reiz erreicht (auf Dauer Level ${L}). Normal: 9 Sätze (3×3). Geringer: 6 Sätze (2×3), z. B. Bizeps, der laut Studien eher weniger Volumen braucht. Erhöht: 12 Sätze (4×3), z. B. Waden.`;
+}
 const WEEKS_PER_MONTH = MONTH_DAYS / 7;
 const isTrainNode = n => !!(n && n.train && isXpLeafId(n.id));
 const isTrainLink = l => l.sf > 0 && isTrainNode(S.nodes[l.node]);
@@ -115,8 +124,8 @@ function trainExampleHtml(n) {
 function updateTrainHint() {
   const el = $("#ne-train-hint"); if (!el) return;
   if (!$("#ne-train")?.checked) { el.textContent = "Aus: Verknüpfte Aufgaben geben feste XP pro Einheit."; return; }
-  const pseudo = { id: "_", train: { preset: $("#ne-tpre").value, vol: parseNum($("#ne-tvol").value) || 1 }, decay: sheetCtx?.id ? S.nodes[sheetCtx.id]?.decay : null };
-  el.innerHTML = `Harte Sätze pro Woche (Einheiten × Sätze), auf Dauer: ${trainExampleHtml(pseudo)}`;
+  const pseudo = { id: "_", train: { preset: $("#ne-tpre").value, vol: +$("#ne-tvol").value || 1 }, decay: sheetCtx?.id ? S.nodes[sheetCtx.id]?.decay : null };
+  el.innerHTML = `Harte Sätze pro Woche (Einheiten × Sätze), auf Dauer: ${trainExampleHtml(pseudo)}<br>${volExplainHtml(pseudo.train.preset)}`;
 }
 
 /* ===== Einrichtungs-Assistent: Trainingsreiz für Muskel-Skills ===== */
@@ -136,20 +145,21 @@ function suggestSf(t, l, skillIds) {
   const max = Math.max(...(t.links || []).filter(x => skillIds.includes(x.node)).map(share));
   return share(l) >= max ? "1" : "0.5";
 }
-const suggestVol = n => /wade/i.test(n.name) ? 1.33 : 1;
+const suggestVol = n => /wade/i.test(n.name) ? 4 / 3 : /bizeps/i.test(n.name) ? 2 / 3 : 1;
 function openTrainSetup() {
   const { ids, bas } = trainCandidates();
   let h = `${sheetHead("Trainingsreiz", "Einrichten")}
   <form data-form="trainsetup" style="display:grid;gap:16px">
     <p class="small muted" style="margin:0">Nur harte Sätze zählen. Pro Tag bringt der erste Satz am meisten, jeder weitere weniger; pro Woche flacht der Nutzen ab. Grundlagen (Schlaf, Ernährung) bleiben feste XP und halten den Skill bei Level ${S.basis?.target ?? 40}.</p>
-    <div class="field"><label for="ts-pre">Modell für alle gewählten Skills</label><select class="input" id="ts-pre">${Object.entries(TRAIN_PRESETS).map(([k, p]) => `<option value="${k}">${k}: ${esc(p.label)}</option>`).join("")}</select></div>`;
+    <div class="field"><label for="ts-pre">Modell für alle gewählten Skills</label><select class="input" id="ts-pre">${Object.entries(TRAIN_PRESETS).map(([k, p]) => `<option value="${k}">${k}: ${esc(p.label)}</option>`).join("")}</select></div>
+    <p class="small muted" style="margin:0" id="ts-volhint">${volExplainHtml("A")}</p>`;
   if (!ids.length) h += `<p class="small muted">Keine passenden Skills gefunden. Aktiviere den Trainingsreiz einzeln im Skill-Editor.</p>`;
   const pre = nid => S.nodes[nid].train ? 2 : (S.basis?.skills || []).includes(nid) ? 1 : 0;   // gewählte zuerst
   for (const nid of ids.sort((a, b) => pre(b) - pre(a) || S.nodes[a].name.localeCompare(S.nodes[b].name))) {
     const n = S.nodes[nid], vol = n.train?.vol || suggestVol(n), on = n.train ? true : (S.basis?.skills || []).includes(nid);
     const rows = Object.values(S.tasks).filter(t => !bas.has(t.id)).flatMap(t => (t.links || []).filter(l => l.node === nid).map(l => [t, l]));
     h += `<section class="tsblock" style="display:grid;gap:4px"><label class="rsrow skill" style="border-top:0"><span class="nm" style="display:flex;gap:10px;align-items:center"><input type="checkbox" data-ts="on" data-id="${esc(nid)}" ${on ? "checked" : ""}><span><b>${esc(n.name)}</b><span class="small muted">${rows.length} Übungen · ${(S.basis?.skills || []).includes(nid) ? "Grundlagen kalibriert" : "Grundlagen nicht kalibriert"}</span></span></span></label>
-      <div class="field"><label>Volumenbedarf</label><select class="input" data-ts="vol" data-id="${esc(nid)}">${TRAIN_VOLS.map(([v, l]) => `<option value="${v}" ${Math.abs(vol - v) < 0.01 ? "selected" : ""}>${l}</option>`).join("")}</select></div>`;
+      <div class="field"><label>Volumenbedarf</label><select class="input" data-ts="vol" data-id="${esc(nid)}">${volOptions(vol)}</select></div>`;
     for (const [t, l] of rows) {
       const v = suggestSf(t, l, ids);
       h += `<div class="rsrow tsrow"><span class="nm"><b>${esc(t.name)}</b><span class="small muted">${esc(t.unit || "")}${l.xp ? ` · bisher ${fmtAmt(l.xp)} XP pro ${esc(t.unit || "Einheit")}` : ""}</span></span>
@@ -165,7 +175,7 @@ function saveTrainSetup() {
   const pre = $("#ts-pre").value; let on = 0; const changed = new Set(), tasks = new Set();
   document.querySelectorAll('[data-ts="on"]').forEach(cb => {
     const n = S.nodes[cb.dataset.id]; if (!n) return;
-    const vol = parseNum(document.querySelector(`[data-ts="vol"][data-id="${cb.dataset.id}"]`)?.value) || 1;
+    const vol = +document.querySelector(`[data-ts="vol"][data-id="${cb.dataset.id}"]`)?.value || 1;
     if (cb.checked) { n.train = { preset: pre, vol }; on++; } else delete n.train;
     changed.add(n.id);
   });

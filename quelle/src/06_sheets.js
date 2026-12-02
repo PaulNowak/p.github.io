@@ -95,7 +95,7 @@ function openNodeEditor(id, draft) {
         <div class="field"><label for="ne-dm">Bezogen auf</label><select class="input" id="ne-dm"><option value="abs" ${n.decay?.mode !== "rel" ? "selected" : ""}>Level 100 (fest)</option><option value="rel" ${n.decay?.mode === "rel" ? "selected" : ""}>aktuellen Stand</option></select></div></div>
         <label class="switch"><span><b>Trainingsreiz (harte Sätze)</b><br><span class="small muted">Satz-Aufgaben zählen mit abnehmendem Grenznutzen pro Tag und Woche statt fester XP.</span></span><input type="checkbox" id="ne-train" ${n.train ? "checked" : ""}></label>
         <div class="grid2"><div class="field"><label for="ne-tpre">Modell</label><select class="input" id="ne-tpre">${Object.entries(TRAIN_PRESETS).map(([k, p]) => `<option value="${k}" ${(n.train?.preset || "A") === k ? "selected" : ""}>${k}: ${k === "A" ? "steil" : "Studien"}</option>`).join("")}</select></div>
-        <div class="field"><label for="ne-tvol">Volumenbedarf</label><select class="input" id="ne-tvol">${TRAIN_VOLS.map(([v, l]) => `<option value="${v}" ${Math.abs((n.train?.vol || 1) - v) < 0.01 ? "selected" : ""}>${l}</option>`).join("")}</select></div></div>
+        <div class="field"><label for="ne-tvol">Volumenbedarf</label><select class="input" id="ne-tvol">${volOptions(n.train?.vol)}</select></div></div>
         <div class="hint small muted" id="ne-train-hint"></div>
       </div>
       <div id="ne-k-wert" ${kind === "wert" ? "" : "hidden"} style="display:grid;gap:12px">
@@ -137,7 +137,7 @@ function saveNodeForm() {
       if (isFinite(lv) && (!old || Math.abs(levelForXp(old.xp || 0) - lv) > 0.05)) data.xp = xpForLevel(lv);
       data.week = wk > 0 ? wk : 0;
       data.decay = dr > 0 ? { rate: dr / 100, mode: get("ne-dm").value } : null;
-      data.train = get("ne-train")?.checked ? { preset: get("ne-tpre").value, vol: parseNum(get("ne-tvol").value) || 1 } : null;
+      data.train = get("ne-train")?.checked ? { preset: get("ne-tpre").value, vol: +get("ne-tvol").value || 1 } : null;
     } else if (kind === "wert") {
       const cur = parseNum(get("ne-cur").value), ref = parseNum(get("ne-ref").value), goal = parseNum(get("ne-goal").value);
       if (!isFinite(ref) || !isFinite(goal) || ref === goal) { toast("Referenz und Ziel müssen Zahlen sein und sich unterscheiden."); return; }
