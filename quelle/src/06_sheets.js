@@ -49,7 +49,8 @@ function updateLogPreview() {
   const el = $("#log-preview"); if (!el || !sheetCtx) return;
   const t = S.tasks[sheetCtx.id], a = parseNum($("#log-amt").value);
   if (!(a > 0)) { el.innerHTML = `<div class="muted">Gib eine Menge größer als 0 ein.</div>`; return; }
-  const rows = t.links.filter(l => S.nodes[l.node] && isXpLeaf(S.nodes[l.node])).map(l => [S.nodes[l.node].name, a * l.xp]).sort((x, y) => y[1] - x[1]);
+  const rows = t.links.filter(l => S.nodes[l.node] && isXpLeaf(S.nodes[l.node]) && linkXpPerUnit(l)).map(l => [S.nodes[l.node].name, a * linkXpPerUnit(l)])
+    .concat(trainPreview(t, a).map(([nid, g]) => [S.nodes[nid].name + " (Satz)", g])).sort((x, y) => y[1] - x[1]);
   const qs = []; for (const n of Object.values(S.nodes)) if (n.kind === "quest") (n.reqs || []).forEach(r => { if (r.task === t.id) qs.push(n.name); });
   const total = rows.reduce((s, r) => s + r[1], 0);
   el.innerHTML = rows.length || qs.length ? `<div><b>Belohnung</b><b class="xpchip num">+${fmt(total)} XP</b></div>${rows.slice(0, 8).map(r => `<div><span>${esc(r[0])}</span><span class="num">+${fmt(r[1])}</span></div>`).join("")}${rows.length > 8 ? `<div class="muted">und ${rows.length - 8} weitere Skills</div>` : ""}${qs.map(q => `<div><span>Quest: ${esc(q)}</span><span class="num">+${fmtAmt(a)}</span></div>`).join("")}`
@@ -92,6 +93,10 @@ function openNodeEditor(id, draft) {
         <div class="field"><label for="ne-week">Wochenziel XP</label><input class="input num" id="ne-week" inputmode="decimal" value="${n.week ? esc(fmtAmt(n.week)) : ""}" placeholder="optional"></div></div>
         <div class="grid2"><div class="field"><label for="ne-dr">Verfall % pro Monat</label><input class="input num" id="ne-dr" inputmode="decimal" value="${n.decay?.rate ? esc(fmtAmt(n.decay.rate * 100)) : ""}" placeholder="0"></div>
         <div class="field"><label for="ne-dm">Bezogen auf</label><select class="input" id="ne-dm"><option value="abs" ${n.decay?.mode !== "rel" ? "selected" : ""}>Level 100 (fest)</option><option value="rel" ${n.decay?.mode === "rel" ? "selected" : ""}>aktuellen Stand</option></select></div></div>
+        <label class="switch"><span><b>Trainingsreiz (harte Sätze)</b><br><span class="small muted">Satz-Aufgaben zählen mit abnehmendem Grenznutzen pro Tag und Woche statt fester XP.</span></span><input type="checkbox" id="ne-train" ${n.train ? "checked" : ""}></label>
+        <div class="grid2"><div class="field"><label for="ne-tpre">Modell</label><select class="input" id="ne-tpre">${Object.entries(TRAIN_PRESETS).map(([k, p]) => `<option value="${k}" ${(n.train?.preset || "A") === k ? "selected" : ""}>${k}: ${k === "A" ? "steil" : "Studien"}</option>`).join("")}</select></div>
+        <div class="field"><label for="ne-tvol">Volumenbedarf</label><select class="input" id="ne-tvol">${TRAIN_VOLS.map(([v, l]) => `<option value="${v}" ${Math.abs((n.train?.vol || 1) - v) < 0.01 ? "selected" : ""}>${l}</option>`).join("")}</select></div></div>
+        <div class="hint small muted" id="ne-train-hint"></div>
       </div>
       <div id="ne-k-wert" ${kind === "wert" ? "" : "hidden"} style="display:grid;gap:12px">
         <div class="grid2"><div class="field"><label for="ne-cur">Aktueller Wert</label><input class="input num" id="ne-cur" inputmode="decimal" value="${n.cur != null ? esc(fmtAmt(n.cur)) : ""}"></div>
@@ -111,6 +116,7 @@ function openNodeEditor(id, draft) {
   } else h += `<div class="small muted">Das Level ergibt sich aus ${i.children.length} Teil-Eigenschaften und ihrer Gewichtung.</div>`;
   h += `<div class="btnrow"><button class="btn primary" type="submit" style="flex:1">${isNew ? "Anlegen" : "Speichern"}</button>${isNew ? "" : `<button class="btn danger" type="button" data-act="delnode" data-id="${esc(id)}">Löschen</button>`}</div></form>`;
   openSheet(h, { kind: "node", id, draft: isNew ? n : null });
+  updateTrainHint();
 }
 const taskOptions = sel => Object.values(S.tasks).sort((a, b) => a.name.localeCompare(b.name)).map(t => `<option value="${esc(t.id)}"${t.id === sel ? " selected" : ""}>${esc(t.name)}${t.unit ? ` (${esc(t.unit)})` : ""}</option>`).join("");
 const reqRow = r => `<div class="linkrow" data-req><select class="input" aria-label="Aufgabe">${taskOptions(r.task)}</select><input class="input num" inputmode="decimal" aria-label="Zielmenge" placeholder="Ziel" value="${r.target != null ? esc(fmtAmt(r.target)) : ""}"><input class="input num" inputmode="decimal" aria-label="Schon erledigt" placeholder="erledigt" value="${esc(fmtAmt(r.done || 0))}"><button type="button" class="x" data-act="rmrow" aria-label="Entfernen">×</button></div>`;
@@ -131,6 +137,7 @@ function saveNodeForm() {
       if (isFinite(lv) && (!old || Math.abs(levelForXp(old.xp || 0) - lv) > 0.05)) data.xp = xpForLevel(lv);
       data.week = wk > 0 ? wk : 0;
       data.decay = dr > 0 ? { rate: dr / 100, mode: get("ne-dm").value } : null;
+      data.train = get("ne-train")?.checked ? { preset: get("ne-tpre").value, vol: parseNum(get("ne-tvol").value) || 1 } : null;
     } else if (kind === "wert") {
       const cur = parseNum(get("ne-cur").value), ref = parseNum(get("ne-ref").value), goal = parseNum(get("ne-goal").value);
       if (!isFinite(ref) || !isFinite(goal) || ref === goal) { toast("Referenz und Ziel müssen Zahlen sein und sich unterscheiden."); return; }
@@ -149,9 +156,11 @@ function saveNodeForm() {
   if (id) {
     const n = S.nodes[id];
     if (n.parent !== parent) { const sib = model().kids[parent] || []; n.order = sib.length ? Math.max(...sib.map(s => s.order || 0)) + 1 : 0; }
-    Object.assign(n, data); if (data.decay === null) delete n.decay;
+    const trainBefore = JSON.stringify([n.train || null, n.decay || null]);
+    Object.assign(n, data); if (data.decay === null) delete n.decay; if (data.train === null) delete n.train;
+    if (trainBefore !== JSON.stringify([n.train || null, n.decay || null])) resyncTrainNode(id);   // Trainings-XP der bisherigen Wochen anpassen
     saveState();
-  } else { if (data.decay === null) delete data.decay; id = addNode(parent, data).id; }
+  } else { if (data.decay === null) delete data.decay; if (data.train === null) delete data.train; id = addNode(parent, data).id; }
   closeSheet();
   if (UI.tab === "held" && ctx.id == null) {
     const top = UI.stack[UI.stack.length - 1];
@@ -188,9 +197,12 @@ function openTaskEditor(id, preNode) {
   openSheet(h, { kind: "task", id });
   updateLinkHint();
 }
-const linkRow = l => `<div class="linkrow" data-link${l.xp && l.units ? ` data-xp="${l.xp}" data-units="${l.units}" data-node="${esc(l.node)}"` : ""}><select class="input" aria-label="Skill">${nodeOptions(l.node, n => isXpLeaf(n) || (model().kids[n.id] || []).length)}</select><input class="input num" inputmode="decimal" aria-label="Anteil in Prozent" placeholder="%" value="${l.xp && l.units ? esc(fmtAmt(l.xp * l.units / MAX_XP * 100)) : ""}"><input class="input num" inputmode="decimal" aria-label="Einheiten bis voll" placeholder="Einheiten" value="${l.units ? esc(fmtAmt(l.units)) : ""}"><button type="button" class="x" data-act="rmrow" aria-label="Entfernen">×</button></div>`;
+const linkRow = l => isTrainNode(S.nodes[l.node]) && !l.fixed && !(l.xp > 0 && !(l.sf > 0)) ? trainLinkRow(l) : `<div class="linkrow" data-link${l.xp && l.units ? ` data-xp="${l.xp}" data-units="${l.units}" data-node="${esc(l.node)}"` : ""}><select class="input" aria-label="Skill">${nodeOptions(l.node, n => isXpLeaf(n) || (model().kids[n.id] || []).length)}</select><input class="input num" inputmode="decimal" aria-label="Anteil in Prozent" placeholder="%" value="${l.xp && l.units ? esc(fmtAmt(l.xp * l.units / MAX_XP * 100)) : ""}"><input class="input num" inputmode="decimal" aria-label="Einheiten bis voll" placeholder="Einheiten" value="${l.units ? esc(fmtAmt(l.units)) : ""}"><button type="button" class="x" data-act="rmrow" aria-label="Entfernen">×</button></div>`;
+const trainLinkRow = l => `<div class="linkrow train" data-link data-train${l.xp && l.units ? ` data-xp="${l.xp}" data-units="${l.units}"` : ""}><select class="input" aria-label="Skill">${nodeOptions(l.node, n => isXpLeaf(n) || (model().kids[n.id] || []).length)}</select><select class="input" aria-label="Satzfaktor" style="grid-column:span 2">${[["1", "zählt als 1 Satz"], ["0.5", "zählt als ½ Satz"], ["fix", "feste XP pro Einheit"]].map(([v, t]) => `<option value="${v}" ${String(l.sf > 0 ? l.sf : 1) === v ? "selected" : ""}>${t}</option>`).join("")}</select><button type="button" class="x" data-act="rmrow" aria-label="Entfernen">×</button></div>`;
 function readLinks() {
-  return [...document.querySelectorAll("#te-links [data-link]")].map(r => { const [s, p, u] = r.querySelectorAll("select,input"); const share = parseNum(p.value) / 100, units = parseNum(u.value);
+  return [...document.querySelectorAll("#te-links [data-link]")].map(r => { if (r.dataset.train != null) { const [s, f] = r.querySelectorAll("select"); const keep = r.dataset.xp ? { xp: +r.dataset.xp, units: +r.dataset.units } : {};   // feste Werte bleiben gespeichert, falls „feste XP“ später wieder gewählt wird
+      return f.value === "fix" ? { node: s.value, xp: keep.xp || 0, units: keep.units || 0 } : Object.assign({ node: s.value, sf: +f.value }, keep); }
+    const [s, p, u] = r.querySelectorAll("select,input"); const share = parseNum(p.value) / 100, units = parseNum(u.value);
     // Unveränderte Zeile: exakte gespeicherte Werte behalten (die Anzeige ist gerundet)
     if (r.dataset.xp && s.value === r.dataset.node && p.value === p.defaultValue && u.value === u.defaultValue) return { node: s.value, xp: +r.dataset.xp, units: +r.dataset.units };
     return { node: s.value, xp: share > 0 && units > 0 ? Math.round(share * MAX_XP / units * 100) / 100 : 0, units: units > 0 ? units : 0 }; });
@@ -200,7 +212,7 @@ function updateLinkHint() {
   const ls = readLinks(); const unit = ($("#te-unit")?.value || "Einheit").trim();
   const bad = ls.filter(l => S.nodes[l.node] && !isXpLeaf(S.nodes[l.node])).length;
   updateRebaseHint();
-  el.innerHTML = ls.length ? ls.map(l => `${esc(S.nodes[l.node]?.name || "?")}: <b class="num">${fmtAmt(l.xp)} XP</b> pro ${esc(unit)}`).join(" · ") + (bad ? `<br><span style="color:var(--warn)">Gruppen sammeln keine XP direkt. Wähle einen Skill ohne Unterpunkte.</span>` : "") : "Noch kein Skill verknüpft.";
+  el.innerHTML = ls.length ? ls.map(l => l.sf > 0 ? `${esc(S.nodes[l.node]?.name || "?")}: <b class="num">${l.sf === 1 ? "1 Satz" : fmtAmt(l.sf) + " Satz"}</b> pro ${esc(unit)} (Trainingsreiz)` : `${esc(S.nodes[l.node]?.name || "?")}: <b class="num">${fmtAmt(l.xp)} XP</b> pro ${esc(unit)}`).join(" · ") + (bad ? `<br><span style="color:var(--warn)">Gruppen sammeln keine XP direkt. Wähle einen Skill ohne Unterpunkte.</span>` : "") : "Noch kein Skill verknüpft.";
 }
 function saveTaskForm() {
   const ctx = sheetCtx, g = id => $("#" + id);
@@ -208,12 +220,15 @@ function saveTaskForm() {
   let tag = g("te-tag").value;
   if (tag === "__new") { const nt = g("te-newtag").value.trim(); if (!nt) { toast("Bitte gib einen Namen für die neue Kategorie ein."); return; } tag = "k" + uid(); S.tags[tag] = nt; }
   const step = parseNum(g("te-step").value), limit = parseNum(g("te-limit").value), count = parseNum(g("te-count").value);
-  const data = { name, tag, unit: g("te-unit").value.trim(), step: step > 0 ? step : 1, limit: limit > 0 ? limit : null, count: count >= 0 ? count : 0, prio: g("te-prio").checked, desc: g("te-desc").value.trim(), links: readLinks().filter(l => l.node && l.xp > 0), daily: readDaily(step > 0 ? step : 1) };
+  const data = { name, tag, unit: g("te-unit").value.trim(), step: step > 0 ? step : 1, limit: limit > 0 ? limit : null, count: count >= 0 ? count : 0, prio: g("te-prio").checked, desc: g("te-desc").value.trim(), links: readLinks().filter(l => l.node && (l.xp > 0 || l.sf > 0)), daily: readDaily(step > 0 ? step : 1) };
   data.synced = true;   // Skill-XP spiegeln die aktuellen Verknüpfungen (für den Abgleich mit Startdaten)
   const delta = ctx.id && $("#te-rebase")?.checked ? rebaseDelta(ctx.id, S.tasks[ctx.id].links, S.tasks[ctx.id].count, data.links, data.count) : null;
-  if (ctx.id) Object.assign(S.tasks[ctx.id], data);
-  if (delta) applyRebase(ctx.id, delta);
-  else { const id = uid(); S.tasks[id] = Object.assign({ id, order: Object.keys(S.tasks).length }, data); }
+  if (ctx.id) {
+    const oldTrain = S.tasks[ctx.id].links.filter(l => l.sf > 0).map(l => l.node);
+    Object.assign(S.tasks[ctx.id], data);
+    if (delta) applyRebase(ctx.id, delta);
+    resyncTrainTask(ctx.id, oldTrain);
+  } else { const id = uid(); S.tasks[id] = Object.assign({ id, order: Object.keys(S.tasks).length }, data); }
   syncBonuses(Date.now());
   saveState(); closeSheet(); render(); toast("Gespeichert");
 }

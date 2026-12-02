@@ -59,10 +59,12 @@ function logTask(taskId, amount, time, his) {
   if (his) e.his = true;
   const mk = monthKey(time);
   (LOGS[mk] = LOGS[mk] || []).push(e);
+  const tn = (t.links || []).filter(l => l.sf > 0).map(l => l.node);
+  if (tn.length) resyncTrain(tn, [time]);   // Trainingsreiz: XP dieses Satzes und der Woche neu
   const bonus = isDaily(t) ? syncBonuses(time) : [];
   saveState(); saveLog(mk);
   const ups = detectLevelUps(before);
-  return { entry: e, xp: x.reduce((s, v) => s + v[1], 0), ups, bonus };
+  return { entry: e, xp: sumX(e.x), ups, bonus };
 }
 
 function setValue(nodeId, value, time) {
@@ -90,7 +92,7 @@ function updateEntry(id, newT, his) {
     } else if (his) e.his = true; else delete e.his;
     e.t = newT;
     if (nk !== mk) { LOGS[mk].splice(i, 1); (LOGS[nk] = LOGS[nk] || []).push(e); }
-    if (e.k === "task") { syncBonuses(oldT); syncBonuses(newT); }
+    if (e.k === "task") { const tn = [...(e.tx || []).map(p => p[0]), ...(S.tasks[e.task]?.links || []).filter(l => l.sf > 0).map(l => l.node)]; if (tn.length) resyncTrain(tn, [oldT, newT]); syncBonuses(oldT); syncBonuses(newT); }
     saveState(); saveLog(mk); saveLog(nk);
     return true;
   }
@@ -111,6 +113,7 @@ function undoEntry(id) {
       if (n) { n.cur = e.from; if (n.hist && n.hist.length && n.hist[n.hist.length - 1][0] === e.t) n.hist.pop(); }
     } else if (e.k === "bonus") revertXp(e);
     LOGS[mk].splice(i, 1);
+    if (e.k === "task") { const tn = [...(e.tx || []).map(p => p[0]), ...(S.tasks[e.task]?.links || []).filter(l => l.sf > 0).map(l => l.node)]; if (tn.length) resyncTrain(tn, [e.t]); }
     if (e.k === "task") syncBonuses(e.t);   // Bonus zurücknehmen, wenn das Tagesziel nicht mehr erreicht ist
     saveState(); saveLog(mk);
     return true;

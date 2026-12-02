@@ -23,6 +23,8 @@ function openSettings(panel) {
   <div data-panel="game" style="display:grid;gap:14px" ${panel === "game" ? "" : "hidden"}>
     <label class="switch"><span><b>Gewichte automatisch normieren</b><br><span class="small muted">Gewichte werden je Ebene auf 100 % umgerechnet. Aus: Level = Summe aus Level × Gewicht % wie in der Tabelle.</span></span><input type="checkbox" id="st-norm" ${st.normalize !== false ? "checked" : ""}></label>
     <label class="switch"><span><b>Verfall aktiv</b><br><span class="small muted">Skills mit Verfall verlieren täglich anteilig XP.</span></span><input type="checkbox" id="st-decay" ${st.decay !== false ? "checked" : ""}></label>
+    <div style="display:grid;gap:8px"><h3>Trainingsreiz</h3><p class="small muted" style="margin:0">Harte Sätze mit abnehmendem Grenznutzen pro Tag und Woche für deine Muskel-Skills.</p>
+      <button type="button" class="btn" data-act="trainsetup">Trainingsreiz einrichten</button></div>
     <div style="display:grid;gap:8px"><h3>Ränge & Klassen</h3>
       <div class="small" style="display:grid;grid-template-columns:auto 1fr;gap:2px 12px">${S.ranks.map(r => `<span class="num muted">ab ${r[0]}</span><span${rankFor(L) === r ? ' style="font-weight:800;color:var(--gold)"' : ""}>${esc(r[1])}</span>`).join("")}</div>
       <h3 style="margin-top:6px">Klassen</h3><p class="small muted" style="margin:0">Bewertung für Attribute, Talente, Skills und den Charakter.</p>
@@ -172,6 +174,7 @@ document.addEventListener("click", e => {
     case "resetui": delete S.settings.accent; delete S.settings.textColor; delete S.settings.bars; delete S.settings.lvcolor; applyTheme(); saveState(); refreshUiPanel(); break;
     case "export": exportBackup(); break;
     case "restart": openRestart(); break;
+    case "trainsetup": openTrainSetup(); break;
     case "reloadapp": location.reload(); break;
     case "checkupdate": checkUpdate(true); break;
     case "wipe": if (!armed(b, "Wirklich alles löschen? Nochmal tippen.")) return; for (const k of store.keys()) if (k.startsWith("grind.")) store.del(k); S = null; LOGS = {}; AVATAR = null; closeSheet(); render(); break;
@@ -184,6 +187,7 @@ document.addEventListener("submit", e => {
   if (k === "log") { const a = parseNum($("#log-amt").value), tv = $("#log-time").value; const t = tv ? new Date(tv).getTime() : Date.now(); if (!(a > 0)) { toast("Bitte gib eine Menge größer als 0 ein."); return; } const res = logTask(sheetCtx.id, a, Math.min(t, Date.now()), $("#log-his")?.checked); closeSheet(); afterLog(res); }
   else if (k === "value") { const v = parseNum($("#val-" + f.dataset.id).value); if (!isFinite(v)) { toast("Bitte gib eine Zahl ein."); return; } afterLog(setValue(f.dataset.id, v)); }
   else if (k === "restart") saveRestartForm();
+  else if (k === "trainsetup") saveTrainSetup();
   else if (k === "entry") { const tv = $("#en-time").value, t = tv ? new Date(tv).getTime() : NaN; if (!isFinite(t)) { toast("Bitte gib ein Datum ein."); return; } updateEntry(sheetCtx.id, t, $("#en-his")?.checked); closeSheet(); render(); toast("Eintrag geändert"); }
   else if (k === "node") saveNodeForm();
   else if (k === "task") saveTaskForm();
@@ -205,7 +209,13 @@ document.addEventListener("change", e => {
   else if (t.id === "avatar-file" && t.files[0]) { readAvatar(t.files[0]); t.value = ""; }
   else if (t.id === "st-repair" && t.files[0]) { const fr = new FileReader(); fr.onload = () => { let r = null; try { r = repairFromSeed(JSON.parse(fr.result)); } catch (x) {} closeSheet(); render(); toast(!r ? "Diese Datei passt nicht. Bitte „grind-startdaten.json“ wählen." : r.links + r.fields + r.rebased ? [r.links + r.fields ? `Repariert: ${r.links} Verknüpfungen, ${r.fields} Werte${r.xp > 0 ? `, ${fmt(r.xp)} XP korrigiert` : ""}.` : "", r.rebased ? `Neu bewertet: ${r.rebased} ${r.rebased === 1 ? "Aufgabe" : "Aufgaben"} (${r.rebaseText}).` : ""].filter(Boolean).join("<br>") : "Alles in Ordnung, nichts zu ändern."); }; fr.readAsText(t.files[0]); t.value = ""; }
   else if ((t.id === "ob-file" || t.id === "st-file") && t.files[0]) { importFile(t.files[0]); t.value = ""; }
-  else if (t.closest && t.closest("#te-links")) updateLinkHint();
+  else if (t.closest && t.closest("#te-links")) {
+    const row = t.closest("[data-link]"), sels = row ? row.querySelectorAll("select") : [];
+    if (row && t === sels[0] && isTrainNode(S.nodes[t.value]) !== (row.dataset.train != null)) row.outerHTML = linkRow({ node: t.value, sf: 1, xp: 0, units: 0 });
+    else if (row && row.dataset.train != null && t === sels[1] && t.value === "fix") row.outerHTML = linkRow({ node: sels[0].value, xp: +row.dataset.xp || 0, units: +row.dataset.units || 0, fixed: true });
+    updateLinkHint();
+  }
+  else if (t.id === "ne-train" || t.id === "ne-tpre" || t.id === "ne-tvol") updateTrainHint();
   else if (t.id === "te-tag") $("#te-newtag").closest(".field").style.opacity = t.value === "__new" ? "1" : ".6";
 });
 document.addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && e.target.matches && e.target.matches("[role=button][data-act]")) { e.preventDefault(); e.target.click(); return; } if (e.key === "Escape") { if ($("#levelup")) $("#levelup").remove(); else closeSheet(); } });

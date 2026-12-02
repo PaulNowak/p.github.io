@@ -138,6 +138,7 @@ function saveRestartForm() {
   document.querySelectorAll('[data-rs="bskill"]').forEach(cb => {
     if (!cb.checked || !inflow[cb.dataset.id]) return;
     const n = S.nodes[cb.dataset.id]; n.decay = { rate: Math.round(basisRate(inflow[n.id], target) * 10000) / 10000, mode: "rel" }; skills.push(n.id); dec++;
+    if (n.train) resyncTrainNode(n.id);   // Trainings-XP hängen am Verfall
   });
   document.querySelectorAll('[data-rs="btask"]').forEach(cb => { const t = S.tasks[cb.dataset.id]; if (t) t.basis = cb.checked; });
   S.basis = { target, perDay: sel, skills };

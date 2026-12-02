@@ -5,7 +5,7 @@
    Verlaufseinträge werden auf die neuen Werte umgeschrieben, damit „Rückgängig“ danach stimmt. */
 const isXpLeafId = nid => { const n = S.nodes[nid]; return !!n && !(model().kids[nid] || []).length && (n.kind || "xp") === "xp"; };
 const taskEntries = taskId => { const out = []; for (const k in LOGS) for (const e of LOGS[k]) if (e.k === "task" && e.task === taskId) out.push(e); return out; };
-const xpByNode = links => { const m = {}; for (const l of links || []) if (l.node) m[l.node] = (m[l.node] || 0) + (+l.xp || 0); return m; };
+const xpByNode = links => { const m = {}; for (const l of links || []) if (l.node && !(l.sf > 0)) m[l.node] = (m[l.node] || 0) + (+l.xp || 0); return m; };   // ohne Satzfaktor-Verknüpfungen
 
 /* XP-Änderung je Skill, wenn eine Aufgabe von (alte Links, alte Menge) auf (neue Links, neue Menge) wechselt */
 function rebaseDelta(taskId, oldLinks, oldCount, newLinks, newCount) {
@@ -16,7 +16,7 @@ function rebaseDelta(taskId, oldLinks, oldCount, newLinks, newCount) {
   for (const n in ox) add(n, -oldBase * ox[n]);
   for (const n in nx) add(n, newBase * nx[n]);
   for (const e of ents) {
-    const got = {}; for (const [n, g] of e.x || []) got[n] = (got[n] || 0) + g;
+    const got = {}; for (const [n, g] of e.x || []) got[n] = (got[n] || 0) + g; for (const [n, g] of e.tx || []) got[n] = (got[n] || 0) - g;   // Trainingsanteil nicht neu bewerten
     for (const n of new Set([...Object.keys(got), ...Object.keys(nx)])) add(n, e.a * (nx[n] || 0) - (got[n] || 0));
   }
   for (const n in d) { d[n] = Math.round(d[n] * 100) / 100; if (Math.abs(d[n]) < 0.01) delete d[n]; }
@@ -27,7 +27,9 @@ function applyRebase(taskId, delta) {
   for (const [n, v] of Object.entries(delta)) S.nodes[n].xp = Math.max(0, (S.nodes[n].xp || 0) + v);
   const nx = xpByNode(S.tasks[taskId].links), touched = new Set();
   for (const k in LOGS) for (const e of LOGS[k]) if (e.k === "task" && e.task === taskId) {
-    e.x = Object.entries(nx).filter(([n]) => isXpLeafId(n)).map(([n, x]) => [n, Math.round(e.a * x * 100) / 100]).filter(p => p[1]);
+    const fixed = {}; for (const [n, x] of Object.entries(nx)) if (isXpLeafId(n)) fixed[n] = Math.round(e.a * x * 100) / 100;
+    for (const [n, g] of e.tx || []) fixed[n] = Math.round(((fixed[n] || 0) + g) * 100) / 100;   // Trainingsanteil bleibt
+    e.x = Object.entries(fixed).filter(p => p[1]);
     touched.add(k);
   }
   recalcBonuses(touched);
