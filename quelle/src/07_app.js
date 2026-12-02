@@ -46,6 +46,8 @@ function openSettings(panel) {
       <p class="small muted" style="margin:0" id="st-persist"></p></div>
     <div style="display:grid;gap:8px"><h3>Mit Startdaten abgleichen</h3><p class="small muted" style="margin:0">Wähle deine Datei „grind-startdaten.json“. Die App (1) repariert Werte, die bis Version 1.10 durch den Tausenderpunkt-Fehler um den Faktor 1000 verrutscht sind, und (2) bewertet Aufgaben rückwirkend neu, deren Verteilung oder „Bisher erledigt“ du vor Version 1.12 geändert hast. Jede Aufgabe wird nur einmal abgeglichen.</p>
       <label class="btn" for="st-repair" style="cursor:pointer;text-align:center">Mit Startdaten abgleichen</label><input type="file" id="st-repair" accept="application/json,.json" hidden></div>
+    <div style="display:grid;gap:8px"><h3>Neustart</h3><p class="small muted" style="margin:0">Alle Level auf einer Seite einstellen, Grundlagen (Schlaf, Ernährung) kalibrieren und ab heute neu starten.</p>
+      <button type="button" class="btn" data-act="restart">Neustart-Assistent öffnen</button></div>
     <p class="small muted" style="margin:0">Grind Version ${APP_VERSION} · <button type="button" class="link" data-act="checkupdate">Nach Update suchen</button></p>
     <div style="display:grid;gap:8px"><h3>Zurücksetzen</h3><button type="button" class="btn danger" data-act="wipe">Alle Daten auf diesem Gerät löschen</button></div>
   </div>
@@ -169,6 +171,7 @@ document.addEventListener("click", e => {
     case "barstyle": S.settings.bars = b.dataset.v; applyTheme(); saveState(); refreshUiPanel(); break;
     case "resetui": delete S.settings.accent; delete S.settings.textColor; delete S.settings.bars; delete S.settings.lvcolor; applyTheme(); saveState(); refreshUiPanel(); break;
     case "export": exportBackup(); break;
+    case "restart": openRestart(); break;
     case "reloadapp": location.reload(); break;
     case "checkupdate": checkUpdate(true); break;
     case "wipe": if (!armed(b, "Wirklich alles löschen? Nochmal tippen.")) return; for (const k of store.keys()) if (k.startsWith("grind.")) store.del(k); S = null; LOGS = {}; AVATAR = null; closeSheet(); render(); break;
@@ -180,6 +183,7 @@ document.addEventListener("submit", e => {
   const k = f.dataset.form;
   if (k === "log") { const a = parseNum($("#log-amt").value), tv = $("#log-time").value; const t = tv ? new Date(tv).getTime() : Date.now(); if (!(a > 0)) { toast("Bitte gib eine Menge größer als 0 ein."); return; } const res = logTask(sheetCtx.id, a, Math.min(t, Date.now()), $("#log-his")?.checked); closeSheet(); afterLog(res); }
   else if (k === "value") { const v = parseNum($("#val-" + f.dataset.id).value); if (!isFinite(v)) { toast("Bitte gib eine Zahl ein."); return; } afterLog(setValue(f.dataset.id, v)); }
+  else if (k === "restart") saveRestartForm();
   else if (k === "entry") { const tv = $("#en-time").value, t = tv ? new Date(tv).getTime() : NaN; if (!isFinite(t)) { toast("Bitte gib ein Datum ein."); return; } updateEntry(sheetCtx.id, t, $("#en-his")?.checked); closeSheet(); render(); toast("Eintrag geändert"); }
   else if (k === "node") saveNodeForm();
   else if (k === "task") saveTaskForm();
@@ -191,6 +195,7 @@ document.addEventListener("input", e => {
   else if (e.target.id === "log-amt") updateLogPreview();
   else if (e.target.closest && e.target.closest("#te-links") || e.target.id === "te-unit") updateLinkHint();
   else if (e.target.id === "te-count") updateRebaseHint();
+  else if (e.target.closest && e.target.closest('[data-form="restart"]') && /^(btask|bamt|target)$/.test(e.target.dataset.rs || "")) updateRestartPreview();
 });
 document.addEventListener("change", e => {
   const t = e.target;
