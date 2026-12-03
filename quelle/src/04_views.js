@@ -64,8 +64,8 @@ function viewHome() {
     </div>
     <div class="quote">„${esc(cls[2])}“</div>
   </div>`;
-  const roots = m.roots, radarRoots = roots.filter(r => (+r.weight || 0) > 0);
-  if (radarRoots.length >= 3) h += `<section><div class="sechead"><h2>Profil</h2><span class="small muted">${nextRank(L) && nextRank(L)[0] <= 100 ? `Gestrichelt: Rang ${esc(nextRank(L)[1])} (Level ${nextRank(L)[0]})` : "Verhältnis deiner Attribute"}</span></div><div class="sheetcard radarcard" data-act="toggleprofile" role="button" tabindex="0" aria-expanded="${UI.profileOpen}">${radar(radarRoots, UI.profileOpen)}<div class="radar-more">${UI.profileOpen ? "Weniger anzeigen ▴" : "Tippen für Details ▾"}</div></div>${UI.profileOpen ? insights(radarRoots) : ""}</section>`;
+  const roots = m.roots, radarRoots = roots.filter(r => (m.info[r.id].share || 0) > 0);
+  if (radarRoots.length >= 3) h += `<section><div class="sechead"><h2>Profil</h2><span class="small muted">${nextRank(L) && nextRank(L)[0] <= 100 ? `Gestrichelt: Rang ${esc(nextRank(L)[1])} (Level ${nextRank(L)[0]})` : "Verhältnis deiner Attribute"}</span></div><div class="sheetcard radarcard" data-act="toggleprofile" role="button" tabindex="0" aria-expanded="${UI.profileOpen}">${radar(radarRoots, UI.profileOpen)}<div class="radar-more">${UI.profileOpen ? "Weniger anzeigen ▴" : "Tippen für Details ▾"}</div></div>${UI.profileOpen ? insights(radarRoots) + pillarBox() : ""}</section>`;
   h += `<section><div class="sechead"><h2>Attribute</h2><button class="link" data-act="addnode" data-parent="">+ Attribut</button></div><div class="list">`;
   h += roots.length ? roots.map(r => attrCard(r.id)).join("") : `<div class="empty">Noch keine Attribute. Lege dein erstes an, z. B. „Kraft“ oder „Freiheit“.<br><br><button class="btn primary" data-act="addnode" data-parent="">Attribut anlegen</button></div>`;
   return h + `</div></section>`;
@@ -95,6 +95,15 @@ function radar(sorted, links) {
   return s + `</svg>`;
 }
 
+/* Säulen: feste Anteile aus dem Code, Minimum je Attribut steigt jährlich */
+function pillarBox() {
+  const P = model().pillars; if (!P) return "";
+  const y = new Date().getFullYear(), next = pillarMin(y + 1);
+  const rows = P.list.map(p => `<div style="display:flex;justify-content:space-between;gap:10px"><b>${esc(p.name)} ${fmt1(p.weight)}</b><span class="muted num" style="text-align:right">${p.items.map(it => `${esc(S.nodes[it.id].name)} ${fmt1(it.w)}`).join(" · ")}</span></div>`).join("");
+  const grow = P.list.some(p => p.items.length > 1 && P.min < p.weight / p.items.length);
+  return `<div class="sheetcard small" style="gap:6px;margin-top:10px"><div class="eyebrow">Säulen ${y}</div>${rows}<div class="muted">In jeder Säule bekommt jedes Attribut mindestens ${fmt1(P.min)}, der Rest geht an das stärkste.${grow ? ` Ab 01.01.${y + 1}: mindestens ${fmt1(next)}.` : ""} Die Anteile sind fest und ändern sich nur so.</div></div>`;
+}
+
 /* Motivation unter dem Profil: Stärke, größter Hebel, aktivster Bereich der Woche */
 function insights(roots) {
   const m = model(), L = m.level, nr = nextRank(L);
@@ -114,9 +123,9 @@ function insights(roots) {
 function attrCard(id) {
   const n = S.nodes[id], m = model(), i = m.info[id], L = i.level, via = through(id);
   const kids = (m.kids[via] || []).map(c => c.id);
-  let h = `<div class="attr${(+n.weight || 0) === 0 ? " zero" : ""}" style="--pc:${colorOf(id)}">
+  let h = `<div class="attr${(i.share || 0) === 0 ? " zero" : ""}" style="--pc:${colorOf(id)}">
     <button class="attr-head" data-act="open" data-id="${esc(id)}">${emblem(id)}
-      <span class="main"><span class="eyebrow">${pct(i.share)} Gewicht</span><span class="title">${esc(n.name)}</span></span>
+      <span class="main"><span class="eyebrow">${m.pillars ? (i.pillar ? `${pct(i.share)} · ${esc(i.pillar)}` : "Zählt nicht zum Level") : `${pct(i.share)} Gewicht`}</span><span class="title">${esc(n.name)}</span></span>
       <span class="lvbox"><b class="num"${lvStyle(L)}>${Math.floor(L)}</b>${clsBadge(L)}</span></button>
     ${bar(L / 100, "seg")}`;
   if (kids.length) h += `<div class="subs">${kids.map(c => subRow(c, id)).join("")}</div>`;

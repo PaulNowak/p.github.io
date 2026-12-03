@@ -1,6 +1,6 @@
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "1.18";
+const APP_VERSION = "1.19";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -92,11 +92,48 @@ function model() {
     return i;
   }
   const roots = kids[null] || [];
-  const tw = roots.reduce((s, c) => s + Math.max(0, +c.weight || 0), 0);
+  for (const r of roots) calc(r, 0, []);
+  const pil = pillarWeights(roots, info);
   let L = 0;
-  for (const r of roots) { const ri = calc(r, 0, []); ri.share = norm ? (tw ? Math.max(0, +r.weight || 0) / tw : 0) : (+r.weight || 0) / 100; L += ri.level * ri.share; }
-  CACHE = { kids, info, roots, level: L };
+  if (pil) {
+    for (const r of roots) { const ri = info[r.id], p = pil.byId[r.id]; ri.share = p ? p.w / pil.total : 0; ri.pillar = p ? p.pillar : null; ri.pw = p ? p.w : 0; L += ri.level * ri.share; }
+    roots.sort((a, b) => info[b.id].share - info[a.id].share || (a.order ?? 0) - (b.order ?? 0) || a.name.localeCompare(b.name));
+  } else {
+    const tw = roots.reduce((s, c) => s + Math.max(0, +c.weight || 0), 0);
+    for (const r of roots) { const ri = info[r.id]; ri.share = norm ? (tw ? Math.max(0, +r.weight || 0) / tw : 0) : (+r.weight || 0) / 100; L += ri.level * ri.share; }
+  }
+  CACHE = { kids, info, roots, level: L, pillars: pil };
   return CACHE;
+}
+
+/* ========== Säulen (ab 1.19) ==========
+   Das Charakter-Level kommt aus drei festen Säulen. Die Anteile stehen NUR hier im Code.
+   In einer Säule bekommt jedes Attribut mindestens das Minimum, der Rest geht an das Attribut
+   mit dem höchsten Level. Das Minimum steigt jedes Jahr am 01.01. um 1 (2026: 10, 2027: 11 …),
+   bis die Säule gleich verteilt ist. Attribute außerhalb der Säulen zählen nicht zum Level. */
+const PILLARS = { base: 10, step: 1, from: 2026, list: [
+  { name: "Gesundheit", weight: 30, attrs: [["6bc7c5ac", "Gesundheit"]] },
+  { name: "Körperliche Leistung", weight: 30, attrs: [["8ade31d0", "Kraft"], ["S1", "Ausdauer"]] },
+  { name: "Erfolg", weight: 40, attrs: [["fdd59cf2", "Status"], ["S2", "Freiheit"]] }
+] };
+const pillarMin = (year = new Date().getFullYear()) => PILLARS.base + PILLARS.step * Math.max(0, year - PILLARS.from);
+/* Attribut einer Säule finden: zuerst über die ID, sonst über den Namen */
+function pillarAttr(roots, id, name) {
+  return roots.find(r => r.id === id) || roots.find(r => r.name.trim().toLowerCase() === name.toLowerCase()) || null;
+}
+function pillarWeights(roots, info, year) {
+  const used = new Set(), out = { byId: {}, total: 0, list: [], min: pillarMin(year) };
+  for (const p of PILLARS.list) {
+    const attrs = [];
+    for (const [id, name] of p.attrs) { const r = pillarAttr(roots, id, name); if (r && !used.has(r.id)) { used.add(r.id); attrs.push(r); } }
+    if (!attrs.length) continue;
+    const mn = Math.min(p.weight / attrs.length, out.min);
+    attrs.sort((a, b) => info[b.id].level - info[a.id].level || (a.order ?? 0) - (b.order ?? 0));
+    const items = attrs.map((r, k) => ({ id: r.id, w: k === 0 ? p.weight - (attrs.length - 1) * mn : mn, pillar: p.name }));
+    for (const it of items) out.byId[it.id] = it;
+    out.total += p.weight; out.list.push({ name: p.name, weight: p.weight, items });
+  }
+  return out.list.length ? out : null;
 }
 function questProgress(n) {
   const reqs = n.reqs || []; if (!reqs.length) return 0;

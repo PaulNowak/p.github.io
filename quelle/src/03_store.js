@@ -23,6 +23,13 @@ function migrate() {
   S.tags = S.tags || {}; if (!S.tags.ohne) S.tags.ohne = "Ohne Kategorie";
   S.nodes = S.nodes || {}; S.tasks = S.tasks || {};
   for (const t of Object.values(S.tasks)) { t.links = t.links || []; if (!S.tags[t.tag]) t.tag = "ohne"; }
+  /* Säulen (1.19): Die neue Gewichtung ändert das Charakter-Level. Das ist kein echter Rekord,
+     darum den Rekord einmalig auf den neuen Stand setzen (keine Truhe dafür). */
+  if (S.pillarsV !== 1) {
+    S.pillarsV = 1; touch();
+    if (S.best) { const L = Math.floor(model().level); if (L > (S.best.__char ?? -1)) S.best.__char = L; }
+    touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
+  }
 }
 function saveState() { touch(); saveOk = store.set(KEY_STATE, JSON.stringify(S)) && saveOk; flagSave(); }
 function saveLog(mk) { const arr = LOGS[mk] || []; if (arr.length) saveOk = store.set(KEY_LOG + mk, JSON.stringify(arr)) && saveOk; else store.del(KEY_LOG + mk); touch(); flagSave(); }
