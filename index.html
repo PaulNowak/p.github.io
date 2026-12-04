@@ -349,7 +349,7 @@ textarea.input{min-height:72px;resize:vertical}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "1.42";
+const APP_VERSION = "1.43";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -766,6 +766,8 @@ function migrate() {
   if ((S.rulesV || 0) < 16) { ensureHealthNodes(); S.rulesV = 16; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }
   /* Stufe 17 (1.41): Dailies entfallen, Tagesziele kommen aus Gesundheit. Alte Tagesziele bleiben als t.dailyOld gespeichert. */
   if ((S.rulesV || 0) < 17) { for (const t of Object.values(S.tasks)) if (t.daily) { t.dailyOld = t.daily; delete t.daily; } S.rulesV = 17; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }
+  /* Stufe 18 (1.43): Lymph-Routine allein 6×, Schlaf mit Koffein-Grenze */
+  if ((S.rulesV || 0) < 18) { ensureHealthNodes(); S.rulesV = 18; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }
   if (S.pillarsV !== 1) {
     S.pillarsV = 1; touch();
     if (S.best) { const L = Math.floor(model().level); if (L > (S.best.__char ?? -1)) S.best.__char = L; }
@@ -1900,13 +1902,15 @@ const HEALTH = [
       { name: "Schritte", dose: 8000, unit: "Schritte", find: /schritt/i, make: ["Schritte", "Schritte"] },
       { name: "Trampolin", dose: 10, unit: "min", find: /trampolin|rebound/i, make: ["Trampolin", "min"] },
       { name: "Atmung & Mobility", dose: 20, unit: "min", find: /mobility|dehnen|atem|atmung/i, multi: true, make: ["Atmung & Mobility", "min"] },
-      { name: "Lymph-Routine", dose: 2, unit: "Mal", find: /gua ?sha|trockenb|lymph|selbstmassage/i, multi: true, make: ["Lymph-Routine (Trockenbürsten, Massage)", "Mal"] } ] } },
+      { name: "Lymph-Routine", dose: 6, unit: "Mal", find: /gua ?sha|trockenb|lymph|selbstmassage/i, multi: true, make: ["Lymph-Routine (Trockenbürsten, Massage)", "Mal"] } ] } },
   { id: "ghSchlaf", name: "Schlaf", w: 25, desc: "Genug, regelmäßig und gut vorbereitet schlafen.", items: [
-    { id: "ghSchDau", name: "Schlafdauer", unit: "h/Nacht", agg: "day", ref: 5, goal: 8, curve: "sleep", w: 35, find: /^schlaf(en)?\b(?!enszeit)/i, make: ["Schlafen", "h"] },
+    { id: "ghSchDau", name: "Schlafdauer", unit: "h/Nacht", agg: "day", ref: 5, goal: 8, curve: "sleep", w: 30, find: /^schlaf(en)?\b(?!enszeit)/i, make: ["Schlafen", "h"] },
     /* ab 1.39: Einschlafzeit und Regelmäßigkeit aus der Uhrzeit des Eintrags „Ins Bett“ (Nacht = 12 Uhr bis 12 Uhr) */
-    { id: "ghBettZt", name: "Einschlafzeit", unit: "% (22–23 Uhr = 100)", agg: "bed", ref: 0, goal: 100, curve: "linear", w: 25, find: /ins bett|zu bett|eingeschlafen/i, make: ["Ins Bett", "Mal"], makeId: "ghBettZt" },
-    { id: "ghRegel1", name: "Regelmäßigkeit", unit: "min Streuung", agg: "bedsd", ref: 90, goal: 30, curve: "linear", w: 25, find: /ins bett|zu bett|eingeschlafen/i, make: ["Ins Bett", "Mal"], makeId: "ghBettZt" },
-    { id: "ghLicht1", name: "Licht & Bildschirm", unit: "Tage/Woche", agg: "days", ref: 0, goal: 7, curve: "linear", w: 15, find: /tageslicht|bildschirm/i, multi: true, avgTasks: true, make: ["Tageslicht am Morgen", "Mal"] } ] },
+    { id: "ghBettZt", name: "Einschlafzeit", unit: "% (22–23 Uhr = 100)", agg: "bed", ref: 0, goal: 100, curve: "linear", w: 20, find: /ins bett|zu bett|eingeschlafen/i, make: ["Ins Bett", "Mal"], makeId: "ghBettZt" },
+    { id: "ghRegel1", name: "Regelmäßigkeit", unit: "min Streuung", agg: "bedsd", ref: 90, goal: 30, curve: "linear", w: 20, find: /ins bett|zu bett|eingeschlafen/i, make: ["Ins Bett", "Mal"], makeId: "ghBettZt" },
+    { id: "ghLicht1", name: "Licht & Bildschirm", unit: "Tage/Woche", agg: "days", ref: 0, goal: 7, curve: "linear", w: 15, find: /tageslicht|bildschirm/i, multi: true, avgTasks: true, make: ["Tageslicht am Morgen", "Mal"] },
+    /* ab 1.43: Koffein-Grenze 14 Uhr (≈ 8,8 h vor 22:30–23 Uhr; Gardiner et al., Sleep Med Rev 2023). Eintrag „Koffein“ beim Trinken. */
+    { id: "ghKoffe1", name: "Koffein-Grenze", unit: "% Tage (bis 14 Uhr)", agg: "caf", ref: 0, goal: 100, curve: "linear", w: 15, find: /^(koffein|kaffee|espresso)/i, multi: true, make: ["Koffein", "Mal"] } ] },
   { id: "ghErnaeh", name: "Ernährung", w: 25, desc: "Genug Eiweiß, Ballaststoffe, Pflanzen und Wasser, wenig Junk Food und Alkohol, dazu Vitamine und Zink.", items: [
     { id: "ghEiweis", name: "Eiweiß", unit: "g/Tag", agg: "day", ref: 40, goal: 150, curve: "concave", w: 30, find: /eiwei|protein/i, make: ["Eiweiß", "g"] },
     { id: "ghBallas", name: "Ballaststoffe", unit: "g/Tag", agg: "day", ref: 5, goal: 30, curve: "concave", w: 20, find: /ballast/i, make: ["Ballaststoffe", "g"] },
@@ -1951,6 +1955,7 @@ function healthValue(id, now = Date.now()) {
   const it = healthItem(id), n = S.nodes[id]; if (!it) return null;
   if (it.agg === "train") return trainAvg(now) * 100;
   if (it.agg === "bed" || it.agg === "bedsd") { const b = bedStats(n, now); return it.agg === "bed" ? b.score : b.sd; }
+  if (it.agg === "caf") { const N = healthDays(now); let s = 0; for (let j = 0; j < N; j++) s += cafScore(lastCaf(n, dayStart(now) - j * DAY)); return s / N; }
   const days = healthDays(now, it.window || 28), from = healthFrom(now, days), src = (n && n.src) || [];
   if (it.agg === "dose") { const cov = doseDays(it, n, from, now); let s = 0; for (const d in cov) s += 1 - (1 - cov[d]) * (1 - cov[d]); return s / days * 100; }   // Tagesnutzen: halbe Dosis = 75 %
   if (it.agg === "day" || it.agg === "week") {
@@ -1990,6 +1995,11 @@ function bedStats(n, now) {
   const sd = hs.length >= 3 ? Math.sqrt(hs.reduce((a, h) => a + (h - avg) * (h - avg), 0) / hs.length) * 60 : null;
   return { score, sd, avg, nights: N, logged: hs.length };
 }
+/* Koffein (ab 1.43): Tageswert nach dem letzten Koffein des Tages. Kein Koffein = 100.
+   bis 14 Uhr 100 · 15 Uhr 70 · 16 Uhr 40 · 17 Uhr 15 · ab 18 Uhr 0 */
+const CAF_CURVE = [[14, 100], [15, 70], [16, 40], [17, 15], [18, 0]];
+function cafScore(h) { if (h == null) return 100; const c = CAF_CURVE; if (h <= c[0][0]) return 100; for (let k = 1; k < c.length; k++) if (h <= c[k][0]) return c[k - 1][1] + (c[k][1] - c[k - 1][1]) * (h - c[k - 1][0]) / (c[k][0] - c[k - 1][0]); return 0; }
+function lastCaf(n, d0) { let last = null; for (const e of LOGS[monthKey(d0)] || []) if (e.k === "task" && (n?.src || []).includes(e.task) && e.t >= d0 && e.t < d0 + DAY && (last == null || e.t > last)) last = e.t; return last == null ? null : (last - d0) / 3600e3; }
 /* Trainingsreiz: Schnitt aller Muskel-Skills über 4 Wochen */
 function trainAvg(now = Date.now()) {
   const par = new Set(Object.values(S.nodes).map(n => n.parent));   // ohne model(): wird während model() aufgerufen
@@ -2008,7 +2018,7 @@ function healthGold(e) {
   if (!e || e.k !== "task") return 0;
   let g = 0; const d0 = dayStart(e.t), t = S.tasks[e.task];
   for (const it of HEALTH_ITEMS) {
-    const n = S.nodes[it.id]; if (!n || !(n.src || []).includes(e.task) || it.agg === "train" || it.agg === "bedsd") continue;
+    const n = S.nodes[it.id]; if (!n || !(n.src || []).includes(e.task) || it.agg === "train" || it.agg === "bedsd" || it.agg === "caf") continue;   // Koffein gibt kein Gold
     if (it.agg === "bed") { const k = nightKey(e.t), first = !Object.values(LOGS).some(a => a.some(x => x !== e && x.k === "task" && (n.src || []).includes(x.task) && nightKey(x.t) === k)); if (first) g += HEALTH_GOLD * bedScore(bedHours(e.t)) / 100; continue; }
     if (it.agg === "dose") { const a = d0, z = e.t; g += HEALTH_GOLD * ((doseDays(it, n, a, z)[d0] || 0) - (doseDays(it, n, a, z, e)[d0] || 0)); continue; }
     const tgt = it.agg === "day" ? it.goal : it.agg === "week" ? it.goal / 7 : (dailyTarget(t, d0) ?? 1);
@@ -2030,6 +2040,8 @@ function healthSourceHtml(id) {
   if (it.agg === "bed" || it.agg === "bedsd") { const b = bedStats(n, Date.now()), names = (n.src || []).map(tid => S.tasks[tid] ? `„${esc(S.tasks[tid].name)}“` : "").filter(Boolean).join(", ") || "keine Aufgabe";
     return `<div class="small muted">Aus der Uhrzeit deines Eintrags ${names}: Trag ihn ein, wenn du ins Bett gehst (oder nachträglich mit Uhrzeit). Eine Nacht geht von 12 bis 12 Uhr. Letzte ${b.nights} Nächte, davon ${b.logged} eingetragen${b.logged ? `, Ø ${fmtClock(b.avg)} Uhr, Streuung ${fmt(b.sd ?? 0)} min` : ""}.</div>
     <div class="small muted">${it.agg === "bed" ? `Nachtwert: 22–23 Uhr = 100 · 21:30 = 60 · 23:30 = 75 · 0 Uhr = 50 · 1 Uhr = 20 · ab 2 Uhr = 0 · Nacht ohne Eintrag = 0. ${HEALTH_GOLD} Gold × Nachtwert.` : "Streuung = Standardabweichung der Einschlafzeiten. 30 min oder weniger = Form 100, 90 min oder mehr = 0. Ab 3 eingetragenen Nächten."}</div>`; }
+  if (it.agg === "caf") { const l = lastCaf(n, dayStart(Date.now())); return `<div class="small muted">Trag „Koffein“ ein, wenn du Kaffee, Energy Drink oder Pre-Workout trinkst. Tageswert nach dem letzten Koffein: bis 14 Uhr 100 · 15 Uhr 70 · 16 Uhr 40 · 17 Uhr 15 · ab 18 Uhr 0; Tag ohne Koffein = 100. Schnitt der letzten ${Math.round(healthDays(Date.now()))} Tage.${l != null ? ` Heute zuletzt ${fmtClock(l)} Uhr.` : ""}</div>
+    <div class="small muted">Warum 14 Uhr: Eine Tasse Kaffee sollte laut einer Meta-Analyse mindestens 8,8 h vor dem Schlafen getrunken werden, ein Pre-Workout 13,2 h (also morgens).</div>`; }
   if (it.agg === "train") return `<div class="small muted">Aus deinen harten Sätzen: Trainingsreiz aller Muskeln, Schnitt der letzten 4 Wochen. Sätze trägst du wie bisher ein.</div>`;
   const names = (n.src || []).map(tid => S.tasks[tid] ? `„${esc(S.tasks[tid].name)}“` : null).filter(Boolean).join(", ") || "keine Aufgabe gefunden";
   const how = it.agg === "day" ? "Summe ÷ Tage" : it.agg === "week" ? "Summe ÷ Wochen" : it.avgTasks ? "Tage mit erledigter Aufgabe pro Woche, Schnitt der Aufgaben" : "Tage pro Woche mit mindestens einer der Aufgaben (bei Dailies: Tagesziel erreicht)";
@@ -2159,6 +2171,7 @@ function dayGoals(t0 = dayStart(Date.now())) {
   const sl = n("ghSchDau"); if (sl) { const h = todaySum(sl.src, t0) / (/^min/i.test(S.tasks[sl.src?.[0]]?.unit || "") ? 60 : 1); out.push(["ghSchDau", h >= 7.5 && h <= 9 ? 1 : clamp(h / 7.5, 0, 1)]); }
   const bz = n("ghBettZt"); if (bz) { let last = null; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && (bz.src || []).includes(e.task) && nightKey(e.t) === t0 && (!last || e.t > last)) last = e.t; out.push(["ghBettZt", last ? bedScore(bedHours(last)) / 100 : 0]); }
   for (const id of ["ghLicht1", "ghClean1", "ghVitami"]) if (n(id)) out.push([id, todaySum(n(id).src, t0) > 0 ? 1 : 0]);
+  if (n("ghKoffe1")) out.push(["ghKoffe1", cafScore(lastCaf(n("ghKoffe1"), t0)) / 100]);
   for (const id of ["ghEiweis", "ghBallas", "ghObstGe", "ghWasser"]) { const x = n(id), i = healthItem(id); if (x && i) out.push([id, clamp(todaySum(x.src, t0) / i.goal, 0, 1)]); }
   return out;
 }
@@ -2192,7 +2205,7 @@ function goalRow(name, sub, frac, btns) {
 function viewTasks() {
   let h = topbar(`<h2>Erledigen</h2>`);
   const t0 = dayStart(Date.now()), goals = dayGoals(t0), gmap = Object.fromEntries(goals), m = model();
-  const done = goals.filter(g => g[1] >= 1 - 1e-9).length, left = Math.round(goals.reduce((s, g) => s + HEALTH_GOLD * (1 - g[1]), 0));
+  const done = goals.filter(g => g[1] >= 1 - 1e-9).length, left = Math.round(goals.filter(g => g[0] !== "ghKoffe1").reduce((s, g) => s + HEALTH_GOLD * (1 - g[1]), 0));   // Koffein gibt kein Gold
   h += `<div class="sheetcard" style="gap:8px"><div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline"><h3 style="margin:0">Heute · ${esc(WD[wdOf(Date.now())])}</h3><span class="small muted num">${done} / ${goals.length} Tagesziele</span></div>${bar(goals.length ? done / goals.length : 0)}
     <div class="small muted">${done === goals.length && goals.length ? "Perfekter Tag geschafft!" : `Noch bis zu ${coin}${left} Gold heute. Alle Tagesziele = perfekter Tag mit Truhe.`}</div></div>`;
   const card = (tid, body) => { const i = m.info[tid]; return `<section class="sheetcard" style="gap:14px;--pc:${colorOf(tid)}"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><h3 style="margin:0">${esc(S.nodes[tid]?.name || "")}</h3><button class="link small" data-act="open" data-id="${esc(tid)}" data-tab="held">Level ${Math.floor(i?.level || 0)} · Form ${Math.floor(i?.form ?? 0)}</button></div>${body}</section>`; };
@@ -2210,6 +2223,7 @@ function viewTasks() {
     const bz = S.nodes.ghBettZt; if (bz) { const tid = firstSrc("ghBettZt"); let last = null; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && (bz.src || []).includes(e.task) && nightKey(e.t) === nightKey(Date.now()) && (!last || e.t > last)) last = e.t;
       b += goalRow("Ins Bett", last ? `heute ${fmtClock(bedHours(last))} Uhr · Nachtwert ${fmt(bedScore(bedHours(last)))}` : "ideal 22–23 Uhr · tippe beim Hinlegen", last ? bedScore(bedHours(last)) / 100 : 0, last ? moreBtn(tid) : qBtn(tid, 1, "Jetzt") + moreBtn(tid)); }
     const sl = S.nodes.ghSchDau; if (sl) { const tid = firstSrc("ghSchDau"), v = todaySum(sl.src, t0); b += goalRow("Schlafdauer letzte Nacht", v ? `${fmtAmt(v)} ${esc(S.tasks[tid]?.unit || "h")} · ideal 7,5–9 h` : "morgens eintragen · ideal 7,5–9 h", gmap.ghSchDau ?? 0, `<button class="btn" style="width:auto;padding:8px 12px;font-size:14px;flex:none" data-act="logsheet" data-id="${esc(tid || "")}">Eintragen</button>`); }
+    const kf = S.nodes.ghKoffe1; if (kf) { const tid = firstSrc("ghKoffe1"), l = lastCaf(kf, t0); b += goalRow("Koffein", l != null ? `heute zuletzt ${fmtClock(l)} Uhr · Grenze 14 Uhr` : "heute noch keins · Grenze 14 Uhr", cafScore(l) / 100, qBtn(tid, stepOf(tid), "Jetzt") + moreBtn(tid)); }
     for (const id of ["ghLicht1"]) if (S.nodes[id]) for (const tid of S.nodes[id].src || []) { const v = todaySum([tid], t0); b += goalRow(esc(S.tasks[tid].name), v ? "heute erledigt" : "heute offen", v ? 1 : 0, v ? "" : qBtn(tid, stepOf(tid), "✓")); }
     h += card("ghSchlaf", b);
   }

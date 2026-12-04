@@ -123,6 +123,8 @@ function migrate() {
   if ((S.rulesV || 0) < 16) { ensureHealthNodes(); S.rulesV = 16; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }
   /* Stufe 17 (1.41): Dailies entfallen, Tagesziele kommen aus Gesundheit. Alte Tagesziele bleiben als t.dailyOld gespeichert. */
   if ((S.rulesV || 0) < 17) { for (const t of Object.values(S.tasks)) if (t.daily) { t.dailyOld = t.daily; delete t.daily; } S.rulesV = 17; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }
+  /* Stufe 18 (1.43): Lymph-Routine allein 6×, Schlaf mit Koffein-Grenze */
+  if ((S.rulesV || 0) < 18) { ensureHealthNodes(); S.rulesV = 18; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }
   if (S.pillarsV !== 1) {
     S.pillarsV = 1; touch();
     if (S.best) { const L = Math.floor(model().level); if (L > (S.best.__char ?? -1)) S.best.__char = L; }
