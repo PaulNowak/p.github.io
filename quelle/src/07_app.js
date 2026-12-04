@@ -196,6 +196,22 @@ document.addEventListener("submit", e => {
   e.preventDefault();
   const k = f.dataset.form;
   if (k === "log") { const a = parseNum($("#log-amt").value), tv = $("#log-time").value; const t = tv ? new Date(tv).getTime() : Date.now(); if (!(a > 0)) { toast("Bitte gib eine Menge größer als 0 ein."); return; } const res = logTask(sheetCtx.id, a, Math.min(t, Date.now()), $("#log-his")?.checked); closeSheet(); afterLog(res); }
+  else if (k === "fin") {
+    const ids = ["49ace320", ...Object.keys(INPUTS)], old = {}; for (const x of ids) old[x] = S.nodes[x]?.cur;
+    if (f.dataset.id === "49ace320") {
+      const hv = parseNum($("#fk-hours").value), cv = parseNum($("#fk-commute").value);
+      if (!(hv >= 0) || !(cv >= 0)) { toast("Bitte gib Zahlen ein."); return; }
+      const ft = S.nodes[WORK_TALENT]; if (ft) ft.work = { hours: hv, commute: cv, ho: $("#fk-ho").checked };
+    } else {
+      const fin = finCfg();
+      for (const inp of f.querySelectorAll("[data-fk]")) { const v = parseNum(inp.value); if (!isFinite(v) || v < 0) { toast("Bitte gib Beträge ab 0 ein."); return; } fin[inp.dataset.fk] = v; }
+      S.fin = fin;
+    }
+    let res = null, main = null;   // kein touch(): setValue misst die Level vorher am alten Stand
+    for (const x of ids) { if (!S.nodes[x]) continue; const v = Math.round(AUTO_WERT[x]() * 10) / 10; if (v !== old[x]) { const r = setValue(x, v); if (r) r.entry.from = old[x]; if (x === f.dataset.id) main = r; else res = res || r; } }
+    saveState();
+    if (main || res) afterLog(main || res); else { render(); toast("Unverändert"); }
+  }
   else if (k === "value") { const v = parseNum($("#val-" + f.dataset.id).value); if (!isFinite(v)) { toast("Bitte gib eine Zahl ein."); return; } afterLog(setValue(f.dataset.id, v)); }
   else if (k === "restart") saveRestartForm();
   else if (k === "trainsetup") saveTrainSetup();

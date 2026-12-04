@@ -1,6 +1,6 @@
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "1.23";
+const APP_VERSION = "1.24";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -135,7 +135,27 @@ function autoWorkWeek() {
   let h = 0; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.t >= now - days * DAY && e.k === "task" && e.task === WORK_TASK) h += +e.a || 0;   // auch historische Einträge
   return Math.max(0, (+c.hours || 0) + (c.ho ? 0 : WORK_DAYS * (+c.commute || 0)) + h / (days / 7));
 }
+/* Freiheit ist abgeschlossen (ab 1.24): keine Bearbeitung von Attribut, Talenten und Messwerten in der App,
+   nur neue Einträge. Die Messwerte werden aus echten Angaben (€, Liter, kWh) berechnet – Paul rechnet nichts selbst. */
+const FROZEN = ["S2"];
+function isFrozen(id) { let n = S.nodes[id], g = 0; while (n && g++ < 50) { if (FROZEN.includes(n.id)) return true; n = S.nodes[n.parent]; } return false; }
+const FIN_OTHER_EXP = 2400;          // feste Ausgaben ohne Kreditrate (3.800 € − 1.400 € Rate, Stand 04.12.2026)
+const WATER_PER_DAY = 4;             // 2 Personen × 2 L (BBK)
+const POWER_NET_PER_DAY = 1.5;       // Grundbedarf 2,5 kWh − ca. 1 kWh PV bei Winter-Dunkelflaute
+const finCfg = () => Object.assign({ passiv: 0, rate: 1400, ruecklagen: 35000, sachwerte: 5500, restschuld: 323000, wasser: 386, strom: 9.6 }, S.fin || {});
+const finExp = f => FIN_OTHER_EXP + (+f.rate || 0);
+const INPUTS = {
+  "fpassiv1": { fields: [["passiv", "Passives Einkommen", "€ / Monat"], ["rate", "Kreditrate Haus", "€ / Monat"]],
+    calc: f => (+f.passiv || 0) / finExp(f) * 100, how: f => `${fmtAmt(+f.passiv || 0)} € ÷ Ausgaben ${fmtAmt(finExp(f))} € (${fmtAmt(FIN_OTHER_EXP)} € + Rate ${fmtAmt(+f.rate || 0)} €)` },
+  "05ad260a": { fields: [["ruecklagen", "Rücklagen", "€"], ["sachwerte", "Sachwerte", "€"]],
+    calc: f => { const net = finExp(f) - (+f.passiv || 0); return net > 0 ? ((+f.ruecklagen || 0) + (+f.sachwerte || 0)) / net : 999; },
+    how: f => `(${fmtAmt(+f.ruecklagen || 0)} € + ${fmtAmt(+f.sachwerte || 0)} €) ÷ (Ausgaben ${fmtAmt(finExp(f))} € − passiv ${fmtAmt(+f.passiv || 0)} €)` },
+  "80d926d7": { fields: [["restschuld", "Restschuld Haus", "€"]], calc: f => +f.restschuld || 0, how: () => "Restschuld laut Kreditkonto" },
+  "7f675a15": { fields: [["wasser", "Trinkwasser und Getränke", "Liter"]], calc: f => (+f.wasser || 0) / WATER_PER_DAY, how: f => `${fmtAmt(+f.wasser || 0)} L ÷ ${WATER_PER_DAY} L pro Tag (2 Personen)` },
+  "284c52b5": { fields: [["strom", "Speicher + Powerstation", "kWh"]], calc: f => (+f.strom || 0) / POWER_NET_PER_DAY, how: f => `${fmtAmt(+f.strom || 0)} kWh ÷ ${fmtAmt(POWER_NET_PER_DAY)} kWh pro Tag (2,5 kWh Bedarf − ca. 1 kWh PV im Winter)` }
+};
 const AUTO_WERT = { "49ace320": autoWorkWeek };
+for (const id in INPUTS) AUTO_WERT[id] = () => INPUTS[id].calc(finCfg());
 const lockOf = n => (n && n.parent && LOCKS[n.parent]) || null;
 /* Gewicht, mit dem ein Knoten zählt: fest aus LOCKS, sonst das eingestellte */
 const effW = n => { const L = lockOf(n); return L ? (L[n.id] ?? 0) : Math.max(0, +n.weight || 0); };

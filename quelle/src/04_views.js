@@ -165,7 +165,7 @@ function viewNode(id) {
   h += `<div class="sheetcard dcard" style="--pc:${colorOf(id)}">
     <div class="dhead-top">${emblem(id, "lg")}<div style="min-width:0;flex:1"><div class="eyebrow">${esc(typeLabel(n, i))} · ${pct(i.share)} von ${esc(parentName)}</div><h2>${esc(n.name)}</h2>
       <div class="rankline">${clsBadge(L)}<span class="small muted">Klasse ${esc(cls[1])}</span></div></div>
-      <button class="iconbtn" data-act="editnode" data-id="${esc(id)}" aria-label="Bearbeiten">${ICON.edit}</button></div>
+      ${isFrozen(id) ? "" : `<button class="iconbtn" data-act="editnode" data-id="${esc(id)}" aria-label="Bearbeiten">${ICON.edit}</button>`}</div>
     <div class="lvlrow"><div class="bignum num"${lvStyle(L)}><small>LVL</small>${Math.floor(L)}</div><div class="lvlmeta">`;
   if (!i.group && (n.kind || "xp") === "xp") {
     const nxt = xpForLevel(Math.floor(L) + 1), cur = xpForLevel(Math.floor(L));
@@ -180,8 +180,9 @@ function viewNode(id) {
   if (i.group) {
     const kids = m.kids[via] || [], tw = kids.reduce((s, c) => s + effW(c), 0);
     const collapsed = via !== id, childLabel = collapsed || i.depth > 0 ? "Skills" : "Talente";
+    if (isFrozen(id)) h += `<section><div class="sechead"><h3>${childLabel}</h3><span class="small muted">Fest, nur Einträge</span></div>`; else
     h += `<section><div class="sechead"><h3>${childLabel}</h3><span class="btnrow" style="gap:14px">${collapsed ? `<button class="link" data-act="addnode" data-parent="${esc(id)}">+ Talent</button>` : ""}<button class="link" data-act="addnode" data-parent="${esc(via)}">+ ${collapsed || i.depth > 0 ? "Skill" : "Talent"}</button></span></div>`;
-    if (collapsed) h += `<p class="small muted" style="margin:-4px 0 10px">Enthält nur das Talent „${esc(S.nodes[via].name)}“, darum siehst du direkt seine Skills. <button class="link" style="font-size:13px" data-act="editnode" data-id="${esc(via)}">Talent bearbeiten</button></p>`;
+    if (collapsed && !isFrozen(id)) h += `<p class="small muted" style="margin:-4px 0 10px">Enthält nur das Talent „${esc(S.nodes[via].name)}“, darum siehst du direkt seine Skills. <button class="link" style="font-size:13px" data-act="editnode" data-id="${esc(via)}">Talent bearbeiten</button></p>`;
     if (S.settings.normalize === false && Math.abs(tw - 100) > 0.5) h += `<p class="small" style="color:var(--warn)">Die Gewichte ergeben ${fmt1(tw)} % statt 100 %.</p>`;
     h += `<div class="list">${kids.map(c => nodeRow(c.id)).join("")}</div></section>`;
   } else if (isContainer(n)) {
@@ -190,7 +191,7 @@ function viewNode(id) {
     h += `<section><div class="sechead"><h3>Messwert</h3></div><div class="sheetcard" style="gap:12px">
       <div class="kv"><div class="stat"><b class="num">${fmtAmt(n.cur)}</b><span>Aktuell ${esc(n.unit || "")}</span></div><div class="stat"><b class="num">${fmtAmt(n.ref)}</b><span>Referenz = Lvl 30</span></div><div class="stat"><b class="num">${fmtAmt(n.goal)}</b><span>Ziel = Lvl 100</span></div></div>
       ${sparkline(n.hist || [])}
-      <form class="stepper" data-form="value" data-id="${esc(id)}"><input class="input num" id="val-${esc(id)}" inputmode="decimal" placeholder="Neuer Wert" aria-label="Neuer Messwert"><button class="btn primary" style="width:auto;font-size:15px" type="submit">Eintragen</button></form>
+      ${inputForm(id) || `<form class="stepper" data-form="value" data-id="${esc(id)}"><input class="input num" id="val-${esc(id)}" inputmode="decimal" placeholder="Neuer Wert" aria-label="Neuer Messwert"><button class="btn primary" style="width:auto;font-size:15px" type="submit">Eintragen</button></form>`}
       <div class="small muted">${n.goal < n.ref ? "Niedriger ist besser (z. B. Zeit)." : "Höher ist besser."} Level = 30 + 70 × Fortschritt von Referenz zu Ziel.${n.decay && n.decay.rate > 0 && S.settings.decay !== false ? ` Verfall: ${fmt1(n.decay.rate * 100)} % ${n.decay.mode === "rel" ? "des erreichten Fortschritts" : "der Spanne Referenz → Ziel"} pro Monat.` : ""}</div></div></section>`;
   } else if (n.kind === "quest") {
     h += questBlock(n, true);
@@ -203,6 +204,24 @@ function viewNode(id) {
     h += `</div></section>`;
   }
   return h;
+}
+
+/* Eingabe aus echten Angaben (Freiheit): Felder in €, Liter, kWh bzw. Arbeitsvertrag */
+function inputForm(id) {
+  if (id === "49ace320") {
+    const c = workCfg();
+    return `<form data-form="fin" data-id="${esc(id)}" style="display:grid;gap:12px">
+      <div class="grid2"><div class="field"><label for="fk-hours">Wochenstunden laut Vertrag</label><input class="input num" id="fk-hours" data-fk="hours" inputmode="decimal" value="${esc(fmtAmt(c.hours))}"></div>
+      <div class="field"><label for="fk-commute">Arbeitsweg pro Bürotag (h)</label><input class="input num" id="fk-commute" data-fk="commute" inputmode="decimal" value="${esc(fmtAmt(c.commute))}"></div></div>
+      <label class="switch"><span><b>Home Office</b><br><span class="small muted">Kein Arbeitsweg. Mehrarbeit trägst du als Aufgabe ein.</span></span><input type="checkbox" id="fk-ho" ${c.ho ? "checked" : ""}></label>
+      <button class="btn primary" type="submit">Eintragen</button></form>`;
+  }
+  const d = INPUTS[id]; if (!d) return "";
+  const f = finCfg();
+  return `<form data-form="fin" data-id="${esc(id)}" style="display:grid;gap:12px">
+    <div class="grid2">${d.fields.map(([k, label, unit]) => `<div class="field"><label for="fk-${k}">${esc(label)} (${esc(unit)})</label><input class="input num" id="fk-${k}" data-fk="${k}" inputmode="decimal" value="${esc(fmtAmt(f[k]))}"></div>`).join("")}</div>
+    <div class="small muted">Berechnung: ${esc(d.how(f))} = <b>${fmtAmt(Math.round(d.calc(f) * 10) / 10)}</b></div>
+    <button class="btn primary" type="submit">Eintragen</button></form>`;
 }
 
 function sparkline(hist) {

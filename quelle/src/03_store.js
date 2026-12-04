@@ -35,6 +35,18 @@ function migrate() {
     S.rulesV = 2;
     if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
+  /* Stufe 3 (1.24): Freiheit aus echten Angaben in € / Liter / kWh */
+  if ((S.rulesV || 0) < 3) {
+    S.fin = Object.assign({ passiv: 0, rate: 1400, ruecklagen: 35000, sachwerte: 5500, restschuld: 323000, wasser: 386, strom: 9.6 }, S.fin || {});
+    const u = (id, unit, desc) => { const n = S.nodes[id]; if (n) { n.unit = unit; n.desc = desc; } };
+    u("fpassiv1", "% der Ausgaben", "Passives Einkommen ÷ monatliche Ausgaben. Ausgaben = 2.400 € + Kreditrate. Du trägst nur Euro-Beträge ein.");
+    u("05ad260a", "Monate", "(Rücklagen + Sachwerte) ÷ (Ausgaben − passives Einkommen). Hauswert zählt nicht, er bezahlt keine Ausgaben.");
+    u("80d926d7", "€", "Restschuld laut Kreditkonto. 376.000 € = Level 30, schuldenfrei = Level 100.");
+    u("7f675a15", "Tage", "Liter Trinkwasser und Getränke ÷ 4 L pro Tag (2 Personen, BBK).");
+    u("284c52b5", "Tage", "kWh in Speicher und Powerstation ÷ 1,5 kWh pro Tag (Grundbedarf 2,5 kWh − ca. 1 kWh PV im Winter). Gilt nur mit Notstrom-fähiger Anlage.");
+    S.rulesV = 3;
+    if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
+  }
   if (S.pillarsV !== 1) {
     S.pillarsV = 1; touch();
     if (S.best) { const L = Math.floor(model().level); if (L > (S.best.__char ?? -1)) S.best.__char = L; }
