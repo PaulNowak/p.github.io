@@ -94,6 +94,12 @@ function migrate() {
     if (S.best) { const m = model(); for (const id in m.info) { const L = Math.floor(m.info[id].level); if (L > (S.best[id] ?? -1)) S.best[id] = L; } }
     if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
+  /* Stufe 10 (1.33): Gesundheit neu – Verhalten der letzten 28 Tage (siehe 03g_health.js) */
+  if ((S.rulesV || 0) < 10) {
+    migrateHealth(); S.rulesV = 10; touch();
+    if (S.best) { const m = model(); for (const id in m.info) { const L = Math.floor(m.info[id].level); if (L > (S.best[id] ?? -1)) S.best[id] = L; } const C = Math.floor(m.level); if (C > (S.best.__char ?? -1)) S.best.__char = C; }
+    if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
+  }
   if (S.pillarsV !== 1) {
     S.pillarsV = 1; touch();
     if (S.best) { const L = Math.floor(model().level); if (L > (S.best.__char ?? -1)) S.best.__char = L; }

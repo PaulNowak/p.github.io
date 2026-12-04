@@ -56,7 +56,7 @@ const dropTier = () => { const u = rng(); return u < 0.03 ? 3 : u < 0.2 ? 2 : 1;
 /* Nach einem Eintrag: Gold, Rekord-Level, zufälliger Fund */
 function rewardTask(e, before) {
   const g = goldCfg(); if (!g.on) return null;
-  e.g = 1 + sround(Math.max(0, sumX(e.x)) / 1000 * g.rate);
+  e.g = 1 + sround(Math.max(0, sumX(e.x)) / 1000 * g.rate) + healthGold(e);   // ab 1.33: Gesundheit gibt Gold je Tagesziel
   touch();   // Level-Cache verwerfen: die XP dieses Eintrags sind schon verbucht
   const out = { g: e.g, chests: [] }, m = model(), rec = [];
   let tier = 0, top = null;

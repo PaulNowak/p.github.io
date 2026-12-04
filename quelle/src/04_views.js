@@ -232,6 +232,7 @@ function inputForm(id) {
       <label class="switch"><span><b>Home Office</b><br><span class="small muted">Kein Arbeitsweg. Mehrarbeit trägst du als Aufgabe ein.</span></span><input type="checkbox" id="fk-ho" ${c.ho ? "checked" : ""}></label>
       <button class="btn primary" type="submit">Eintragen</button></form>`;
   }
+  if (healthItem(id)) return healthSourceHtml(id);
   const d = INPUTS[id]; if (!d) return "";
   const f = finCfg();
   return `<form data-form="fin" data-id="${esc(id)}" style="display:grid;gap:12px">
