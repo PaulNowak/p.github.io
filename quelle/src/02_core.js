@@ -1,6 +1,6 @@
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "1.36";
+const APP_VERSION = "1.37";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -96,7 +96,7 @@ function model() {
     } else {
       i.group = false;
       if (AUTO_WERT[n.id]) { const v = AUTO_WERT[n.id](); if (v != null) { n.cur = Math.round(v * 10) / 10; i.auto = true; } }
-      if (n.kind === "wert") i.level = levelForValue(n);
+      if (n.kind === "wert") i.level = typeof healthItem === "function" && healthItem(n.id) ? healthForm(healthItem(n.id), n.cur) : levelForValue(n);   // Gesundheit: Form-Kurve (ab 1.37)
       else if (n.kind === "quest") { const q = questProgress(n); i.level = q * 100; i.quest = q; }
       else i.level = Math.min(100, levelForXp(n.xp || 0));   // ab 1.21 höchstens 100
       i.week = wxp[n.id] || 0;

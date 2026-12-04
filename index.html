@@ -350,7 +350,7 @@ textarea.input{min-height:72px;resize:vertical}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "1.36";
+const APP_VERSION = "1.37";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -446,7 +446,7 @@ function model() {
     } else {
       i.group = false;
       if (AUTO_WERT[n.id]) { const v = AUTO_WERT[n.id](); if (v != null) { n.cur = Math.round(v * 10) / 10; i.auto = true; } }
-      if (n.kind === "wert") i.level = levelForValue(n);
+      if (n.kind === "wert") i.level = typeof healthItem === "function" && healthItem(n.id) ? healthForm(healthItem(n.id), n.cur) : levelForValue(n);   // Gesundheit: Form-Kurve (ab 1.37)
       else if (n.kind === "quest") { const q = questProgress(n); i.level = q * 100; i.quest = q; }
       else i.level = Math.min(100, levelForXp(n.xp || 0));   // ab 1.21 höchstens 100
       i.week = wxp[n.id] || 0;
@@ -759,6 +759,8 @@ function migrate() {
   }
   /* Stufe 13 (1.36): Gesundheits-Messwerte mit Referenz 0 → Referenz 30 % des Ziels (nichts tun = Form 0) */
   if ((S.rulesV || 0) < 13) { ensureHealthNodes(); S.rulesV = 13; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }
+  /* Stufe 14 (1.37): Gesundheit mit Form-Kurven (Nullpunkt statt Referenz) */
+  if ((S.rulesV || 0) < 14) { ensureHealthNodes(); S.rulesV = 14; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }
   if (S.pillarsV !== 1) {
     S.pillarsV = 1; touch();
     if (S.best) { const L = Math.floor(model().level); if (L > (S.best.__char ?? -1)) S.best.__char = L; }
@@ -1888,32 +1890,42 @@ const HEALTH = [
   /* ab 1.34: Lymphe & Bewegung ist EIN Messwert. Jede Aktivität kann den Tagesbedarf allein decken, braucht dafür aber
      unterschiedlich viel. Tagesabdeckung = Summe (Menge ÷ Tagesdosis), höchstens 100 %. Wert = Ø Abdeckung pro Tag. */
   { id: "ghLymph1", name: "Lymphe & Bewegung", w: 25, desc: "Die Lymphe hat keine eigene Pumpe: Muskelbewegung und tiefe Atmung bewegen sie. Jede Aktivität allein kann den Tagesbedarf decken, mehr als 100 % am Tag zählt nicht. Schnitt der letzten 90 Tage.",
-    dose: { unit: "% Tagesbedarf", ref: 50, goal: 100, window: 90, parts: [
+    dose: { unit: "% Tagesnutzen", ref: 0, goal: 100, curve: "linear", window: 90, parts: [
       { name: "Schritte", dose: 8000, unit: "Schritte", find: /schritt/i, make: ["Schritte", "Schritte"] },
       { name: "Trampolin", dose: 10, unit: "min", find: /trampolin|rebound/i, make: ["Trampolin", "min"] },
       { name: "Atmung & Mobility", dose: 20, unit: "min", find: /mobility|dehnen|atem|atmung/i, multi: true, make: ["Atmung & Mobility", "min"] },
       { name: "Lymph-Routine", dose: 2, unit: "Mal", find: /gua ?sha|trockenb|lymph|selbstmassage/i, multi: true, make: ["Lymph-Routine (Trockenbürsten, Massage)", "Mal"] } ] } },
   { id: "ghSchlaf", name: "Schlaf", w: 25, desc: "Genug, regelmäßig und gut vorbereitet schlafen.", items: [
-    { id: "ghSchDau", name: "Schlafdauer", unit: "h/Nacht", agg: "day", ref: 7, goal: 8, w: 50, find: /^schlaf(en)?\b(?!enszeit)/i, make: ["Schlafen", "h"] },
-    { id: "ghSchZei", name: "Schlafenszeit eingehalten", unit: "Tage/Woche", agg: "days", ref: 0, goal: 7, w: 25, find: /schlafenszeit|ins bett/i, make: ["Schlafenszeit eingehalten", "Mal"] },
-    { id: "ghLicht1", name: "Licht & Bildschirm", unit: "Tage/Woche", agg: "days", ref: 0, goal: 7, w: 25, find: /tageslicht|bildschirm/i, multi: true, avgTasks: true, make: ["Tageslicht am Morgen", "Mal"] } ] },
+    { id: "ghSchDau", name: "Schlafdauer", unit: "h/Nacht", agg: "day", ref: 5, goal: 8, curve: "sleep", w: 50, find: /^schlaf(en)?\b(?!enszeit)/i, make: ["Schlafen", "h"] },
+    { id: "ghSchZei", name: "Schlafenszeit eingehalten", unit: "Tage/Woche", agg: "days", ref: 0, goal: 7, curve: "linear", w: 25, find: /schlafenszeit|ins bett/i, make: ["Schlafenszeit eingehalten", "Mal"] },
+    { id: "ghLicht1", name: "Licht & Bildschirm", unit: "Tage/Woche", agg: "days", ref: 0, goal: 7, curve: "linear", w: 25, find: /tageslicht|bildschirm/i, multi: true, avgTasks: true, make: ["Tageslicht am Morgen", "Mal"] } ] },
   { id: "ghErnaeh", name: "Ernährung", w: 25, desc: "Genug Eiweiß, Ballaststoffe, Pflanzen und Wasser, wenig Junk Food und Alkohol.", items: [
-    { id: "ghEiweis", name: "Eiweiß", unit: "g/Tag", agg: "day", ref: 60, goal: 150, w: 30, find: /eiwei|protein/i, make: ["Eiweiß", "g"] },
-    { id: "ghBallas", name: "Ballaststoffe", unit: "g/Tag", agg: "day", ref: 15, goal: 30, w: 20, find: /ballast/i, make: ["Ballaststoffe", "g"] },
-    { id: "ghObstGe", name: "Obst & Gemüse", unit: "Portionen/Tag", agg: "day", ref: 2, goal: 5, w: 20, find: /obst|gemüse(?!saft)/i, make: ["Obst/Gemüse-Portion", "Portionen"] },
-    { id: "ghWasser", name: "Wasser", unit: "L/Tag", agg: "day", ref: 1.5, goal: 3, w: 15, find: /^wasser\b|^trinken/i, make: ["Wasser", "L"] },
-    { id: "ghClean1", name: "Ohne Junk Food & Alkohol", unit: "Tage/Woche", agg: "days", ref: 3, goal: 7, w: 15, find: /kein(e)?\s*(junk|alkohol|süß)/i, multi: true, avgTasks: true, make: ["Kein Junk Food", "Mal"] } ] },
+    { id: "ghEiweis", name: "Eiweiß", unit: "g/Tag", agg: "day", ref: 40, goal: 150, curve: "concave", w: 30, find: /eiwei|protein/i, make: ["Eiweiß", "g"] },
+    { id: "ghBallas", name: "Ballaststoffe", unit: "g/Tag", agg: "day", ref: 5, goal: 30, curve: "concave", w: 20, find: /ballast/i, make: ["Ballaststoffe", "g"] },
+    { id: "ghObstGe", name: "Obst & Gemüse", unit: "Portionen/Tag", agg: "day", ref: 0, goal: 5, curve: "concave", w: 20, find: /obst|gemüse(?!saft)/i, make: ["Obst/Gemüse-Portion", "Portionen"] },
+    { id: "ghWasser", name: "Wasser", unit: "L/Tag", agg: "day", ref: 0.5, goal: 3, curve: "concave", w: 15, find: /^wasser\b|^trinken/i, make: ["Wasser", "L"] },
+    { id: "ghClean1", name: "Ohne Junk Food & Alkohol", unit: "Tage/Woche", agg: "days", ref: 0, goal: 7, curve: "linear", w: 15, find: /kein(e)?\s*(junk|alkohol|süß)/i, multi: true, avgTasks: true, make: ["Kein Junk Food", "Mal"] } ] },
   { id: "ghTraini", name: "Training", w: 15, desc: "Der Einsatz im Training. Was daraus an Kraft und Ausdauer wird, zeigen die Attribute Kraft und Ausdauer.", items: [
-    { id: "ghReiz01", name: "Trainingsreiz", unit: "%", agg: "train", ref: 0, goal: 95, w: 70 },
-    { id: "ghZone21", name: "Zone 2", unit: "min/Woche", agg: "week", ref: 0, goal: 150, w: 30, find: /zone ?2/i, make: ["Zone 2", "min"] } ] },
+    { id: "ghReiz01", name: "Trainingsreiz", unit: "%", agg: "train", ref: 0, goal: 95, curve: "linear", w: 70 },
+    { id: "ghZone21", name: "Zone 2", unit: "min/Woche", agg: "week", ref: 0, goal: 150, curve: "concave", w: 30, find: /zone ?2/i, make: ["Zone 2", "min"] } ] },
   { id: "ghKopfPf", name: "Kopf & Pflege", w: 10, desc: "Ruhe, Menschen und tägliche Pflege.", items: [
-    { id: "ghKopf01", name: "Kopf & Beziehungen", unit: "Tage/Woche", agg: "days", ref: 0, goal: 7, w: 50, find: /meditat|lesen|familie|freunde/i, multi: true, make: ["Meditation", "min"] },
-    { id: "ghZaehne", name: "Zähne", unit: "Tage/Woche", agg: "days", ref: 0, goal: 7, w: 25, find: /zähne|zahn/i, make: ["Zähne putzen", "Mal"] },
-    { id: "ghVitami", name: "Vitamine & Zink", unit: "Tage/Woche", agg: "days", ref: 0, goal: 7, w: 25, find: /vitamin|zink/i, multi: true, make: ["Vitamine", "Mal"] } ] }
+    { id: "ghKopf01", name: "Kopf & Beziehungen", unit: "Tage/Woche", agg: "days", ref: 0, goal: 7, curve: "linear", w: 50, find: /meditat|lesen|familie|freunde/i, multi: true, make: ["Meditation", "min"] },
+    { id: "ghZaehne", name: "Zähne", unit: "Tage/Woche", agg: "days", ref: 0, goal: 7, curve: "linear", w: 25, find: /zähne|zahn/i, make: ["Zähne putzen", "Mal"] },
+    { id: "ghVitami", name: "Vitamine & Zink", unit: "Tage/Woche", agg: "days", ref: 0, goal: 7, curve: "linear", w: 25, find: /vitamin|zink/i, multi: true, make: ["Vitamine", "Mal"] } ] }
 ];
 /* Talente mit „dose“ sind selbst der Messwert (hängen direkt unter Gesundheit) */
-/* ab 1.36: Referenz 0 hieße „nichts tun = Level 30“. Darum Referenz = 30 % des Ziels → Level = Anteil am Ziel (0 → 0, Ziel → 100) */
-for (const t of HEALTH) for (const i of (t.items || [])) if (i.ref === 0) i.ref = Math.round(i.goal * 0.3 * 10) / 10;
+/* Form-Kurven (ab 1.37): In Gesundheit ist „ref“ der Nullpunkt (Form 0), „goal“ = Form 100.
+   concave: Form = 100 × (1 − (1 − x)²), x = Anteil zwischen Null und Ziel – die ersten Schritte bringen am meisten
+            (Studien: Schritte und Bewegung haben eine steile, dann flache Dosis-Wirkungs-Kurve)
+   linear:  Tage pro Woche, jeder Tag zählt gleich viel
+   sleep:   umgedrehtes U – unter 5 h 0, 6 h 40, 7 h 75, 7,5–9 h 100, darüber leicht fallend */
+const SLEEP_CURVE = [[5, 0], [6, 40], [7, 75], [7.5, 100], [9, 100], [10, 85], [11, 70]];
+function healthForm(it, v) {
+  if (v == null || v === "" || !isFinite(+v)) return 0; v = +v;
+  if (it.curve === "sleep") { const c = SLEEP_CURVE; if (v <= c[0][0]) return 0; for (let k = 1; k < c.length; k++) if (v <= c[k][0]) return c[k - 1][1] + (c[k][1] - c[k - 1][1]) * (v - c[k - 1][0]) / (c[k][0] - c[k - 1][0]); return c[c.length - 1][1]; }
+  const x = clamp((v - it.ref) / (it.goal - it.ref), 0, 1);
+  return 100 * (it.curve === "concave" ? 1 - (1 - x) * (1 - x) : x);
+}
 const HEALTH_ITEMS = HEALTH.flatMap(t => t.dose ? [Object.assign({ id: t.id, name: t.name, talent: HEALTH_ATTR, agg: "dose" }, t.dose)] : t.items.map(i => Object.assign({ talent: t.id }, i)));
 const HEALTH_OBSOLETE = ["ghSchrit", "ghTrampo", "ghAtemMo", "ghLymRou"];   // Einzelwerte bis 1.33
 const healthItem = id => HEALTH_ITEMS.find(i => i.id === id);
@@ -1934,7 +1946,7 @@ function healthValue(id, now = Date.now()) {
   const it = healthItem(id), n = S.nodes[id]; if (!it) return null;
   if (it.agg === "train") return trainAvg(now) * 100;
   const days = healthDays(now, it.window || 28), from = healthFrom(now, days), src = (n && n.src) || [];
-  if (it.agg === "dose") { const cov = doseDays(it, n, from, now); let s = 0; for (const d in cov) s += cov[d]; return s / days * 100; }
+  if (it.agg === "dose") { const cov = doseDays(it, n, from, now); let s = 0; for (const d in cov) s += 1 - (1 - cov[d]) * (1 - cov[d]); return s / days * 100; }   // Tagesnutzen: halbe Dosis = 75 %
   if (it.agg === "day" || it.agg === "week") {
     let sum = 0; for (const tid of src) { const t = S.tasks[tid], m = taskDays(tid, from, now); for (const d in m) sum += sleepFix(it, t, m[d]); }
     return it.agg === "day" ? sum / days : sum / (days / 7);
@@ -1985,7 +1997,7 @@ function healthGold(e) {
 function healthSourceHtml(id) {
   const it = healthItem(id), n = S.nodes[id]; if (!it) return "";
   const days = Math.round(healthDays(Date.now(), it.window || 28));
-  if (it.agg === "dose") return `<div class="small muted">Jede Aktivität deckt den Tagesbedarf allein, wenn du genug davon machst. Tagesabdeckung = Summe der Anteile, höchstens 100 % pro Tag. Wert = Ø der letzten ${days} Tage, Tage ohne Eintrag zählen 0 %.</div>
+  if (it.agg === "dose") return `<div class="small muted">Jede Aktivität deckt den Tagesbedarf allein, wenn du genug davon machst. Tagesabdeckung = Summe der Anteile, höchstens 100 % pro Tag. Tagesnutzen = 1 − (1 − Abdeckung)², also halbe Dosis = 75 % Nutzen. Wert = Ø Tagesnutzen der letzten ${days} Tage, Tage ohne Eintrag zählen 0 %.</div>
     <div class="small" style="display:grid;gap:4px">${it.parts.map((p, k) => `<div style="display:flex;justify-content:space-between;gap:10px"><span>${esc(p.name)} <span class="muted">(${((n.srcParts || [])[k] || []).map(tid => S.tasks[tid] ? esc(S.tasks[tid].name) : "").filter(Boolean).join(", ") || "keine Aufgabe"})</span></span><b class="num" style="flex:none">${fmtAmt(p.dose)} ${esc(p.unit)} = 100 %</b></div>`).join("")}</div>
     <div class="small muted">Ein voll gedeckter Tag = ${HEALTH_GOLD} Gold.</div>`;
   if (it.agg === "train") return `<div class="small muted">Aus deinen harten Sätzen: Trainingsreiz aller Muskeln, Schnitt der letzten 4 Wochen. Sätze trägst du wie bisher ein.</div>`;
@@ -2058,7 +2070,7 @@ const isHealthTalent = id => HEALTH.some(t => t.id === id);
 /* Form eines Talents zum Zeitpunkt t (ohne model()) */
 function talentForm(tid, t) {
   const T = HEALTH.find(x => x.id === tid); if (!T) return 0;
-  const lv = it => { const n = S.nodes[it.id]; if (!n) return 0; const v = healthValue(it.id, t); return v == null ? 0 : levelForValue(Object.assign({}, n, { cur: v })); };
+  const lv = it => S.nodes[it.id] ? healthForm(it, healthValue(it.id, t)) : 0;
   if (T.dose) return lv(HEALTH_ITEMS.find(i => i.id === T.id));
   const items = HEALTH_ITEMS.filter(i => i.talent === tid), tw = items.reduce((s, i) => s + i.w, 0);
   return items.reduce((s, i) => s + lv(i) * i.w, 0) / tw;
@@ -2309,10 +2321,10 @@ function viewNode(id) {
     h += `<section><div class="sechead"><h3>${i.depth === 0 ? "Talente" : "Skills"}</h3></div><div class="empty">Hier ist noch nichts. Das Level ergibt sich aus den ${i.depth === 0 ? "Talenten" : "Skills"} darunter.<br><br><button class="btn primary" data-act="addnode" data-parent="${esc(id)}">${i.depth === 0 ? "Talent" : "Skill"} hinzufügen</button></div></section>`;
   } else if (n.kind === "wert") {
     h += `<section><div class="sechead"><h3>Messwert</h3></div><div class="sheetcard" style="gap:12px">
-      <div class="kv"><div class="stat"><b class="num">${fmtAmt(n.cur)}</b><span>Aktuell ${esc(n.unit || "")}</span></div><div class="stat"><b class="num">${fmtAmt(refOf(n))}</b><span>Referenz = Lvl 30</span></div><div class="stat"><b class="num">${fmtAmt(goalOf(n))}</b><span>Ziel = Lvl 100</span></div></div>
+      <div class="kv"><div class="stat"><b class="num">${fmtAmt(n.cur)}</b><span>Aktuell ${esc(n.unit || "")}</span></div><div class="stat"><b class="num">${fmtAmt(refOf(n))}</b><span>${healthItem(id) ? "Form 0" : "Referenz = Lvl 30"}</span></div><div class="stat"><b class="num">${fmtAmt(goalOf(n))}</b><span>${healthItem(id) ? "Form 100" : "Ziel = Lvl 100"}</span></div></div>
       ${sparkline(n.hist || [])}
       ${inputForm(id) || `<form class="stepper" data-form="value" data-id="${esc(id)}"><input class="input num" id="val-${esc(id)}" inputmode="decimal" placeholder="Neuer Wert" aria-label="Neuer Messwert"><button class="btn primary" style="width:auto;font-size:15px" type="submit">Eintragen</button></form>`}
-      <div class="small muted">${n.goal < n.ref ? "Niedriger ist besser (z. B. Zeit)." : "Höher ist besser."} ${n.scale === "log" ? "Log-Skala: Level = 30 + 70 × ln(Wert ÷ Referenz) ÷ ln(Ziel ÷ Referenz), jede Verdopplung zählt gleich viel." : "Level = 30 + 70 × Fortschritt von Referenz zu Ziel."}${grows(n) ? ` Referenz und Ziel steigen um ${fmt1(GROWTH.rate * 100)} % pro Jahr (Lohnwachstum), angepasst am Monatsersten.` : ""}${n.decay && n.decay.rate > 0 && S.settings.decay !== false ? ` Verfall: ${fmt1(n.decay.rate * 100)} % ${n.decay.mode === "rel" ? "des erreichten Fortschritts" : "der Spanne Referenz → Ziel"} pro Monat.` : ""}</div></div></section>`;
+      <div class="small muted">${healthItem(id)?.curve === "sleep" ? "" : n.goal < n.ref ? "Niedriger ist besser (z. B. Zeit)." : "Höher ist besser."} ${healthItem(id) ? ({ concave: "Kurve mit abnehmendem Zuwachs: Form = 100 × (1 − (1 − Anteil)²). Halbes Ziel = Form 75, die ersten Schritte bringen am meisten.", linear: "Jeder Tag bzw. Prozentpunkt zählt gleich viel.", sleep: "Schlaf-Kurve: unter 5 h = 0, 6 h = 40, 7 h = 75, 7,5–9 h = 100, darüber leicht fallend." }[healthItem(id).curve] || "") : n.scale === "log" ? "Log-Skala: Level = 30 + 70 × ln(Wert ÷ Referenz) ÷ ln(Ziel ÷ Referenz), jede Verdopplung zählt gleich viel." : "Level = 30 + 70 × Fortschritt von Referenz zu Ziel."}${grows(n) ? ` Referenz und Ziel steigen um ${fmt1(GROWTH.rate * 100)} % pro Jahr (Lohnwachstum), angepasst am Monatsersten.` : ""}${n.decay && n.decay.rate > 0 && S.settings.decay !== false ? ` Verfall: ${fmt1(n.decay.rate * 100)} % ${n.decay.mode === "rel" ? "des erreichten Fortschritts" : "der Spanne Referenz → Ziel"} pro Monat.` : ""}</div></div></section>`;
   } else if (n.kind === "quest") {
     h += questBlock(n, true);
   } else {
