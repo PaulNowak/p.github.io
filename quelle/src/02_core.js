@@ -1,6 +1,6 @@
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "1.29";
+const APP_VERSION = "1.30";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -126,10 +126,8 @@ const LOCKS = {
   "648c0705": { "49ace320": 100 },                                    // Arbeitsstunden pro Woche
   "27c9c37e": { "7f675a15": 30, "fd91e183": 30, "284c52b5": 20, "51c9f91f": 20 },  // Wasser · Lebensmittel · Strom · Heizung
   /* Status (ab 1.26, materialistisch): Einkommen 40 · Vermögen 40 · Lebensstandard 20. Level 30 = Median Ost, Level 100 = Top 10 % Ost */
-  "fdd59cf2": { "stEink01": 40, "stVerm01": 40, "stLebe01": 20 },
-  "stEink01": { "stBrutto": 100 },                     // Jahresbrutto inkl. Mehrarbeit
-  "stVerm01": { "stNetto1": 100 },                     // Nettovermögen (Log-Skala)
-  "stLebe01": { "stLebSum": 100 }                     // Summe Haus + Auto + Ausstattung, Log-Skala (ab 1.29; genutzt zählt – egal ob gekauft, geleast oder Dienstwagen)
+  /* ab 1.30 gestrafft: die Talente sind direkt die Messwerte */
+  "fdd59cf2": { "stBrutto": 40, "stNetto1": 40, "stLebSum": 20 }   // Einkommen (Jahresbrutto inkl. Mehrarbeit) · Vermögen (netto, Log) · Lebensstandard (Haus + Auto + Ausstattung, Log; genutzt zählt)
 };
 
 /* Automatische Messwerte (ab 1.21; Arbeitsvertrag am Talent ab 1.23): Wert wird aus dem Verlauf berechnet, nicht eingetippt.

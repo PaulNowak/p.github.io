@@ -86,6 +86,14 @@ function migrate() {
     if (S.best) { const m = model(); for (const id in m.info) { const L = Math.floor(m.info[id].level); if (L > (S.best[id] ?? -1)) S.best[id] = L; } const C = Math.floor(m.level); if (C > (S.best.__char ?? -1)) S.best.__char = C; }
     if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
+  /* Stufe 9 (1.30): Status gestrafft – Einkommen, Vermögen, Lebensstandard sind direkt die Messwerte (keine Zwischen-Talente) */
+  if ((S.rulesV || 0) < 9) {
+    const mv = (id, name, order, oldParent) => { const n = S.nodes[id]; if (n) { n.parent = "fdd59cf2"; n.name = name; n.order = order; if (S.nodes[oldParent]) { delete S.nodes[oldParent]; } } };
+    mv("stBrutto", "Einkommen", 0, "stEink01"); mv("stNetto1", "Vermögen", 1, "stVerm01"); mv("stLebSum", "Lebensstandard", 2, "stLebe01");
+    S.rulesV = 9; touch();
+    if (S.best) { const m = model(); for (const id in m.info) { const L = Math.floor(m.info[id].level); if (L > (S.best[id] ?? -1)) S.best[id] = L; } }
+    if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
+  }
   if (S.pillarsV !== 1) {
     S.pillarsV = 1; touch();
     if (S.best) { const L = Math.floor(model().level); if (L > (S.best.__char ?? -1)) S.best.__char = L; }
