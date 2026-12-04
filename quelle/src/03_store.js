@@ -47,6 +47,13 @@ function migrate() {
     S.rulesV = 3;
     if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
+  /* Stufe 4 (1.25): Ausdauer und Kraft abgeschlossen – fehlende Einheiten ergänzen */
+  if ((S.rulesV || 0) < 4) {
+    const unit = { "2e9072ac": "s", "1a52b79d": "s", "5e9f28c6": "Schläge/min", "111": "kg", "112": "kg", "113": "kg", "114": "kg", "115": "kg", "5ec37f29": "kg" };
+    for (const id in unit) { const n = S.nodes[id]; if (n && !n.unit) n.unit = unit[id]; }
+    S.rulesV = 4;
+    if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
+  }
   if (S.pillarsV !== 1) {
     S.pillarsV = 1; touch();
     if (S.best) { const L = Math.floor(model().level); if (L > (S.best.__char ?? -1)) S.best.__char = L; }

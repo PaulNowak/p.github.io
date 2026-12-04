@@ -73,7 +73,7 @@ function afterLog(res) {
 
 /* Knoten bearbeiten / anlegen */
 function openNodeEditor(id, draft) {
-  if ((id && isFrozen(id)) || (!id && draft && draft.parent && isFrozen(draft.parent))) { toast("Freiheit ist fest. Neue Werte trägst du auf der Seite des Messwerts ein."); return; }
+  if ((id && isFrozen(id)) || (!id && draft && draft.parent && isFrozen(draft.parent))) { toast("Dieser Bereich ist fest. Neue Werte trägst du auf der Seite des Messwerts ein."); return; }
   const isNew = !id;
   const n = isNew ? Object.assign({ name: "", weight: 10, xp: 0 }, draft) : S.nodes[id];
   const m = model(), i = isNew ? null : m.info[id];

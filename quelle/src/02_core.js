@@ -1,6 +1,6 @@
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "1.24";
+const APP_VERSION = "1.25";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -114,6 +114,9 @@ function model() {
 const LOCKS = {
   "S1": { "281f50d7012026": 100 },
   "281f50d7012026": { "2e9072ac": 45, "1a52b79d": 35, "5e9f28c6": 20 },
+  /* Kraft (ab 1.25): Kreuzheben 25 · Kniebeugen 25 · Klimmzüge 15 · Dips 15 · Farmers Walk 10 · Überkopfdrücken 10 */
+  "8ade31d0": { "181f50d7012026": 100 },
+  "181f50d7012026": { "111": 25, "113": 25, "115": 15, "5ec37f29": 15, "112": 10, "114": 10 },
   /* Freiheit (ab 1.21): Finanzen 50 · Freizeit 30 · Autarkie 20 */
   "S2": { "ce6d30ae": 50, "648c0705": 30, "27c9c37e": 20 },
   "ce6d30ae": { "fpassiv1": 40, "05ad260a": 30, "80d926d7": 30 },   // Passiv-Quote · Reichweite Rücklagen · Restschuld Haus
@@ -137,7 +140,7 @@ function autoWorkWeek() {
 }
 /* Freiheit ist abgeschlossen (ab 1.24): keine Bearbeitung von Attribut, Talenten und Messwerten in der App,
    nur neue Einträge. Die Messwerte werden aus echten Angaben (€, Liter, kWh) berechnet – Paul rechnet nichts selbst. */
-const FROZEN = ["S2"];
+const FROZEN = ["S2", "S1", "8ade31d0"];   // Freiheit (1.24), Ausdauer und Kraft (1.25)
 function isFrozen(id) { let n = S.nodes[id], g = 0; while (n && g++ < 50) { if (FROZEN.includes(n.id)) return true; n = S.nodes[n.parent]; } return false; }
 const FIN_OTHER_EXP = 2400;          // feste Ausgaben ohne Kreditrate (3.800 € − 1.400 € Rate, Stand 04.12.2026)
 const WATER_PER_DAY = 4;             // 2 Personen × 2 L (BBK)
