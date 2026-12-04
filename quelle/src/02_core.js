@@ -1,6 +1,6 @@
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "1.26";
+const APP_VERSION = "1.27";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -129,7 +129,7 @@ const LOCKS = {
   "fdd59cf2": { "stEink01": 40, "stVerm01": 40, "stLebe01": 20 },
   "stEink01": { "stBrutto": 100 },                     // Jahresbrutto inkl. Mehrarbeit
   "stVerm01": { "stNetto1": 100 },                     // Nettovermögen (Log-Skala)
-  "stLebe01": { "stHaus01": 80, "stAuto01": 20 }      // Haus · Auto (Marktwert, genutzt – egal ob gekauft, geleast oder Dienstwagen)
+  "stLebe01": { "stHaus01": 75, "stAuto01": 20, "stAusst1": 5 }   // Haus · Auto (Marktwert, genutzt – egal ob gekauft, geleast oder Dienstwagen) · Ausstattung (1.27)
 };
 
 /* Automatische Messwerte (ab 1.21; Arbeitsvertrag am Talent ab 1.23): Wert wird aus dem Verlauf berechnet, nicht eingetippt.
@@ -154,7 +154,7 @@ const FIN_OTHER_EXP = 2400;          // feste Ausgaben ohne Kreditrate (3.800 �
 const WATER_PER_DAY = 4;             // 2 Personen × 2 L (BBK)
 const POWER_NET_PER_DAY = 1.5;       // Grundbedarf 2,5 kWh − ca. 1 kWh PV bei Winter-Dunkelflaute
 const FIN_DEFAULTS = { passiv: 0, rate: 1400, ruecklagen: 35000, sachwerte: 5500, restschuld: 323000, wasser: 386, strom: 9.6,
-  brutto: 73400, mehrStd: 37.18, hauswert: 431000, auto: 7000 };   // Status ab 1.26
+  brutto: 73400, mehrStd: 37.18, hauswert: 431000, auto: 7000, ausstattung: 1650 };   // Status ab 1.26, Ausstattung ab 1.27
 const finCfg = () => Object.assign({}, FIN_DEFAULTS, S.fin || {});
 /* Mehrarbeit der letzten 12 Monate in Stunden (Aufgabe „Mehrarbeit“, auch historische Einträge) */
 function overtimeYear() { const from = Date.now() - 365 * 864e5; let h = 0; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.t >= from && e.k === "task" && e.task === WORK_TASK) h += +e.a || 0; return h; }
@@ -176,7 +176,8 @@ const INPUTS = {
     calc: f => (+f.ruecklagen || 0) + (+f.sachwerte || 0) + (+f.hauswert || 0) - (+f.restschuld || 0),
     how: f => `${fmtAmt(+f.ruecklagen || 0)} € + ${fmtAmt(+f.sachwerte || 0)} € + ${fmtAmt(+f.hauswert || 0)} € − ${fmtAmt(+f.restschuld || 0)} €` },
   "stHaus01": { fields: [["hauswert", "Hauswert (Kauf + Ausbau bzw. Marktwert)", "€"]], calc: f => +f.hauswert || 0, how: () => "Wert des Hauses, in dem ihr wohnt" },
-  "stAuto01": { fields: [["auto", "Marktwert Auto", "€"]], calc: f => +f.auto || 0, how: () => "Marktwert des Autos, das ihr fahrt (gekauft, geleast oder Dienstwagen)" }
+  "stAuto01": { fields: [["auto", "Marktwert Auto", "€"]], calc: f => +f.auto || 0, how: () => "Marktwert des Autos, das ihr fahrt (gekauft, geleast oder Dienstwagen)" },
+  "stAusst1": { fields: [["ausstattung", "Anschaffungswert Ausstattung", "€"]], calc: f => +f.ausstattung || 0, how: () => "Summe der Anschaffungspreise eurer Status-Geräte (z. B. Thermomix, Heißluftfritteuse)" }
 };
 const AUTO_WERT = { "49ace320": autoWorkWeek };
 for (const id in INPUTS) AUTO_WERT[id] = () => INPUTS[id].calc(finCfg());

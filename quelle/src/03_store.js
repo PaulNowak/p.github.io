@@ -57,6 +57,16 @@ function migrate() {
   /* Stufe 5 (1.26): Status materialistisch – Einkommen 40 · Vermögen 40 · Lebensstandard 20, fest, nur Einträge.
      Bisherige Talente von Status wandern in ein eigenes Attribut „Status (alt)“ (zählt nicht zum Level, kann gelöscht werden). */
   if ((S.rulesV || 0) < 5) migrateStatus();
+  /* Stufe 6 (1.27): Lebensstandard + Ausstattung (Haus 75 · Auto 20 · Ausstattung 5) */
+  if ((S.rulesV || 0) < 6) {
+    S.fin = Object.assign({}, FIN_DEFAULTS, S.fin || {});
+    if (S.nodes["stLebe01"] && !S.nodes["stAusst1"]) { const v = Math.round(INPUTS.stAusst1.calc(S.fin) * 10) / 10;
+      S.nodes["stAusst1"] = { id: "stAusst1", name: "Ausstattung", parent: "stLebe01", weight: 0, order: 2, xp: 0, kind: "wert", ref: 2000, goal: 20000, unit: "€", cur: v, hist: [[Date.now(), v]],
+        desc: "Anschaffungswert der Geräte und Dinge, die Lebensstandard zeigen (Küche, Technik). 2.000 € = Level 30, 20.000 € = Level 100. Grenzen sind Schätzungen." }; }
+    S.rulesV = 6; touch();
+    if (S.best) { const m = model(); for (const id in m.info) { const L = Math.floor(m.info[id].level); if (L > (S.best[id] ?? -1)) S.best[id] = L; } }
+    if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
+  }
   if (S.pillarsV !== 1) {
     S.pillarsV = 1; touch();
     if (S.best) { const L = Math.floor(model().level); if (L > (S.best.__char ?? -1)) S.best.__char = L; }
