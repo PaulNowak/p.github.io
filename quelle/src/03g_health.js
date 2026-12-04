@@ -19,9 +19,11 @@ const HEALTH = [
       { name: "Atmung & Mobility", dose: 20, unit: "min", find: /mobility|dehnen|atem|atmung/i, multi: true, make: ["Atmung & Mobility", "min"] },
       { name: "Lymph-Routine", dose: 2, unit: "Mal", find: /gua ?sha|trockenb|lymph|selbstmassage/i, multi: true, make: ["Lymph-Routine (Trockenbürsten, Massage)", "Mal"] } ] } },
   { id: "ghSchlaf", name: "Schlaf", w: 25, desc: "Genug, regelmäßig und gut vorbereitet schlafen.", items: [
-    { id: "ghSchDau", name: "Schlafdauer", unit: "h/Nacht", agg: "day", ref: 5, goal: 8, curve: "sleep", w: 50, find: /^schlaf(en)?\b(?!enszeit)/i, make: ["Schlafen", "h"] },
-    { id: "ghSchZei", name: "Schlafenszeit eingehalten", unit: "Tage/Woche", agg: "days", ref: 0, goal: 7, curve: "linear", w: 25, find: /schlafenszeit|ins bett/i, make: ["Schlafenszeit eingehalten", "Mal"] },
-    { id: "ghLicht1", name: "Licht & Bildschirm", unit: "Tage/Woche", agg: "days", ref: 0, goal: 7, curve: "linear", w: 25, find: /tageslicht|bildschirm/i, multi: true, avgTasks: true, make: ["Tageslicht am Morgen", "Mal"] } ] },
+    { id: "ghSchDau", name: "Schlafdauer", unit: "h/Nacht", agg: "day", ref: 5, goal: 8, curve: "sleep", w: 35, find: /^schlaf(en)?\b(?!enszeit)/i, make: ["Schlafen", "h"] },
+    /* ab 1.39: Einschlafzeit und Regelmäßigkeit aus der Uhrzeit des Eintrags „Ins Bett“ (Nacht = 12 Uhr bis 12 Uhr) */
+    { id: "ghBettZt", name: "Einschlafzeit", unit: "% (22–23 Uhr = 100)", agg: "bed", ref: 0, goal: 100, curve: "linear", w: 25, find: /ins bett|zu bett|eingeschlafen/i, make: ["Ins Bett", "Mal"], makeId: "ghBettZt" },
+    { id: "ghRegel1", name: "Regelmäßigkeit", unit: "min Streuung", agg: "bedsd", ref: 90, goal: 30, curve: "linear", w: 25, find: /ins bett|zu bett|eingeschlafen/i, make: ["Ins Bett", "Mal"], makeId: "ghBettZt" },
+    { id: "ghLicht1", name: "Licht & Bildschirm", unit: "Tage/Woche", agg: "days", ref: 0, goal: 7, curve: "linear", w: 15, find: /tageslicht|bildschirm/i, multi: true, avgTasks: true, make: ["Tageslicht am Morgen", "Mal"] } ] },
   { id: "ghErnaeh", name: "Ernährung", w: 25, desc: "Genug Eiweiß, Ballaststoffe, Pflanzen und Wasser, wenig Junk Food und Alkohol, dazu Vitamine und Zink.", items: [
     { id: "ghEiweis", name: "Eiweiß", unit: "g/Tag", agg: "day", ref: 40, goal: 150, curve: "concave", w: 30, find: /eiwei|protein/i, make: ["Eiweiß", "g"] },
     { id: "ghBallas", name: "Ballaststoffe", unit: "g/Tag", agg: "day", ref: 5, goal: 30, curve: "concave", w: 20, find: /ballast/i, make: ["Ballaststoffe", "g"] },
@@ -47,7 +49,7 @@ function healthForm(it, v) {
   return 100 * (it.curve === "concave" ? 1 - (1 - x) * (1 - x) : x);
 }
 const HEALTH_ITEMS = HEALTH.flatMap(t => t.dose ? [Object.assign({ id: t.id, name: t.name, talent: HEALTH_ATTR, agg: "dose" }, t.dose)] : t.items.map(i => Object.assign({ talent: t.id }, i)));
-const HEALTH_OBSOLETE = ["ghSchrit", "ghTrampo", "ghAtemMo", "ghLymRou", "ghKopfPf", "ghKopf01", "ghZaehne"];   // Lymph-Einzelwerte bis 1.33, Kopf & Pflege bis 1.37
+const HEALTH_OBSOLETE = ["ghSchrit", "ghTrampo", "ghAtemMo", "ghLymRou", "ghKopfPf", "ghKopf01", "ghZaehne", "ghSchZei"];   // Lymph-Einzelwerte bis 1.33, Kopf & Pflege bis 1.37
 const healthItem = id => HEALTH_ITEMS.find(i => i.id === id);
 LOCKS[HEALTH_ATTR] = Object.fromEntries(HEALTH.map(t => [t.id, t.w]));
 for (const t of HEALTH) if (!t.dose) LOCKS[t.id] = Object.fromEntries(t.items.map(i => [i.id, i.w]));
@@ -65,6 +67,7 @@ const sleepFix = (it, t, v) => it.id === "ghSchDau" && /^min/i.test(t?.unit || "
 function healthValue(id, now = Date.now()) {
   const it = healthItem(id), n = S.nodes[id]; if (!it) return null;
   if (it.agg === "train") return trainAvg(now) * 100;
+  if (it.agg === "bed" || it.agg === "bedsd") { const b = bedStats(n, now); return it.agg === "bed" ? b.score : b.sd; }
   const days = healthDays(now, it.window || 28), from = healthFrom(now, days), src = (n && n.src) || [];
   if (it.agg === "dose") { const cov = doseDays(it, n, from, now); let s = 0; for (const d in cov) s += 1 - (1 - cov[d]) * (1 - cov[d]); return s / days * 100; }   // Tagesnutzen: halbe Dosis = 75 %
   if (it.agg === "day" || it.agg === "week") {
@@ -84,6 +87,26 @@ function doseDays(it, n, from, to, skip) {
     for (const mk in LOGS) for (const e of LOGS[mk]) if (e !== skip && e.k === "task" && e.task === tid && e.t >= from && e.t <= to) { const d = dayStart(e.t); raw[d] = (raw[d] || 0) + (+e.a || 0) * f / p.dose; } } });
   for (const d in raw) raw[d] = Math.min(1, raw[d]); return raw;
 }
+/* Einschlafzeit (ab 1.39). Studie UK Biobank (Nikbakhtian 2021, 88.026 Personen): geringstes Herz-Kreislauf-Risiko bei Einschlafen
+   22–23 Uhr; 23–24 Uhr +12 %, ab Mitternacht +25 %, vor 22 Uhr +24 % (bei frühem Einschlafen sind Vorerkrankungen als Ursache
+   wahrscheinlicher, darum hier milder). Regelmäßigkeit sagt Sterblichkeit sogar besser voraus als Schlafdauer (Windred 2024). */
+const BED_CURVE = [[20.5, 30], [21.5, 60], [22, 100], [23, 100], [23.5, 75], [24, 50], [25, 20], [26, 0]];
+const nightKey = t => dayStart(t - 12 * 3600e3);                       // Nacht von 12 bis 12 Uhr
+const bedHours = t => (t - nightKey(t)) / 3600e3;                         // 22:30 → 22,5; 0:30 → 24,5
+function bedScore(h) { const c = BED_CURVE; if (h <= c[0][0]) return c[0][1]; for (let k = 1; k < c.length; k++) if (h <= c[k][0]) return c[k - 1][1] + (c[k][1] - c[k - 1][1]) * (h - c[k - 1][0]) / (c[k][0] - c[k - 1][0]); return 0; }
+const fmtClock = h => { const m = Math.round((h % 24) * 60); return String(Math.floor(m / 60) % 24).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"); };
+function bedStats(n, now) {
+  const N = healthDays(now), last = {}, src = (n && n.src) || [];
+  for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && src.includes(e.task)) { const k = nightKey(e.t); if (!last[k] || e.t > last[k]) last[k] = e.t; }
+  const tonight = nightKey(now), keys = [];
+  for (let j = 1; j <= N; j++) keys.push(tonight - j * DAY);
+  if (last[tonight]) { keys.pop(); keys.unshift(tonight); }          // heute schon eingetragen: zählt statt der ältesten Nacht
+  const hs = keys.filter(k => last[k]).map(k => bedHours(last[k]));
+  const score = keys.reduce((s, k) => s + (last[k] ? bedScore(bedHours(last[k])) : 0), 0) / N;
+  const avg = hs.length ? hs.reduce((a, b) => a + b, 0) / hs.length : null;
+  const sd = hs.length >= 3 ? Math.sqrt(hs.reduce((a, h) => a + (h - avg) * (h - avg), 0) / hs.length) * 60 : null;
+  return { score, sd, avg, nights: N, logged: hs.length };
+}
 /* Trainingsreiz: Schnitt aller Muskel-Skills über 4 Wochen */
 function trainAvg(now = Date.now()) {
   const par = new Set(Object.values(S.nodes).map(n => n.parent));   // ohne model(): wird während model() aufgerufen
@@ -102,7 +125,8 @@ function healthGold(e) {
   if (!e || e.k !== "task") return 0;
   let g = 0; const d0 = dayStart(e.t), t = S.tasks[e.task];
   for (const it of HEALTH_ITEMS) {
-    const n = S.nodes[it.id]; if (!n || !(n.src || []).includes(e.task) || it.agg === "train") continue;
+    const n = S.nodes[it.id]; if (!n || !(n.src || []).includes(e.task) || it.agg === "train" || it.agg === "bedsd") continue;
+    if (it.agg === "bed") { const k = nightKey(e.t), first = !Object.values(LOGS).some(a => a.some(x => x !== e && x.k === "task" && (n.src || []).includes(x.task) && nightKey(x.t) === k)); if (first) g += HEALTH_GOLD * bedScore(bedHours(e.t)) / 100; continue; }
     if (it.agg === "dose") { const a = d0, z = e.t; g += HEALTH_GOLD * ((doseDays(it, n, a, z)[d0] || 0) - (doseDays(it, n, a, z, e)[d0] || 0)); continue; }
     const tgt = it.agg === "day" ? it.goal : it.agg === "week" ? it.goal / 7 : (dailyTarget(t, d0) ?? 1);
     if (!(tgt > 0)) continue;
@@ -120,6 +144,9 @@ function healthSourceHtml(id) {
   if (it.agg === "dose") return `<div class="small muted">Jede Aktivität deckt den Tagesbedarf allein, wenn du genug davon machst. Tagesabdeckung = Summe der Anteile, höchstens 100 % pro Tag. Tagesnutzen = 1 − (1 − Abdeckung)², also halbe Dosis = 75 % Nutzen. Wert = Ø Tagesnutzen der letzten ${days} Tage, Tage ohne Eintrag zählen 0 %.</div>
     <div class="small" style="display:grid;gap:4px">${it.parts.map((p, k) => `<div style="display:flex;justify-content:space-between;gap:10px"><span>${esc(p.name)} <span class="muted">(${((n.srcParts || [])[k] || []).map(tid => S.tasks[tid] ? esc(S.tasks[tid].name) : "").filter(Boolean).join(", ") || "keine Aufgabe"})</span></span><b class="num" style="flex:none">${fmtAmt(p.dose)} ${esc(p.unit)} = 100 %</b></div>`).join("")}</div>
     <div class="small muted">Ein voll gedeckter Tag = ${HEALTH_GOLD} Gold.</div>`;
+  if (it.agg === "bed" || it.agg === "bedsd") { const b = bedStats(n, Date.now()), names = (n.src || []).map(tid => S.tasks[tid] ? `„${esc(S.tasks[tid].name)}“` : "").filter(Boolean).join(", ") || "keine Aufgabe";
+    return `<div class="small muted">Aus der Uhrzeit deines Eintrags ${names}: Trag ihn ein, wenn du ins Bett gehst (oder nachträglich mit Uhrzeit). Eine Nacht geht von 12 bis 12 Uhr. Letzte ${b.nights} Nächte, davon ${b.logged} eingetragen${b.logged ? `, Ø ${fmtClock(b.avg)} Uhr, Streuung ${fmt(b.sd ?? 0)} min` : ""}.</div>
+    <div class="small muted">${it.agg === "bed" ? `Nachtwert: 22–23 Uhr = 100 · 21:30 = 60 · 23:30 = 75 · 0 Uhr = 50 · 1 Uhr = 20 · ab 2 Uhr = 0 · Nacht ohne Eintrag = 0. ${HEALTH_GOLD} Gold × Nachtwert.` : "Streuung = Standardabweichung der Einschlafzeiten. 30 min oder weniger = Form 100, 90 min oder mehr = 0. Ab 3 eingetragenen Nächten."}</div>`; }
   if (it.agg === "train") return `<div class="small muted">Aus deinen harten Sätzen: Trainingsreiz aller Muskeln, Schnitt der letzten 4 Wochen. Sätze trägst du wie bisher ein.</div>`;
   const names = (n.src || []).map(tid => S.tasks[tid] ? `„${esc(S.tasks[tid].name)}“` : null).filter(Boolean).join(", ") || "keine Aufgabe gefunden";
   const how = it.agg === "day" ? "Summe ÷ Tage" : it.agg === "week" ? "Summe ÷ Wochen" : it.avgTasks ? "Tage mit erledigter Aufgabe pro Woche, Schnitt der Aufgaben" : "Tage pro Woche mit mindestens einer der Aufgaben (bei Dailies: Tagesziel erreicht)";
@@ -171,10 +198,10 @@ function ensureHealthNodes() {
   for (const it of HEALTH_ITEMS) {
     let src = [], extra = {};
     if (it.agg === "dose") { const sp = it.parts.map((p, k) => findTasks(p, legacy[k] && it.id === "ghLymph1" ? legacy[k] : it.id + k)); extra = { srcParts: sp }; src = [...new Set(sp.flat())]; }
-    else src = findTasks(it, it.id);
+    else src = findTasks(it, it.makeId || it.id);
     S.nodes[it.id] = Object.assign(S.nodes[it.id] || {}, { id: it.id, name: it.name, parent: it.talent, weight: 0, order: it.agg === "dose" ? HEALTH.findIndex(t => t.id === it.id) : HEALTH_ITEMS.filter(x => x.talent === it.talent).indexOf(it), kind: "wert", ref: it.ref, goal: it.goal, unit: it.unit, src, xp: 0 }, extra);
     if (it.agg === "dose") S.nodes[it.id].desc = HEALTH.find(t => t.id === it.id).desc;
-    const v = healthValue(it.id); S.nodes[it.id].cur = Math.round(v * 10) / 10; S.nodes[it.id].hist = [[Date.now(), S.nodes[it.id].cur]];
+    const v = healthValue(it.id); S.nodes[it.id].cur = v == null ? null : Math.round(v * 10) / 10; S.nodes[it.id].hist = v == null ? [] : [[Date.now(), S.nodes[it.id].cur]];
   }
 }
 
