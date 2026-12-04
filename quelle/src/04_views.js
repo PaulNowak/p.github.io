@@ -22,6 +22,7 @@ function render() {
   if (!S) { v.innerHTML = viewOnboarding(); $("#tabs").hidden = true; return; }
   $("#tabs").hidden = false;
   const hn = healthTick();   // Gesundheits-Zyklen auswerten (ab 1.35)
+  if (S.cleanupNews) { const c = S.cleanupNews; delete S.cleanupNews; saveState(); setTimeout(() => toast(`Aufgeräumt: ${c.tasks} alte Aufgaben und ${c.nodes} alte Skills gelöscht. Dein Verlauf bleibt erhalten.`), 600); }
   if (hn) setTimeout(() => { const l = hn[hn.length - 1]; toast(`Gesundheit, Zyklus ${l.k}: ` + l.row.map(r => `${S.nodes[r[0]]?.name} ${r[2] >= r[1] ? "+" : "−"}${fmt1(Math.abs(r[2] - r[1]))}`).join(" · ")); }, 300);
   let html = "";
   if (UI.tab === "held") html = UI.stack.length && S.nodes[UI.stack[UI.stack.length - 1]] ? viewNode(UI.stack[UI.stack.length - 1]) : (UI.stack = [], viewHome());

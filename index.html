@@ -352,7 +352,7 @@ input[type=datetime-local].input,input[type=time].input,input[type=date].input{-
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "1.46";
+const APP_VERSION = "1.47";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -775,6 +775,8 @@ function migrate() {
   if ((S.rulesV || 0) < 19) { ensureHealthNodes(); S.rulesV = 19; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }
   /* Stufe 20 (1.46): Training mit allgemeiner Aufgabe „Harte Sätze“ (40/Woche) statt Trainingsreiz */
   if ((S.rulesV || 0) < 20) { ensureHealthNodes(); S.rulesV = 20; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }
+  /* Stufe 21 (1.47): einmal aufräumen – alte Wurzeln und Archiv-Aufgaben löschen */
+  if ((S.rulesV || 0) < 21) { const r = cleanupOld(); S.rulesV = 21; if (r.nodes || r.tasks) S.cleanupNews = r; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }
   if (S.pillarsV !== 1) {
     S.pillarsV = 1; touch();
     if (S.best) { const L = Math.floor(model().level); if (L > (S.best.__char ?? -1)) S.best.__char = L; }
@@ -2324,6 +2326,23 @@ function updateTimePreview() {
   else { const h = (t - dayStart(t)) / 3600e3, sc = cafScore(h); el.innerHTML = `<div><span>${fmtDate(t)}, ${fmtClock(h)} Uhr</span><b class="num">Tageswert ${fmt(sc)}</b></div><div class="muted"><span>Grenze 14 Uhr · kein Gold für Koffein</span></div>`; }
 }
 
+/* ========== Aufräumen (1.47, Pauls Wunsch) ==========
+   Einmalig: alte Wurzeln „Muskeln (Trainingsreiz)“, „Gesundheit (alt)“, „Status (alt)“ samt Unterpunkten löschen,
+   Verknüpfungen auf gelöschte Knoten entfernen, danach alle Archiv-Aufgaben (zählen nirgends) löschen.
+   Der Verlauf bleibt vollständig (Einträge tragen ihren Namen). Vorher Sicherung unter grind.backup.pre-aufraeumen. */
+function cleanupOld() {
+  try { store.set("grind.backup.pre-aufraeumen", JSON.stringify(S)); } catch (e) {}
+  const kill = new Set(), walk = id => { kill.add(id); for (const n of Object.values(S.nodes)) if (n.parent === id) walk(n.id); };
+  for (const r of ["ghMuskel", "ghAlt001", "stAlt001"]) if (S.nodes[r]) walk(r);
+  for (const id of kill) { delete S.nodes[id]; if (S.best) delete S.best[id]; }
+  for (const t of Object.values(S.tasks)) t.links = (t.links || []).filter(l => S.nodes[l.node]);
+  touch();
+  const arch = taskGroups().archive;
+  for (const t of arch) delete S.tasks[t.id];
+  touch();
+  return { nodes: kill.size, tasks: arch.length };
+}
+
 /* ========== Ansichten ========== */
 const UI = { sort: "group", profileOpen: false, tab: "held", stack: [], q: "", cat: "prio", showDone: false, logLimit: 60 };
 const ICON = {
@@ -2348,6 +2367,7 @@ function render() {
   if (!S) { v.innerHTML = viewOnboarding(); $("#tabs").hidden = true; return; }
   $("#tabs").hidden = false;
   const hn = healthTick();   // Gesundheits-Zyklen auswerten (ab 1.35)
+  if (S.cleanupNews) { const c = S.cleanupNews; delete S.cleanupNews; saveState(); setTimeout(() => toast(`Aufgeräumt: ${c.tasks} alte Aufgaben und ${c.nodes} alte Skills gelöscht. Dein Verlauf bleibt erhalten.`), 600); }
   if (hn) setTimeout(() => { const l = hn[hn.length - 1]; toast(`Gesundheit, Zyklus ${l.k}: ` + l.row.map(r => `${S.nodes[r[0]]?.name} ${r[2] >= r[1] ? "+" : "−"}${fmt1(Math.abs(r[2] - r[1]))}`).join(" · ")); }, 300);
   let html = "";
   if (UI.tab === "held") html = UI.stack.length && S.nodes[UI.stack[UI.stack.length - 1]] ? viewNode(UI.stack[UI.stack.length - 1]) : (UI.stack = [], viewHome());

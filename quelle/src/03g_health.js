@@ -431,3 +431,20 @@ function updateTimePreview() {
   if (kind === "bed") { const sc = bedScore(bedHours(t)); el.innerHTML = `<div><span>${fmtDate(t)}, ${fmtClock(bedHours(t))} Uhr</span><b class="num">Nachtwert ${fmt(sc)}</b></div><div class="muted"><span>22–23 Uhr = 100</span><span class="num">≈ ${goldTxt(1 + Math.round(HEALTH_GOLD * sc / 100), true)}</span></div>`; }
   else { const h = (t - dayStart(t)) / 3600e3, sc = cafScore(h); el.innerHTML = `<div><span>${fmtDate(t)}, ${fmtClock(h)} Uhr</span><b class="num">Tageswert ${fmt(sc)}</b></div><div class="muted"><span>Grenze 14 Uhr · kein Gold für Koffein</span></div>`; }
 }
+
+/* ========== Aufräumen (1.47, Pauls Wunsch) ==========
+   Einmalig: alte Wurzeln „Muskeln (Trainingsreiz)“, „Gesundheit (alt)“, „Status (alt)“ samt Unterpunkten löschen,
+   Verknüpfungen auf gelöschte Knoten entfernen, danach alle Archiv-Aufgaben (zählen nirgends) löschen.
+   Der Verlauf bleibt vollständig (Einträge tragen ihren Namen). Vorher Sicherung unter grind.backup.pre-aufraeumen. */
+function cleanupOld() {
+  try { store.set("grind.backup.pre-aufraeumen", JSON.stringify(S)); } catch (e) {}
+  const kill = new Set(), walk = id => { kill.add(id); for (const n of Object.values(S.nodes)) if (n.parent === id) walk(n.id); };
+  for (const r of ["ghMuskel", "ghAlt001", "stAlt001"]) if (S.nodes[r]) walk(r);
+  for (const id of kill) { delete S.nodes[id]; if (S.best) delete S.best[id]; }
+  for (const t of Object.values(S.tasks)) t.links = (t.links || []).filter(l => S.nodes[l.node]);
+  touch();
+  const arch = taskGroups().archive;
+  for (const t of arch) delete S.tasks[t.id];
+  touch();
+  return { nodes: kill.size, tasks: arch.length };
+}
