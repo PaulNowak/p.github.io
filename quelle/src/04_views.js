@@ -99,9 +99,25 @@ function radar(sorted, links) {
 function pillarBox() {
   const P = model().pillars; if (!P) return "";
   const y = new Date().getFullYear(), next = pillarMin(y + 1);
-  const rows = P.list.map(p => `<div style="display:flex;justify-content:space-between;gap:10px"><b>${esc(p.name)} ${fmt1(p.weight)}</b><span class="muted num" style="text-align:right">${p.items.map(it => `${esc(S.nodes[it.id].name)} ${fmt1(it.w)}`).join(" · ")}</span></div>`).join("");
+  const rows = P.list.map(p => `<div style="display:flex;justify-content:space-between;gap:10px"><b>${esc(p.name)} ${fmt1(p.eff ?? p.weight)}</b><span class="muted num" style="text-align:right">${p.items.map(it => `${esc(S.nodes[it.id].name)} ${fmt1(it.w)}`).join(" · ")}</span></div>`).join("");
   const grow = P.list.some(p => p.items.length > 1 && P.min < p.weight / p.items.length);
-  return `<div class="sheetcard small" style="gap:6px;margin-top:10px"><div class="eyebrow">Säulen ${y}</div>${rows}<div class="muted">In jeder Säule bekommt jedes Attribut mindestens ${fmt1(P.min)}, der Rest geht an das stärkste.${grow ? ` Ab 01.01.${y + 1}: mindestens ${fmt1(next)}.` : ""} Die Anteile sind fest und ändern sich nur so.</div></div>`;
+  return `<div class="sheetcard small" style="gap:6px;margin-top:10px"><div class="eyebrow">Säulen ${y}</div>${rows}<div class="muted">In jeder Säule bekommt jedes Attribut mindestens ${fmt1(P.min)}, der Rest geht an das stärkste.${grow ? ` Ab 01.01.${y + 1}: mindestens ${fmt1(next)}.` : ""} Dazu kommt dein persönlicher Fokus.</div></div>` + focusBox(P);
+}
+/* Persönlicher Fokus: 1 Prozentpunkt pro Halbjahr verschieben (ab 1.32) */
+function focusBox(P) {
+  const off = P.focus || {}, cur = focusThisHalf(), attrs = P.list.flatMap(p => p.items.map(it => it.id));
+  const offTxt = attrs.filter(id => off[id]).map(id => `${esc(S.nodes[id].name)} ${off[id] > 0 ? "+" : "−"}${fmt1(Math.abs(off[id]))}`).join(" · ");
+  let h = `<div class="sheetcard small" style="gap:8px;margin-top:10px"><div class="eyebrow">Persönlicher Fokus</div>
+    <div class="muted">Einmal pro Halbjahr darfst du ${FOCUS.step} Prozentpunkt von einem Attribut zu einem anderen verschieben. Das bleibt dauerhaft. Je Attribut höchstens ±${FOCUS.maxOff} Punkte, keines unter ${FOCUS.minW} %.</div>
+    <div>${offTxt ? `Bisher: ${offTxt}` : "Noch nichts verschoben."}</div>`;
+  if (cur) h += `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><span>${esc(halfLabel(cur.h))}: ${esc(S.nodes[cur.from]?.name || "?")} → ${esc(S.nodes[cur.to]?.name || "?")}. Nächste Verschiebung ab ${fmtDate(nextHalfStart())}.</span><button class="link" data-act="focusundo">Zurücknehmen</button></div>`;
+  else {
+    const opt = sel => attrs.map(id => `<option value="${esc(id)}"${id === sel ? " selected" : ""}>${esc(S.nodes[id].name)} (${pct(model().info[id].share)})</option>`).join("");
+    h += `<div class="grid2"><div class="field"><label for="fo-from">Von</label><select class="input" id="fo-from">${opt(attrs[attrs.length - 1])}</select></div>
+      <div class="field"><label for="fo-to">Zu</label><select class="input" id="fo-to">${opt(attrs[0])}</select></div></div>
+      <button class="btn" data-act="focusmove">1 Punkt verschieben (${esc(halfLabel(halfKey()))})</button>`;
+  }
+  return h + `</div>`;
 }
 
 /* Motivation unter dem Profil: Stärke, größter Hebel, aktivster Bereich der Woche */

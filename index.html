@@ -350,7 +350,7 @@ textarea.input{min-height:72px;resize:vertical}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "1.31";
+const APP_VERSION = "1.32";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -572,7 +572,35 @@ function pillarWeights(roots, info, year) {
     for (const it of items) out.byId[it.id] = it;
     out.total += p.weight; out.list.push({ name: p.name, weight: p.weight, items });
   }
-  return out.list.length ? out : null;
+  if (!out.list.length) return null;
+  /* Persönlicher Fokus (ab 1.32): verschobene Prozentpunkte kommen auf die Säulen-Regel obendrauf. Summe bleibt gleich. */
+  const off = focusOffsets();
+  for (const id in off) { const it = out.byId[id]; if (it) it.w = Math.max(0, it.w + off[id]); }
+  for (const p of out.list) p.eff = p.items.reduce((s, it) => s + it.w, 0);
+  out.focus = off;
+  return out;
+}
+/* ========== Persönlicher Fokus (ab 1.32) ==========
+   Jedes Halbjahr (Jan–Jun, Jul–Dez) darf Paul 1 Prozentpunkt von einem Attribut zu einem anderen verschieben.
+   Die Verschiebungen bleiben dauerhaft und addieren sich. Grenzen: je Attribut höchstens ±5 Punkte gegenüber der Säulen-Regel,
+   kein Attribut unter 5 %. Im laufenden Halbjahr lässt sich die Verschiebung zurücknehmen. */
+const FOCUS = { step: 1, maxOff: 5, minW: 5 };
+const halfKey = (t = Date.now()) => { const d = new Date(t); return d.getFullYear() + (d.getMonth() < 6 ? "-1" : "-2"); };
+const halfLabel = k => { const [y, h] = k.split("-"); return (h === "1" ? "1. Halbjahr " : "2. Halbjahr ") + y; };
+const nextHalfStart = (t = Date.now()) => { const d = new Date(t); return d.getMonth() < 6 ? new Date(d.getFullYear(), 6, 1) : new Date(d.getFullYear() + 1, 0, 1); };
+function focusOffsets() { const o = {}; for (const f of (S && S.focus) || []) { o[f.from] = (o[f.from] || 0) - f.p; o[f.to] = (o[f.to] || 0) + f.p; } return o; }
+const focusThisHalf = () => ((S && S.focus) || []).find(f => f.h === halfKey()) || null;
+/* Prüft eine Verschiebung; gibt einen Fehlertext oder null zurück */
+function focusCheck(from, to) {
+  const P = model().pillars; if (!P) return "Keine Säulen vorhanden.";
+  if (focusThisHalf()) return "In diesem Halbjahr ist der Fokus schon verschoben.";
+  if (!from || !to || from === to) return "Bitte zwei verschiedene Attribute wählen.";
+  const a = P.byId[from], b = P.byId[to]; if (!a || !b) return "Nur Attribute aus den Säulen.";
+  const off = P.focus || {};
+  if ((off[from] || 0) - FOCUS.step < -FOCUS.maxOff) return `${S.nodes[from].name} hat schon ${FOCUS.maxOff} Punkte abgegeben.`;
+  if ((off[to] || 0) + FOCUS.step > FOCUS.maxOff) return `${S.nodes[to].name} hat schon ${FOCUS.maxOff} Punkte dazubekommen.`;
+  if (a.w - FOCUS.step < FOCUS.minW) return `${S.nodes[from].name} darf nicht unter ${FOCUS.minW} % fallen.`;
+  return null;
 }
 function questProgress(n) {
   const reqs = n.reqs || []; if (!reqs.length) return 0;
@@ -1923,9 +1951,25 @@ function radar(sorted, links) {
 function pillarBox() {
   const P = model().pillars; if (!P) return "";
   const y = new Date().getFullYear(), next = pillarMin(y + 1);
-  const rows = P.list.map(p => `<div style="display:flex;justify-content:space-between;gap:10px"><b>${esc(p.name)} ${fmt1(p.weight)}</b><span class="muted num" style="text-align:right">${p.items.map(it => `${esc(S.nodes[it.id].name)} ${fmt1(it.w)}`).join(" · ")}</span></div>`).join("");
+  const rows = P.list.map(p => `<div style="display:flex;justify-content:space-between;gap:10px"><b>${esc(p.name)} ${fmt1(p.eff ?? p.weight)}</b><span class="muted num" style="text-align:right">${p.items.map(it => `${esc(S.nodes[it.id].name)} ${fmt1(it.w)}`).join(" · ")}</span></div>`).join("");
   const grow = P.list.some(p => p.items.length > 1 && P.min < p.weight / p.items.length);
-  return `<div class="sheetcard small" style="gap:6px;margin-top:10px"><div class="eyebrow">Säulen ${y}</div>${rows}<div class="muted">In jeder Säule bekommt jedes Attribut mindestens ${fmt1(P.min)}, der Rest geht an das stärkste.${grow ? ` Ab 01.01.${y + 1}: mindestens ${fmt1(next)}.` : ""} Die Anteile sind fest und ändern sich nur so.</div></div>`;
+  return `<div class="sheetcard small" style="gap:6px;margin-top:10px"><div class="eyebrow">Säulen ${y}</div>${rows}<div class="muted">In jeder Säule bekommt jedes Attribut mindestens ${fmt1(P.min)}, der Rest geht an das stärkste.${grow ? ` Ab 01.01.${y + 1}: mindestens ${fmt1(next)}.` : ""} Dazu kommt dein persönlicher Fokus.</div></div>` + focusBox(P);
+}
+/* Persönlicher Fokus: 1 Prozentpunkt pro Halbjahr verschieben (ab 1.32) */
+function focusBox(P) {
+  const off = P.focus || {}, cur = focusThisHalf(), attrs = P.list.flatMap(p => p.items.map(it => it.id));
+  const offTxt = attrs.filter(id => off[id]).map(id => `${esc(S.nodes[id].name)} ${off[id] > 0 ? "+" : "−"}${fmt1(Math.abs(off[id]))}`).join(" · ");
+  let h = `<div class="sheetcard small" style="gap:8px;margin-top:10px"><div class="eyebrow">Persönlicher Fokus</div>
+    <div class="muted">Einmal pro Halbjahr darfst du ${FOCUS.step} Prozentpunkt von einem Attribut zu einem anderen verschieben. Das bleibt dauerhaft. Je Attribut höchstens ±${FOCUS.maxOff} Punkte, keines unter ${FOCUS.minW} %.</div>
+    <div>${offTxt ? `Bisher: ${offTxt}` : "Noch nichts verschoben."}</div>`;
+  if (cur) h += `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><span>${esc(halfLabel(cur.h))}: ${esc(S.nodes[cur.from]?.name || "?")} → ${esc(S.nodes[cur.to]?.name || "?")}. Nächste Verschiebung ab ${fmtDate(nextHalfStart())}.</span><button class="link" data-act="focusundo">Zurücknehmen</button></div>`;
+  else {
+    const opt = sel => attrs.map(id => `<option value="${esc(id)}"${id === sel ? " selected" : ""}>${esc(S.nodes[id].name)} (${pct(model().info[id].share)})</option>`).join("");
+    h += `<div class="grid2"><div class="field"><label for="fo-from">Von</label><select class="input" id="fo-from">${opt(attrs[attrs.length - 1])}</select></div>
+      <div class="field"><label for="fo-to">Zu</label><select class="input" id="fo-to">${opt(attrs[0])}</select></div></div>
+      <button class="btn" data-act="focusmove">1 Punkt verschieben (${esc(halfLabel(halfKey()))})</button>`;
+  }
+  return h + `</div>`;
 }
 
 /* Motivation unter dem Profil: Stärke, größter Hebel, aktivster Bereich der Woche */
@@ -2249,7 +2293,7 @@ function openNodeEditor(id, draft) {
     <div class="field"><label for="ne-name">Name</label><input class="input" id="ne-name" value="${esc(n.name)}" required autofocus></div>
     <div class="grid2">${depth === 0 && m.pillars ? `<div class="field"><span class="lbl">Anteil am Level</span><div class="input num" style="opacity:.75;display:flex;align-items:center">${i && i.pillar ? pct(i.share) : "0 %"}</div><input type="hidden" id="ne-weight" value="${esc(fmtAmt(n.weight))}"></div>` : (fixed ? `<div class="field"><span class="lbl">Anteil (fest)</span><div class="input num" style="opacity:.75;display:flex;align-items:center">${i ? pct(i.share) : "0 %"}</div><input type="hidden" id="ne-weight" value="${esc(fmtAmt(n.weight))}"></div>` : `<div class="field"><label for="ne-weight">Gewicht</label><input class="input num" id="ne-weight" inputmode="decimal" value="${esc(fmtAmt(n.weight))}"></div>`)}
       <div class="field"><label for="ne-parent">Gehört zu</label><select class="input" id="ne-parent"${lockedHere ? " disabled" : ""}><option value="">Charakter (Attribut)</option>${nodeOptions(parent, x => !excl.has(x.id) && x.kind !== "quest")}</select></div></div>
-    <div class="hint small muted" id="ne-share">${depth === 0 && m.pillars ? (i && i.pillar ? `Fest über die Säule „${esc(i.pillar)}“: mindestens ${fmt1(m.pillars.min)}, der Rest der Säule geht an das stärkere Attribut. Das Minimum steigt jedes Jahr am 01.01. um 1.` : "Dieses Attribut gehört zu keiner Säule und zählt nicht zum Charakter-Level.") : fixed ? (lockedHere ? "Anteil fest im Regelwerk. Er lässt sich in der App nicht ändern, auch Verschieben und Löschen sind gesperrt." : "Die Anteile hier sind fest im Regelwerk. Ein neuer Eintrag zählt hier mit 0 % zum Level.") : `Geschwister zusammen: ${fmt1(sibW)}. ${S.settings.normalize !== false ? "Gewichte werden automatisch auf 100 % umgerechnet." : "Gewichte zählen als Prozent."}`}</div>
+    <div class="hint small muted" id="ne-share">${depth === 0 && m.pillars ? (i && i.pillar ? `Fest über die Säule „${esc(i.pillar)}“: mindestens ${fmt1(m.pillars.min)}, der Rest der Säule geht an das stärkere Attribut. Das Minimum steigt jedes Jahr am 01.01. um 1. Dazu kommt dein persönlicher Fokus (Profil).` : "Dieses Attribut gehört zu keiner Säule und zählt nicht zum Charakter-Level.") : fixed ? (lockedHere ? "Anteil fest im Regelwerk. Er lässt sich in der App nicht ändern, auch Verschieben und Löschen sind gesperrt." : "Die Anteile hier sind fest im Regelwerk. Ein neuer Eintrag zählt hier mit 0 % zum Level.") : `Geschwister zusammen: ${fmt1(sibW)}. ${S.settings.normalize !== false ? "Gewichte werden automatisch auf 100 % umgerechnet." : "Gewichte zählen als Prozent."}`}</div>
     ${id === WORK_TALENT ? (() => { const c = workCfg(); return `<div class="sheetcard small" style="display:grid;gap:12px"><div class="eyebrow">Arbeitsvertrag</div>
       <div class="grid2"><div class="field"><label for="ne-wh">Wochenstunden laut Vertrag</label><input class="input num" id="ne-wh" inputmode="decimal" value="${esc(fmtAmt(c.hours))}"></div>
       <div class="field"><label for="ne-wc">Arbeitsweg pro Bürotag (h)</label><input class="input num" id="ne-wc" inputmode="decimal" value="${esc(fmtAmt(c.commute))}"></div></div>
@@ -2548,6 +2592,12 @@ document.addEventListener("click", e => {
     case "wdpreset": for (let k = 0; k < 7; k++) wdSet(k, b.dataset.p === "all" || (b.dataset.p === "work" && k < 5)); break;
     case "sort": UI.sort = b.dataset.sort; render(); break;
     case "toggleprofile": UI.profileOpen = !UI.profileOpen; render(); break;
+    case "focusmove": { const from = $("#fo-from").value, to = $("#fo-to").value, err = focusCheck(from, to); if (err) { toast(err); return; }
+      if (!armed(b, `${S.nodes[from].name} → ${S.nodes[to].name}? Nochmal tippen.`)) return;
+      S.focus = (S.focus || []).concat([{ h: halfKey(), t: Date.now(), from, to, p: FOCUS.step }]); touch();
+      if (S.best) { const m = model(); const C = Math.floor(m.level); if (C > (S.best.__char ?? -1)) S.best.__char = C; }   // Verschieben ist kein Rekord
+      saveState(); render(); toast(`Fokus verschoben: ${S.nodes[from].name} → ${S.nodes[to].name}`); break; }
+    case "focusundo": { const cur = focusThisHalf(); if (!cur) return; if (!armed(b, "Wirklich zurücknehmen?")) return; S.focus = S.focus.filter(f => f !== cur); saveState(); render(); toast("Fokus zurückgenommen"); break; }
     case "back": UI.stack.pop(); render(); window.scrollTo(0, 0); break;
     case "home": UI.stack = []; render(); break;
     case "settings": openSettings(b.dataset.panel); break;

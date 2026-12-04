@@ -1,6 +1,6 @@
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "1.31";
+const APP_VERSION = "1.32";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -222,7 +222,35 @@ function pillarWeights(roots, info, year) {
     for (const it of items) out.byId[it.id] = it;
     out.total += p.weight; out.list.push({ name: p.name, weight: p.weight, items });
   }
-  return out.list.length ? out : null;
+  if (!out.list.length) return null;
+  /* Persönlicher Fokus (ab 1.32): verschobene Prozentpunkte kommen auf die Säulen-Regel obendrauf. Summe bleibt gleich. */
+  const off = focusOffsets();
+  for (const id in off) { const it = out.byId[id]; if (it) it.w = Math.max(0, it.w + off[id]); }
+  for (const p of out.list) p.eff = p.items.reduce((s, it) => s + it.w, 0);
+  out.focus = off;
+  return out;
+}
+/* ========== Persönlicher Fokus (ab 1.32) ==========
+   Jedes Halbjahr (Jan–Jun, Jul–Dez) darf Paul 1 Prozentpunkt von einem Attribut zu einem anderen verschieben.
+   Die Verschiebungen bleiben dauerhaft und addieren sich. Grenzen: je Attribut höchstens ±5 Punkte gegenüber der Säulen-Regel,
+   kein Attribut unter 5 %. Im laufenden Halbjahr lässt sich die Verschiebung zurücknehmen. */
+const FOCUS = { step: 1, maxOff: 5, minW: 5 };
+const halfKey = (t = Date.now()) => { const d = new Date(t); return d.getFullYear() + (d.getMonth() < 6 ? "-1" : "-2"); };
+const halfLabel = k => { const [y, h] = k.split("-"); return (h === "1" ? "1. Halbjahr " : "2. Halbjahr ") + y; };
+const nextHalfStart = (t = Date.now()) => { const d = new Date(t); return d.getMonth() < 6 ? new Date(d.getFullYear(), 6, 1) : new Date(d.getFullYear() + 1, 0, 1); };
+function focusOffsets() { const o = {}; for (const f of (S && S.focus) || []) { o[f.from] = (o[f.from] || 0) - f.p; o[f.to] = (o[f.to] || 0) + f.p; } return o; }
+const focusThisHalf = () => ((S && S.focus) || []).find(f => f.h === halfKey()) || null;
+/* Prüft eine Verschiebung; gibt einen Fehlertext oder null zurück */
+function focusCheck(from, to) {
+  const P = model().pillars; if (!P) return "Keine Säulen vorhanden.";
+  if (focusThisHalf()) return "In diesem Halbjahr ist der Fokus schon verschoben.";
+  if (!from || !to || from === to) return "Bitte zwei verschiedene Attribute wählen.";
+  const a = P.byId[from], b = P.byId[to]; if (!a || !b) return "Nur Attribute aus den Säulen.";
+  const off = P.focus || {};
+  if ((off[from] || 0) - FOCUS.step < -FOCUS.maxOff) return `${S.nodes[from].name} hat schon ${FOCUS.maxOff} Punkte abgegeben.`;
+  if ((off[to] || 0) + FOCUS.step > FOCUS.maxOff) return `${S.nodes[to].name} hat schon ${FOCUS.maxOff} Punkte dazubekommen.`;
+  if (a.w - FOCUS.step < FOCUS.minW) return `${S.nodes[from].name} darf nicht unter ${FOCUS.minW} % fallen.`;
+  return null;
 }
 function questProgress(n) {
   const reqs = n.reqs || []; if (!reqs.length) return 0;

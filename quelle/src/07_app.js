@@ -140,6 +140,12 @@ document.addEventListener("click", e => {
     case "wdpreset": for (let k = 0; k < 7; k++) wdSet(k, b.dataset.p === "all" || (b.dataset.p === "work" && k < 5)); break;
     case "sort": UI.sort = b.dataset.sort; render(); break;
     case "toggleprofile": UI.profileOpen = !UI.profileOpen; render(); break;
+    case "focusmove": { const from = $("#fo-from").value, to = $("#fo-to").value, err = focusCheck(from, to); if (err) { toast(err); return; }
+      if (!armed(b, `${S.nodes[from].name} → ${S.nodes[to].name}? Nochmal tippen.`)) return;
+      S.focus = (S.focus || []).concat([{ h: halfKey(), t: Date.now(), from, to, p: FOCUS.step }]); touch();
+      if (S.best) { const m = model(); const C = Math.floor(m.level); if (C > (S.best.__char ?? -1)) S.best.__char = C; }   // Verschieben ist kein Rekord
+      saveState(); render(); toast(`Fokus verschoben: ${S.nodes[from].name} → ${S.nodes[to].name}`); break; }
+    case "focusundo": { const cur = focusThisHalf(); if (!cur) return; if (!armed(b, "Wirklich zurücknehmen?")) return; S.focus = S.focus.filter(f => f !== cur); saveState(); render(); toast("Fokus zurückgenommen"); break; }
     case "back": UI.stack.pop(); render(); window.scrollTo(0, 0); break;
     case "home": UI.stack = []; render(); break;
     case "settings": openSettings(b.dataset.panel); break;
