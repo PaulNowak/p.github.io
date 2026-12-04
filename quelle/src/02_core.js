@@ -1,6 +1,6 @@
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "1.19";
+const APP_VERSION = "1.20";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -63,7 +63,7 @@ function model() {
     (kids[p] = kids[p] || []).push(n);
   }
   /* Überall nach Gewicht absteigend, bei Gleichstand nach Reihenfolge und Name */
-  for (const k in kids) kids[k].sort((a, b) => (+b.weight || 0) - (+a.weight || 0) || (a.order ?? 0) - (b.order ?? 0) || a.name.localeCompare(b.name));
+  for (const k in kids) kids[k].sort((a, b) => effW(b) - effW(a) || (a.order ?? 0) - (b.order ?? 0) || a.name.localeCompare(b.name));
   // Wochen-XP pro Knoten aus dem Verlauf
   const ws = weekStart(Date.now()), wxp = {};
   for (const e of entriesSince(ws)) for (const [nid, x] of (e.x || [])) wxp[nid] = (wxp[nid] || 0) + x;
@@ -73,11 +73,11 @@ function model() {
     const i = { id: n.id, depth, path, children: ch.map(c => c.id) };
     info[n.id] = i;
     if (ch.length) {
-      const tw = ch.reduce((s, c) => s + Math.max(0, +c.weight || 0), 0);
+      const tw = ch.reduce((s, c) => s + effW(c), 0);
       let L = 0, W = 0;
       for (const c of ch) {
         const ci = calc(c, depth + 1, path.concat(n.id));
-        const w = Math.max(0, +c.weight || 0);
+        const w = effW(c);
         ci.share = norm ? (tw ? w / tw : 0) : w / 100;
         L += ci.level * ci.share; W += ci.week * ci.share;
       }
@@ -105,6 +105,19 @@ function model() {
   CACHE = { kids, info, roots, level: L, pillars: pil };
   return CACHE;
 }
+
+/* ========== Feste Anteile (ab 1.20) ==========
+   Regelwerk: Für diese Eltern-Knoten stehen die Anteile der Kinder NUR hier im Code.
+   Kinder, die hier nicht stehen (z. B. neu angelegt), zählen mit 0. In der App nicht änderbar.
+   Ausdauer (Attribut S1) → Talent Ausdauer → 5 km 45 · 1 km 35 · Heart Rate Recovery 20 */
+const LOCKS = {
+  "S1": { "281f50d7012026": 100 },
+  "281f50d7012026": { "2e9072ac": 45, "1a52b79d": 35, "5e9f28c6": 20 }
+};
+const lockOf = n => (n && n.parent && LOCKS[n.parent]) || null;
+/* Gewicht, mit dem ein Knoten zählt: fest aus LOCKS, sonst das eingestellte */
+const effW = n => { const L = lockOf(n); return L ? (L[n.id] ?? 0) : Math.max(0, +n.weight || 0); };
+const isLockedNode = n => !!(n && n.parent && LOCKS[n.parent] && LOCKS[n.parent][n.id] != null);
 
 /* ========== Säulen (ab 1.19) ==========
    Das Charakter-Level kommt aus drei festen Säulen. Die Anteile stehen NUR hier im Code.

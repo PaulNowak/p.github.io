@@ -178,7 +178,7 @@ function viewNode(id) {
   h += `</div>`;
 
   if (i.group) {
-    const kids = m.kids[via] || [], tw = kids.reduce((s, c) => s + (+c.weight || 0), 0);
+    const kids = m.kids[via] || [], tw = kids.reduce((s, c) => s + effW(c), 0);
     const collapsed = via !== id, childLabel = collapsed || i.depth > 0 ? "Skills" : "Talente";
     h += `<section><div class="sechead"><h3>${childLabel}</h3><span class="btnrow" style="gap:14px">${collapsed ? `<button class="link" data-act="addnode" data-parent="${esc(id)}">+ Talent</button>` : ""}<button class="link" data-act="addnode" data-parent="${esc(via)}">+ ${collapsed || i.depth > 0 ? "Skill" : "Talent"}</button></span></div>`;
     if (collapsed) h += `<p class="small muted" style="margin:-4px 0 10px">Enthält nur das Talent „${esc(S.nodes[via].name)}“, darum siehst du direkt seine Skills. <button class="link" style="font-size:13px" data-act="editnode" data-id="${esc(via)}">Talent bearbeiten</button></p>`;
