@@ -138,7 +138,7 @@ function subRow(id, via) {
 }
 function nodeExtra(id) {
   const n = S.nodes[id], i = model().info[id];
-  return i.group ? `${i.children.length} ${i.depth === 0 ? "Talente" : "Einträge"}` : isContainer(n) ? "Noch leer" : n.kind === "wert" ? `Wert ${fmtAmt(n.cur)} ${esc(n.unit || "")} · Ziel ${fmtAmt(n.goal)}` : n.kind === "quest" ? `${pct(i.quest)} erfüllt` : `${fmt(n.xp)} XP`;
+  return i.group ? `${i.children.length} ${i.depth === 0 ? "Talente" : "Einträge"}` : isContainer(n) ? "Noch leer" : n.kind === "wert" ? `Wert ${fmtAmt(n.cur)} ${esc(n.unit || "")} · Ziel ${fmtAmt(goalOf(n))}` : n.kind === "quest" ? `${pct(i.quest)} erfüllt` : `${fmt(n.xp)} XP`;
 }
 
 function nodeRow(id) {
@@ -189,10 +189,10 @@ function viewNode(id) {
     h += `<section><div class="sechead"><h3>${i.depth === 0 ? "Talente" : "Skills"}</h3></div><div class="empty">Hier ist noch nichts. Das Level ergibt sich aus den ${i.depth === 0 ? "Talenten" : "Skills"} darunter.<br><br><button class="btn primary" data-act="addnode" data-parent="${esc(id)}">${i.depth === 0 ? "Talent" : "Skill"} hinzufügen</button></div></section>`;
   } else if (n.kind === "wert") {
     h += `<section><div class="sechead"><h3>Messwert</h3></div><div class="sheetcard" style="gap:12px">
-      <div class="kv"><div class="stat"><b class="num">${fmtAmt(n.cur)}</b><span>Aktuell ${esc(n.unit || "")}</span></div><div class="stat"><b class="num">${fmtAmt(n.ref)}</b><span>Referenz = Lvl 30</span></div><div class="stat"><b class="num">${fmtAmt(n.goal)}</b><span>Ziel = Lvl 100</span></div></div>
+      <div class="kv"><div class="stat"><b class="num">${fmtAmt(n.cur)}</b><span>Aktuell ${esc(n.unit || "")}</span></div><div class="stat"><b class="num">${fmtAmt(refOf(n))}</b><span>Referenz = Lvl 30</span></div><div class="stat"><b class="num">${fmtAmt(goalOf(n))}</b><span>Ziel = Lvl 100</span></div></div>
       ${sparkline(n.hist || [])}
       ${inputForm(id) || `<form class="stepper" data-form="value" data-id="${esc(id)}"><input class="input num" id="val-${esc(id)}" inputmode="decimal" placeholder="Neuer Wert" aria-label="Neuer Messwert"><button class="btn primary" style="width:auto;font-size:15px" type="submit">Eintragen</button></form>`}
-      <div class="small muted">${n.goal < n.ref ? "Niedriger ist besser (z. B. Zeit)." : "Höher ist besser."} ${n.scale === "log" ? "Log-Skala: Level = 30 + 70 × ln(Wert ÷ Referenz) ÷ ln(Ziel ÷ Referenz), jede Verdopplung zählt gleich viel." : "Level = 30 + 70 × Fortschritt von Referenz zu Ziel."}${n.decay && n.decay.rate > 0 && S.settings.decay !== false ? ` Verfall: ${fmt1(n.decay.rate * 100)} % ${n.decay.mode === "rel" ? "des erreichten Fortschritts" : "der Spanne Referenz → Ziel"} pro Monat.` : ""}</div></div></section>`;
+      <div class="small muted">${n.goal < n.ref ? "Niedriger ist besser (z. B. Zeit)." : "Höher ist besser."} ${n.scale === "log" ? "Log-Skala: Level = 30 + 70 × ln(Wert ÷ Referenz) ÷ ln(Ziel ÷ Referenz), jede Verdopplung zählt gleich viel." : "Level = 30 + 70 × Fortschritt von Referenz zu Ziel."}${grows(n) ? ` Referenz und Ziel steigen um ${fmt1(GROWTH.rate * 100)} % pro Jahr (Lohnwachstum), angepasst am Monatsersten.` : ""}${n.decay && n.decay.rate > 0 && S.settings.decay !== false ? ` Verfall: ${fmt1(n.decay.rate * 100)} % ${n.decay.mode === "rel" ? "des erreichten Fortschritts" : "der Spanne Referenz → Ziel"} pro Monat.` : ""}</div></div></section>`;
   } else if (n.kind === "quest") {
     h += questBlock(n, true);
   } else {

@@ -1,6 +1,6 @@
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "1.30";
+const APP_VERSION = "1.31";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -25,9 +25,16 @@ const xpForLevel = L => { L = Math.max(0, L); return 81 * L * L + 1900 * L; };
 const levelForXp = x => (-1900 + Math.sqrt(1900 * 1900 + 324 * Math.max(0, x))) / 162;
 /* Messwert: Referenzwert = Level 30, Ziel = Level 100 (funktioniert auch invers, z. B. Laufzeit) */
 /* Log-Skala (n.scale = "log", ab 1.26, z. B. Vermögen): jede Verdopplung zählt gleich viel. Level = 30 + 70 × ln(Wert ÷ Referenz) ÷ ln(Ziel ÷ Referenz) */
-const levelForValue = n => { const span = (n.goal ?? 0) - (n.ref ?? 0); if (!span || n.cur == null || n.cur === "") return 0;
-  if (n.scale === "log") { const c = Number(n.cur); if (!(c > 0) || !(n.ref > 0) || !(n.goal > 0)) return 0; return Math.min(100, Math.max(0, 30 + 70 * Math.log(c / n.ref) / Math.log(n.goal / n.ref))); }
-  return Math.min(100, Math.max(0, 30 + 70 * (Number(n.cur) - n.ref) / span)); };   // ab 1.21 auf 0–100 gedeckelt
+/* Wachsende Grenzen (ab 1.31): Referenz und Ziel dieser Messwerte steigen um 3 % pro Jahr (≈ Lohnwachstum; Verdienste 2025 +3,7 %,
+   Inflation 2,2 %), angepasst jeweils am Monatsersten. Basis: Dezember 2026 = Faktor 1. Gespeichert bleiben die Basiswerte (n.ref/n.goal). */
+const GROWTH = { rate: 0.03, baseYear: 2026, baseMonth: 11, ids: ["stBrutto", "stNetto1", "stLebSum"] };
+const growthFactor = (t = Date.now()) => { const d = new Date(t), mo = (d.getFullYear() - GROWTH.baseYear) * 12 + d.getMonth() - GROWTH.baseMonth; return Math.pow(1 + GROWTH.rate, Math.max(0, mo) / 12); };
+const grows = n => !!n && GROWTH.ids.includes(n.id);
+const refOf = n => grows(n) ? Math.round(n.ref * growthFactor()) : n.ref;
+const goalOf = n => grows(n) ? Math.round(n.goal * growthFactor()) : n.goal;
+const levelForValue = n => { const ref = refOf(n), goal = goalOf(n), span = (goal ?? 0) - (ref ?? 0); if (!span || n.cur == null || n.cur === "") return 0;
+  if (n.scale === "log") { const c = Number(n.cur); if (!(c > 0) || !(ref > 0) || !(goal > 0)) return 0; return Math.min(100, Math.max(0, 30 + 70 * Math.log(c / ref) / Math.log(goal / ref))); }
+  return Math.min(100, Math.max(0, 30 + 70 * (Number(n.cur) - ref) / span)); };   // ab 1.21 auf 0–100 gedeckelt
 
 /* Datum */
 const monthKey = t => { const d = new Date(t); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); };

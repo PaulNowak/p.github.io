@@ -63,7 +63,7 @@ function openRestart() {
     const sub = path.slice(1).join(" › ");
     if (n.kind === "wert") {
       const v = n.cur == null || n.cur === "" ? "" : fmtAmt(n.cur);
-      h += `<div class="rsrow"><span class="nm"><b>${esc(n.name)}</b><span class="small muted">${sub ? esc(sub) + " · " : ""}Messwert, Referenz ${fmtAmt(n.ref)} → Ziel ${fmtAmt(n.goal)} ${esc(n.unit || "")}</span></span>
+      h += `<div class="rsrow"><span class="nm"><b>${esc(n.name)}</b><span class="small muted">${sub ? esc(sub) + " · " : ""}Messwert, Referenz ${fmtAmt(refOf(n))} → Ziel ${fmtAmt(goalOf(n))} ${esc(n.unit || "")}</span></span>
         <input class="input num" inputmode="decimal" data-rs="cur" data-id="${esc(n.id)}" data-orig="${esc(v)}" value="${esc(v)}" aria-label="${esc(n.name)} aktueller Wert" placeholder="${esc(n.unit || "Wert")}"></div>`;
     } else {
       const L = Math.round(m.info[n.id].level);
