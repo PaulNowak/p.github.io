@@ -131,6 +131,8 @@ function migrate() {
   if ((S.rulesV || 0) < 20) { ensureHealthNodes(); S.rulesV = 20; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }
   /* Stufe 21 (1.47): einmal aufräumen – alte Wurzeln und Archiv-Aufgaben löschen */
   if ((S.rulesV || 0) < 21) { const r = cleanupOld(); S.rulesV = 21; if (r.nodes || r.tasks) S.cleanupNews = r; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }
+  /* Stufe 22 (1.48): Haut & Haare (Dermaroller) */
+  if ((S.rulesV || 0) < 22) { ensureHealthNodes(); if (S.hprog) for (const T of HEALTH) S.hprog.t[T.id] = S.hprog.t[T.id] || { L: HPROG.start, hist: [] }; S.rulesV = 22; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }
   if (S.pillarsV !== 1) {
     S.pillarsV = 1; touch();
     if (S.best) { const L = Math.floor(model().level); if (L > (S.best.__char ?? -1)) S.best.__char = L; }

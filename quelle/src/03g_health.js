@@ -33,6 +33,10 @@ const HEALTH = [
     { id: "ghWasser", name: "Wasser", unit: "L/Tag", agg: "day", ref: 0.5, goal: 3, curve: "concave", w: 15, find: /^wasser\b|^trinken/i, make: ["Wasser", "L"] },
     { id: "ghClean1", name: "Ohne Junk Food & Alkohol", unit: "Tage/Woche", agg: "days", ref: 0, goal: 7, curve: "linear", w: 10, find: /kein(e)?\s*(junk|alkohol|süß)/i, multi: true, avgTasks: true, make: ["Kein Junk Food", "Mal"] },
     { id: "ghVitami", name: "Vitamine & Zink", unit: "Tage/Woche", agg: "days", ref: 0, goal: 7, curve: "linear", w: 10, find: /vitamin|zink/i, multi: true, make: ["Vitamine", "Mal"] } ] },
+  /* ab 1.48: Haut & Haare – Wochenziele (Dermaroller 1× pro Woche Gesicht, 1× Haare). Wert = Ø Erfüllung der letzten 4 Wochen. */
+  { id: "ghHautHa", name: "Haut & Haare", w: 5, desc: "Pflege mit festem Wochenrhythmus: Dermaroller einmal pro Woche fürs Gesicht und einmal für die Haare.", items: [
+    { id: "ghDermGe", name: "Dermaroller Gesicht", unit: "% der Wochen", agg: "wk", per: 1, ref: 0, goal: 100, curve: "linear", w: 50, find: /dermaroller.*gesicht|gesicht.*dermaroller/i, make: ["Dermaroller Gesicht", "Mal"] },
+    { id: "ghDermHa", name: "Dermaroller Haare", unit: "% der Wochen", agg: "wk", per: 1, ref: 0, goal: 100, curve: "linear", w: 50, find: /dermaroller.*(haar|kopf)|(haar|kopf).*dermaroller/i, make: ["Dermaroller Haare", "Mal"] } ] },
   /* ab 1.44: Training additiv wie Lymphe, aber pro WOCHE: harte Sätze und Zone 2 können den Wochenbedarf jeweils allein decken.
      Wochenabdeckung = Trainingsreiz ÷ 95 % + Zone-2-Minuten ÷ 150, höchstens 100 %. Nutzen = 1 − (1 − Abdeckung)². Wert = Ø der letzten 4 Wochen. */
   { id: "ghTraini", name: "Training", w: 15, desc: "Der Einsatz im Training. Harte Sätze (40/Woche) und Zone 2 (150 min/Woche) ergänzen sich, jedes allein kann die Woche decken. Was daraus an Kraft und Ausdauer wird, zeigen die Attribute Kraft und Ausdauer.",
@@ -78,6 +82,8 @@ function healthValue(id, now = Date.now()) {
   if (it.agg === "caf") { const N = healthDays(now); let s = 0; for (let j = 0; j < N; j++) s += cafScore(lastCaf(n, dayStart(now) - j * DAY)); return s / N; }
   const days = healthDays(now, it.window || 28), from = healthFrom(now, days), src = (n && n.src) || [];
   if (it.agg === "tdose") return trainDoseAvg(n, now) * 100;
+  if (it.agg === "wk") { const ws = weekStart(now), end = k => ws - k * 7 * DAY + 7 * DAY - 1, f = k => Math.min(1, partCount(src, k === 0 ? ws : ws - k * 7 * DAY, k === 0 ? now : end(k)) / it.per);
+    return (f(1) + f(2) + f(3) + Math.max(f(0), f(4))) / 4 * 100; }
   if (it.agg === "dose") { const cov = doseDays(it, n, from, now); let s = 0; for (const d in cov) s += 1 - (1 - cov[d]) * (1 - cov[d]); return s / days * 100; }   // Tagesnutzen: halbe Dosis = 75 %
   if (it.agg === "day" || it.agg === "week") {
     let sum = 0; for (const tid of src) { const t = S.tasks[tid], m = taskDays(tid, from, now); for (const d in m) sum += sleepFix(it, t, m[d]); }
@@ -121,6 +127,7 @@ function bedStats(n, now) {
 const CAF_CURVE = [[14, 100], [15, 70], [16, 40], [17, 15], [18, 0]];
 function cafScore(h) { if (h == null) return 100; const c = CAF_CURVE; if (h <= c[0][0]) return 100; for (let k = 1; k < c.length; k++) if (h <= c[k][0]) return c[k - 1][1] + (c[k][1] - c[k - 1][1]) * (h - c[k - 1][0]) / (c[k][0] - c[k - 1][0]); return 0; }
 function lastCaf(n, d0) { let last = null; for (const e of LOGS[monthKey(d0)] || []) if (e.k === "task" && (n?.src || []).includes(e.task) && e.t >= d0 && e.t < d0 + DAY && (last == null || e.t > last)) last = e.t; return last == null ? null : (last - d0) / 3600e3; }
+function partCount(tids, from, to) { let c = 0; for (const tid of tids || []) for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === tid && e.t >= from && e.t <= to) c += +e.a || 0; return c; }
 /* Training-Wochendosis (ab 1.44) */
 function trainWeekG(t) { const par = new Set(Object.values(S.nodes).map(n => n.parent)); const ns = Object.values(S.nodes).filter(n => n.train && (n.kind || "xp") === "xp" && !par.has(n.id)); return ns.length ? ns.reduce((s, n) => s + trainWeekState(n.id, t).g, 0) / ns.length : 0; }
 function zoneWeek(n, t) { const w0 = weekStart(t); let m = 0; for (const tid of ((n && n.srcParts) || [])[1] || []) for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === tid && e.t >= w0 && e.t <= t) m += +e.a || 0; return m; }
@@ -151,6 +158,7 @@ function healthGold(e) {
   for (const it of HEALTH_ITEMS) {
     const n = S.nodes[it.id]; if (!n || !(n.src || []).includes(e.task) || it.agg === "train" || it.agg === "bedsd" || it.agg === "caf") continue;   // Koffein gibt kein Gold
     if (it.agg === "bed") { const k = nightKey(e.t), first = !Object.values(LOGS).some(a => a.some(x => x !== e && x.k === "task" && (n.src || []).includes(x.task) && nightKey(x.t) === k)); if (first) g += HEALTH_GOLD * bedScore(bedHours(e.t)) / 100; continue; }
+    if (it.agg === "wk") { const w0 = weekStart(e.t), before = partCount(n.src, w0, e.t) - (+e.a || 0); g += HEALTH_GOLD * (Math.min(1, (before + (+e.a || 0)) / it.per) - Math.min(1, Math.max(0, before) / it.per)); continue; }
     if (it.agg === "tdose") { const k = ((n.srcParts || [])[0] || []).includes(e.task) ? 0 : ((n.srcParts || [])[1] || []).includes(e.task) ? 1 : -1; if (k < 0) continue; const tgt = it.parts[k].dose / 7; let before = 0; for (const mk in LOGS) for (const x of LOGS[mk]) if (x !== e && x.k === "task" && x.task === e.task && dayStart(x.t) === d0 && x.t <= e.t) before += +x.a || 0; g += HEALTH_GOLD * (Math.min(1, (before + (+e.a || 0)) / tgt) - Math.min(1, before / tgt)); continue; }
     if (it.agg === "dose") { const a = d0, z = e.t; g += HEALTH_GOLD * ((doseDays(it, n, a, z)[d0] || 0) - (doseDays(it, n, a, z, e)[d0] || 0)); continue; }
     const tgt = it.agg === "day" ? it.goal : it.agg === "week" ? it.goal / 7 : (dailyTarget(t, d0) ?? 1);
@@ -166,6 +174,7 @@ function healthGold(e) {
 function healthSourceHtml(id) {
   const it = healthItem(id), n = S.nodes[id]; if (!it) return "";
   const days = Math.round(healthDays(Date.now(), it.window || 28));
+  if (it.agg === "wk") { const c = partCount(n.src, weekStart(Date.now()), Date.now()); return `<div class="small muted">Wochenziel: ${it.per}× pro Woche (Mo–So) mit „${esc(S.tasks[(n.src || [])[0]]?.name || it.name)}“. Wert = Anteil der erfüllten Wochen, Schnitt der letzten 4 Wochen (die laufende zählt, sobald sie erfüllt ist). Diese Woche: ${fmtAmt(c)}×. Erfüllte Woche = ${HEALTH_GOLD} Gold.</div>`; }
   if (it.agg === "tdose") { const c = trainCov(n, Date.now()), nm = k => ((n.srcParts || [])[k] || []).map(t => S.tasks[t]?.name).filter(Boolean).join(", ") || "keine Aufgabe";
     return `<div class="small muted">Harte Sätze und Zone 2 ergänzen sich. Jedes allein kann die Woche decken: 40 harte Sätze oder 150 min Zone 2. Wochenabdeckung = Sätze ÷ 40 + Minuten ÷ 150, höchstens 100 %. Nutzen = 1 − (1 − Abdeckung)², halbe Dosis = 75 %. Wert = Ø der letzten 4 Wochen.</div>
     <div class="small num">Diese Woche: ${fmtAmt(c.sets)} Sätze (${esc(nm(0))}) · Zone 2 ${fmtAmt(c.zone)} min (${esc(nm(1))}) · Abdeckung ${fmt(c.cov * 100)} %</div>`; }
@@ -370,6 +379,13 @@ function viewTasks() {
       b += goalRow(esc(i.name), `${fmtAmt(v)} / ${fmtAmt(i.goal)} ${esc(i.unit.replace("/Tag", ""))}`, gmap[id] ?? 0, qBtn(tid, stepOf(tid, id), `+${fmtAmt(stepOf(tid, id))}`) + moreBtn(tid)); }
     for (const id of ["ghClean1", "ghVitami"]) { const x = S.nodes[id]; if (!x) continue; for (const tid of x.src || []) { const v = todaySum([tid], t0); b += goalRow(esc(S.tasks[tid].name), v ? "heute erledigt" : "heute offen", v ? 1 : 0, v ? "" : qBtn(tid, stepOf(tid), "✓")); } }
     h += card("ghErnaeh", b);
+  }
+  /* Haut & Haare (1.48) */
+  if (S.nodes.ghHautHa) {
+    let b = "";
+    for (const id of ["ghDermGe", "ghDermHa"]) { const x = S.nodes[id], i = healthItem(id); if (!x || !i) continue; const tid = firstSrc(id), c = partCount(x.src, weekStart(Date.now()), Date.now());
+      b += goalRow(esc(i.name), c >= i.per ? "diese Woche erledigt" : `diese Woche offen · ${i.per}× pro Woche`, Math.min(1, c / i.per), (c >= i.per ? "" : qBtn(tid, stepOf(tid), "✓")) + moreBtn(tid)); }
+    h += card("ghHautHa", b);
   }
   /* Training */
   const G = taskGroups();
