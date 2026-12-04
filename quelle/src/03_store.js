@@ -67,6 +67,13 @@ function migrate() {
     if (S.best) { const m = model(); for (const id in m.info) { const L = Math.floor(m.info[id].level); if (L > (S.best[id] ?? -1)) S.best[id] = L; } }
     if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
+  /* Stufe 7 (1.28): Lebensstandard ebenfalls auf Log-Skala (jede Verdopplung zählt gleich viel) */
+  if ((S.rulesV || 0) < 7) {
+    for (const id of ["stHaus01", "stAuto01", "stAusst1"]) { const n = S.nodes[id]; if (n) { n.scale = "log"; if (n.desc && !/Log-Skala/.test(n.desc)) n.desc += " Log-Skala: jede Verdopplung zählt gleich viel."; } }
+    S.rulesV = 7; touch();
+    if (S.best) { const m = model(); for (const id in m.info) { const L = Math.floor(m.info[id].level); if (L > (S.best[id] ?? -1)) S.best[id] = L; } const C = Math.floor(m.level); if (C > (S.best.__char ?? -1)) S.best.__char = C; }
+    if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
+  }
   if (S.pillarsV !== 1) {
     S.pillarsV = 1; touch();
     if (S.best) { const L = Math.floor(model().level); if (L > (S.best.__char ?? -1)) S.best.__char = L; }

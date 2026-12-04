@@ -350,7 +350,7 @@ textarea.input{min-height:72px;resize:vertical}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "1.27";
+const APP_VERSION = "1.28";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -670,6 +670,13 @@ function migrate() {
         desc: "Anschaffungswert der Geräte und Dinge, die Lebensstandard zeigen (Küche, Technik). 2.000 € = Level 30, 20.000 € = Level 100. Grenzen sind Schätzungen." }; }
     S.rulesV = 6; touch();
     if (S.best) { const m = model(); for (const id in m.info) { const L = Math.floor(m.info[id].level); if (L > (S.best[id] ?? -1)) S.best[id] = L; } }
+    if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
+  }
+  /* Stufe 7 (1.28): Lebensstandard ebenfalls auf Log-Skala (jede Verdopplung zählt gleich viel) */
+  if ((S.rulesV || 0) < 7) {
+    for (const id of ["stHaus01", "stAuto01", "stAusst1"]) { const n = S.nodes[id]; if (n) { n.scale = "log"; if (n.desc && !/Log-Skala/.test(n.desc)) n.desc += " Log-Skala: jede Verdopplung zählt gleich viel."; } }
+    S.rulesV = 7; touch();
+    if (S.best) { const m = model(); for (const id in m.info) { const L = Math.floor(m.info[id].level); if (L > (S.best[id] ?? -1)) S.best[id] = L; } const C = Math.floor(m.level); if (C > (S.best.__char ?? -1)) S.best.__char = C; }
     if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
   if (S.pillarsV !== 1) {
