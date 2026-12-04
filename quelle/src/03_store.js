@@ -117,6 +117,8 @@ function migrate() {
   if ((S.rulesV || 0) < 13) { ensureHealthNodes(); S.rulesV = 13; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }
   /* Stufe 14 (1.37): Gesundheit mit Form-Kurven (Nullpunkt statt Referenz) */
   if ((S.rulesV || 0) < 14) { ensureHealthNodes(); S.rulesV = 14; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }
+  /* Stufe 15 (1.38): Kopf & Pflege entfernt, Vitamine & Zink → Ernährung */
+  if ((S.rulesV || 0) < 15) { ensureHealthNodes(); S.rulesV = 15; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }
   if (S.pillarsV !== 1) {
     S.pillarsV = 1; touch();
     if (S.best) { const L = Math.floor(model().level); if (L > (S.best.__char ?? -1)) S.best.__char = L; }

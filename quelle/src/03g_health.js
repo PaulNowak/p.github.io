@@ -22,19 +22,16 @@ const HEALTH = [
     { id: "ghSchDau", name: "Schlafdauer", unit: "h/Nacht", agg: "day", ref: 5, goal: 8, curve: "sleep", w: 50, find: /^schlaf(en)?\b(?!enszeit)/i, make: ["Schlafen", "h"] },
     { id: "ghSchZei", name: "Schlafenszeit eingehalten", unit: "Tage/Woche", agg: "days", ref: 0, goal: 7, curve: "linear", w: 25, find: /schlafenszeit|ins bett/i, make: ["Schlafenszeit eingehalten", "Mal"] },
     { id: "ghLicht1", name: "Licht & Bildschirm", unit: "Tage/Woche", agg: "days", ref: 0, goal: 7, curve: "linear", w: 25, find: /tageslicht|bildschirm/i, multi: true, avgTasks: true, make: ["Tageslicht am Morgen", "Mal"] } ] },
-  { id: "ghErnaeh", name: "Ernährung", w: 25, desc: "Genug Eiweiß, Ballaststoffe, Pflanzen und Wasser, wenig Junk Food und Alkohol.", items: [
+  { id: "ghErnaeh", name: "Ernährung", w: 25, desc: "Genug Eiweiß, Ballaststoffe, Pflanzen und Wasser, wenig Junk Food und Alkohol, dazu Vitamine und Zink.", items: [
     { id: "ghEiweis", name: "Eiweiß", unit: "g/Tag", agg: "day", ref: 40, goal: 150, curve: "concave", w: 30, find: /eiwei|protein/i, make: ["Eiweiß", "g"] },
     { id: "ghBallas", name: "Ballaststoffe", unit: "g/Tag", agg: "day", ref: 5, goal: 30, curve: "concave", w: 20, find: /ballast/i, make: ["Ballaststoffe", "g"] },
-    { id: "ghObstGe", name: "Obst & Gemüse", unit: "Portionen/Tag", agg: "day", ref: 0, goal: 5, curve: "concave", w: 20, find: /obst|gemüse(?!saft)/i, make: ["Obst/Gemüse-Portion", "Portionen"] },
+    { id: "ghObstGe", name: "Obst & Gemüse", unit: "Portionen/Tag", agg: "day", ref: 0, goal: 5, curve: "concave", w: 15, find: /obst|gemüse(?!saft)/i, make: ["Obst/Gemüse-Portion", "Portionen"] },
     { id: "ghWasser", name: "Wasser", unit: "L/Tag", agg: "day", ref: 0.5, goal: 3, curve: "concave", w: 15, find: /^wasser\b|^trinken/i, make: ["Wasser", "L"] },
-    { id: "ghClean1", name: "Ohne Junk Food & Alkohol", unit: "Tage/Woche", agg: "days", ref: 0, goal: 7, curve: "linear", w: 15, find: /kein(e)?\s*(junk|alkohol|süß)/i, multi: true, avgTasks: true, make: ["Kein Junk Food", "Mal"] } ] },
+    { id: "ghClean1", name: "Ohne Junk Food & Alkohol", unit: "Tage/Woche", agg: "days", ref: 0, goal: 7, curve: "linear", w: 10, find: /kein(e)?\s*(junk|alkohol|süß)/i, multi: true, avgTasks: true, make: ["Kein Junk Food", "Mal"] },
+    { id: "ghVitami", name: "Vitamine & Zink", unit: "Tage/Woche", agg: "days", ref: 0, goal: 7, curve: "linear", w: 10, find: /vitamin|zink/i, multi: true, make: ["Vitamine", "Mal"] } ] },
   { id: "ghTraini", name: "Training", w: 15, desc: "Der Einsatz im Training. Was daraus an Kraft und Ausdauer wird, zeigen die Attribute Kraft und Ausdauer.", items: [
     { id: "ghReiz01", name: "Trainingsreiz", unit: "%", agg: "train", ref: 0, goal: 95, curve: "linear", w: 70 },
-    { id: "ghZone21", name: "Zone 2", unit: "min/Woche", agg: "week", ref: 0, goal: 150, curve: "concave", w: 30, find: /zone ?2/i, make: ["Zone 2", "min"] } ] },
-  { id: "ghKopfPf", name: "Kopf & Pflege", w: 10, desc: "Ruhe, Menschen und tägliche Pflege.", items: [
-    { id: "ghKopf01", name: "Kopf & Beziehungen", unit: "Tage/Woche", agg: "days", ref: 0, goal: 7, curve: "linear", w: 50, find: /meditat|lesen|familie|freunde/i, multi: true, make: ["Meditation", "min"] },
-    { id: "ghZaehne", name: "Zähne", unit: "Tage/Woche", agg: "days", ref: 0, goal: 7, curve: "linear", w: 25, find: /zähne|zahn/i, make: ["Zähne putzen", "Mal"] },
-    { id: "ghVitami", name: "Vitamine & Zink", unit: "Tage/Woche", agg: "days", ref: 0, goal: 7, curve: "linear", w: 25, find: /vitamin|zink/i, multi: true, make: ["Vitamine", "Mal"] } ] }
+    { id: "ghZone21", name: "Zone 2", unit: "min/Woche", agg: "week", ref: 0, goal: 150, curve: "concave", w: 30, find: /zone ?2/i, make: ["Zone 2", "min"] } ] }
 ];
 /* Talente mit „dose“ sind selbst der Messwert (hängen direkt unter Gesundheit) */
 /* Form-Kurven (ab 1.37): In Gesundheit ist „ref“ der Nullpunkt (Form 0), „goal“ = Form 100.
@@ -50,7 +47,7 @@ function healthForm(it, v) {
   return 100 * (it.curve === "concave" ? 1 - (1 - x) * (1 - x) : x);
 }
 const HEALTH_ITEMS = HEALTH.flatMap(t => t.dose ? [Object.assign({ id: t.id, name: t.name, talent: HEALTH_ATTR, agg: "dose" }, t.dose)] : t.items.map(i => Object.assign({ talent: t.id }, i)));
-const HEALTH_OBSOLETE = ["ghSchrit", "ghTrampo", "ghAtemMo", "ghLymRou"];   // Einzelwerte bis 1.33
+const HEALTH_OBSOLETE = ["ghSchrit", "ghTrampo", "ghAtemMo", "ghLymRou", "ghKopfPf", "ghKopf01", "ghZaehne"];   // Lymph-Einzelwerte bis 1.33, Kopf & Pflege bis 1.37
 const healthItem = id => HEALTH_ITEMS.find(i => i.id === id);
 LOCKS[HEALTH_ATTR] = Object.fromEntries(HEALTH.map(t => [t.id, t.w]));
 for (const t of HEALTH) if (!t.dose) LOCKS[t.id] = Object.fromEntries(t.items.map(i => [i.id, i.w]));
@@ -160,8 +157,9 @@ function migrateHealth() {
 /* Talente und Messwerte anlegen bzw. auf den aktuellen Stand bringen, Aufgaben zuordnen (wiederholbar) */
 function ensureHealthNodes() {
   const ga = S.nodes[HEALTH_ATTR]; if (!ga) return;
-  for (const id of HEALTH_OBSOLETE) delete S.nodes[id];
-  ga.kind = "container"; ga.desc = "Verhalten im Alltag, Schnitt der letzten 28 Tage: Lymphe & Bewegung, Schlaf, Ernährung, Training, Kopf & Pflege. Ergebnisse stehen bei Kraft, Ausdauer, Status und Freiheit.";
+  for (const id of HEALTH_OBSOLETE) { delete S.nodes[id]; if (S.hprog?.t) delete S.hprog.t[id];
+    const tid = "t" + id; if (S.tasks[tid] && !Object.values(LOGS || {}).some(a => a.some(e => e.task === tid))) delete S.tasks[tid]; }   // nie benutzte, automatisch angelegte Aufgaben
+  ga.kind = "container"; ga.desc = "Verhalten im Alltag, Schnitt der letzten 28 Tage: Lymphe & Bewegung, Schlaf, Ernährung, Training. Ergebnisse stehen bei Kraft, Ausdauer, Status und Freiheit.";
   HEALTH.forEach((t, k) => { S.nodes[t.id] = Object.assign(S.nodes[t.id] || {}, { id: t.id, name: t.name, parent: HEALTH_ATTR, weight: 0, order: k, kind: "container", xp: 0, desc: t.desc }); });
   /* Aufgaben zuordnen: passende vorhandene Aufgaben (Dailies zuerst), sonst neu anlegen */
   const tasks = Object.values(S.tasks);
