@@ -349,7 +349,7 @@ textarea.input{min-height:72px;resize:vertical}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "1.41";
+const APP_VERSION = "1.42";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -2145,8 +2145,9 @@ function hpBoxHtml(tid) {
 /* ========== Erledigen = Tagesplan nach Gesundheit (ab 1.41) ==========
    Karten je Talent mit heutigem Fortschritt, Schnellknöpfen (1 Tipp = 1 Eintrag) und „…“ für eigene Menge/Uhrzeit.
    Die Tagesziele kommen aus Gesundheit (Dailies entfallen). Perfekter Tag = alle Tagesziele erfüllt → seltene Truhe. */
-const QUICK = { ghSchrit: 1000, ghTrampo: 5, ghAtemMo: 10, ghLymRou: 1, ghEiweis: 15, ghBallas: 5, ghObstGe: 1, ghWasser: 0.5, ghZone21: 10 };
-const LYMPH_QUICK = [1000, 5, 10, 1];
+/* Schnellknöpfe (ab 1.42): Standardmenge der Aufgabe („step“), nur Eiweiß fest 15 g (Pauls Wunsch) */
+const QUICK_FIX = { ghEiweis: 15 };
+const stepOf = (tid, id) => QUICK_FIX[id] || +S.tasks[tid]?.step || 1;
 const firstSrc = id => (S.nodes[id]?.src || []).find(t => S.tasks[t]) || null;
 function todaySum(tids, t0 = dayStart(Date.now())) { let s = 0; for (const tid of tids || []) { const t = S.tasks[tid], f = unitScale(t); for (const e of LOGS[monthKey(t0)] || []) if (e.k === "task" && e.task === tid && e.t >= t0 && e.t < t0 + DAY) s += (+e.a || 0) * f; } return s; }
 function weekSum(tids) { const w0 = weekStart(Date.now()); let s = 0; for (const tid of tids || []) for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === tid && e.t >= w0) s += +e.a || 0; return s; }
@@ -2200,7 +2201,7 @@ function viewTasks() {
   if (L && Li) {
     const cov = gmap.ghLymph1 || 0;
     let b = goalRow("Tagesdosis", `${fmt(cov * 100)} % von 100 % · jede Aktivität allein reicht`, cov, "");
-    Li.parts.forEach((p, k) => { const tids = (L.srcParts || [])[k] || [], tid = tids[0], v = todaySum(tids, t0); b += goalRow(esc(p.name), `heute ${fmtAmt(v)} ${esc(p.unit)} · allein ${fmtAmt(p.dose)} = 100 %`, null, qBtn(tid, LYMPH_QUICK[k] / unitScale(S.tasks[tid]), `+${fmtAmt(LYMPH_QUICK[k] / unitScale(S.tasks[tid]))}`) + moreBtn(tid)); });
+    Li.parts.forEach((p, k) => { const tids = (L.srcParts || [])[k] || [], tid = tids[0], v = todaySum(tids, t0); b += goalRow(esc(p.name), `heute ${fmtAmt(v)} ${esc(p.unit)} · allein ${fmtAmt(p.dose)} = 100 %`, null, qBtn(tid, stepOf(tid), `+${fmtAmt(stepOf(tid))}`) + moreBtn(tid)); });
     h += card("ghLymph1", b);
   }
   /* Schlaf */
@@ -2209,26 +2210,26 @@ function viewTasks() {
     const bz = S.nodes.ghBettZt; if (bz) { const tid = firstSrc("ghBettZt"); let last = null; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && (bz.src || []).includes(e.task) && nightKey(e.t) === nightKey(Date.now()) && (!last || e.t > last)) last = e.t;
       b += goalRow("Ins Bett", last ? `heute ${fmtClock(bedHours(last))} Uhr · Nachtwert ${fmt(bedScore(bedHours(last)))}` : "ideal 22–23 Uhr · tippe beim Hinlegen", last ? bedScore(bedHours(last)) / 100 : 0, last ? moreBtn(tid) : qBtn(tid, 1, "Jetzt") + moreBtn(tid)); }
     const sl = S.nodes.ghSchDau; if (sl) { const tid = firstSrc("ghSchDau"), v = todaySum(sl.src, t0); b += goalRow("Schlafdauer letzte Nacht", v ? `${fmtAmt(v)} ${esc(S.tasks[tid]?.unit || "h")} · ideal 7,5–9 h` : "morgens eintragen · ideal 7,5–9 h", gmap.ghSchDau ?? 0, `<button class="btn" style="width:auto;padding:8px 12px;font-size:14px;flex:none" data-act="logsheet" data-id="${esc(tid || "")}">Eintragen</button>`); }
-    for (const id of ["ghLicht1"]) if (S.nodes[id]) for (const tid of S.nodes[id].src || []) { const v = todaySum([tid], t0); b += goalRow(esc(S.tasks[tid].name), v ? "heute erledigt" : "heute offen", v ? 1 : 0, v ? "" : qBtn(tid, 1, "✓")); }
+    for (const id of ["ghLicht1"]) if (S.nodes[id]) for (const tid of S.nodes[id].src || []) { const v = todaySum([tid], t0); b += goalRow(esc(S.tasks[tid].name), v ? "heute erledigt" : "heute offen", v ? 1 : 0, v ? "" : qBtn(tid, stepOf(tid), "✓")); }
     h += card("ghSchlaf", b);
   }
   /* Ernährung */
   if (S.nodes.ghErnaeh) {
     let b = "";
     for (const id of ["ghEiweis", "ghBallas", "ghObstGe", "ghWasser"]) { const x = S.nodes[id], i = healthItem(id); if (!x || !i) continue; const tid = firstSrc(id), v = todaySum(x.src, t0);
-      b += goalRow(esc(i.name), `${fmtAmt(v)} / ${fmtAmt(i.goal)} ${esc(i.unit.replace("/Tag", ""))}`, gmap[id] ?? 0, qBtn(tid, QUICK[id], `+${fmtAmt(QUICK[id])}`) + moreBtn(tid)); }
-    for (const id of ["ghClean1", "ghVitami"]) { const x = S.nodes[id]; if (!x) continue; for (const tid of x.src || []) { const v = todaySum([tid], t0); b += goalRow(esc(S.tasks[tid].name), v ? "heute erledigt" : "heute offen", v ? 1 : 0, v ? "" : qBtn(tid, 1, "✓")); } }
+      b += goalRow(esc(i.name), `${fmtAmt(v)} / ${fmtAmt(i.goal)} ${esc(i.unit.replace("/Tag", ""))}`, gmap[id] ?? 0, qBtn(tid, stepOf(tid, id), `+${fmtAmt(stepOf(tid, id))}`) + moreBtn(tid)); }
+    for (const id of ["ghClean1", "ghVitami"]) { const x = S.nodes[id]; if (!x) continue; for (const tid of x.src || []) { const v = todaySum([tid], t0); b += goalRow(esc(S.tasks[tid].name), v ? "heute erledigt" : "heute offen", v ? 1 : 0, v ? "" : qBtn(tid, stepOf(tid), "✓")); } }
     h += card("ghErnaeh", b);
   }
   /* Training */
   const G = taskGroups();
   if (S.nodes.ghTraini) {
     let b = "";
-    const z = S.nodes.ghZone21, zi = healthItem("ghZone21"); if (z && zi) { const tid = firstSrc("ghZone21"), v = weekSum(z.src); b += goalRow("Zone 2 diese Woche", `${fmtAmt(v)} / ${fmtAmt(zi.goal)} min`, clamp(v / zi.goal, 0, 1), qBtn(tid, QUICK.ghZone21, "+10") + moreBtn(tid)); }
+    const z = S.nodes.ghZone21, zi = healthItem("ghZone21"); if (z && zi) { const tid = firstSrc("ghZone21"), v = weekSum(z.src); b += goalRow("Zone 2 diese Woche", `${fmtAmt(v)} / ${fmtAmt(zi.goal)} min`, clamp(v / zi.goal, 0, 1), qBtn(tid, stepOf(tid), `+${fmtAmt(stepOf(tid))}`) + moreBtn(tid)); }
     const tr = S.nodes.ghReiz01; if (tr) b += goalRow("Trainingsreiz", `${fmt(tr.cur || 0)} % (Schnitt 4 Wochen) · nur harte Sätze zählen`, clamp((tr.cur || 0) / 95, 0, 1), "");
     const groups = {}; for (const t of G.sets) { const l = (t.links || []).filter(l => l.sf > 0 && S.nodes[l.node]).sort((a, b) => b.sf - a.sf)[0]; const k = l ? S.nodes[l.node].name : "Übungen"; (groups[k] = groups[k] || []).push(t); }
     const keys = Object.keys(groups).sort((a, b) => a.localeCompare(b));
-    if (keys.length) b += `<details${UI.setsOpen ? " open" : ""} data-ui="setsOpen"><summary class="small" style="cursor:pointer;font-weight:600">Übungen (${G.sets.length}) · 1 Tipp = 1 harter Satz</summary><div style="display:grid;gap:12px;margin-top:10px">${keys.map(k => `<div><div class="eyebrow" style="margin-bottom:6px">${esc(k)}</div><div style="display:grid;gap:8px">${groups[k].map(t => goalRow(esc(t.name), `heute ${fmtAmt(todaySum([t.id], t0))} ${esc(t.unit || "")}`, null, qBtn(t.id, 1, "+1") + moreBtn(t.id))).join("")}</div></div>`).join("")}</div></details>`;
+    if (keys.length) b += `<details${UI.setsOpen ? " open" : ""} data-ui="setsOpen"><summary class="small" style="cursor:pointer;font-weight:600">Übungen (${G.sets.length}) · 1 Tipp = 1 harter Satz</summary><div style="display:grid;gap:12px;margin-top:10px">${keys.map(k => `<div><div class="eyebrow" style="margin-bottom:6px">${esc(k)}</div><div style="display:grid;gap:8px">${groups[k].map(t => goalRow(esc(t.name), `heute ${fmtAmt(todaySum([t.id], t0))} ${esc(t.unit || "")}`, null, qBtn(t.id, stepOf(t.id), `+${fmtAmt(stepOf(t.id))}`) + moreBtn(t.id))).join("")}</div></div>`).join("")}</div></details>`;
     h += card("ghTraini", b);
   }
   /* Weitere und Archiv */
