@@ -167,3 +167,57 @@ function ensureHealthNodes() {
     const v = healthValue(it.id); S.nodes[it.id].cur = Math.round(v * 10) / 10; S.nodes[it.id].hist = [[Date.now(), S.nodes[it.id].cur]];
   }
 }
+
+/* ========== Entwicklung in Zyklen (ab 1.35) ==========
+   Die Messwerte zeigen deine FORM (wie gut du gerade lebst). Das LEVEL jedes Gesundheits-Talents folgt der Form nur
+   Schritt für Schritt: Am Ende jedes 28-Tage-Zyklus steigt es um höchstens eine Stufe, die oben kleiner wird.
+   Start Level 20. Mit voller Form: 20 → 100 in 14 Zyklen (≈ 13 Monate).
+     Level unter 50: +8 · 50–75: +6 · 75–90: +5 · ab 90: +4 pro Zyklus (nie über die Form hinaus)
+   Liegt die Form unter dem Level, sinkt es um die Hälfte des Abstands, höchstens 4 pro Zyklus. */
+const HPROG = { start: 20, cycle: 28, down: 4 };
+const hpCap = L => L < 50 ? 8 : L < 75 ? 6 : L < 90 ? 5 : 4;
+const hpStep = (L, form) => form > L ? Math.min(hpCap(L), form - L) : -Math.min(HPROG.down, (L - form) / 2);
+const isHealthTalent = id => HEALTH.some(t => t.id === id);
+/* Form eines Talents zum Zeitpunkt t (ohne model()) */
+function talentForm(tid, t) {
+  const T = HEALTH.find(x => x.id === tid); if (!T) return 0;
+  const lv = it => { const n = S.nodes[it.id]; if (!n) return 0; const v = healthValue(it.id, t); return v == null ? 0 : levelForValue(Object.assign({}, n, { cur: v })); };
+  if (T.dose) return lv(HEALTH_ITEMS.find(i => i.id === T.id));
+  const items = HEALTH_ITEMS.filter(i => i.talent === tid), tw = items.reduce((s, i) => s + i.w, 0);
+  return items.reduce((s, i) => s + lv(i) * i.w, 0) / tw;
+}
+const hpLevel = tid => S.hprog?.t?.[tid]?.L ?? HPROG.start;
+const hpCycleEnd = k => S.hprog.start + k * HPROG.cycle * DAY;   // Ende von Zyklus k (1, 2, …)
+/* Abgeschlossene Zyklen auswerten (auch nachträglich, wenn die App länger zu war) */
+function healthTick(now = Date.now()) {
+  if (!S || !S.hprog) return null;
+  const news = [];
+  while (hpCycleEnd(S.hprog.done + 1) <= now) {
+    const k = S.hprog.done + 1, end = hpCycleEnd(k) - 1, row = [];
+    for (const T of HEALTH) {
+      const st = S.hprog.t[T.id] = S.hprog.t[T.id] || { L: HPROG.start, hist: [] };
+      const form = talentForm(T.id, end), d = hpStep(st.L, form), L1 = Math.round(clamp(st.L + d, 0, 100) * 10) / 10;
+      row.push([T.id, st.L, L1, Math.round(form * 10) / 10, d >= hpCap(st.L) - 1e-9]);
+      st.hist = (st.hist || []).concat([[end, Math.round(form * 10) / 10, L1]]).slice(-40); st.L = L1;
+    }
+    S.hprog.done = k; news.push({ k, row });
+  }
+  if (!news.length) return null;
+  /* Truhe für den letzten Zyklus: Aufstieg gewöhnlich, ab 3 vollen Stufen selten, alle 5 voll episch */
+  const last = news[news.length - 1], up = last.row.filter(r => r[2] > r[1]).length, full = last.row.filter(r => r[4]).length;
+  if (up && goldCfg().chests) addChest(S, full === HEALTH.length ? 3 : full >= 3 ? 2 : 1, `Gesundheit: Zyklus ${last.k} abgeschlossen`);
+  S.hprog.news = last; touch();
+  if (S.best) { const m = model(); for (const T of HEALTH) { const L = Math.floor(m.info[T.id]?.level || 0); if (L > (S.best[T.id] ?? -1)) S.best[T.id] = L; } const C = Math.floor(m.level); if (C > (S.best.__char ?? -1)) S.best.__char = C; const G = Math.floor(m.info[HEALTH_ATTR]?.level || 0); if (G > (S.best[HEALTH_ATTR] ?? -1)) S.best[HEALTH_ATTR] = G; }
+  store.set(KEY_STATE, JSON.stringify(S));
+  return news;
+}
+/* Kasten auf der Talent-Seite: Zyklus, Form, Prognose */
+function hpBoxHtml(tid) {
+  const m = model(), i = m.info[tid], L = hpLevel(tid), form = i.form ?? 0, k = S.hprog.done + 1;
+  const end = hpCycleEnd(k), day = Math.min(HPROG.cycle, Math.floor((Date.now() - hpCycleEnd(k - 1)) / DAY) + 1), d = hpStep(L, form);
+  const hist = (S.hprog.t[tid]?.hist || []).slice(-6);
+  return `<div class="sheetcard small" style="gap:8px"><div class="eyebrow">Entwicklung · Zyklus ${k} · Tag ${day}/${HPROG.cycle}</div>
+    <div class="kv"><div class="stat"><b class="num">${fmt1(L)}</b><span>Level</span></div><div class="stat"><b class="num">${fmt1(form)}</b><span>Form jetzt</span></div><div class="stat"><b class="num"${d >= 0 ? ' style="color:var(--good, #5BD66F)"' : ' style="color:var(--warn)"'}>${d >= 0 ? "+" : "−"}${fmt1(Math.abs(d))}</b><span>am ${fmtDate(end)}</span></div></div>
+    <div class="muted">Das Level folgt deiner Form am Ende jedes Zyklus, höchstens +${hpCap(L)} (Stufe ${L < 50 ? "unter 50" : L < 75 ? "50–75" : L < 90 ? "75–90" : "ab 90"}). Liegt die Form darunter, sinkt es um die Hälfte des Abstands, höchstens ${HPROG.down}. Mit voller Form dauert 20 → 100 etwa 13 Monate.</div>
+    ${hist.length ? `<div class="muted num">Bisher: ${hist.map(h => `${fmtDate(h[0]).slice(0, 6)} Form ${fmt1(h[1])} → ${fmt1(h[2])}`).join(" · ")}</div>` : ""}</div>`;
+}

@@ -106,6 +106,13 @@ function migrate() {
     if (S.best) { const m = model(); for (const id in m.info) { const L = Math.floor(m.info[id].level); if (L > (S.best[id] ?? -1)) S.best[id] = L; } const C = Math.floor(m.level); if (C > (S.best.__char ?? -1)) S.best.__char = C; }
     if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
+  /* Stufe 12 (1.35): Gesundheit entwickelt sich in 28-Tage-Zyklen, Start Level 20 */
+  if ((S.rulesV || 0) < 12) {
+    S.hprog = S.hprog || { start: dayStart(Date.now()), done: 0, t: {} };
+    for (const T of HEALTH) S.hprog.t[T.id] = S.hprog.t[T.id] || { L: HPROG.start, hist: [] };
+    S.rulesV = 12; touch();
+    if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
+  }
   if (S.pillarsV !== 1) {
     S.pillarsV = 1; touch();
     if (S.best) { const L = Math.floor(model().level); if (L > (S.best.__char ?? -1)) S.best.__char = L; }

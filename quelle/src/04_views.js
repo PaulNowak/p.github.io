@@ -21,6 +21,8 @@ function render() {
   const v = $("#view");
   if (!S) { v.innerHTML = viewOnboarding(); $("#tabs").hidden = true; return; }
   $("#tabs").hidden = false;
+  const hn = healthTick();   // Gesundheits-Zyklen auswerten (ab 1.35)
+  if (hn) setTimeout(() => { const l = hn[hn.length - 1]; toast(`Gesundheit, Zyklus ${l.k}: ` + l.row.map(r => `${S.nodes[r[0]]?.name} ${r[2] >= r[1] ? "+" : "−"}${fmt1(Math.abs(r[2] - r[1]))}`).join(" · ")); }, 300);
   let html = "";
   if (UI.tab === "held") html = UI.stack.length && S.nodes[UI.stack[UI.stack.length - 1]] ? viewNode(UI.stack[UI.stack.length - 1]) : (UI.stack = [], viewHome());
   else if (UI.tab === "tasks") html = viewTasks();
@@ -161,7 +163,7 @@ function nodeRow(id) {
   const n = S.nodes[id], i = model().info[id], vid = through(id);
   const extra = vid !== id ? `${(model().kids[vid] || []).length} Skills` : nodeExtra(id);
   return `<button class="row" data-act="open" data-id="${esc(id)}" style="--pc:${colorOf(id)}">${emblem(id, "sm")}
-    <span class="main"><span class="title">${esc(n.name)}</span><span class="sub">${!i.group && n.kind && n.kind !== "xp" ? `<span class="tag">${esc(typeLabel(n, i))}</span>` : ""}${pct(i.share)} · ${extra}</span>
+    <span class="main"><span class="title">${esc(n.name)}</span><span class="sub">${!i.group && n.kind && n.kind !== "xp" ? `<span class="tag">${esc(typeLabel(n, i))}</span>` : ""}${pct(i.share)} · ${i.form != null ? `Form ${Math.floor(i.form)}` : extra}</span>
     ${bar(i.level / 100, "thin")}${n.week ? `<span class="wkline"><span class="small muted num">Woche ${fmt(i.week)} / ${fmt(n.week)} XP</span>${bar(i.week / n.week, "xp")}</span>` : ""}</span>
     <span class="lvbox"><b class="num"${lvStyle(i.level)}>${Math.floor(i.level)}</b>${clsBadge(i.level)}</span></button>`;
 }
@@ -189,6 +191,7 @@ function viewNode(id) {
   } else h += `<div class="small muted num">${pct(frac(L))} bis Level ${Math.floor(L) + 1}</div>${bar(frac(L), "xp seg")}`;
   h += `</div></div>`;
   if (isTrainNode(n)) h += trainBoxHtml(n);
+  if (S.hprog && isHealthTalent(id)) h += hpBoxHtml(id);
   if (n.week) h += `<div><div class="small muted num">Wochenziel: ${fmt(i.week)} / ${fmt(n.week)} XP${i.group ? " (gewichtet)" : ""}</div>${bar(i.week / n.week, "thin xp")}</div>`;
   if (n.desc) h += `<div class="desc">${esc(n.desc)}</div>`;
   h += `</div>`;
