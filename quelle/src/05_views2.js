@@ -57,10 +57,10 @@ function viewLog() {
   let h = topbar(`<h2>Verlauf</h2>`);
   const ws = weekStart(Date.now()), days = [];
   for (let d = 0; d < 7; d++) days.push({ t: ws + d * DAY, xp: 0 });
-  for (const e of entriesSince(ws)) { const i = Math.floor((dayStart(e.t) - ws) / DAY); if (days[i]) days[i].xp += (e.x || []).reduce((s, v) => s + v[1], 0); }
-  const max = Math.max(1, ...days.map(d => d.xp)), total = days.reduce((s, d) => s + d.xp, 0), today = dayStart(Date.now());
+  for (const e of entriesSince(ws)) { const i = Math.floor((dayStart(e.t) - ws) / DAY); if (days[i]) days[i].xp += xpOf(e); }
+  const max = Math.max(1, ...days.map(d => Math.abs(d.xp))), total = days.reduce((s, d) => s + d.xp, 0), today = dayStart(Date.now());
   h += `<div class="hero" style="gap:6px"><div class="sechead" style="margin:0"><h3>Diese Woche</h3><b class="num xpchip">${fmt(total)} XP</b></div>
-    <div class="week" role="img" aria-label="XP pro Tag in dieser Woche">${days.map(d => `<div><b class="num">${d.xp ? fmt(d.xp) : ""}</b><i class="${d.t === today ? "today" : ""}" style="height:${(d.xp / max * 80).toFixed(0)}px"></i><span>${new Date(d.t).toLocaleDateString("de-DE", { weekday: "short" }).replace(".", "")}</span></div>`).join("")}</div></div>`;
+    <div class="week" role="img" aria-label="XP pro Tag in dieser Woche">${days.map(d => `<div><b class="num">${d.xp ? fmt(d.xp) : ""}</b><i class="${d.t === today ? "today" : ""}" style="height:${(Math.max(0, d.xp) / max * 80).toFixed(0)}px"></i><span>${new Date(d.t).toLocaleDateString("de-DE", { weekday: "short" }).replace(".", "")}</span></div>`).join("")}</div></div>`;
   const all = allEntries();
   h += `<section><div class="sechead"><h3>Einträge</h3><span class="small muted">${all.length} gesamt</span></div>`;
   if (!all.length) return h + `<div class="empty">Noch nichts eingetragen. Erledigte Aufgaben und neue Messwerte erscheinen hier und lassen sich rückgängig machen.</div></section>`;
@@ -68,11 +68,11 @@ function viewLog() {
   for (const e of all.slice(0, UI.logLimit)) {
     const d = dayStart(e.t);
     if (d !== lastDay) { h += `<div class="eyebrow" style="margin:14px 0 2px">${esc(fmtDay(e.t))}</div>`; lastDay = d; }
-    const xp = (e.x || []).reduce((s, v) => s + v[1], 0);
+    const xp = xpOf(e);
     const extra = (e.g > 0 ? " · " + goldTxt(e.g, true) : "") + (e.ch || []).map(c => ` · <span class="tag xp">${c.open ? "Truhe geöffnet" : "Truhe"}</span>`).join("");
     if (e.k === "bonus") { h += `<div class="entry bonus"><div class="main"><div style="font-weight:700;overflow-wrap:anywhere">${e.kind === "perfect" ? "🔥 Perfekter Tag" : "Tagesziel: " + esc(e.name)}</div><div class="small muted">Bonus +${fmt1(e.pct)} % · <span class="xpchip">+${fmt(xp)} XP</span>${extra}</div></div><time class="num">${fmtTime(e.t)}</time><span class="small muted" style="width:86px;text-align:center">automatisch</span></div>`; continue; }
     if (e.k === "buy") { h += `<div class="entry buy"><div class="main"><div style="font-weight:700;overflow-wrap:anywhere">♥ ${esc(e.name)}</div><div class="small muted">Belohnung · ${e.v ? "Gutschein eingelöst" : goldTxt(e.g)}</div></div><time class="num">${fmtTime(e.t)}</time><button class="btn" style="padding:7px 10px;font-size:13px" data-act="undo" data-id="${esc(e.id)}">Rückgängig</button></div>`; continue; }
-    const what = e.k === "wert" ? `Messwert: ${fmtAmt(e.from)} → <b>${fmtAmt(e.to)}</b> ${esc(e.unit || "")}` : `${fmtAmt(e.a)} ${esc(e.unit || "")}${xp ? ` · <span class="xpchip">+${fmt(xp)} XP</span>` : ""}${e.r ? " " + luckTag(e) : ""}${extra}`;
+    const what = e.k === "wert" ? `Messwert: ${fmtAmt(e.from)} → <b>${fmtAmt(e.to)}</b> ${esc(e.unit || "")}${xp ? ` · <span class="xpchip">${xp > 0 ? "+" : "−"}${fmt(Math.abs(xp))} XP</span>` : ""}` : `${fmtAmt(e.a)} ${esc(e.unit || "")}${xp ? ` · <span class="xpchip">${xp > 0 ? "+" : "−"}${fmt(Math.abs(xp))} XP</span>` : ""}${e.r ? " " + luckTag(e) : ""}${extra}`;
     h += `<div class="entry"><div class="main"><div style="font-weight:700;overflow-wrap:anywhere">${esc(e.name)}</div><div class="small muted">${what}${e.his ? ' · <span class="tag">Historisch</span>' : ""}</div></div><time class="num">${fmtTime(e.t)}</time><div style="display:grid;gap:6px"><button class="btn" style="padding:7px 10px;font-size:13px" data-act="editentry" data-id="${esc(e.id)}">Ändern</button><button class="btn" style="padding:7px 10px;font-size:13px" data-act="undo" data-id="${esc(e.id)}">Rückgängig</button></div></div>`;
   }
   if (all.length > UI.logLimit) h += `<button class="btn block" style="margin-top:12px" data-act="more">Ältere anzeigen</button>`;

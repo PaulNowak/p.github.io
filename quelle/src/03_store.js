@@ -185,7 +185,7 @@ function logTask(taskId, amount, time, his) {
   const t = S.tasks[taskId]; if (!t || !(amount > 0)) return null;
   if (t.limit && t.count >= t.limit) { toast("Limit erreicht: " + t.name); return null; }
   time = time || Date.now();
-  const before = levelsSnapshot(), m = model(), x = [], q = [];
+  const before = levelsSnapshot(), m = model(), x = [], q = [], tb = targetLevels();
   const luck = his ? null : rollLuck();   // Zufalls-XP: Faktor mit Erwartungswert 1, gilt für feste und Trainings-XP
   const mult = luck ? luck.m : 1;
   for (const l of t.links) {
@@ -209,22 +209,24 @@ function logTask(taskId, amount, time, his) {
   (LOGS[mk] = LOGS[mk] || []).push(e);
   const tn = (t.links || []).filter(l => l.sf > 0).map(l => l.node);
   if (tn.length) resyncTrain(tn, [time]);   // Trainingsreiz: XP dieses Satzes und der Woche neu
+  { const lx = levelXp(tb, mult); e.xl = lx.xl; if (lx.xa.length) e.xa = lx.xa; }   // XP aus Level-Einfluss (1.49)
   const bonus = isDaily(t) ? syncBonuses(time) : [];
   const loot = his ? null : rewardTask(e, before);   // Gold, Truhen, Rekord-Level
   saveState(); saveLog(mk);
   const ups = detectLevelUps(before);
   const badges = checkBadges();
-  return { entry: e, xp: sumX(e.x), ups, bonus, loot, badges };
+  return { entry: e, xp: xpOf(e), ups, bonus, loot, badges };
 }
 
 function setValue(nodeId, value, time) {
   const n = S.nodes[nodeId]; if (!n || !isFinite(value)) return null;
   time = time || Date.now();
-  const before = levelsSnapshot();
+  const before = levelsSnapshot(), tb = targetLevels();
   const from = n.cur;
   n.cur = value; n.hist = (n.hist || []).concat([[time, value]]).slice(-80);
   const e = { id: uid(), t: time, k: "wert", node: nodeId, name: n.name, unit: n.unit || "", from, to: value };
   const mk = monthKey(time); (LOGS[mk] = LOGS[mk] || []).push(e);
+  { const lx = levelXp(tb); e.xl = lx.xl; if (lx.xa.length) e.xa = lx.xa; }   // XP aus Level-Einfluss (1.49)
   saveState(); saveLog(mk);
   return { entry: e, ups: detectLevelUps(before) };
 }

@@ -45,7 +45,7 @@ function topbar(left) {
 function viewHome() {
   const m = model(), L = m.level, rank = rankFor(L), nr = nextRank(L), cls = classFor(L);
   const ws = weekStart(Date.now()), wk = entriesSince(ws);
-  const wxp = wk.reduce((s, e) => s + (e.x || []).reduce((a, v) => a + v[1], 0), 0);
+  const wxp = wk.reduce((s, e) => s + xpOf(e), 0);   // XP aus Level-Einfluss (1.49)
   const today = entriesSince(dayStart(Date.now())).filter(e => e.k === "task").length;
   const title = S.character.title || rank[1];
   const R = 52, C = 2 * Math.PI * R, f = frac(L);
@@ -62,7 +62,7 @@ function viewHome() {
     </div>
     <div class="stats">
       <div class="stat"><b class="num">${fmt(wxp)}</b><span>XP diese Woche</span></div>
-      ${dailyCfg().on && dailiesOn(Date.now()).length ? `<button class="stat" data-act="tab" data-tab="tasks" style="text-align:left;border:0;color:inherit"><b class="num">${dailiesOn(Date.now()).filter(t => dailyDone(t, Date.now())).length} / ${dailiesOn(Date.now()).length}</b><span>Dailies heute</span></button>` : `<div class="stat"><b class="num">${today}</b><span>heute erledigt</span></div>`}
+      ${(() => { const g = dayGoals(); return `<button class="stat" data-act="tab" data-tab="tasks" style="text-align:left;border:0;color:inherit"><b class="num">${g.filter(x => x[1] >= 1 - 1e-9).length} / ${g.length}</b><span>Tagesziele heute</span></button>`; })()}
       <div class="stat"><b class="num">${streak()}</b><span>${streak() === 1 ? "Tag" : "Tage"} in Folge</span></div>
     </div>
     <div class="quote">„${esc(cls[2])}“</div>

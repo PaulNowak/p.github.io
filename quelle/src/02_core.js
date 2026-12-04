@@ -1,6 +1,6 @@
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "1.48";
+const APP_VERSION = "1.49";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -76,7 +76,8 @@ function model() {
   for (const k in kids) kids[k].sort((a, b) => effW(b) - effW(a) || (a.order ?? 0) - (b.order ?? 0) || a.name.localeCompare(b.name));
   // Wochen-XP pro Knoten aus dem Verlauf
   const ws = weekStart(Date.now()), wxp = {};
-  for (const e of entriesSince(ws)) for (const [nid, x] of (e.x || [])) wxp[nid] = (wxp[nid] || 0) + x;
+  const wxa = {};
+  for (const e of entriesSince(ws)) { for (const [nid, x] of (e.x || [])) wxp[nid] = (wxp[nid] || 0) + x; for (const [aid, x] of (e.xa || [])) wxa[aid] = (wxa[aid] || 0) + x; }
   const norm = S.settings.normalize !== false;
   function calc(n, depth, path) {
     const ch = kids[n.id] || [];
@@ -106,6 +107,7 @@ function model() {
   }
   const roots = kids[null] || [];
   for (const r of roots) calc(r, 0, []);
+  for (const r of roots) info[r.id].week = wxa[r.id] || 0;   // Attribute: XP aus Level-Einfluss dieser Woche (1.49)
   const pil = pillarWeights(roots, info);
   let L = 0;
   if (pil) {

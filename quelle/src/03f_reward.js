@@ -226,7 +226,7 @@ function viewLoot() {
   const st = rewardStats();
   h += `<div class="sheetcard goldcard"><div class="goldhead"><div><div class="eyebrow">Dein Gold</div><div class="goldbig num">${coin}${st.bal < 0 ? "−" : ""}${fmt(Math.abs(st.bal))}</div></div>
     <div class="small muted num" style="text-align:right">Heute ${goldTxt(st.today, true)}<br>Ø ${fmt(st.avgDay)} pro Tag</div></div>
-    <div class="small muted">Gold gibt es für jeden Eintrag (1 + ${fmtAmt(g.rate)} pro 1.000 XP) und in Truhen. Es verändert keine Level.${lc ? ` Zufalls-XP: <b>${esc(lc.label)}</b> (${luckRangeText(lc)}, im Schnitt ×1).` : ""}</div></div>`;
+    <div class="small muted">Gold gibt es für jedes erreichte Tagesziel (10, anteilig), 1 je Eintrag und in Truhen. Es verändert keine Level.${lc ? ` Zufalls-XP: <b>${esc(lc.label)}</b> (${luckRangeText(lc)}, im Schnitt ×1).` : ""}</div></div>`;
   // Truhen
   h += `<section><div class="sechead"><h3>Truhen</h3>${st.closed.length > 1 ? `<button class="link" data-act="openall">Alle öffnen</button>` : ""}</div>`;
   if (st.closed.length) h += `<div class="list">${st.closed.map(({ c }) => `<div class="chestrow t${c.tier}">${chestSvg(c.tier)}<span class="main"><b>${esc(CHEST_TIERS[c.tier].name)}</b><span class="small muted">${esc(c.why || "")} · ${esc(fmtDay(c.t))}</span></span><button class="btn gold" data-act="openchest" data-id="${esc(c.id)}">Öffnen</button></div>`).join("")}</div>`;

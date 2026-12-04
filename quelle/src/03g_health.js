@@ -464,3 +464,25 @@ function cleanupOld() {
   touch();
   return { nodes: kill.size, tasks: arch.length };
 }
+
+/* ========== XP aus Level-Einfluss (ab 1.49) ==========
+   Jeder Eintrag (Aufgabe oder Messwert) bekommt XP im Verhältnis zu seinem Einfluss auf das Ziel-Charakterlevel:
+   XP = Δ Ziel-Charakterlevel × 10.000. Ziel-Level = Charakterlevel, bei dem die Gesundheits-Talente schon ihre Form
+   erreicht hätten (das Level folgt der Form erst in Zyklen). So zählt auch eine Eiweiß-Portion sofort.
+   Gespeichert: e.xl (gesamt, mit Zufallsfaktor) und e.xa = [[Attribut, XP], …]. Kann negativ sein (z. B. Koffein spät). */
+const XP_PER_LEVEL = 10000;
+function targetLevels() {
+  const m = model(), out = { char: 0, attr: {} };
+  for (const r of m.roots) {
+    const i = m.info[r.id]; let L = i.level;
+    if (r.id === HEALTH_ATTR && S.hprog) { const kids = m.kids[r.id] || [], tw = kids.reduce((a, c) => a + (m.info[c.id].share || 0), 0); L = tw ? kids.reduce((a, c) => a + (m.info[c.id].form ?? m.info[c.id].level) * (m.info[c.id].share || 0), 0) / tw : L; }
+    out.attr[r.id] = L; out.char += L * (i.share || 0);
+  }
+  return out;
+}
+function levelXp(before, mult = 1) {
+  touch(); const after = targetLevels(), m = model(), xa = [];
+  for (const id in after.attr) { const d = (after.attr[id] - (before.attr[id] ?? after.attr[id])) * (m.info[id]?.share || 0) * XP_PER_LEVEL * mult; if (Math.abs(d) >= 0.5) xa.push([id, Math.round(d)]); }
+  return { xa, xl: xa.reduce((a, v) => a + v[1], 0) };
+}
+const xpOf = e => e.xl || 0;

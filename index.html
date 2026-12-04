@@ -352,7 +352,7 @@ input[type=datetime-local].input,input[type=time].input,input[type=date].input{-
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "1.48";
+const APP_VERSION = "1.49";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -428,7 +428,8 @@ function model() {
   for (const k in kids) kids[k].sort((a, b) => effW(b) - effW(a) || (a.order ?? 0) - (b.order ?? 0) || a.name.localeCompare(b.name));
   // Wochen-XP pro Knoten aus dem Verlauf
   const ws = weekStart(Date.now()), wxp = {};
-  for (const e of entriesSince(ws)) for (const [nid, x] of (e.x || [])) wxp[nid] = (wxp[nid] || 0) + x;
+  const wxa = {};
+  for (const e of entriesSince(ws)) { for (const [nid, x] of (e.x || [])) wxp[nid] = (wxp[nid] || 0) + x; for (const [aid, x] of (e.xa || [])) wxa[aid] = (wxa[aid] || 0) + x; }
   const norm = S.settings.normalize !== false;
   function calc(n, depth, path) {
     const ch = kids[n.id] || [];
@@ -458,6 +459,7 @@ function model() {
   }
   const roots = kids[null] || [];
   for (const r of roots) calc(r, 0, []);
+  for (const r of roots) info[r.id].week = wxa[r.id] || 0;   // Attribute: XP aus Level-Einfluss dieser Woche (1.49)
   const pil = pillarWeights(roots, info);
   let L = 0;
   if (pil) {
@@ -831,7 +833,7 @@ function logTask(taskId, amount, time, his) {
   const t = S.tasks[taskId]; if (!t || !(amount > 0)) return null;
   if (t.limit && t.count >= t.limit) { toast("Limit erreicht: " + t.name); return null; }
   time = time || Date.now();
-  const before = levelsSnapshot(), m = model(), x = [], q = [];
+  const before = levelsSnapshot(), m = model(), x = [], q = [], tb = targetLevels();
   const luck = his ? null : rollLuck();   // Zufalls-XP: Faktor mit Erwartungswert 1, gilt für feste und Trainings-XP
   const mult = luck ? luck.m : 1;
   for (const l of t.links) {
@@ -855,22 +857,24 @@ function logTask(taskId, amount, time, his) {
   (LOGS[mk] = LOGS[mk] || []).push(e);
   const tn = (t.links || []).filter(l => l.sf > 0).map(l => l.node);
   if (tn.length) resyncTrain(tn, [time]);   // Trainingsreiz: XP dieses Satzes und der Woche neu
+  { const lx = levelXp(tb, mult); e.xl = lx.xl; if (lx.xa.length) e.xa = lx.xa; }   // XP aus Level-Einfluss (1.49)
   const bonus = isDaily(t) ? syncBonuses(time) : [];
   const loot = his ? null : rewardTask(e, before);   // Gold, Truhen, Rekord-Level
   saveState(); saveLog(mk);
   const ups = detectLevelUps(before);
   const badges = checkBadges();
-  return { entry: e, xp: sumX(e.x), ups, bonus, loot, badges };
+  return { entry: e, xp: xpOf(e), ups, bonus, loot, badges };
 }
 
 function setValue(nodeId, value, time) {
   const n = S.nodes[nodeId]; if (!n || !isFinite(value)) return null;
   time = time || Date.now();
-  const before = levelsSnapshot();
+  const before = levelsSnapshot(), tb = targetLevels();
   const from = n.cur;
   n.cur = value; n.hist = (n.hist || []).concat([[time, value]]).slice(-80);
   const e = { id: uid(), t: time, k: "wert", node: nodeId, name: n.name, unit: n.unit || "", from, to: value };
   const mk = monthKey(time); (LOGS[mk] = LOGS[mk] || []).push(e);
+  { const lx = levelXp(tb); e.xl = lx.xl; if (lx.xa.length) e.xa = lx.xa; }   // XP aus Level-Einfluss (1.49)
   saveState(); saveLog(mk);
   return { entry: e, ups: detectLevelUps(before) };
 }
@@ -1822,7 +1826,7 @@ function viewLoot() {
   const st = rewardStats();
   h += `<div class="sheetcard goldcard"><div class="goldhead"><div><div class="eyebrow">Dein Gold</div><div class="goldbig num">${coin}${st.bal < 0 ? "−" : ""}${fmt(Math.abs(st.bal))}</div></div>
     <div class="small muted num" style="text-align:right">Heute ${goldTxt(st.today, true)}<br>Ø ${fmt(st.avgDay)} pro Tag</div></div>
-    <div class="small muted">Gold gibt es für jeden Eintrag (1 + ${fmtAmt(g.rate)} pro 1.000 XP) und in Truhen. Es verändert keine Level.${lc ? ` Zufalls-XP: <b>${esc(lc.label)}</b> (${luckRangeText(lc)}, im Schnitt ×1).` : ""}</div></div>`;
+    <div class="small muted">Gold gibt es für jedes erreichte Tagesziel (10, anteilig), 1 je Eintrag und in Truhen. Es verändert keine Level.${lc ? ` Zufalls-XP: <b>${esc(lc.label)}</b> (${luckRangeText(lc)}, im Schnitt ×1).` : ""}</div></div>`;
   // Truhen
   h += `<section><div class="sechead"><h3>Truhen</h3>${st.closed.length > 1 ? `<button class="link" data-act="openall">Alle öffnen</button>` : ""}</div>`;
   if (st.closed.length) h += `<div class="list">${st.closed.map(({ c }) => `<div class="chestrow t${c.tier}">${chestSvg(c.tier)}<span class="main"><b>${esc(CHEST_TIERS[c.tier].name)}</b><span class="small muted">${esc(c.why || "")} · ${esc(fmtDay(c.t))}</span></span><button class="btn gold" data-act="openchest" data-id="${esc(c.id)}">Öffnen</button></div>`).join("")}</div>`;
@@ -2361,6 +2365,28 @@ function cleanupOld() {
   return { nodes: kill.size, tasks: arch.length };
 }
 
+/* ========== XP aus Level-Einfluss (ab 1.49) ==========
+   Jeder Eintrag (Aufgabe oder Messwert) bekommt XP im Verhältnis zu seinem Einfluss auf das Ziel-Charakterlevel:
+   XP = Δ Ziel-Charakterlevel × 10.000. Ziel-Level = Charakterlevel, bei dem die Gesundheits-Talente schon ihre Form
+   erreicht hätten (das Level folgt der Form erst in Zyklen). So zählt auch eine Eiweiß-Portion sofort.
+   Gespeichert: e.xl (gesamt, mit Zufallsfaktor) und e.xa = [[Attribut, XP], …]. Kann negativ sein (z. B. Koffein spät). */
+const XP_PER_LEVEL = 10000;
+function targetLevels() {
+  const m = model(), out = { char: 0, attr: {} };
+  for (const r of m.roots) {
+    const i = m.info[r.id]; let L = i.level;
+    if (r.id === HEALTH_ATTR && S.hprog) { const kids = m.kids[r.id] || [], tw = kids.reduce((a, c) => a + (m.info[c.id].share || 0), 0); L = tw ? kids.reduce((a, c) => a + (m.info[c.id].form ?? m.info[c.id].level) * (m.info[c.id].share || 0), 0) / tw : L; }
+    out.attr[r.id] = L; out.char += L * (i.share || 0);
+  }
+  return out;
+}
+function levelXp(before, mult = 1) {
+  touch(); const after = targetLevels(), m = model(), xa = [];
+  for (const id in after.attr) { const d = (after.attr[id] - (before.attr[id] ?? after.attr[id])) * (m.info[id]?.share || 0) * XP_PER_LEVEL * mult; if (Math.abs(d) >= 0.5) xa.push([id, Math.round(d)]); }
+  return { xa, xl: xa.reduce((a, v) => a + v[1], 0) };
+}
+const xpOf = e => e.xl || 0;
+
 /* ========== Ansichten ========== */
 const UI = { sort: "group", profileOpen: false, tab: "held", stack: [], q: "", cat: "prio", showDone: false, logLimit: 60 };
 const ICON = {
@@ -2408,7 +2434,7 @@ function topbar(left) {
 function viewHome() {
   const m = model(), L = m.level, rank = rankFor(L), nr = nextRank(L), cls = classFor(L);
   const ws = weekStart(Date.now()), wk = entriesSince(ws);
-  const wxp = wk.reduce((s, e) => s + (e.x || []).reduce((a, v) => a + v[1], 0), 0);
+  const wxp = wk.reduce((s, e) => s + xpOf(e), 0);   // XP aus Level-Einfluss (1.49)
   const today = entriesSince(dayStart(Date.now())).filter(e => e.k === "task").length;
   const title = S.character.title || rank[1];
   const R = 52, C = 2 * Math.PI * R, f = frac(L);
@@ -2425,7 +2451,7 @@ function viewHome() {
     </div>
     <div class="stats">
       <div class="stat"><b class="num">${fmt(wxp)}</b><span>XP diese Woche</span></div>
-      ${dailyCfg().on && dailiesOn(Date.now()).length ? `<button class="stat" data-act="tab" data-tab="tasks" style="text-align:left;border:0;color:inherit"><b class="num">${dailiesOn(Date.now()).filter(t => dailyDone(t, Date.now())).length} / ${dailiesOn(Date.now()).length}</b><span>Dailies heute</span></button>` : `<div class="stat"><b class="num">${today}</b><span>heute erledigt</span></div>`}
+      ${(() => { const g = dayGoals(); return `<button class="stat" data-act="tab" data-tab="tasks" style="text-align:left;border:0;color:inherit"><b class="num">${g.filter(x => x[1] >= 1 - 1e-9).length} / ${g.length}</b><span>Tagesziele heute</span></button>`; })()}
       <div class="stat"><b class="num">${streak()}</b><span>${streak() === 1 ? "Tag" : "Tage"} in Folge</span></div>
     </div>
     <div class="quote">„${esc(cls[2])}“</div>
@@ -2685,10 +2711,10 @@ function viewLog() {
   let h = topbar(`<h2>Verlauf</h2>`);
   const ws = weekStart(Date.now()), days = [];
   for (let d = 0; d < 7; d++) days.push({ t: ws + d * DAY, xp: 0 });
-  for (const e of entriesSince(ws)) { const i = Math.floor((dayStart(e.t) - ws) / DAY); if (days[i]) days[i].xp += (e.x || []).reduce((s, v) => s + v[1], 0); }
-  const max = Math.max(1, ...days.map(d => d.xp)), total = days.reduce((s, d) => s + d.xp, 0), today = dayStart(Date.now());
+  for (const e of entriesSince(ws)) { const i = Math.floor((dayStart(e.t) - ws) / DAY); if (days[i]) days[i].xp += xpOf(e); }
+  const max = Math.max(1, ...days.map(d => Math.abs(d.xp))), total = days.reduce((s, d) => s + d.xp, 0), today = dayStart(Date.now());
   h += `<div class="hero" style="gap:6px"><div class="sechead" style="margin:0"><h3>Diese Woche</h3><b class="num xpchip">${fmt(total)} XP</b></div>
-    <div class="week" role="img" aria-label="XP pro Tag in dieser Woche">${days.map(d => `<div><b class="num">${d.xp ? fmt(d.xp) : ""}</b><i class="${d.t === today ? "today" : ""}" style="height:${(d.xp / max * 80).toFixed(0)}px"></i><span>${new Date(d.t).toLocaleDateString("de-DE", { weekday: "short" }).replace(".", "")}</span></div>`).join("")}</div></div>`;
+    <div class="week" role="img" aria-label="XP pro Tag in dieser Woche">${days.map(d => `<div><b class="num">${d.xp ? fmt(d.xp) : ""}</b><i class="${d.t === today ? "today" : ""}" style="height:${(Math.max(0, d.xp) / max * 80).toFixed(0)}px"></i><span>${new Date(d.t).toLocaleDateString("de-DE", { weekday: "short" }).replace(".", "")}</span></div>`).join("")}</div></div>`;
   const all = allEntries();
   h += `<section><div class="sechead"><h3>Einträge</h3><span class="small muted">${all.length} gesamt</span></div>`;
   if (!all.length) return h + `<div class="empty">Noch nichts eingetragen. Erledigte Aufgaben und neue Messwerte erscheinen hier und lassen sich rückgängig machen.</div></section>`;
@@ -2696,11 +2722,11 @@ function viewLog() {
   for (const e of all.slice(0, UI.logLimit)) {
     const d = dayStart(e.t);
     if (d !== lastDay) { h += `<div class="eyebrow" style="margin:14px 0 2px">${esc(fmtDay(e.t))}</div>`; lastDay = d; }
-    const xp = (e.x || []).reduce((s, v) => s + v[1], 0);
+    const xp = xpOf(e);
     const extra = (e.g > 0 ? " · " + goldTxt(e.g, true) : "") + (e.ch || []).map(c => ` · <span class="tag xp">${c.open ? "Truhe geöffnet" : "Truhe"}</span>`).join("");
     if (e.k === "bonus") { h += `<div class="entry bonus"><div class="main"><div style="font-weight:700;overflow-wrap:anywhere">${e.kind === "perfect" ? "🔥 Perfekter Tag" : "Tagesziel: " + esc(e.name)}</div><div class="small muted">Bonus +${fmt1(e.pct)} % · <span class="xpchip">+${fmt(xp)} XP</span>${extra}</div></div><time class="num">${fmtTime(e.t)}</time><span class="small muted" style="width:86px;text-align:center">automatisch</span></div>`; continue; }
     if (e.k === "buy") { h += `<div class="entry buy"><div class="main"><div style="font-weight:700;overflow-wrap:anywhere">♥ ${esc(e.name)}</div><div class="small muted">Belohnung · ${e.v ? "Gutschein eingelöst" : goldTxt(e.g)}</div></div><time class="num">${fmtTime(e.t)}</time><button class="btn" style="padding:7px 10px;font-size:13px" data-act="undo" data-id="${esc(e.id)}">Rückgängig</button></div>`; continue; }
-    const what = e.k === "wert" ? `Messwert: ${fmtAmt(e.from)} → <b>${fmtAmt(e.to)}</b> ${esc(e.unit || "")}` : `${fmtAmt(e.a)} ${esc(e.unit || "")}${xp ? ` · <span class="xpchip">+${fmt(xp)} XP</span>` : ""}${e.r ? " " + luckTag(e) : ""}${extra}`;
+    const what = e.k === "wert" ? `Messwert: ${fmtAmt(e.from)} → <b>${fmtAmt(e.to)}</b> ${esc(e.unit || "")}${xp ? ` · <span class="xpchip">${xp > 0 ? "+" : "−"}${fmt(Math.abs(xp))} XP</span>` : ""}` : `${fmtAmt(e.a)} ${esc(e.unit || "")}${xp ? ` · <span class="xpchip">${xp > 0 ? "+" : "−"}${fmt(Math.abs(xp))} XP</span>` : ""}${e.r ? " " + luckTag(e) : ""}${extra}`;
     h += `<div class="entry"><div class="main"><div style="font-weight:700;overflow-wrap:anywhere">${esc(e.name)}</div><div class="small muted">${what}${e.his ? ' · <span class="tag">Historisch</span>' : ""}</div></div><time class="num">${fmtTime(e.t)}</time><div style="display:grid;gap:6px"><button class="btn" style="padding:7px 10px;font-size:13px" data-act="editentry" data-id="${esc(e.id)}">Ändern</button><button class="btn" style="padding:7px 10px;font-size:13px" data-act="undo" data-id="${esc(e.id)}">Rückgängig</button></div></div>`;
   }
   if (all.length > UI.logLimit) h += `<button class="btn block" style="margin-top:12px" data-act="more">Ältere anzeigen</button>`;
@@ -2743,7 +2769,7 @@ function openEntrySheet(id) {
     <form data-form="entry" style="display:grid;gap:14px">
       <div class="small muted">${what}</div>
       <div class="field"><label for="en-time">Datum und Uhrzeit</label><input class="input" type="datetime-local" id="en-time" value="${toLocalInput(e.t)}" max="${toLocalInput(Date.now() + 60000)}" required></div>
-      ${e.k === "task" ? `<label class="switch"><span><b>Historisch</b><br><span class="small muted">Für Nachträge: zählt für die Werte, gibt aber kein Gold, keine Truhe und zählt nicht für die Serie.</span></span><input type="checkbox" id="en-his" ${e.his ? "checked" : ""}></label>` : ""}
+      ${e.k === "task" ? `<label class="switch"><span><b>Historisch</b><br><span class="small muted">Für Nachträge: zählt für die Werte und XP, gibt aber kein Gold, keine Truhe und zählt nicht für die Serie.</span></span><input type="checkbox" id="en-his" ${e.his ? "checked" : ""}></label>` : ""}
       <div class="btnrow"><button class="btn primary" type="submit" style="flex:1">Speichern</button></div>
     </form>`, { kind: "entry", id });
 }
@@ -2758,7 +2784,7 @@ function openLogSheet(id) {
       <div class="field"><span class="lbl">Menge in ${esc(t.unit || "Einheiten")}</span>
         <div class="stepper"><button type="button" data-act="step" data-d="-1" aria-label="Weniger">−</button><input class="input num" id="log-amt" inputmode="decimal" value="${esc(fmtAmt(typeof stepOfTask === "function" ? stepOfTask(t.id) : (+t.step || 1)))}" aria-label="Menge"><button type="button" data-act="step" data-d="1" aria-label="Mehr">+</button></div></div>
       <div class="field"><label for="log-time">Zeitpunkt</label><input class="input" type="datetime-local" id="log-time" value="${toLocalInput(Date.now())}" max="${toLocalInput(Date.now() + 60000)}"></div>
-      <label class="switch"><span><b>Historisch</b><br><span class="small muted">Für Nachträge: zählt für die Werte, gibt aber kein Gold, keine Truhe und zählt nicht für die Serie.</span></span><input type="checkbox" id="log-his"></label>
+      <label class="switch"><span><b>Historisch</b><br><span class="small muted">Für Nachträge: zählt für die Werte und XP, gibt aber kein Gold, keine Truhe und zählt nicht für die Serie.</span></span><input type="checkbox" id="log-his"></label>
       <div id="log-preview" class="preview"></div>
       <div class="small muted num">${t.limit ? `Fortschritt ${fmtAmt(t.count)} / ${fmtAmt(t.limit)} ${esc(t.unit || "")}` : `Bisher ${fmtAmt(t.count)} ${esc(t.unit || "")}`}</div>
       <div class="btnrow"><button class="btn primary" type="submit" style="flex:1" ${done ? "disabled" : ""}>${done ? "Limit erreicht" : "Eintragen"}</button><button class="btn" type="button" data-act="edittask" data-id="${esc(id)}">Bearbeiten</button></div>
@@ -2783,12 +2809,12 @@ function updateLogPreview() {
 function afterLog(res) {
   if (!res) return;
   render();
-  const xp = res.xp != null ? res.xp : 0;
+  const xp = res.xp != null ? res.xp : xpOf(res.entry || {});
   const bx = (res.bonus || []).reduce((s, e) => s + sumX(e.x), 0), perfect = (res.bonus || []).some(e => e.kind === "perfect");
   const e = res.entry, bg = (res.bonus || []).reduce((s, b) => s + (b.g || 0), 0);
   const chests = [...(res.loot?.chests || []), ...(res.bonus || []).flatMap(b => b.ch || [])], badges = res.badges || [];
   const luck = e.r === "krit" ? `<br><b class="luckline krit">⚡ Kritischer Treffer! ${fmtMult(e.m)}</b>` : e.r === "gut" ? `<br><b class="luckline">✦ Glückstreffer ${fmtMult(e.m)}</b>` : "";
-  toast(`${esc(e.name)}${e.k === "task" ? `${xp ? ` · <span class="num">+${fmt(xp)} XP</span>` : ""}${e.g ? " · " + goldTxt(e.g + bg, true) : ""}${e.perf ? "<br>✦ Perfekter Tag!" : ""}` : " gespeichert"}${luck}${bx ? `<br>${perfect ? "🔥 Perfekter Tag! " : "Tagesziel erreicht! "}<span class="num">Bonus +${fmt(bx)} XP</span>` : ""}${chests.length ? `<br>🎁 ${chests.length === 1 ? esc(CHEST_TIERS[chests[0].tier].name) + " gefunden" : chests.length + " Truhen gefunden"}` : ""}${badges.length ? `<br>🏅 Abzeichen: ${badges.map(b => esc(b.name)).join(", ")}` : ""}`, e.id);
+  toast(`${esc(e.name)}${e.k === "task" || e.k === "wert" ? `${e.k === "wert" ? " gespeichert" : ""}${xp ? ` · <span class="num">${xp > 0 ? "+" : "−"}${fmt(Math.abs(xp))} XP</span>` : ""}${e.g ? " · " + goldTxt(e.g + bg, true) : ""}${e.perf ? "<br>✦ Perfekter Tag!" : ""}` : " gespeichert"}${luck}${bx ? `<br>${perfect ? "🔥 Perfekter Tag! " : "Tagesziel erreicht! "}<span class="num">Bonus +${fmt(bx)} XP</span>` : ""}${chests.length ? `<br>🎁 ${chests.length === 1 ? esc(CHEST_TIERS[chests[0].tier].name) + " gefunden" : chests.length + " Truhen gefunden"}` : ""}${badges.length ? `<br>🏅 Abzeichen: ${badges.map(b => esc(b.name)).join(", ")}` : ""}`, e.id);
   if (e.r === "krit") document.getElementById("toast")?.classList.add("krit");
   if (res.ups && res.ups.length) showLevelUp(res.ups);
 }
@@ -2979,7 +3005,7 @@ function swatchRow(act, items, cur) {
 function openSettings(panel) {
   const L = model().level, st = S.settings, acc = st.accent || "blue", tx = st.textColor || "", bars = st.bars || "gradient";
   const accCustom = isHex(acc) ? acc : "#6EA8FF", txCustom = isHex(tx) ? tx : "#E6EAF0";
-  const tabs = [["char", "Charakter"], ["game", "Spiel"], ["daily", "Dailies"], ["ui", "Design"], ["data", "Daten"]];
+  const tabs = [["char", "Charakter"], ["game", "Spiel"], ["ui", "Design"], ["data", "Daten"]];   // Dailies entfallen (1.49)
   panel = panel || UI.setTab || "char";
   let h = sheetHead("Einstellungen", "Grind " + APP_VERSION);
   h += `<div class="seg" role="group" aria-label="Kategorie">${tabs.map(([k, v]) => `<button type="button" data-act="settab" data-tab="${k}" aria-pressed="${panel === k}">${v}</button>`).join("")}</div>`;
@@ -2991,17 +3017,14 @@ function openSettings(panel) {
     <div class="btnrow"><button type="button" class="btn" data-act="avatar">Profilbild wählen</button>${AVATAR ? `<button type="button" class="btn" data-act="rmavatar">Profilbild entfernen</button>` : ""}</div>
   </div>
   <div data-panel="game" style="display:grid;gap:14px" ${panel === "game" ? "" : "hidden"}>
-    <label class="switch"><span><b>Gewichte automatisch normieren</b><br><span class="small muted">Gewichte werden je Ebene auf 100 % umgerechnet. Aus: Level = Summe aus Level × Gewicht % wie in der Tabelle.</span></span><input type="checkbox" id="st-norm" ${st.normalize !== false ? "checked" : ""}></label>
     <label class="switch"><span><b>Verfall aktiv</b><br><span class="small muted">Skills mit Verfall verlieren täglich anteilig XP.</span></span><input type="checkbox" id="st-decay" ${st.decay !== false ? "checked" : ""}></label>
-    <div style="display:grid;gap:8px"><h3>Trainingsreiz</h3><p class="small muted" style="margin:0">Harte Sätze mit abnehmendem Grenznutzen pro Tag und Woche für deine Muskel-Skills.</p>
-      <button type="button" class="btn" data-act="trainsetup">Trainingsreiz einrichten</button></div>
+    <p class="small muted" style="margin:0">XP: Jeder Eintrag bringt XP im Verhältnis zu seinem Einfluss auf dein Charakterlevel (1 Level = ${fmt(XP_PER_LEVEL)} XP). Bei Gesundheit zählt die Form, also sofort und nicht erst am Zyklusende.</p>
     ${rewardSettingsHtml()}
     <div style="display:grid;gap:8px"><h3>Ränge & Klassen</h3>
       <div class="small" style="display:grid;grid-template-columns:auto 1fr;gap:2px 12px">${S.ranks.map(r => `<span class="num muted">ab ${r[0]}</span><span${rankFor(L) === r ? ' style="font-weight:800;color:var(--gold)"' : ""}>${esc(r[1])}</span>`).join("")}</div>
       <h3 style="margin-top:6px">Klassen</h3><p class="small muted" style="margin:0">Bewertung für Attribute, Talente, Skills und den Charakter.</p>
       <div class="small" style="display:grid;grid-template-columns:auto auto 1fr;gap:6px 12px;align-items:center">${S.classes.map((c, k) => `<span class="classgem sm" style="--cc:${classColor(c[1])}">${esc(c[1])}</span><span class="num muted">${k ? "ab " + S.classes[k - 1][0] : "ab 0"}</span><span>${esc(c[2])}</span>`).join("")}</div></div>
   </div>
-  ${dailySettingsPanel(panel === "daily")}
   <div data-panel="ui" style="display:grid;gap:16px" ${panel === "ui" ? "" : "hidden"}>
     <div class="field"><span class="lbl">Darstellung</span><div class="seg" role="group">${[["system", "System"], ["light", "Hell"], ["dark", "Dunkel"]].map(([k, v]) => `<button type="button" data-act="theme" data-theme="${k}" aria-pressed="${(st.theme || "system") === k}">${v}</button>`).join("")}</div></div>
     <div class="field"><span class="lbl">Akzentfarbe (Hervorhebungen, Symbole, Buttons)</span><div class="swatches" id="st-acc">${swatchRow("accent", ACCENTS.map(a => [a[0], a[1], a[2]]), acc)}</div>
@@ -3017,10 +3040,6 @@ function openSettings(panel) {
     <div style="display:grid;gap:8px"><h3>Backup</h3><p class="small muted" style="margin:0">Alle Daten liegen nur auf diesem Gerät. Sichere sie regelmäßig als Datei, z. B. vor einem Handywechsel.</p>
       <div class="btnrow"><button type="button" class="btn" data-act="export">Backup speichern</button><label class="btn" for="st-file" style="cursor:pointer">Backup laden</label><input type="file" id="st-file" accept="application/json,.json" hidden></div>
       <p class="small muted" style="margin:0" id="st-persist"></p></div>
-    <div style="display:grid;gap:8px"><h3>Mit Startdaten abgleichen</h3><p class="small muted" style="margin:0">Wähle deine Datei „grind-startdaten.json“. Die App (1) repariert Werte, die bis Version 1.10 durch den Tausenderpunkt-Fehler um den Faktor 1000 verrutscht sind, und (2) bewertet Aufgaben rückwirkend neu, deren Verteilung oder „Bisher erledigt“ du vor Version 1.12 geändert hast. Jede Aufgabe wird nur einmal abgeglichen.</p>
-      <label class="btn" for="st-repair" style="cursor:pointer;text-align:center">Mit Startdaten abgleichen</label><input type="file" id="st-repair" accept="application/json,.json" hidden></div>
-    <div style="display:grid;gap:8px"><h3>Neustart</h3><p class="small muted" style="margin:0">Alle Level auf einer Seite einstellen, Grundlagen (Schlaf, Ernährung) kalibrieren und ab heute neu starten.</p>
-      <button type="button" class="btn" data-act="restart">Neustart-Assistent öffnen</button></div>
     <p class="small muted" style="margin:0">Grind Version ${APP_VERSION} · <button type="button" class="link" data-act="checkupdate">Nach Update suchen</button></p>
     <div style="display:grid;gap:8px"><h3>Zurücksetzen</h3><button type="button" class="btn danger" data-act="wipe">Alle Daten auf diesem Gerät löschen</button></div>
   </div>
@@ -3200,7 +3219,7 @@ document.addEventListener("submit", e => {
   else if (k === "node") saveNodeForm();
   else if (k === "reward") saveRewardForm();
   else if (k === "task") saveTaskForm();
-  else if (k === "settings") { S.character.name = $("#st-name").value.trim() || S.character.name; S.character.title = $("#st-title").value.trim(); S.character.startDate = $("#st-start").value; S.settings.normalize = $("#st-norm").checked; S.settings.decay = $("#st-decay").checked; readDailySettings(); readRewardSettings(); syncBonuses(Date.now()); saveState(); closeSheet(); render(); toast("Gespeichert"); }
+  else if (k === "settings") { S.character.name = $("#st-name").value.trim() || S.character.name; S.character.title = $("#st-title").value.trim(); S.character.startDate = $("#st-start").value; S.settings.decay = $("#st-decay").checked; readRewardSettings(); syncBonuses(Date.now()); saveState(); closeSheet(); render(); toast("Gespeichert"); }
   else if (k === "newchar") { const n = $("#ob-name").value.trim(); if (!n) return; S = emptyState(n); saveState(); render(); }
 });
 document.addEventListener("input", e => {

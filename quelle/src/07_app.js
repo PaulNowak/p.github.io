@@ -9,7 +9,7 @@ function swatchRow(act, items, cur) {
 function openSettings(panel) {
   const L = model().level, st = S.settings, acc = st.accent || "blue", tx = st.textColor || "", bars = st.bars || "gradient";
   const accCustom = isHex(acc) ? acc : "#6EA8FF", txCustom = isHex(tx) ? tx : "#E6EAF0";
-  const tabs = [["char", "Charakter"], ["game", "Spiel"], ["daily", "Dailies"], ["ui", "Design"], ["data", "Daten"]];
+  const tabs = [["char", "Charakter"], ["game", "Spiel"], ["ui", "Design"], ["data", "Daten"]];   // Dailies entfallen (1.49)
   panel = panel || UI.setTab || "char";
   let h = sheetHead("Einstellungen", "Grind " + APP_VERSION);
   h += `<div class="seg" role="group" aria-label="Kategorie">${tabs.map(([k, v]) => `<button type="button" data-act="settab" data-tab="${k}" aria-pressed="${panel === k}">${v}</button>`).join("")}</div>`;
@@ -21,17 +21,14 @@ function openSettings(panel) {
     <div class="btnrow"><button type="button" class="btn" data-act="avatar">Profilbild wählen</button>${AVATAR ? `<button type="button" class="btn" data-act="rmavatar">Profilbild entfernen</button>` : ""}</div>
   </div>
   <div data-panel="game" style="display:grid;gap:14px" ${panel === "game" ? "" : "hidden"}>
-    <label class="switch"><span><b>Gewichte automatisch normieren</b><br><span class="small muted">Gewichte werden je Ebene auf 100 % umgerechnet. Aus: Level = Summe aus Level × Gewicht % wie in der Tabelle.</span></span><input type="checkbox" id="st-norm" ${st.normalize !== false ? "checked" : ""}></label>
     <label class="switch"><span><b>Verfall aktiv</b><br><span class="small muted">Skills mit Verfall verlieren täglich anteilig XP.</span></span><input type="checkbox" id="st-decay" ${st.decay !== false ? "checked" : ""}></label>
-    <div style="display:grid;gap:8px"><h3>Trainingsreiz</h3><p class="small muted" style="margin:0">Harte Sätze mit abnehmendem Grenznutzen pro Tag und Woche für deine Muskel-Skills.</p>
-      <button type="button" class="btn" data-act="trainsetup">Trainingsreiz einrichten</button></div>
+    <p class="small muted" style="margin:0">XP: Jeder Eintrag bringt XP im Verhältnis zu seinem Einfluss auf dein Charakterlevel (1 Level = ${fmt(XP_PER_LEVEL)} XP). Bei Gesundheit zählt die Form, also sofort und nicht erst am Zyklusende.</p>
     ${rewardSettingsHtml()}
     <div style="display:grid;gap:8px"><h3>Ränge & Klassen</h3>
       <div class="small" style="display:grid;grid-template-columns:auto 1fr;gap:2px 12px">${S.ranks.map(r => `<span class="num muted">ab ${r[0]}</span><span${rankFor(L) === r ? ' style="font-weight:800;color:var(--gold)"' : ""}>${esc(r[1])}</span>`).join("")}</div>
       <h3 style="margin-top:6px">Klassen</h3><p class="small muted" style="margin:0">Bewertung für Attribute, Talente, Skills und den Charakter.</p>
       <div class="small" style="display:grid;grid-template-columns:auto auto 1fr;gap:6px 12px;align-items:center">${S.classes.map((c, k) => `<span class="classgem sm" style="--cc:${classColor(c[1])}">${esc(c[1])}</span><span class="num muted">${k ? "ab " + S.classes[k - 1][0] : "ab 0"}</span><span>${esc(c[2])}</span>`).join("")}</div></div>
   </div>
-  ${dailySettingsPanel(panel === "daily")}
   <div data-panel="ui" style="display:grid;gap:16px" ${panel === "ui" ? "" : "hidden"}>
     <div class="field"><span class="lbl">Darstellung</span><div class="seg" role="group">${[["system", "System"], ["light", "Hell"], ["dark", "Dunkel"]].map(([k, v]) => `<button type="button" data-act="theme" data-theme="${k}" aria-pressed="${(st.theme || "system") === k}">${v}</button>`).join("")}</div></div>
     <div class="field"><span class="lbl">Akzentfarbe (Hervorhebungen, Symbole, Buttons)</span><div class="swatches" id="st-acc">${swatchRow("accent", ACCENTS.map(a => [a[0], a[1], a[2]]), acc)}</div>
@@ -47,10 +44,6 @@ function openSettings(panel) {
     <div style="display:grid;gap:8px"><h3>Backup</h3><p class="small muted" style="margin:0">Alle Daten liegen nur auf diesem Gerät. Sichere sie regelmäßig als Datei, z. B. vor einem Handywechsel.</p>
       <div class="btnrow"><button type="button" class="btn" data-act="export">Backup speichern</button><label class="btn" for="st-file" style="cursor:pointer">Backup laden</label><input type="file" id="st-file" accept="application/json,.json" hidden></div>
       <p class="small muted" style="margin:0" id="st-persist"></p></div>
-    <div style="display:grid;gap:8px"><h3>Mit Startdaten abgleichen</h3><p class="small muted" style="margin:0">Wähle deine Datei „grind-startdaten.json“. Die App (1) repariert Werte, die bis Version 1.10 durch den Tausenderpunkt-Fehler um den Faktor 1000 verrutscht sind, und (2) bewertet Aufgaben rückwirkend neu, deren Verteilung oder „Bisher erledigt“ du vor Version 1.12 geändert hast. Jede Aufgabe wird nur einmal abgeglichen.</p>
-      <label class="btn" for="st-repair" style="cursor:pointer;text-align:center">Mit Startdaten abgleichen</label><input type="file" id="st-repair" accept="application/json,.json" hidden></div>
-    <div style="display:grid;gap:8px"><h3>Neustart</h3><p class="small muted" style="margin:0">Alle Level auf einer Seite einstellen, Grundlagen (Schlaf, Ernährung) kalibrieren und ab heute neu starten.</p>
-      <button type="button" class="btn" data-act="restart">Neustart-Assistent öffnen</button></div>
     <p class="small muted" style="margin:0">Grind Version ${APP_VERSION} · <button type="button" class="link" data-act="checkupdate">Nach Update suchen</button></p>
     <div style="display:grid;gap:8px"><h3>Zurücksetzen</h3><button type="button" class="btn danger" data-act="wipe">Alle Daten auf diesem Gerät löschen</button></div>
   </div>
@@ -230,7 +223,7 @@ document.addEventListener("submit", e => {
   else if (k === "node") saveNodeForm();
   else if (k === "reward") saveRewardForm();
   else if (k === "task") saveTaskForm();
-  else if (k === "settings") { S.character.name = $("#st-name").value.trim() || S.character.name; S.character.title = $("#st-title").value.trim(); S.character.startDate = $("#st-start").value; S.settings.normalize = $("#st-norm").checked; S.settings.decay = $("#st-decay").checked; readDailySettings(); readRewardSettings(); syncBonuses(Date.now()); saveState(); closeSheet(); render(); toast("Gespeichert"); }
+  else if (k === "settings") { S.character.name = $("#st-name").value.trim() || S.character.name; S.character.title = $("#st-title").value.trim(); S.character.startDate = $("#st-start").value; S.settings.decay = $("#st-decay").checked; readRewardSettings(); syncBonuses(Date.now()); saveState(); closeSheet(); render(); toast("Gespeichert"); }
   else if (k === "newchar") { const n = $("#ob-name").value.trim(); if (!n) return; S = emptyState(n); saveState(); render(); }
 });
 document.addEventListener("input", e => {
