@@ -7,7 +7,7 @@ function taskRow(t, subOverride, showTag) {
     <button class="plus" data-act="quick" data-id="${esc(t.id)}" ${done ? "disabled" : ""} aria-label="${esc(t.name)} eintragen">${done ? ICON.check : ICON.plus}</button></div>`;
 }
 
-function viewTasks() {
+function viewTasksOld() {   // bis 1.40, ersetzt durch viewTasks in 03g_health.js
   let h = topbar(`<h2>Erledigen</h2>`);
   const tags = Object.entries(S.tags).filter(([k]) => Object.values(S.tasks).some(t => t.tag === k));
   h += `<div class="searchbar"><input class="input" id="q" type="search" placeholder="Aufgabe suchen" value="${esc(UI.q)}" autocomplete="off"><button class="iconbtn" data-act="newtask" aria-label="Neue Aufgabe">${ICON.plus}</button></div>`;

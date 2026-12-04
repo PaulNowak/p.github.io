@@ -164,6 +164,7 @@ document.addEventListener("click", e => {
     case "avatar": $("#avatar-file").click(); break;
     case "rmavatar": AVATAR = null; saveAvatar(); closeSheet(); render(); break;
     case "quick": { const t = S.tasks[id]; afterLog(logTask(id, t.step || 1)); break; }
+    case "hq": { const a = +b.dataset.a; if (S.tasks[id] && a > 0) afterLog(logTask(id, a)); break; }   // Schnellknopf im Tagesplan (1.41)
     case "logsheet": openLogSheet(id); break;
     case "step": { const t = S.tasks[sheetCtx.id], inp = $("#log-amt"); const v = Math.max(0, (parseNum(inp.value) || 0) + (+b.dataset.d) * (t.step || 1)); inp.value = fmtAmt(v); updateLogPreview(); break; }
     case "undo": if (undoEntry(id)) { $("#toast")?.remove(); render(); toast("Rückgängig gemacht"); } break;
@@ -197,6 +198,7 @@ document.addEventListener("click", e => {
     case "wipe": if (!armed(b, "Wirklich alles löschen? Nochmal tippen.")) return; for (const k of store.keys()) if (k.startsWith("grind.")) store.del(k); S = null; LOGS = {}; AVATAR = null; closeSheet(); render(); break;
   }
 });
+document.addEventListener("toggle", e => { const d = e.target; if (d && d.dataset && d.dataset.ui) UI[d.dataset.ui] = d.open; }, true);   // auf-/zugeklappte Bereiche merken (1.41)
 document.addEventListener("submit", e => {
   const f = e.target.closest("form[data-form]"); if (!f) return;
   e.preventDefault();

@@ -74,6 +74,7 @@ function rewardTask(e, before) {
     e.rec = rec;
     if (g.chests) out.chests.push(addChest(e, tier, `Rekord: ${top[0] === "__char" ? S.character.name : S.nodes[top[0]].name} Level ${top[1]}`));
   }
+  const pc = checkPerfect(e); if (pc) out.chests.push(pc);   // perfekter Tag aus den Gesundheits-Tageszielen (1.41)
   if (g.chests && rng() < g.drop / 100) out.chests.push(addChest(e, dropTier(), "Zufälliger Fund"));
   return out;
 }
@@ -98,7 +99,7 @@ function rewardStats() {
     if (e.g) { st.bal += e.g; if (e.g > 0) st.earned += e.g; }
     if (e.k === "buy") { st.bought++; if (e.v) st.vouch[e.reward] = (st.vouch[e.reward] || 0) - 1; }
     else if (!e.his && (e.k === "task" || e.k === "bonus")) {
-      if (e.k === "task") { st.tasks++; if (e.r === "krit") st.crit++; if (isSet[e.task]) st.sets += e.a; first = Math.min(first, e.t); }
+      if (e.k === "task") { st.tasks++; if (e.perf) st.perfect++; if (e.r === "krit") st.crit++; if (isSet[e.task]) st.sets += e.a; first = Math.min(first, e.t); }
       else if (e.kind === "perfect") st.perfect++;
       if (e.g > 0 && e.t >= from) { st.recent += e.g; if (e.t >= today) st.today += e.g; }
     }
@@ -165,7 +166,7 @@ const BADGES = [
   { id: "s7", icon: "🔥", name: "Eine Woche", desc: "7 Tage in Folge", tier: 1, val: s => s.streak, goal: 7 },
   { id: "s30", icon: "🔥", name: "Ein Monat", desc: "30 Tage in Folge", tier: 2, val: s => s.streak, goal: 30 },
   { id: "s100", icon: "🔥", name: "Hundert Tage", desc: "100 Tage in Folge", tier: 3, val: s => s.streak, goal: 100 },
-  { id: "p1", icon: "✦", name: "Perfekter Tag", desc: "Alle Dailies eines Tages", tier: 1, val: s => s.perfect, goal: 1 },
+  { id: "p1", icon: "✦", name: "Perfekter Tag", desc: "Alle Tagesziele eines Tages", tier: 1, val: s => s.perfect, goal: 1 },
   { id: "p10", icon: "✦", name: "Zehn perfekte Tage", desc: "10 perfekte Tage", tier: 2, val: s => s.perfect, goal: 10 },
   { id: "p50", icon: "✦", name: "Makellos", desc: "50 perfekte Tage", tier: 3, val: s => s.perfect, goal: 50 },
   { id: "k1", icon: "⚡", name: "Volltreffer", desc: "Erster kritischer Treffer", tier: 1, val: s => s.crit, goal: 1 },

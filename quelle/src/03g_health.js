@@ -258,3 +258,99 @@ function hpBoxHtml(tid) {
     <div class="muted">Das Level folgt deiner Form am Ende jedes Zyklus, höchstens +${hpCap(L)} (Stufe ${L < 50 ? "unter 50" : L < 75 ? "50–75" : L < 90 ? "75–90" : "ab 90"}). Liegt die Form darunter, sinkt es um die Hälfte des Abstands, höchstens ${HPROG.down}. Mit voller Form dauert 20 → 100 etwa 13 Monate.</div>
     ${hist.length ? `<div class="muted num">Bisher: ${hist.map(h => `${fmtDate(h[0]).slice(0, 6)} Form ${fmt1(h[1])} → ${fmt1(h[2])}`).join(" · ")}</div>` : ""}</div>`;
 }
+
+/* ========== Erledigen = Tagesplan nach Gesundheit (ab 1.41) ==========
+   Karten je Talent mit heutigem Fortschritt, Schnellknöpfen (1 Tipp = 1 Eintrag) und „…“ für eigene Menge/Uhrzeit.
+   Die Tagesziele kommen aus Gesundheit (Dailies entfallen). Perfekter Tag = alle Tagesziele erfüllt → seltene Truhe. */
+const QUICK = { ghSchrit: 1000, ghTrampo: 5, ghAtemMo: 10, ghLymRou: 1, ghEiweis: 15, ghBallas: 5, ghObstGe: 1, ghWasser: 0.5, ghZone21: 10 };
+const LYMPH_QUICK = [1000, 5, 10, 1];
+const firstSrc = id => (S.nodes[id]?.src || []).find(t => S.tasks[t]) || null;
+function todaySum(tids, t0 = dayStart(Date.now())) { let s = 0; for (const tid of tids || []) { const t = S.tasks[tid], f = unitScale(t); for (const e of LOGS[monthKey(t0)] || []) if (e.k === "task" && e.task === tid && e.t >= t0 && e.t < t0 + DAY) s += (+e.a || 0) * f; } return s; }
+function weekSum(tids) { const w0 = weekStart(Date.now()); let s = 0; for (const tid of tids || []) for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === tid && e.t >= w0) s += +e.a || 0; return s; }
+/* Tagesziele: [id, Anteil erreicht 0–1] */
+function dayGoals(t0 = dayStart(Date.now())) {
+  const out = [], n = id => S.nodes[id];
+  const L = n("ghLymph1"), it = healthItem("ghLymph1");
+  if (L && it) out.push(["ghLymph1", doseDays(it, L, t0, t0 + DAY - 1)[t0] || 0]);
+  const sl = n("ghSchDau"); if (sl) { const h = todaySum(sl.src, t0) / (/^min/i.test(S.tasks[sl.src?.[0]]?.unit || "") ? 60 : 1); out.push(["ghSchDau", h >= 7.5 && h <= 9 ? 1 : clamp(h / 7.5, 0, 1)]); }
+  const bz = n("ghBettZt"); if (bz) { let last = null; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && (bz.src || []).includes(e.task) && nightKey(e.t) === t0 && (!last || e.t > last)) last = e.t; out.push(["ghBettZt", last ? bedScore(bedHours(last)) / 100 : 0]); }
+  for (const id of ["ghLicht1", "ghClean1", "ghVitami"]) if (n(id)) out.push([id, todaySum(n(id).src, t0) > 0 ? 1 : 0]);
+  for (const id of ["ghEiweis", "ghBallas", "ghObstGe", "ghWasser"]) { const x = n(id), i = healthItem(id); if (x && i) out.push([id, clamp(todaySum(x.src, t0) / i.goal, 0, 1)]); }
+  return out;
+}
+const isPerfect = (t0 = dayStart(Date.now())) => { const g = dayGoals(t0); return g.length > 0 && g.every(x => x[1] >= 1 - 1e-9); };
+/* nach jedem Eintrag: perfekten Tag prüfen (einmal pro Tag, hängt am Eintrag → Rückgängig nimmt ihn mit) */
+function checkPerfect(e) {
+  if (!e || e.his) return null; const d0 = dayStart(e.t);
+  if (Object.values(LOGS).some(a => a.some(x => x.perf === d0 && x !== e))) return null;
+  if (!isPerfect(d0)) return null;
+  e.perf = d0; return goldCfg().chests ? addChest(e, 2, "Perfekter Tag") : null;
+}
+/* Aufgaben einteilen: Gesundheit, Training (harte Sätze), Weitere (zählt woanders), Archiv (zählt nirgends) */
+function taskGroups() {
+  const health = new Set(HEALTH_ITEMS.flatMap(i => S.nodes[i.id]?.src || []));
+  const m = model(), live = id => { const i = m.info[id]; if (!i) return false; const root = i.path[0] || id; return (m.info[root]?.share || 0) > 0 || root === "ghMuskel"; };
+  const sets = [], more = [], archive = [];
+  for (const t of Object.values(S.tasks)) {
+    if (health.has(t.id)) continue;
+    const sf = (t.links || []).some(l => l.sf > 0 && S.nodes[l.node]);
+    if (sf) sets.push(t);
+    else if (t.id === WORK_TASK || (t.links || []).some(l => S.nodes[l.node] && live(l.node))) more.push(t);
+    else archive.push(t);
+  }
+  return { sets, more, archive };
+}
+function qBtn(tid, a, label) { return tid ? `<button class="btn" style="width:auto;padding:8px 12px;font-size:14px;flex:none" data-act="hq" data-id="${esc(tid)}" data-a="${a}">${esc(label)}</button>` : ""; }
+const moreBtn = tid => tid ? `<button class="iconbtn" style="flex:none" data-act="logsheet" data-id="${esc(tid)}" aria-label="Eigene Menge oder Uhrzeit">…</button>` : "";
+function goalRow(name, sub, frac, btns) {
+  return `<div style="display:grid;gap:6px"><div style="display:flex;align-items:center;gap:8px"><div style="flex:1;min-width:0"><div style="font-weight:600;overflow-wrap:anywhere">${name}</div><div class="small muted num">${sub}</div></div>${btns}</div>${frac == null ? "" : bar(frac, "thin")}</div>`;
+}
+function viewTasks() {
+  let h = topbar(`<h2>Erledigen</h2>`);
+  const t0 = dayStart(Date.now()), goals = dayGoals(t0), gmap = Object.fromEntries(goals), m = model();
+  const done = goals.filter(g => g[1] >= 1 - 1e-9).length, left = Math.round(goals.reduce((s, g) => s + HEALTH_GOLD * (1 - g[1]), 0));
+  h += `<div class="sheetcard" style="gap:8px"><div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline"><h3 style="margin:0">Heute · ${esc(WD[wdOf(Date.now())])}</h3><span class="small muted num">${done} / ${goals.length} Tagesziele</span></div>${bar(goals.length ? done / goals.length : 0)}
+    <div class="small muted">${done === goals.length && goals.length ? "Perfekter Tag geschafft!" : `Noch bis zu ${coin}${left} Gold heute. Alle Tagesziele = perfekter Tag mit Truhe.`}</div></div>`;
+  const card = (tid, body) => { const i = m.info[tid]; return `<section class="sheetcard" style="gap:14px;--pc:${colorOf(tid)}"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><h3 style="margin:0">${esc(S.nodes[tid]?.name || "")}</h3><button class="link small" data-act="open" data-id="${esc(tid)}" data-tab="held">Level ${Math.floor(i?.level || 0)} · Form ${Math.floor(i?.form ?? 0)}</button></div>${body}</section>`; };
+  /* Lymphe & Bewegung */
+  const L = S.nodes.ghLymph1, Li = healthItem("ghLymph1");
+  if (L && Li) {
+    const cov = gmap.ghLymph1 || 0;
+    let b = goalRow("Tagesdosis", `${fmt(cov * 100)} % von 100 % · jede Aktivität allein reicht`, cov, "");
+    Li.parts.forEach((p, k) => { const tids = (L.srcParts || [])[k] || [], tid = tids[0], v = todaySum(tids, t0); b += goalRow(esc(p.name), `heute ${fmtAmt(v)} ${esc(p.unit)} · allein ${fmtAmt(p.dose)} = 100 %`, null, qBtn(tid, LYMPH_QUICK[k] / unitScale(S.tasks[tid]), `+${fmtAmt(LYMPH_QUICK[k] / unitScale(S.tasks[tid]))}`) + moreBtn(tid)); });
+    h += card("ghLymph1", b);
+  }
+  /* Schlaf */
+  if (S.nodes.ghSchlaf) {
+    let b = "";
+    const bz = S.nodes.ghBettZt; if (bz) { const tid = firstSrc("ghBettZt"); let last = null; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && (bz.src || []).includes(e.task) && nightKey(e.t) === nightKey(Date.now()) && (!last || e.t > last)) last = e.t;
+      b += goalRow("Ins Bett", last ? `heute ${fmtClock(bedHours(last))} Uhr · Nachtwert ${fmt(bedScore(bedHours(last)))}` : "ideal 22–23 Uhr · tippe beim Hinlegen", last ? bedScore(bedHours(last)) / 100 : 0, last ? moreBtn(tid) : qBtn(tid, 1, "Jetzt") + moreBtn(tid)); }
+    const sl = S.nodes.ghSchDau; if (sl) { const tid = firstSrc("ghSchDau"), v = todaySum(sl.src, t0); b += goalRow("Schlafdauer letzte Nacht", v ? `${fmtAmt(v)} ${esc(S.tasks[tid]?.unit || "h")} · ideal 7,5–9 h` : "morgens eintragen · ideal 7,5–9 h", gmap.ghSchDau ?? 0, `<button class="btn" style="width:auto;padding:8px 12px;font-size:14px;flex:none" data-act="logsheet" data-id="${esc(tid || "")}">Eintragen</button>`); }
+    for (const id of ["ghLicht1"]) if (S.nodes[id]) for (const tid of S.nodes[id].src || []) { const v = todaySum([tid], t0); b += goalRow(esc(S.tasks[tid].name), v ? "heute erledigt" : "heute offen", v ? 1 : 0, v ? "" : qBtn(tid, 1, "✓")); }
+    h += card("ghSchlaf", b);
+  }
+  /* Ernährung */
+  if (S.nodes.ghErnaeh) {
+    let b = "";
+    for (const id of ["ghEiweis", "ghBallas", "ghObstGe", "ghWasser"]) { const x = S.nodes[id], i = healthItem(id); if (!x || !i) continue; const tid = firstSrc(id), v = todaySum(x.src, t0);
+      b += goalRow(esc(i.name), `${fmtAmt(v)} / ${fmtAmt(i.goal)} ${esc(i.unit.replace("/Tag", ""))}`, gmap[id] ?? 0, qBtn(tid, QUICK[id], `+${fmtAmt(QUICK[id])}`) + moreBtn(tid)); }
+    for (const id of ["ghClean1", "ghVitami"]) { const x = S.nodes[id]; if (!x) continue; for (const tid of x.src || []) { const v = todaySum([tid], t0); b += goalRow(esc(S.tasks[tid].name), v ? "heute erledigt" : "heute offen", v ? 1 : 0, v ? "" : qBtn(tid, 1, "✓")); } }
+    h += card("ghErnaeh", b);
+  }
+  /* Training */
+  const G = taskGroups();
+  if (S.nodes.ghTraini) {
+    let b = "";
+    const z = S.nodes.ghZone21, zi = healthItem("ghZone21"); if (z && zi) { const tid = firstSrc("ghZone21"), v = weekSum(z.src); b += goalRow("Zone 2 diese Woche", `${fmtAmt(v)} / ${fmtAmt(zi.goal)} min`, clamp(v / zi.goal, 0, 1), qBtn(tid, QUICK.ghZone21, "+10") + moreBtn(tid)); }
+    const tr = S.nodes.ghReiz01; if (tr) b += goalRow("Trainingsreiz", `${fmt(tr.cur || 0)} % (Schnitt 4 Wochen) · nur harte Sätze zählen`, clamp((tr.cur || 0) / 95, 0, 1), "");
+    const groups = {}; for (const t of G.sets) { const l = (t.links || []).filter(l => l.sf > 0 && S.nodes[l.node]).sort((a, b) => b.sf - a.sf)[0]; const k = l ? S.nodes[l.node].name : "Übungen"; (groups[k] = groups[k] || []).push(t); }
+    const keys = Object.keys(groups).sort((a, b) => a.localeCompare(b));
+    if (keys.length) b += `<details${UI.setsOpen ? " open" : ""} data-ui="setsOpen"><summary class="small" style="cursor:pointer;font-weight:600">Übungen (${G.sets.length}) · 1 Tipp = 1 harter Satz</summary><div style="display:grid;gap:12px;margin-top:10px">${keys.map(k => `<div><div class="eyebrow" style="margin-bottom:6px">${esc(k)}</div><div style="display:grid;gap:8px">${groups[k].map(t => goalRow(esc(t.name), `heute ${fmtAmt(todaySum([t.id], t0))} ${esc(t.unit || "")}`, null, qBtn(t.id, 1, "+1") + moreBtn(t.id))).join("")}</div></div>`).join("")}</div></details>`;
+    h += card("ghTraini", b);
+  }
+  /* Weitere und Archiv */
+  if (G.more.length) h += `<section><div class="sechead"><h3>Weitere</h3><button class="link" data-act="newtask">+ Aufgabe</button></div><div class="list">${G.more.map(t => taskRow(t)).join("")}</div></section>`;
+  else h += `<div style="text-align:right"><button class="link" data-act="newtask">+ Aufgabe</button></div>`;
+  if (G.archive.length) h += `<section><details${UI.archOpen ? " open" : ""} data-ui="archOpen"><summary class="small muted" style="cursor:pointer">Archiv (${G.archive.length}) · zählt nirgends mehr, nur 1 Gold pro Eintrag. Antippen zum Bearbeiten oder Löschen.</summary><div class="list" style="margin-top:8px">${G.archive.sort((a, b) => a.name.localeCompare(b.name)).map(t => taskRow(t)).join("")}</div></details></section>`;
+  return h;
+}
