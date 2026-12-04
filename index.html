@@ -350,7 +350,7 @@ textarea.input{min-height:72px;resize:vertical}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "1.25";
+const APP_VERSION = "1.26";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -374,7 +374,10 @@ const parseNum = s => { if (s == null) return NaN; s = String(s).trim().replace(
 const xpForLevel = L => { L = Math.max(0, L); return 81 * L * L + 1900 * L; };
 const levelForXp = x => (-1900 + Math.sqrt(1900 * 1900 + 324 * Math.max(0, x))) / 162;
 /* Messwert: Referenzwert = Level 30, Ziel = Level 100 (funktioniert auch invers, z. B. Laufzeit) */
-const levelForValue = n => { const span = (n.goal ?? 0) - (n.ref ?? 0); if (!span || n.cur == null || n.cur === "") return 0; return Math.min(100, Math.max(0, 30 + 70 * (Number(n.cur) - n.ref) / span)); };   // ab 1.21 auf 0–100 gedeckelt
+/* Log-Skala (n.scale = "log", ab 1.26, z. B. Vermögen): jede Verdopplung zählt gleich viel. Level = 30 + 70 × ln(Wert ÷ Referenz) ÷ ln(Ziel ÷ Referenz) */
+const levelForValue = n => { const span = (n.goal ?? 0) - (n.ref ?? 0); if (!span || n.cur == null || n.cur === "") return 0;
+  if (n.scale === "log") { const c = Number(n.cur); if (!(c > 0) || !(n.ref > 0) || !(n.goal > 0)) return 0; return Math.min(100, Math.max(0, 30 + 70 * Math.log(c / n.ref) / Math.log(n.goal / n.ref))); }
+  return Math.min(100, Math.max(0, 30 + 70 * (Number(n.cur) - n.ref) / span)); };   // ab 1.21 auf 0–100 gedeckelt
 
 /* Datum */
 const monthKey = t => { const d = new Date(t); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); };
@@ -471,7 +474,12 @@ const LOCKS = {
   "S2": { "ce6d30ae": 50, "648c0705": 30, "27c9c37e": 20 },
   "ce6d30ae": { "fpassiv1": 40, "05ad260a": 30, "80d926d7": 30 },   // Passiv-Quote · Reichweite Rücklagen · Restschuld Haus
   "648c0705": { "49ace320": 100 },                                    // Arbeitsstunden pro Woche
-  "27c9c37e": { "7f675a15": 30, "fd91e183": 30, "284c52b5": 20, "51c9f91f": 20 }   // Wasser · Lebensmittel · Strom · Heizung
+  "27c9c37e": { "7f675a15": 30, "fd91e183": 30, "284c52b5": 20, "51c9f91f": 20 },  // Wasser · Lebensmittel · Strom · Heizung
+  /* Status (ab 1.26, materialistisch): Einkommen 40 · Vermögen 40 · Lebensstandard 20. Level 30 = Median Ost, Level 100 = Top 10 % Ost */
+  "fdd59cf2": { "stEink01": 40, "stVerm01": 40, "stLebe01": 20 },
+  "stEink01": { "stBrutto": 100 },                     // Jahresbrutto inkl. Mehrarbeit
+  "stVerm01": { "stNetto1": 100 },                     // Nettovermögen (Log-Skala)
+  "stLebe01": { "stHaus01": 80, "stAuto01": 20 }      // Haus · Auto (Marktwert, genutzt – egal ob gekauft, geleast oder Dienstwagen)
 };
 
 /* Automatische Messwerte (ab 1.21; Arbeitsvertrag am Talent ab 1.23): Wert wird aus dem Verlauf berechnet, nicht eingetippt.
@@ -490,12 +498,16 @@ function autoWorkWeek() {
 }
 /* Freiheit ist abgeschlossen (ab 1.24): keine Bearbeitung von Attribut, Talenten und Messwerten in der App,
    nur neue Einträge. Die Messwerte werden aus echten Angaben (€, Liter, kWh) berechnet – Paul rechnet nichts selbst. */
-const FROZEN = ["S2", "S1", "8ade31d0"];   // Freiheit (1.24), Ausdauer und Kraft (1.25)
+const FROZEN = ["S2", "S1", "8ade31d0", "fdd59cf2"];   // Freiheit (1.24), Ausdauer und Kraft (1.25), Status (1.26)
 function isFrozen(id) { let n = S.nodes[id], g = 0; while (n && g++ < 50) { if (FROZEN.includes(n.id)) return true; n = S.nodes[n.parent]; } return false; }
 const FIN_OTHER_EXP = 2400;          // feste Ausgaben ohne Kreditrate (3.800 € − 1.400 € Rate, Stand 04.12.2026)
 const WATER_PER_DAY = 4;             // 2 Personen × 2 L (BBK)
 const POWER_NET_PER_DAY = 1.5;       // Grundbedarf 2,5 kWh − ca. 1 kWh PV bei Winter-Dunkelflaute
-const finCfg = () => Object.assign({ passiv: 0, rate: 1400, ruecklagen: 35000, sachwerte: 5500, restschuld: 323000, wasser: 386, strom: 9.6 }, S.fin || {});
+const FIN_DEFAULTS = { passiv: 0, rate: 1400, ruecklagen: 35000, sachwerte: 5500, restschuld: 323000, wasser: 386, strom: 9.6,
+  brutto: 73400, mehrStd: 37.18, hauswert: 431000, auto: 7000 };   // Status ab 1.26
+const finCfg = () => Object.assign({}, FIN_DEFAULTS, S.fin || {});
+/* Mehrarbeit der letzten 12 Monate in Stunden (Aufgabe „Mehrarbeit“, auch historische Einträge) */
+function overtimeYear() { const from = Date.now() - 365 * 864e5; let h = 0; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.t >= from && e.k === "task" && e.task === WORK_TASK) h += +e.a || 0; return h; }
 const finExp = f => FIN_OTHER_EXP + (+f.rate || 0);
 const INPUTS = {
   "fpassiv1": { fields: [["passiv", "Passives Einkommen", "€ / Monat"], ["rate", "Kreditrate Haus", "€ / Monat"]],
@@ -505,7 +517,16 @@ const INPUTS = {
     how: f => `(${fmtAmt(+f.ruecklagen || 0)} € + ${fmtAmt(+f.sachwerte || 0)} €) ÷ (Ausgaben ${fmtAmt(finExp(f))} € − passiv ${fmtAmt(+f.passiv || 0)} €)` },
   "80d926d7": { fields: [["restschuld", "Restschuld Haus", "€"]], calc: f => +f.restschuld || 0, how: () => "Restschuld laut Kreditkonto" },
   "7f675a15": { fields: [["wasser", "Trinkwasser und Getränke", "Liter"]], calc: f => (+f.wasser || 0) / WATER_PER_DAY, how: f => `${fmtAmt(+f.wasser || 0)} L ÷ ${WATER_PER_DAY} L pro Tag (2 Personen)` },
-  "284c52b5": { fields: [["strom", "Speicher + Powerstation", "kWh"]], calc: f => (+f.strom || 0) / POWER_NET_PER_DAY, how: f => `${fmtAmt(+f.strom || 0)} kWh ÷ ${fmtAmt(POWER_NET_PER_DAY)} kWh pro Tag (2,5 kWh Bedarf − ca. 1 kWh PV im Winter)` }
+  "284c52b5": { fields: [["strom", "Speicher + Powerstation", "kWh"]], calc: f => (+f.strom || 0) / POWER_NET_PER_DAY, how: f => `${fmtAmt(+f.strom || 0)} kWh ÷ ${fmtAmt(POWER_NET_PER_DAY)} kWh pro Tag (2,5 kWh Bedarf − ca. 1 kWh PV im Winter)` },
+  /* Status (ab 1.26) */
+  "stBrutto": { fields: [["brutto", "Jahresbrutto ohne Mehrarbeit", "€"], ["mehrStd", "Mehrarbeit brutto", "€ / h"]],
+    calc: f => (+f.brutto || 0) + overtimeYear() * (+f.mehrStd || 0),
+    how: f => `${fmtAmt(+f.brutto || 0)} € + ${fmtAmt(overtimeYear())} h Mehrarbeit (letzte 12 Monate) × ${fmtAmt(+f.mehrStd || 0)} €` },
+  "stNetto1": { fields: [["ruecklagen", "Rücklagen", "€"], ["sachwerte", "Sachwerte", "€"], ["hauswert", "Hauswert", "€"], ["restschuld", "Restschuld Haus", "€"]],
+    calc: f => (+f.ruecklagen || 0) + (+f.sachwerte || 0) + (+f.hauswert || 0) - (+f.restschuld || 0),
+    how: f => `${fmtAmt(+f.ruecklagen || 0)} € + ${fmtAmt(+f.sachwerte || 0)} € + ${fmtAmt(+f.hauswert || 0)} € − ${fmtAmt(+f.restschuld || 0)} €` },
+  "stHaus01": { fields: [["hauswert", "Hauswert (Kauf + Ausbau bzw. Marktwert)", "€"]], calc: f => +f.hauswert || 0, how: () => "Wert des Hauses, in dem ihr wohnt" },
+  "stAuto01": { fields: [["auto", "Marktwert Auto", "€"]], calc: f => +f.auto || 0, how: () => "Marktwert des Autos, das ihr fahrt (gekauft, geleast oder Dienstwagen)" }
 };
 const AUTO_WERT = { "49ace320": autoWorkWeek };
 for (const id in INPUTS) AUTO_WERT[id] = () => INPUTS[id].calc(finCfg());
@@ -637,11 +658,42 @@ function migrate() {
     S.rulesV = 4;
     if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
+  /* Stufe 5 (1.26): Status materialistisch – Einkommen 40 · Vermögen 40 · Lebensstandard 20, fest, nur Einträge.
+     Bisherige Talente von Status wandern in ein eigenes Attribut „Status (alt)“ (zählt nicht zum Level, kann gelöscht werden). */
+  if ((S.rulesV || 0) < 5) migrateStatus();
   if (S.pillarsV !== 1) {
     S.pillarsV = 1; touch();
     if (S.best) { const L = Math.floor(model().level); if (L > (S.best.__char ?? -1)) S.best.__char = L; }
     touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
+}
+function migrateStatus() {
+  S.fin = Object.assign({}, FIN_DEFAULTS, S.fin || {});
+  const roots = Object.values(S.nodes).filter(n => !n.parent || !S.nodes[n.parent]);
+  let st = S.nodes["fdd59cf2"] || roots.find(r => r.name.trim().toLowerCase() === "status");
+  if (!st) { st = S.nodes["fdd59cf2"] = { id: "fdd59cf2", name: "Status", parent: null, weight: 10, kind: "container", xp: 0, order: roots.length }; }
+  else if (st.id !== "fdd59cf2") { const old = st.id; delete S.nodes[old]; st.id = "fdd59cf2"; S.nodes["fdd59cf2"] = st; for (const n of Object.values(S.nodes)) if (n.parent === old) n.parent = "fdd59cf2"; }
+  const NEW = ["stEink01", "stVerm01", "stLebe01"];
+  const oldKids = Object.values(S.nodes).filter(n => n.parent === "fdd59cf2" && !NEW.includes(n.id));
+  if (oldKids.length) {
+    const ar = S.nodes["stAlt001"] = S.nodes["stAlt001"] || { id: "stAlt001", name: "Status (alt)", parent: null, weight: 0, kind: "container", xp: 0, order: 99, desc: "Talente von Status vor 1.26. Zählen nicht zum Level. Du kannst sie löschen, wenn du sie nicht mehr brauchst." };
+    if (st.color && !ar.color) ar.color = st.color;
+    for (const n of oldKids) n.parent = ar.id;
+  }
+  st.kind = "container"; st.desc = "Materialistisch: was ihr verdient, besitzt und nutzt, in Euro. Level 30 = Median Ostdeutschland, Level 100 = Top 10 % Ost.";
+  const mk = (id, parent, name, order, extra) => { S.nodes[id] = Object.assign(S.nodes[id] || {}, { id, name, parent, weight: 0, order, xp: 0 }, extra); };
+  mk("stEink01", "fdd59cf2", "Einkommen", 0, { kind: "container", desc: "Jahresbrutto inklusive Mehrarbeit. Mehrarbeit hebt Status und kostet Freizeit." });
+  mk("stVerm01", "fdd59cf2", "Vermögen", 1, { kind: "container", desc: "Nettovermögen des Haushalts, nur was euch gehört." });
+  mk("stLebe01", "fdd59cf2", "Lebensstandard", 2, { kind: "container", desc: "Was ihr nutzt und zeigt, mit Marktwert – egal ob gekauft, finanziert, geleast oder Dienstwagen. Die Kosten zählen bei Freiheit." });
+  const f = S.fin, w = (id, parent, name, order, ref, goal, desc, scale) => mk(id, parent, name, order, Object.assign({ kind: "wert", ref, goal, unit: "€", desc, cur: Math.round(INPUTS[id].calc(f) * 10) / 10, hist: [[Date.now(), Math.round(INPUTS[id].calc(f) * 10) / 10]] }, scale ? { scale } : {}));
+  w("stBrutto", "stEink01", "Jahresbrutto", 0, 46000, 86000, "Jahresbrutto + Mehrarbeit der letzten 12 Monate (Aufgabe „Mehrarbeit“) × Stundensatz. 46.000 € = Median Ost (Destatis 2025), 86.000 € ≈ Top 10 % Ost.");
+  w("stNetto1", "stVerm01", "Nettovermögen", 0, 36000, 400000, "Rücklagen + Sachwerte + Hauswert − Restschuld. Log-Skala: jede Verdopplung zählt gleich viel. 36.000 € = Median Ost (Bundesbank 2023), 400.000 € ≈ Top 10 % Ost.", "log");
+  w("stHaus01", "stLebe01", "Haus", 0, 300000, 600000, "Wert des Hauses, in dem ihr wohnt (Kaufpreis + Ausbau bzw. Marktwert). Grenzen sind Schätzungen.");
+  w("stAuto01", "stLebe01", "Auto", 1, 10000, 45000, "Marktwert des Autos, das ihr fahrt. Grenzen sind Schätzungen.");
+  S.rulesV = 5; touch();
+  /* Umbau ist kein Rekord: Rekorde auf den neuen Stand heben (keine Truhen dafür) */
+  if (S.best) { const m = model(); for (const id in m.info) { const L = Math.floor(m.info[id].level); if (L > (S.best[id] ?? -1)) S.best[id] = L; } const C = Math.floor(m.level); if (C > (S.best.__char ?? -1)) S.best.__char = C; }
+  if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
 }
 function saveState() { touch(); saveOk = store.set(KEY_STATE, JSON.stringify(S)) && saveOk; flagSave(); }
 function saveLog(mk) { const arr = LOGS[mk] || []; if (arr.length) saveOk = store.set(KEY_LOG + mk, JSON.stringify(arr)) && saveOk; else store.del(KEY_LOG + mk); touch(); flagSave(); }
@@ -1917,7 +1969,7 @@ function viewNode(id) {
       <div class="kv"><div class="stat"><b class="num">${fmtAmt(n.cur)}</b><span>Aktuell ${esc(n.unit || "")}</span></div><div class="stat"><b class="num">${fmtAmt(n.ref)}</b><span>Referenz = Lvl 30</span></div><div class="stat"><b class="num">${fmtAmt(n.goal)}</b><span>Ziel = Lvl 100</span></div></div>
       ${sparkline(n.hist || [])}
       ${inputForm(id) || `<form class="stepper" data-form="value" data-id="${esc(id)}"><input class="input num" id="val-${esc(id)}" inputmode="decimal" placeholder="Neuer Wert" aria-label="Neuer Messwert"><button class="btn primary" style="width:auto;font-size:15px" type="submit">Eintragen</button></form>`}
-      <div class="small muted">${n.goal < n.ref ? "Niedriger ist besser (z. B. Zeit)." : "Höher ist besser."} Level = 30 + 70 × Fortschritt von Referenz zu Ziel.${n.decay && n.decay.rate > 0 && S.settings.decay !== false ? ` Verfall: ${fmt1(n.decay.rate * 100)} % ${n.decay.mode === "rel" ? "des erreichten Fortschritts" : "der Spanne Referenz → Ziel"} pro Monat.` : ""}</div></div></section>`;
+      <div class="small muted">${n.goal < n.ref ? "Niedriger ist besser (z. B. Zeit)." : "Höher ist besser."} ${n.scale === "log" ? "Log-Skala: Level = 30 + 70 × ln(Wert ÷ Referenz) ÷ ln(Ziel ÷ Referenz), jede Verdopplung zählt gleich viel." : "Level = 30 + 70 × Fortschritt von Referenz zu Ziel."}${n.decay && n.decay.rate > 0 && S.settings.decay !== false ? ` Verfall: ${fmt1(n.decay.rate * 100)} % ${n.decay.mode === "rel" ? "des erreichten Fortschritts" : "der Spanne Referenz → Ziel"} pro Monat.` : ""}</div></div></section>`;
   } else if (n.kind === "quest") {
     h += questBlock(n, true);
   } else {

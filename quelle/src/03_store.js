@@ -54,11 +54,42 @@ function migrate() {
     S.rulesV = 4;
     if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
+  /* Stufe 5 (1.26): Status materialistisch – Einkommen 40 · Vermögen 40 · Lebensstandard 20, fest, nur Einträge.
+     Bisherige Talente von Status wandern in ein eigenes Attribut „Status (alt)“ (zählt nicht zum Level, kann gelöscht werden). */
+  if ((S.rulesV || 0) < 5) migrateStatus();
   if (S.pillarsV !== 1) {
     S.pillarsV = 1; touch();
     if (S.best) { const L = Math.floor(model().level); if (L > (S.best.__char ?? -1)) S.best.__char = L; }
     touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
+}
+function migrateStatus() {
+  S.fin = Object.assign({}, FIN_DEFAULTS, S.fin || {});
+  const roots = Object.values(S.nodes).filter(n => !n.parent || !S.nodes[n.parent]);
+  let st = S.nodes["fdd59cf2"] || roots.find(r => r.name.trim().toLowerCase() === "status");
+  if (!st) { st = S.nodes["fdd59cf2"] = { id: "fdd59cf2", name: "Status", parent: null, weight: 10, kind: "container", xp: 0, order: roots.length }; }
+  else if (st.id !== "fdd59cf2") { const old = st.id; delete S.nodes[old]; st.id = "fdd59cf2"; S.nodes["fdd59cf2"] = st; for (const n of Object.values(S.nodes)) if (n.parent === old) n.parent = "fdd59cf2"; }
+  const NEW = ["stEink01", "stVerm01", "stLebe01"];
+  const oldKids = Object.values(S.nodes).filter(n => n.parent === "fdd59cf2" && !NEW.includes(n.id));
+  if (oldKids.length) {
+    const ar = S.nodes["stAlt001"] = S.nodes["stAlt001"] || { id: "stAlt001", name: "Status (alt)", parent: null, weight: 0, kind: "container", xp: 0, order: 99, desc: "Talente von Status vor 1.26. Zählen nicht zum Level. Du kannst sie löschen, wenn du sie nicht mehr brauchst." };
+    if (st.color && !ar.color) ar.color = st.color;
+    for (const n of oldKids) n.parent = ar.id;
+  }
+  st.kind = "container"; st.desc = "Materialistisch: was ihr verdient, besitzt und nutzt, in Euro. Level 30 = Median Ostdeutschland, Level 100 = Top 10 % Ost.";
+  const mk = (id, parent, name, order, extra) => { S.nodes[id] = Object.assign(S.nodes[id] || {}, { id, name, parent, weight: 0, order, xp: 0 }, extra); };
+  mk("stEink01", "fdd59cf2", "Einkommen", 0, { kind: "container", desc: "Jahresbrutto inklusive Mehrarbeit. Mehrarbeit hebt Status und kostet Freizeit." });
+  mk("stVerm01", "fdd59cf2", "Vermögen", 1, { kind: "container", desc: "Nettovermögen des Haushalts, nur was euch gehört." });
+  mk("stLebe01", "fdd59cf2", "Lebensstandard", 2, { kind: "container", desc: "Was ihr nutzt und zeigt, mit Marktwert – egal ob gekauft, finanziert, geleast oder Dienstwagen. Die Kosten zählen bei Freiheit." });
+  const f = S.fin, w = (id, parent, name, order, ref, goal, desc, scale) => mk(id, parent, name, order, Object.assign({ kind: "wert", ref, goal, unit: "€", desc, cur: Math.round(INPUTS[id].calc(f) * 10) / 10, hist: [[Date.now(), Math.round(INPUTS[id].calc(f) * 10) / 10]] }, scale ? { scale } : {}));
+  w("stBrutto", "stEink01", "Jahresbrutto", 0, 46000, 86000, "Jahresbrutto + Mehrarbeit der letzten 12 Monate (Aufgabe „Mehrarbeit“) × Stundensatz. 46.000 € = Median Ost (Destatis 2025), 86.000 € ≈ Top 10 % Ost.");
+  w("stNetto1", "stVerm01", "Nettovermögen", 0, 36000, 400000, "Rücklagen + Sachwerte + Hauswert − Restschuld. Log-Skala: jede Verdopplung zählt gleich viel. 36.000 € = Median Ost (Bundesbank 2023), 400.000 € ≈ Top 10 % Ost.", "log");
+  w("stHaus01", "stLebe01", "Haus", 0, 300000, 600000, "Wert des Hauses, in dem ihr wohnt (Kaufpreis + Ausbau bzw. Marktwert). Grenzen sind Schätzungen.");
+  w("stAuto01", "stLebe01", "Auto", 1, 10000, 45000, "Marktwert des Autos, das ihr fahrt. Grenzen sind Schätzungen.");
+  S.rulesV = 5; touch();
+  /* Umbau ist kein Rekord: Rekorde auf den neuen Stand heben (keine Truhen dafür) */
+  if (S.best) { const m = model(); for (const id in m.info) { const L = Math.floor(m.info[id].level); if (L > (S.best[id] ?? -1)) S.best[id] = L; } const C = Math.floor(m.level); if (C > (S.best.__char ?? -1)) S.best.__char = C; }
+  if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
 }
 function saveState() { touch(); saveOk = store.set(KEY_STATE, JSON.stringify(S)) && saveOk; flagSave(); }
 function saveLog(mk) { const arr = LOGS[mk] || []; if (arr.length) saveOk = store.set(KEY_LOG + mk, JSON.stringify(arr)) && saveOk; else store.del(KEY_LOG + mk); touch(); flagSave(); }
