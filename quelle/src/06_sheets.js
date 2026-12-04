@@ -23,7 +23,7 @@ function openEntrySheet(id) {
     <form data-form="entry" style="display:grid;gap:14px">
       <div class="small muted">${what}</div>
       <div class="field"><label for="en-time">Datum und Uhrzeit</label><input class="input" type="datetime-local" id="en-time" value="${toLocalInput(e.t)}" max="${toLocalInput(Date.now() + 60000)}" required></div>
-      ${e.k === "task" ? `<label class="switch"><span><b>Historisch</b><br><span class="small muted">Gibt XP, zählt aber nicht für Woche, Dailies und Serie.</span></span><input type="checkbox" id="en-his" ${e.his ? "checked" : ""}></label>` : ""}
+      ${e.k === "task" ? `<label class="switch"><span><b>Historisch</b><br><span class="small muted">Für Nachträge: zählt für die Werte, gibt aber kein Gold, keine Truhe und zählt nicht für die Serie.</span></span><input type="checkbox" id="en-his" ${e.his ? "checked" : ""}></label>` : ""}
       <div class="btnrow"><button class="btn primary" type="submit" style="flex:1">Speichern</button></div>
     </form>`, { kind: "entry", id });
 }
@@ -36,9 +36,9 @@ function openLogSheet(id) {
     ${t.desc ? `<div class="desc">${esc(t.desc)}</div>` : ""}
     <form data-form="log" data-id="${esc(id)}" style="display:grid;gap:14px">
       <div class="field"><span class="lbl">Menge in ${esc(t.unit || "Einheiten")}</span>
-        <div class="stepper"><button type="button" data-act="step" data-d="-1" aria-label="Weniger">−</button><input class="input num" id="log-amt" inputmode="decimal" value="${esc(fmtAmt(t.step))}" aria-label="Menge"><button type="button" data-act="step" data-d="1" aria-label="Mehr">+</button></div></div>
+        <div class="stepper"><button type="button" data-act="step" data-d="-1" aria-label="Weniger">−</button><input class="input num" id="log-amt" inputmode="decimal" value="${esc(fmtAmt(typeof stepOfTask === "function" ? stepOfTask(t.id) : (+t.step || 1)))}" aria-label="Menge"><button type="button" data-act="step" data-d="1" aria-label="Mehr">+</button></div></div>
       <div class="field"><label for="log-time">Zeitpunkt</label><input class="input" type="datetime-local" id="log-time" value="${toLocalInput(Date.now())}" max="${toLocalInput(Date.now() + 60000)}"></div>
-      <label class="switch"><span><b>Historisch</b><br><span class="small muted">Gibt XP, zählt aber nicht für Woche, Dailies und Serie.</span></span><input type="checkbox" id="log-his"></label>
+      <label class="switch"><span><b>Historisch</b><br><span class="small muted">Für Nachträge: zählt für die Werte, gibt aber kein Gold, keine Truhe und zählt nicht für die Serie.</span></span><input type="checkbox" id="log-his"></label>
       <div id="log-preview" class="preview"></div>
       <div class="small muted num">${t.limit ? `Fortschritt ${fmtAmt(t.count)} / ${fmtAmt(t.limit)} ${esc(t.unit || "")}` : `Bisher ${fmtAmt(t.count)} ${esc(t.unit || "")}`}</div>
       <div class="btnrow"><button class="btn primary" type="submit" style="flex:1" ${done ? "disabled" : ""}>${done ? "Limit erreicht" : "Eintragen"}</button><button class="btn" type="button" data-act="edittask" data-id="${esc(id)}">Bearbeiten</button></div>
@@ -55,6 +55,8 @@ function updateLogPreview() {
   const total = rows.reduce((s, r) => s + r[1], 0);
   const lc = luckCfg(), gc = goldCfg();
   const extra = (lc && total ? `<div class="muted"><span>Zufall ${luckRangeText(lc)}</span><span>im Schnitt wie angezeigt</span></div>` : "") + (gc.on ? `<div class="muted"><span>Gold</span><span class="num">≈ ${goldTxt(1 + total / 1000 * gc.rate, true)}</span></div>` : "");
+  const hp = healthPreview(t, a, $("#log-time")?.value);   // Gesundheit (ab 1.45)
+  if (hp && !rows.length && !qs.length) { el.innerHTML = hp; return; }
   el.innerHTML = (rows.length || qs.length ? `<div><b>Belohnung</b><b class="xpchip num">+${fmt(total)} XP</b></div>${rows.slice(0, 8).map(r => `<div><span>${esc(r[0])}</span><span class="num">+${fmt(r[1])}</span></div>`).join("")}${rows.length > 8 ? `<div class="muted">und ${rows.length - 8} weitere Skills</div>` : ""}${qs.map(q => `<div><span>Quest: ${esc(q)}</span><span class="num">+${fmtAmt(a)}</span></div>`).join("")}`
     : `<div class="muted">Diese Aufgabe ist mit keinem Skill verknüpft und gibt noch keine XP. Über „Bearbeiten“ kannst du sie verknüpfen.</div>`) + extra;
 }
@@ -66,7 +68,7 @@ function afterLog(res) {
   const e = res.entry, bg = (res.bonus || []).reduce((s, b) => s + (b.g || 0), 0);
   const chests = [...(res.loot?.chests || []), ...(res.bonus || []).flatMap(b => b.ch || [])], badges = res.badges || [];
   const luck = e.r === "krit" ? `<br><b class="luckline krit">⚡ Kritischer Treffer! ${fmtMult(e.m)}</b>` : e.r === "gut" ? `<br><b class="luckline">✦ Glückstreffer ${fmtMult(e.m)}</b>` : "";
-  toast(`${esc(e.name)}${e.k === "task" ? ` · <span class="num">+${fmt(xp)} XP</span>${e.g ? " · " + goldTxt(e.g + bg, true) : ""}` : " gespeichert"}${luck}${bx ? `<br>${perfect ? "🔥 Perfekter Tag! " : "Tagesziel erreicht! "}<span class="num">Bonus +${fmt(bx)} XP</span>` : ""}${chests.length ? `<br>🎁 ${chests.length === 1 ? esc(CHEST_TIERS[chests[0].tier].name) + " gefunden" : chests.length + " Truhen gefunden"}` : ""}${badges.length ? `<br>🏅 Abzeichen: ${badges.map(b => esc(b.name)).join(", ")}` : ""}`, e.id);
+  toast(`${esc(e.name)}${e.k === "task" ? `${xp ? ` · <span class="num">+${fmt(xp)} XP</span>` : ""}${e.g ? " · " + goldTxt(e.g + bg, true) : ""}${e.perf ? "<br>✦ Perfekter Tag!" : ""}` : " gespeichert"}${luck}${bx ? `<br>${perfect ? "🔥 Perfekter Tag! " : "Tagesziel erreicht! "}<span class="num">Bonus +${fmt(bx)} XP</span>` : ""}${chests.length ? `<br>🎁 ${chests.length === 1 ? esc(CHEST_TIERS[chests[0].tier].name) + " gefunden" : chests.length + " Truhen gefunden"}` : ""}${badges.length ? `<br>🏅 Abzeichen: ${badges.map(b => esc(b.name)).join(", ")}` : ""}`, e.id);
   if (e.r === "krit") document.getElementById("toast")?.classList.add("krit");
   if (res.ups && res.ups.length) showLevelUp(res.ups);
 }

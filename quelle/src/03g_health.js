@@ -292,6 +292,7 @@ function hpBoxHtml(tid) {
 /* Schnellknöpfe (ab 1.42): Standardmenge der Aufgabe („step“), nur Eiweiß fest 15 g (Pauls Wunsch) */
 const QUICK_FIX = { ghEiweis: 15 };
 const stepOf = (tid, id) => QUICK_FIX[id] || +S.tasks[tid]?.step || 1;
+const stepOfTask = tid => { for (const id in QUICK_FIX) if ((S.nodes[id]?.src || []).includes(tid)) return QUICK_FIX[id]; return +S.tasks[tid]?.step || 1; };   // auch Vorauswahl im Eintragen-Blatt
 const firstSrc = id => (S.nodes[id]?.src || []).find(t => S.tasks[t]) || null;
 function todaySum(tids, t0 = dayStart(Date.now())) { let s = 0; for (const tid of tids || []) { const t = S.tasks[tid], f = unitScale(t); for (const e of LOGS[monthKey(t0)] || []) if (e.k === "task" && e.task === tid && e.t >= t0 && e.t < t0 + DAY) s += (+e.a || 0) * f; } return s; }
 function weekSum(tids) { const w0 = weekStart(Date.now()); let s = 0; for (const tid of tids || []) for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === tid && e.t >= w0) s += +e.a || 0; return s; }
@@ -330,7 +331,7 @@ function taskGroups() {
   return { sets, more, archive };
 }
 function qBtn(tid, a, label) { return tid ? `<button class="btn" style="width:auto;padding:8px 12px;font-size:14px;flex:none" data-act="hq" data-id="${esc(tid)}" data-a="${a}">${esc(label)}</button>` : ""; }
-const moreBtn = tid => tid ? `<button class="iconbtn" style="flex:none" data-act="logsheet" data-id="${esc(tid)}" aria-label="Eigene Menge oder Uhrzeit">…</button>` : "";
+const moreBtn = tid => tid ? `<button class="iconbtn" style="flex:none" data-act="${TIME_KIND(tid) ? "timesheet" : "logsheet"}" data-id="${esc(tid)}" aria-label="Eigene Menge oder Uhrzeit">…</button>` : "";
 function goalRow(name, sub, frac, btns) {
   return `<div style="display:grid;gap:6px"><div style="display:flex;align-items:center;gap:8px"><div style="flex:1;min-width:0"><div style="font-weight:600;overflow-wrap:anywhere">${name}</div><div class="small muted num">${sub}</div></div>${btns}</div>${frac == null ? "" : bar(frac, "thin")}</div>`;
 }
@@ -386,4 +387,46 @@ function viewTasks() {
   else h += `<div style="text-align:right"><button class="link" data-act="newtask">+ Aufgabe</button></div>`;
   if (G.archive.length) h += `<section><details${UI.archOpen ? " open" : ""} data-ui="archOpen"><summary class="small muted" style="cursor:pointer">Archiv (${G.archive.length}) · zählt nirgends mehr, nur 1 Gold pro Eintrag. Antippen zum Bearbeiten oder Löschen.</summary><div class="list" style="margin-top:8px">${G.archive.sort((a, b) => a.name.localeCompare(b.name)).map(t => taskRow(t)).join("")}</div></details></section>`;
   return h;
+}
+
+/* ========== Eintragen-Blätter (ab 1.45) ========== */
+/* Vorschau im normalen Eintragen-Blatt: wofür die Aufgabe zählt und wie viel Gold sie bringt */
+function healthPreview(t, a, tv) {
+  const its = HEALTH_ITEMS.filter(i => (S.nodes[i.id]?.src || []).includes(t.id)); if (!its.length) return "";
+  const time = tv ? Math.min(new Date(tv).getTime(), Date.now()) : Date.now(), mk = monthKey(time);
+  const e = { id: "preview", t: time, k: "task", task: t.id, a }; (LOGS[mk] = LOGS[mk] || []).push(e);
+  let g = 0; try { g = healthGold(e); } finally { LOGS[mk].splice(LOGS[mk].indexOf(e), 1); if (!LOGS[mk].length) delete LOGS[mk]; }
+  const where = its.map(i => { const T = HEALTH.find(x => x.id === i.talent) || HEALTH.find(x => x.id === i.id); return `${esc(i.name)}${T && T.id !== i.id ? ` <span class="muted">(${esc(T.name)})</span>` : ""}`; }).join(", ");
+  return `<div><b>Zählt für</b><span>${where}</span></div><div class="muted"><span>Gold</span><span class="num">≈ ${goldTxt(1 + g, true)}</span></div>`;
+}
+/* Uhrzeit-Blatt für „Ins Bett“ und „Koffein“: nur Tag + Uhrzeit, mit Bewertung */
+const TIME_KIND = id => (S.nodes.ghBettZt?.src || []).includes(id) ? "bed" : (S.nodes.ghKoffe1?.src || []).includes(id) ? "caf" : null;
+function openTimeSheet(tid) {
+  const t = S.tasks[tid], kind = TIME_KIND(tid); if (!t || !kind) return openLogSheet(tid);
+  const now = new Date(), hm = d => String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+  const def = kind === "bed" ? (now.getHours() >= 12 ? hm(now) : "22:30") : hm(now);
+  const days = kind === "bed" ? [["0", now.getHours() >= 12 ? "Heute Nacht" : "Letzte Nacht"], ["1", now.getHours() >= 12 ? "Letzte Nacht" : "Vorletzte Nacht"]] : [["0", "Heute"], ["1", "Gestern"]];
+  openSheet(`${sheetHead(kind === "bed" ? "Ins Bett" : "Koffein", "Uhrzeit eintragen")}
+    <form data-form="timelog" data-id="${esc(tid)}" data-kind="${kind}" style="display:grid;gap:14px">
+      <div class="field"><span class="lbl">${kind === "bed" ? "Nacht" : "Tag"}</span><div class="chiprow" role="group">${days.map(([v, l], k) => `<button type="button" data-act="tlday" data-v="${v}" aria-pressed="${k === 0}">${l}</button>`).join("")}</div><input type="hidden" id="tl-day" value="0"></div>
+      <div class="field"><label for="tl-time">${kind === "bed" ? "Eingeschlafen um" : "Getrunken um"}</label><input class="input num" type="time" id="tl-time" value="${def}" step="300"></div>
+      <div id="tl-prev" class="preview"></div>
+      <button class="btn primary" type="submit">Eintragen</button>
+    </form>`, { kind: "timelog", id: tid });
+  updateTimePreview();
+}
+/* Zeitpunkt aus Tag-Auswahl + Uhrzeit. Nacht: Uhrzeit vor 12 Uhr gehört zum Folgetag. */
+function timeSheetTs() {
+  const f = document.querySelector('form[data-form="timelog"]'); if (!f) return null;
+  const kind = f.dataset.kind, back = +$("#tl-day").value || 0, [hh, mm] = ($("#tl-time").value || "0:0").split(":").map(Number);
+  const now = Date.now(); let base = kind === "bed" ? nightKey(now) : dayStart(now); base -= back * DAY;
+  let t = base + (hh * 60 + mm) * 60000; if (kind === "bed" && hh < 12) t += DAY;
+  return t;
+}
+function updateTimePreview() {
+  const el = $("#tl-prev"), f = document.querySelector('form[data-form="timelog"]'); if (!el || !f) return;
+  const t = timeSheetTs(), kind = f.dataset.kind;
+  if (t > Date.now() + 60000) { el.innerHTML = `<div class="muted">Dieser Zeitpunkt liegt in der Zukunft.</div>`; return; }
+  if (kind === "bed") { const sc = bedScore(bedHours(t)); el.innerHTML = `<div><span>${fmtDate(t)}, ${fmtClock(bedHours(t))} Uhr</span><b class="num">Nachtwert ${fmt(sc)}</b></div><div class="muted"><span>22–23 Uhr = 100</span><span class="num">≈ ${goldTxt(1 + Math.round(HEALTH_GOLD * sc / 100), true)}</span></div>`; }
+  else { const h = (t - dayStart(t)) / 3600e3, sc = cafScore(h); el.innerHTML = `<div><span>${fmtDate(t)}, ${fmtClock(h)} Uhr</span><b class="num">Tageswert ${fmt(sc)}</b></div><div class="muted"><span>Grenze 14 Uhr · kein Gold für Koffein</span></div>`; }
 }
