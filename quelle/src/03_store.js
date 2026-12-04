@@ -60,7 +60,7 @@ function migrate() {
   /* Stufe 6 (1.27): Lebensstandard + Ausstattung (Haus 75 · Auto 20 · Ausstattung 5) */
   if ((S.rulesV || 0) < 6) {
     S.fin = Object.assign({}, FIN_DEFAULTS, S.fin || {});
-    if (S.nodes["stLebe01"] && !S.nodes["stAusst1"]) { const v = Math.round(INPUTS.stAusst1.calc(S.fin) * 10) / 10;
+    if (S.nodes["stLebe01"] && !S.nodes["stAusst1"]) { const v = +S.fin.ausstattung || 0;
       S.nodes["stAusst1"] = { id: "stAusst1", name: "Ausstattung", parent: "stLebe01", weight: 0, order: 2, xp: 0, kind: "wert", ref: 2000, goal: 20000, unit: "€", cur: v, hist: [[Date.now(), v]],
         desc: "Anschaffungswert der Geräte und Dinge, die Lebensstandard zeigen (Küche, Technik). 2.000 € = Level 30, 20.000 € = Level 100. Grenzen sind Schätzungen." }; }
     S.rulesV = 6; touch();
@@ -71,6 +71,18 @@ function migrate() {
   if ((S.rulesV || 0) < 7) {
     for (const id of ["stHaus01", "stAuto01", "stAusst1"]) { const n = S.nodes[id]; if (n) { n.scale = "log"; if (n.desc && !/Log-Skala/.test(n.desc)) n.desc += " Log-Skala: jede Verdopplung zählt gleich viel."; } }
     S.rulesV = 7; touch();
+    if (S.best) { const m = model(); for (const id in m.info) { const L = Math.floor(m.info[id].level); if (L > (S.best[id] ?? -1)) S.best[id] = L; } const C = Math.floor(m.level); if (C > (S.best.__char ?? -1)) S.best.__char = C; }
+    if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
+  }
+  /* Stufe 8 (1.29): Lebensstandard = ein Messwert (Summe Haus + Auto + Ausstattung, Log-Skala); Einkommen nur Grundgehalt pflegen */
+  if ((S.rulesV || 0) < 8) {
+    S.fin = Object.assign({}, FIN_DEFAULTS, S.fin || {}); delete S.fin.mehrStd;
+    for (const id of ["stHaus01", "stAuto01", "stAusst1"]) delete S.nodes[id];
+    if (S.nodes["stLebe01"]) { const v = Math.round(INPUTS.stLebSum.calc(S.fin) * 10) / 10;
+      S.nodes["stLebSum"] = { id: "stLebSum", name: "Lebensstandard", parent: "stLebe01", weight: 0, order: 0, xp: 0, kind: "wert", scale: "log", ref: 50000, goal: 650000, unit: "€", cur: v, hist: [[Date.now(), v]],
+        desc: "Haus + Auto + Ausstattung, was ihr nutzt (egal ob gekauft, geleast oder Dienstwagen). Log-Skala: schon wenig bringt viel, jede Verdopplung zählt gleich. 50.000 € ≈ Median Ost (meist Miete, Auto, Hausrat), 650.000 € ≈ Top 10 % Ost. Grenzen sind Schätzungen." }; }
+    const b = S.nodes["stBrutto"]; if (b) { b.name = "Jahresbrutto"; b.desc = "Grundgehalt + Mehrarbeit der letzten 12 Monate (Aufgabe „Mehrarbeit“, +25 %). Du pflegst nur das Grundgehalt. 46.000 € = Median Ost (Destatis 2025), 86.000 € ≈ Top 10 % Ost."; }
+    S.rulesV = 8; touch();
     if (S.best) { const m = model(); for (const id in m.info) { const L = Math.floor(m.info[id].level); if (L > (S.best[id] ?? -1)) S.best[id] = L; } const C = Math.floor(m.level); if (C > (S.best.__char ?? -1)) S.best.__char = C; }
     if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
@@ -98,7 +110,7 @@ function migrateStatus() {
   mk("stEink01", "fdd59cf2", "Einkommen", 0, { kind: "container", desc: "Jahresbrutto inklusive Mehrarbeit. Mehrarbeit hebt Status und kostet Freizeit." });
   mk("stVerm01", "fdd59cf2", "Vermögen", 1, { kind: "container", desc: "Nettovermögen des Haushalts, nur was euch gehört." });
   mk("stLebe01", "fdd59cf2", "Lebensstandard", 2, { kind: "container", desc: "Was ihr nutzt und zeigt, mit Marktwert – egal ob gekauft, finanziert, geleast oder Dienstwagen. Die Kosten zählen bei Freiheit." });
-  const f = S.fin, w = (id, parent, name, order, ref, goal, desc, scale) => mk(id, parent, name, order, Object.assign({ kind: "wert", ref, goal, unit: "€", desc, cur: Math.round(INPUTS[id].calc(f) * 10) / 10, hist: [[Date.now(), Math.round(INPUTS[id].calc(f) * 10) / 10]] }, scale ? { scale } : {}));
+  const f = S.fin, val = id => INPUTS[id] ? Math.round(INPUTS[id].calc(f) * 10) / 10 : (id === "stHaus01" ? +f.hauswert || 0 : +f.auto || 0), w = (id, parent, name, order, ref, goal, desc, scale) => mk(id, parent, name, order, Object.assign({ kind: "wert", ref, goal, unit: "€", desc, cur: val(id), hist: [[Date.now(), val(id)]] }, scale ? { scale } : {}));
   w("stBrutto", "stEink01", "Jahresbrutto", 0, 46000, 86000, "Jahresbrutto + Mehrarbeit der letzten 12 Monate (Aufgabe „Mehrarbeit“) × Stundensatz. 46.000 € = Median Ost (Destatis 2025), 86.000 € ≈ Top 10 % Ost.");
   w("stNetto1", "stVerm01", "Nettovermögen", 0, 36000, 400000, "Rücklagen + Sachwerte + Hauswert − Restschuld. Log-Skala: jede Verdopplung zählt gleich viel. 36.000 € = Median Ost (Bundesbank 2023), 400.000 € ≈ Top 10 % Ost.", "log");
   w("stHaus01", "stLebe01", "Haus", 0, 300000, 600000, "Wert des Hauses, in dem ihr wohnt (Kaufpreis + Ausbau bzw. Marktwert). Grenzen sind Schätzungen.");
