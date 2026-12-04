@@ -26,7 +26,7 @@ function render() {
   let html = "";
   if (UI.tab === "held") html = UI.stack.length && S.nodes[UI.stack[UI.stack.length - 1]] ? viewNode(UI.stack[UI.stack.length - 1]) : (UI.stack = [], viewHome());
   else if (UI.tab === "tasks") html = viewTasks();
-  else if (UI.tab === "goals") html = viewGoals();
+  else if (UI.tab === "goals") { UI.tab = "tasks"; html = viewTasks(); }   // Ziele-Tab entfernt (1.40)
   else if (UI.tab === "loot") html = viewLoot();
   else html = viewLog();
   v.innerHTML = html;

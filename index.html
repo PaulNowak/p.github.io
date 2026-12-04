@@ -260,7 +260,7 @@ textarea.input{min-height:72px;resize:vertical}
 
 /* Tabbar */
 .tabbar{position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--raised);border-top:1px solid var(--line);padding:0 max(8px,env(safe-area-inset-right,0px)) env(safe-area-inset-bottom,0px) max(8px,env(safe-area-inset-left,0px))}
-.tabbar nav{max-width:600px;margin:0 auto;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));height:var(--tab-h)}
+.tabbar nav{max-width:600px;margin:0 auto;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));height:var(--tab-h)}
 .tabbar button{position:relative;border:0;background:none;display:grid;place-items:center;align-content:center;gap:3px;font-size:11px;font-weight:700;color:var(--muted);padding:0 2px;min-width:0}
 .tabbar button[data-count]::after{content:attr(data-count);position:absolute;top:7px;left:calc(50% + 6px);min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:var(--gold);color:var(--bg);font-size:10px;font-weight:800;line-height:17px;text-align:center}
 .tabbar svg{width:22px;height:22px}
@@ -341,7 +341,6 @@ textarea.input{min-height:72px;resize:vertical}
 <div class="tabbar" id="tabs" hidden><nav aria-label="Hauptnavigation">
   <button data-act="tab" data-tab="held" aria-current="page"><span class="ti" data-icon="held"></span>Held</button>
   <button data-act="tab" data-tab="tasks"><span class="ti" data-icon="tasks"></span>Erledigen</button>
-  <button data-act="tab" data-tab="goals"><span class="ti" data-icon="goals"></span>Ziele</button>
   <button data-act="tab" data-tab="loot"><span class="ti" data-icon="loot"></span>Schatz</button>
   <button data-act="tab" data-tab="log"><span class="ti" data-icon="log"></span>Verlauf</button>
 </nav></div>
@@ -350,7 +349,7 @@ textarea.input{min-height:72px;resize:vertical}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "1.39";
+const APP_VERSION = "1.40";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -2168,7 +2167,7 @@ function render() {
   let html = "";
   if (UI.tab === "held") html = UI.stack.length && S.nodes[UI.stack[UI.stack.length - 1]] ? viewNode(UI.stack[UI.stack.length - 1]) : (UI.stack = [], viewHome());
   else if (UI.tab === "tasks") html = viewTasks();
-  else if (UI.tab === "goals") html = viewGoals();
+  else if (UI.tab === "goals") { UI.tab = "tasks"; html = viewTasks(); }   // Ziele-Tab entfernt (1.40)
   else if (UI.tab === "loot") html = viewLoot();
   else html = viewLog();
   v.innerHTML = html;
