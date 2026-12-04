@@ -100,6 +100,12 @@ function migrate() {
     if (S.best) { const m = model(); for (const id in m.info) { const L = Math.floor(m.info[id].level); if (L > (S.best[id] ?? -1)) S.best[id] = L; } const C = Math.floor(m.level); if (C > (S.best.__char ?? -1)) S.best.__char = C; }
     if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
+  /* Stufe 11 (1.34): Lymphe & Bewegung als ein Messwert (Tagesdosis) */
+  if ((S.rulesV || 0) < 11) {
+    ensureHealthNodes(); S.rulesV = 11; touch();
+    if (S.best) { const m = model(); for (const id in m.info) { const L = Math.floor(m.info[id].level); if (L > (S.best[id] ?? -1)) S.best[id] = L; } const C = Math.floor(m.level); if (C > (S.best.__char ?? -1)) S.best.__char = C; }
+    if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
+  }
   if (S.pillarsV !== 1) {
     S.pillarsV = 1; touch();
     if (S.best) { const L = Math.floor(model().level); if (L > (S.best.__char ?? -1)) S.best.__char = L; }

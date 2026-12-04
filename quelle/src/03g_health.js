@@ -10,11 +10,14 @@
      train = Trainingsreiz: Schnitt aller Muskel-Skills über 4 Wochen (laufende Woche oder, solange sie schwächer ist, die 5. Woche zurück) */
 const HEALTH_ATTR = "6bc7c5ac";
 const HEALTH = [
-  { id: "ghLymph1", name: "Lymphe & Bewegung", w: 25, desc: "Die Lymphe hat keine eigene Pumpe: Muskelbewegung und tiefe Atmung bewegen sie. Am meisten bringt Bewegung über den ganzen Tag.", items: [
-    { id: "ghSchrit", name: "Schritte", unit: "Schritte/Tag", agg: "day", ref: 5000, goal: 10000, w: 40, find: /schritt/i, make: ["Schritte", "Schritte"] },
-    { id: "ghTrampo", name: "Trampolin", unit: "min/Tag", agg: "day", ref: 0, goal: 10, w: 25, find: /trampolin|rebound/i, make: ["Trampolin", "min"] },
-    { id: "ghAtemMo", name: "Atmung & Mobility", unit: "min/Tag", agg: "day", ref: 0, goal: 10, w: 20, find: /mobility|dehnen|atem|atmung/i, multi: true, make: ["Atmung & Mobility", "min"] },
-    { id: "ghLymRou", name: "Lymph-Routine", unit: "Tage/Woche", agg: "days", ref: 0, goal: 7, w: 15, find: /gua ?sha|trockenb|lymph|selbstmassage/i, multi: true, make: ["Lymph-Routine (Trockenbürsten, Massage)", "Mal"] } ] },
+  /* ab 1.34: Lymphe & Bewegung ist EIN Messwert. Jede Aktivität kann den Tagesbedarf allein decken, braucht dafür aber
+     unterschiedlich viel. Tagesabdeckung = Summe (Menge ÷ Tagesdosis), höchstens 100 %. Wert = Ø Abdeckung pro Tag. */
+  { id: "ghLymph1", name: "Lymphe & Bewegung", w: 25, desc: "Die Lymphe hat keine eigene Pumpe: Muskelbewegung und tiefe Atmung bewegen sie. Jede Aktivität allein kann den Tagesbedarf decken, mehr als 100 % am Tag zählt nicht. Schnitt der letzten 90 Tage.",
+    dose: { unit: "% Tagesbedarf", ref: 50, goal: 100, window: 90, parts: [
+      { name: "Schritte", dose: 8000, unit: "Schritte", find: /schritt/i, make: ["Schritte", "Schritte"] },
+      { name: "Trampolin", dose: 10, unit: "min", find: /trampolin|rebound/i, make: ["Trampolin", "min"] },
+      { name: "Atmung & Mobility", dose: 20, unit: "min", find: /mobility|dehnen|atem|atmung/i, multi: true, make: ["Atmung & Mobility", "min"] },
+      { name: "Lymph-Routine", dose: 2, unit: "Mal", find: /gua ?sha|trockenb|lymph|selbstmassage/i, multi: true, make: ["Lymph-Routine (Trockenbürsten, Massage)", "Mal"] } ] } },
   { id: "ghSchlaf", name: "Schlaf", w: 25, desc: "Genug, regelmäßig und gut vorbereitet schlafen.", items: [
     { id: "ghSchDau", name: "Schlafdauer", unit: "h/Nacht", agg: "day", ref: 7, goal: 8, w: 50, find: /^schlaf(en)?\b(?!enszeit)/i, make: ["Schlafen", "h"] },
     { id: "ghSchZei", name: "Schlafenszeit eingehalten", unit: "Tage/Woche", agg: "days", ref: 0, goal: 7, w: 25, find: /schlafenszeit|ins bett/i, make: ["Schlafenszeit eingehalten", "Mal"] },
@@ -33,14 +36,18 @@ const HEALTH = [
     { id: "ghZaehne", name: "Zähne", unit: "Tage/Woche", agg: "days", ref: 0, goal: 7, w: 25, find: /zähne|zahn/i, make: ["Zähne putzen", "Mal"] },
     { id: "ghVitami", name: "Vitamine & Zink", unit: "Tage/Woche", agg: "days", ref: 0, goal: 7, w: 25, find: /vitamin|zink/i, multi: true, make: ["Vitamine", "Mal"] } ] }
 ];
-const HEALTH_ITEMS = HEALTH.flatMap(t => t.items.map(i => Object.assign({ talent: t.id }, i)));
+/* Talente mit „dose“ sind selbst der Messwert (hängen direkt unter Gesundheit) */
+const HEALTH_ITEMS = HEALTH.flatMap(t => t.dose ? [Object.assign({ id: t.id, name: t.name, talent: HEALTH_ATTR, agg: "dose" }, t.dose)] : t.items.map(i => Object.assign({ talent: t.id }, i)));
+const HEALTH_OBSOLETE = ["ghSchrit", "ghTrampo", "ghAtemMo", "ghLymRou"];   // Einzelwerte bis 1.33
 const healthItem = id => HEALTH_ITEMS.find(i => i.id === id);
 LOCKS[HEALTH_ATTR] = Object.fromEntries(HEALTH.map(t => [t.id, t.w]));
-for (const t of HEALTH) LOCKS[t.id] = Object.fromEntries(t.items.map(i => [i.id, i.w]));
+for (const t of HEALTH) if (!t.dose) LOCKS[t.id] = Object.fromEntries(t.items.map(i => [i.id, i.w]));
 FROZEN.push(HEALTH_ATTR);
 
 /* Betrachteter Zeitraum in Tagen: 28, bei jüngerem Verlauf seit dem ersten Eintrag, mindestens 7 */
-function healthDays(now) { let first = Infinity; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.t < first) first = e.t; return Math.max(7, Math.min(28, first === Infinity ? 7 : (now - first) / DAY)); }
+/* Kalendertage inkl. heute: 28 (Lymphe & Bewegung 90, ab 1.34), bei jüngerem Verlauf seit dem ersten Eintrag, mindestens 7. Zeitraum beginnt um 0 Uhr. */
+function healthDays(now, max = 28) { let first = Infinity; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.t < first) first = e.t; return Math.max(7, Math.min(max, first === Infinity ? 7 : Math.round((dayStart(now) - dayStart(first)) / DAY) + 1)); }
+const healthFrom = (now, days) => dayStart(now) - (days - 1) * DAY;
 const unitScale = t => /tsd|1\.?000|\bk\b/i.test(t?.unit || "") ? 1000 : 1;   // z. B. Schritte in „Tsd.“
 /* Menge je Tag (Tagesbeginn → Summe) für eine Aufgabe im Zeitraum */
 function taskDays(tid, from, to) { const out = {}, t = S.tasks[tid], f = unitScale(t); for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === tid && e.t >= from && e.t <= to) { const d = dayStart(e.t); out[d] = (out[d] || 0) + (+e.a || 0) * f; } return out; }
@@ -49,7 +56,8 @@ const sleepFix = (it, t, v) => it.id === "ghSchDau" && /^min/i.test(t?.unit || "
 function healthValue(id, now = Date.now()) {
   const it = healthItem(id), n = S.nodes[id]; if (!it) return null;
   if (it.agg === "train") return trainAvg(now) * 100;
-  const days = healthDays(now), from = now - days * DAY, src = (n && n.src) || [];
+  const days = healthDays(now, it.window || 28), from = healthFrom(now, days), src = (n && n.src) || [];
+  if (it.agg === "dose") { const cov = doseDays(it, n, from, now); let s = 0; for (const d in cov) s += cov[d]; return s / days * 100; }
   if (it.agg === "day" || it.agg === "week") {
     let sum = 0; for (const tid of src) { const t = S.tasks[tid], m = taskDays(tid, from, now); for (const d in m) sum += sleepFix(it, t, m[d]); }
     return it.agg === "day" ? sum / days : sum / (days / 7);
@@ -59,6 +67,13 @@ function healthValue(id, now = Date.now()) {
   if (it.avgTasks && src.length) return src.reduce((s, tid) => s + hit(tid).size, 0) / src.length / (days / 7);
   const all = new Set(); for (const tid of src) for (const d of hit(tid)) all.add(d);
   return all.size / (days / 7);
+}
+/* Tagesabdeckung je Tag: Summe (Menge ÷ Tagesdosis) über alle Teile, höchstens 1. „skip“ = Eintrag, der nicht mitzählt */
+function doseDays(it, n, from, to, skip) {
+  const raw = {}, parts = (n && n.srcParts) || [];
+  it.parts.forEach((p, k) => { for (const tid of parts[k] || []) { const t = S.tasks[tid], f = unitScale(t);
+    for (const mk in LOGS) for (const e of LOGS[mk]) if (e !== skip && e.k === "task" && e.task === tid && e.t >= from && e.t <= to) { const d = dayStart(e.t); raw[d] = (raw[d] || 0) + (+e.a || 0) * f / p.dose; } } });
+  for (const d in raw) raw[d] = Math.min(1, raw[d]); return raw;
 }
 /* Trainingsreiz: Schnitt aller Muskel-Skills über 4 Wochen */
 function trainAvg(now = Date.now()) {
@@ -79,6 +94,7 @@ function healthGold(e) {
   let g = 0; const d0 = dayStart(e.t), t = S.tasks[e.task];
   for (const it of HEALTH_ITEMS) {
     const n = S.nodes[it.id]; if (!n || !(n.src || []).includes(e.task) || it.agg === "train") continue;
+    if (it.agg === "dose") { const a = d0, z = e.t; g += HEALTH_GOLD * ((doseDays(it, n, a, z)[d0] || 0) - (doseDays(it, n, a, z, e)[d0] || 0)); continue; }
     const tgt = it.agg === "day" ? it.goal : it.agg === "week" ? it.goal / 7 : (dailyTarget(t, d0) ?? 1);
     if (!(tgt > 0)) continue;
     let before = 0; for (const mk in LOGS) for (const x of LOGS[mk]) if (x !== e && x.k === "task" && x.task === e.task && dayStart(x.t) === d0 && x.t <= e.t) before += +x.a || 0;
@@ -91,7 +107,10 @@ function healthGold(e) {
 /* Quelle eines Messwerts auf seiner Seite */
 function healthSourceHtml(id) {
   const it = healthItem(id), n = S.nodes[id]; if (!it) return "";
-  const days = Math.round(healthDays(Date.now()));
+  const days = Math.round(healthDays(Date.now(), it.window || 28));
+  if (it.agg === "dose") return `<div class="small muted">Jede Aktivität deckt den Tagesbedarf allein, wenn du genug davon machst. Tagesabdeckung = Summe der Anteile, höchstens 100 % pro Tag. Wert = Ø der letzten ${days} Tage, Tage ohne Eintrag zählen 0 %.</div>
+    <div class="small" style="display:grid;gap:4px">${it.parts.map((p, k) => `<div style="display:flex;justify-content:space-between;gap:10px"><span>${esc(p.name)} <span class="muted">(${((n.srcParts || [])[k] || []).map(tid => S.tasks[tid] ? esc(S.tasks[tid].name) : "").filter(Boolean).join(", ") || "keine Aufgabe"})</span></span><b class="num" style="flex:none">${fmtAmt(p.dose)} ${esc(p.unit)} = 100 %</b></div>`).join("")}</div>
+    <div class="small muted">Ein voll gedeckter Tag = ${HEALTH_GOLD} Gold.</div>`;
   if (it.agg === "train") return `<div class="small muted">Aus deinen harten Sätzen: Trainingsreiz aller Muskeln, Schnitt der letzten 4 Wochen. Sätze trägst du wie bisher ein.</div>`;
   const names = (n.src || []).map(tid => S.tasks[tid] ? `„${esc(S.tasks[tid].name)}“` : null).filter(Boolean).join(", ") || "keine Aufgabe gefunden";
   const how = it.agg === "day" ? "Summe ÷ Tage" : it.agg === "week" ? "Summe ÷ Wochen" : it.avgTasks ? "Tage mit erledigter Aufgabe pro Woche, Schnitt der Aufgaben" : "Tage pro Woche mit mindestens einer der Aufgaben (bei Dailies: Tagesziel erreicht)";
@@ -124,18 +143,27 @@ function migrateHealth() {
   /* auch die alten Grundlagen-Verknüpfungen (Schlaf, Eiweiß → Muskeln): Muskeln wachsen nur noch über harte Sätze */
   const oldSet = new Set(oldIds);
   for (const t of Object.values(S.tasks)) t.links = (t.links || []).filter(l => !(oldSet.has(l.node) && !(l.sf > 0)));
+  ensureHealthNodes();
+}
+/* Talente und Messwerte anlegen bzw. auf den aktuellen Stand bringen, Aufgaben zuordnen (wiederholbar) */
+function ensureHealthNodes() {
+  const ga = S.nodes[HEALTH_ATTR]; if (!ga) return;
+  for (const id of HEALTH_OBSOLETE) delete S.nodes[id];
   ga.kind = "container"; ga.desc = "Verhalten im Alltag, Schnitt der letzten 28 Tage: Lymphe & Bewegung, Schlaf, Ernährung, Training, Kopf & Pflege. Ergebnisse stehen bei Kraft, Ausdauer, Status und Freiheit.";
   HEALTH.forEach((t, k) => { S.nodes[t.id] = Object.assign(S.nodes[t.id] || {}, { id: t.id, name: t.name, parent: HEALTH_ATTR, weight: 0, order: k, kind: "container", xp: 0, desc: t.desc }); });
   /* Aufgaben zuordnen: passende vorhandene Aufgaben (Dailies zuerst), sonst neu anlegen */
   const tasks = Object.values(S.tasks);
+  const findTasks = (x, key) => { if (!x.find) return []; const hits = Object.values(S.tasks).filter(t => x.find.test(t.name || "")).sort((a, b) => (isDaily(b) ? 1 : 0) - (isDaily(a) ? 1 : 0));
+    let src = (x.multi ? hits : hits.slice(0, 1)).map(t => t.id);
+    if (!src.length && x.make) { const tid = "t" + key; S.tasks[tid] = S.tasks[tid] || { id: tid, name: x.make[0], unit: x.make[1], tag: "ohne", links: [], count: 0 }; src = [tid]; }
+    return src; };
+  const legacy = { 0: "ghSchrit", 1: "ghTrampo", 2: "ghAtemMo", 3: "ghLymRou" };   // in 1.33 angelegte Aufgaben weiter nutzen
   for (const it of HEALTH_ITEMS) {
-    let src = [];
-    if (it.find) {
-      const hits = tasks.filter(t => it.find.test(t.name || "")).sort((a, b) => (isDaily(b) ? 1 : 0) - (isDaily(a) ? 1 : 0));
-      src = (it.multi ? hits : hits.slice(0, 1)).map(t => t.id);
-      if (!src.length && it.make) { const tid = "t" + it.id; S.tasks[tid] = S.tasks[tid] || { id: tid, name: it.make[0], unit: it.make[1], tag: "ohne", links: [], count: 0 }; src = [tid]; }
-    }
-    S.nodes[it.id] = Object.assign(S.nodes[it.id] || {}, { id: it.id, name: it.name, parent: it.talent, weight: 0, order: HEALTH_ITEMS.filter(x => x.talent === it.talent).indexOf(it), kind: "wert", ref: it.ref, goal: it.goal, unit: it.unit, src, xp: 0 });
+    let src = [], extra = {};
+    if (it.agg === "dose") { const sp = it.parts.map((p, k) => findTasks(p, legacy[k] && it.id === "ghLymph1" ? legacy[k] : it.id + k)); extra = { srcParts: sp }; src = [...new Set(sp.flat())]; }
+    else src = findTasks(it, it.id);
+    S.nodes[it.id] = Object.assign(S.nodes[it.id] || {}, { id: it.id, name: it.name, parent: it.talent, weight: 0, order: it.agg === "dose" ? HEALTH.findIndex(t => t.id === it.id) : HEALTH_ITEMS.filter(x => x.talent === it.talent).indexOf(it), kind: "wert", ref: it.ref, goal: it.goal, unit: it.unit, src, xp: 0 }, extra);
+    if (it.agg === "dose") S.nodes[it.id].desc = HEALTH.find(t => t.id === it.id).desc;
     const v = healthValue(it.id); S.nodes[it.id].cur = Math.round(v * 10) / 10; S.nodes[it.id].hist = [[Date.now(), S.nodes[it.id].cur]];
   }
 }
