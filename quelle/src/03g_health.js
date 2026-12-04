@@ -35,9 +35,11 @@ const HEALTH = [
     { id: "ghVitami", name: "Vitamine & Zink", unit: "Tage/Woche", agg: "days", ref: 0, goal: 7, curve: "linear", w: 10, find: /vitamin|zink/i, multi: true, make: ["Vitamine", "Mal"] } ] },
   /* ab 1.44: Training additiv wie Lymphe, aber pro WOCHE: harte Sätze und Zone 2 können den Wochenbedarf jeweils allein decken.
      Wochenabdeckung = Trainingsreiz ÷ 95 % + Zone-2-Minuten ÷ 150, höchstens 100 %. Nutzen = 1 − (1 − Abdeckung)². Wert = Ø der letzten 4 Wochen. */
-  { id: "ghTraini", name: "Training", w: 15, desc: "Der Einsatz im Training. Harte Sätze und Zone 2 ergänzen sich, jedes allein kann die Woche decken. Was daraus an Kraft und Ausdauer wird, zeigen die Attribute Kraft und Ausdauer.",
+  { id: "ghTraini", name: "Training", w: 15, desc: "Der Einsatz im Training. Harte Sätze (40/Woche) und Zone 2 (150 min/Woche) ergänzen sich, jedes allein kann die Woche decken. Was daraus an Kraft und Ausdauer wird, zeigen die Attribute Kraft und Ausdauer.",
     dose: { agg: "tdose", unit: "% Wochenbedarf", ref: 0, goal: 100, curve: "linear", parts: [
-      { name: "Harte Sätze (Trainingsreiz)", dose: 95, unit: "% Reiz", train: true },
+      /* ab 1.46: allgemeine Aufgabe „Harte Sätze“ statt Trainingsreiz je Muskel. 40 harte Sätze/Woche ≈ 2–3 Ganzkörper-Einheiten.
+         Alte Übungs-Aufgaben mit Einheit „Sätze“ zählen mit. */
+      { name: "Harte Sätze", dose: 40, unit: "Sätze", find: /^harte s(ä|ae)tze/i, make: ["Harte Sätze", "Sätze"], alsoSets: true },
       { name: "Zone 2", dose: 150, unit: "min", find: /zone ?2/i, make: ["Zone 2", "min"] } ] } }
 ];
 /* Talente mit „dose“ sind selbst der Messwert (hängen direkt unter Gesundheit) */
@@ -122,7 +124,8 @@ function lastCaf(n, d0) { let last = null; for (const e of LOGS[monthKey(d0)] ||
 /* Training-Wochendosis (ab 1.44) */
 function trainWeekG(t) { const par = new Set(Object.values(S.nodes).map(n => n.parent)); const ns = Object.values(S.nodes).filter(n => n.train && (n.kind || "xp") === "xp" && !par.has(n.id)); return ns.length ? ns.reduce((s, n) => s + trainWeekState(n.id, t).g, 0) / ns.length : 0; }
 function zoneWeek(n, t) { const w0 = weekStart(t); let m = 0; for (const tid of ((n && n.srcParts) || [])[1] || []) for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === tid && e.t >= w0 && e.t <= t) m += +e.a || 0; return m; }
-function trainCov(n, t) { const it = healthItem("ghTraini"); return { reiz: trainWeekG(t) * 100, zone: zoneWeek(n, t), cov: Math.min(1, trainWeekG(t) * 100 / it.parts[0].dose + zoneWeek(n, t) / it.parts[1].dose) }; }
+function partWeek(n, k, t) { const w0 = weekStart(t); let m = 0; for (const tid of ((n && n.srcParts) || [])[k] || []) for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === tid && e.t >= w0 && e.t <= t) m += +e.a || 0; return m; }
+function trainCov(n, t) { const it = healthItem("ghTraini"), sets = partWeek(n, 0, t), zone = partWeek(n, 1, t); return { sets, zone, cov: Math.min(1, sets / it.parts[0].dose + zone / it.parts[1].dose) }; }
 function trainDoseAvg(n, now = Date.now()) {
   const ws = weekStart(now), end = k => ws - k * 7 * DAY + 7 * DAY - 1, ben = c => 1 - (1 - c) * (1 - c);
   const b = k => ben(trainCov(n, k === 0 ? now : end(k)).cov);
@@ -148,7 +151,7 @@ function healthGold(e) {
   for (const it of HEALTH_ITEMS) {
     const n = S.nodes[it.id]; if (!n || !(n.src || []).includes(e.task) || it.agg === "train" || it.agg === "bedsd" || it.agg === "caf") continue;   // Koffein gibt kein Gold
     if (it.agg === "bed") { const k = nightKey(e.t), first = !Object.values(LOGS).some(a => a.some(x => x !== e && x.k === "task" && (n.src || []).includes(x.task) && nightKey(x.t) === k)); if (first) g += HEALTH_GOLD * bedScore(bedHours(e.t)) / 100; continue; }
-    if (it.agg === "tdose") { if (!((n.srcParts || [])[1] || []).includes(e.task)) continue; const tgt = it.parts[1].dose / 7; let before = 0; for (const mk in LOGS) for (const x of LOGS[mk]) if (x !== e && x.k === "task" && x.task === e.task && dayStart(x.t) === d0 && x.t <= e.t) before += +x.a || 0; g += HEALTH_GOLD * (Math.min(1, (before + (+e.a || 0)) / tgt) - Math.min(1, before / tgt)); continue; }
+    if (it.agg === "tdose") { const k = ((n.srcParts || [])[0] || []).includes(e.task) ? 0 : ((n.srcParts || [])[1] || []).includes(e.task) ? 1 : -1; if (k < 0) continue; const tgt = it.parts[k].dose / 7; let before = 0; for (const mk in LOGS) for (const x of LOGS[mk]) if (x !== e && x.k === "task" && x.task === e.task && dayStart(x.t) === d0 && x.t <= e.t) before += +x.a || 0; g += HEALTH_GOLD * (Math.min(1, (before + (+e.a || 0)) / tgt) - Math.min(1, before / tgt)); continue; }
     if (it.agg === "dose") { const a = d0, z = e.t; g += HEALTH_GOLD * ((doseDays(it, n, a, z)[d0] || 0) - (doseDays(it, n, a, z, e)[d0] || 0)); continue; }
     const tgt = it.agg === "day" ? it.goal : it.agg === "week" ? it.goal / 7 : (dailyTarget(t, d0) ?? 1);
     if (!(tgt > 0)) continue;
@@ -163,9 +166,9 @@ function healthGold(e) {
 function healthSourceHtml(id) {
   const it = healthItem(id), n = S.nodes[id]; if (!it) return "";
   const days = Math.round(healthDays(Date.now(), it.window || 28));
-  if (it.agg === "tdose") { const c = trainCov(n, Date.now()), zn = ((n.srcParts || [])[1] || []).map(t => S.tasks[t]?.name).filter(Boolean).join(", ") || "keine Aufgabe";
-    return `<div class="small muted">Harte Sätze und Zone 2 ergänzen sich. Jedes allein kann die Woche decken: Trainingsreiz 95 % oder 150 min Zone 2. Wochenabdeckung = Reiz ÷ 95 % + Minuten ÷ 150, höchstens 100 %. Nutzen = 1 − (1 − Abdeckung)², halbe Dosis = 75 %. Wert = Ø der letzten 4 Wochen.</div>
-    <div class="small num">Diese Woche: Reiz ${fmt(c.reiz)} % · Zone 2 ${fmtAmt(c.zone)} min (${esc(zn)}) · Abdeckung ${fmt(c.cov * 100)} %</div>`; }
+  if (it.agg === "tdose") { const c = trainCov(n, Date.now()), nm = k => ((n.srcParts || [])[k] || []).map(t => S.tasks[t]?.name).filter(Boolean).join(", ") || "keine Aufgabe";
+    return `<div class="small muted">Harte Sätze und Zone 2 ergänzen sich. Jedes allein kann die Woche decken: 40 harte Sätze oder 150 min Zone 2. Wochenabdeckung = Sätze ÷ 40 + Minuten ÷ 150, höchstens 100 %. Nutzen = 1 − (1 − Abdeckung)², halbe Dosis = 75 %. Wert = Ø der letzten 4 Wochen.</div>
+    <div class="small num">Diese Woche: ${fmtAmt(c.sets)} Sätze (${esc(nm(0))}) · Zone 2 ${fmtAmt(c.zone)} min (${esc(nm(1))}) · Abdeckung ${fmt(c.cov * 100)} %</div>`; }
   if (it.agg === "dose") return `<div class="small muted">Jede Aktivität deckt den Tagesbedarf allein, wenn du genug davon machst. Tagesabdeckung = Summe der Anteile, höchstens 100 % pro Tag. Tagesnutzen = 1 − (1 − Abdeckung)², also halbe Dosis = 75 % Nutzen. Wert = Ø Tagesnutzen der letzten ${days} Tage, Tage ohne Eintrag zählen 0 %.</div>
     <div class="small" style="display:grid;gap:4px">${it.parts.map((p, k) => `<div style="display:flex;justify-content:space-between;gap:10px"><span>${esc(p.name)} <span class="muted">(${((n.srcParts || [])[k] || []).map(tid => S.tasks[tid] ? esc(S.tasks[tid].name) : "").filter(Boolean).join(", ") || "keine Aufgabe"})</span></span><b class="num" style="flex:none">${fmtAmt(p.dose)} ${esc(p.unit)} = 100 %</b></div>`).join("")}</div>
     <div class="small muted">Ein voll gedeckter Tag = ${HEALTH_GOLD} Gold.</div>`;
@@ -224,7 +227,7 @@ function ensureHealthNodes() {
   const legacy = { 0: "ghSchrit", 1: "ghTrampo", 2: "ghAtemMo", 3: "ghLymRou" };   // in 1.33 angelegte Aufgaben weiter nutzen
   for (const it of HEALTH_ITEMS) {
     let src = [], extra = {};
-    if (it.parts) { const sp = it.parts.map((p, k) => findTasks(p, legacy[k] && it.id === "ghLymph1" ? legacy[k] : it.id + k)); extra = { srcParts: sp }; src = [...new Set(sp.flat())]; }
+    if (it.parts) { const sp = it.parts.map((p, k) => { const f = findTasks(p, legacy[k] && it.id === "ghLymph1" ? legacy[k] : it.id + k); return p.alsoSets ? [...new Set(f.concat(Object.values(S.tasks).filter(t => SET_UNIT_RX.test(t.unit || "")).map(t => t.id)))] : f; }); extra = { srcParts: sp }; src = [...new Set(sp.flat())]; }
     else src = findTasks(it, it.makeId || it.id);
     S.nodes[it.id] = Object.assign(S.nodes[it.id] || {}, { id: it.id, name: it.name, parent: it.talent, weight: 0, order: it.parts ? HEALTH.findIndex(t => t.id === it.id) : HEALTH_ITEMS.filter(x => x.talent === it.talent).indexOf(it), kind: "wert", ref: it.ref, goal: it.goal, unit: it.unit, src, xp: 0 }, extra);
     if (it.parts) S.nodes[it.id].desc = HEALTH.find(t => t.id === it.id).desc;
@@ -375,15 +378,13 @@ function viewTasks() {
     const T = S.nodes.ghTraini, Ti = healthItem("ghTraini");
     if (T && Ti) { const c = trainCov(T, Date.now()), ztid = ((T.srcParts || [])[1] || [])[0];
       b += goalRow("Wochendosis", `${fmt(c.cov * 100)} % · Sätze und Zone 2 ergänzen sich`, c.cov, "");
-      b += goalRow("Harte Sätze", `Trainingsreiz diese Woche ${fmt(c.reiz)} % · allein 95 % = 100 %`, null, "");
+      const stid = ((T.srcParts || [])[0] || [])[0]; b += goalRow("Harte Sätze", `diese Woche ${fmtAmt(c.sets)} · allein 40 = 100 %`, null, stid ? qBtn(stid, stepOf(stid), `+${fmtAmt(stepOf(stid))}`) + moreBtn(stid) : "");
       if (ztid) b += goalRow("Zone 2", `diese Woche ${fmtAmt(c.zone)} min · allein 150 = 100 %`, null, qBtn(ztid, stepOf(ztid), `+${fmtAmt(stepOf(ztid))}`) + moreBtn(ztid)); }
-    const groups = {}; for (const t of G.sets) { const l = (t.links || []).filter(l => l.sf > 0 && S.nodes[l.node]).sort((a, b) => b.sf - a.sf)[0]; const k = l ? S.nodes[l.node].name : "Übungen"; (groups[k] = groups[k] || []).push(t); }
-    const keys = Object.keys(groups).sort((a, b) => a.localeCompare(b));
-    if (keys.length) b += `<details${UI.setsOpen ? " open" : ""} data-ui="setsOpen"><summary class="small" style="cursor:pointer;font-weight:600">Übungen (${G.sets.length}) · 1 Tipp = 1 harter Satz</summary><div style="display:grid;gap:12px;margin-top:10px">${keys.map(k => `<div><div class="eyebrow" style="margin-bottom:6px">${esc(k)}</div><div style="display:grid;gap:8px">${groups[k].map(t => goalRow(esc(t.name), `heute ${fmtAmt(todaySum([t.id], t0))} ${esc(t.unit || "")}`, null, qBtn(t.id, stepOf(t.id), `+${fmtAmt(stepOf(t.id))}`) + moreBtn(t.id))).join("")}</div></div>`).join("")}</div></details>`;
     h += card("ghTraini", b);
   }
   /* Weitere und Archiv */
-  if (G.more.length) h += `<section><div class="sechead"><h3>Weitere</h3><button class="link" data-act="newtask">+ Aufgabe</button></div><div class="list">${G.more.map(t => taskRow(t)).join("")}</div></section>`;
+  const more = [...G.sets, ...G.more];   // Übungen mit Muskel-Verknüpfung, aber ohne Einheit „Sätze“, landen hier
+  if (more.length) h += `<section><div class="sechead"><h3>Weitere</h3><button class="link" data-act="newtask">+ Aufgabe</button></div><div class="list">${more.map(t => taskRow(t)).join("")}</div></section>`;
   else h += `<div style="text-align:right"><button class="link" data-act="newtask">+ Aufgabe</button></div>`;
   if (G.archive.length) h += `<section><details${UI.archOpen ? " open" : ""} data-ui="archOpen"><summary class="small muted" style="cursor:pointer">Archiv (${G.archive.length}) · zählt nirgends mehr, nur 1 Gold pro Eintrag. Antippen zum Bearbeiten oder Löschen.</summary><div class="list" style="margin-top:8px">${G.archive.sort((a, b) => a.name.localeCompare(b.name)).map(t => taskRow(t)).join("")}</div></details></section>`;
   return h;

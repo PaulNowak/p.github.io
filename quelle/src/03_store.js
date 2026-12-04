@@ -127,6 +127,8 @@ function migrate() {
   if ((S.rulesV || 0) < 18) { ensureHealthNodes(); S.rulesV = 18; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }
   /* Stufe 19 (1.44): Training als Wochendosis (Sätze + Zone 2 additiv) */
   if ((S.rulesV || 0) < 19) { ensureHealthNodes(); S.rulesV = 19; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }
+  /* Stufe 20 (1.46): Training mit allgemeiner Aufgabe „Harte Sätze“ (40/Woche) statt Trainingsreiz */
+  if ((S.rulesV || 0) < 20) { ensureHealthNodes(); S.rulesV = 20; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }
   if (S.pillarsV !== 1) {
     S.pillarsV = 1; touch();
     if (S.best) { const L = Math.floor(model().level); if (L > (S.best.__char ?? -1)) S.best.__char = L; }
