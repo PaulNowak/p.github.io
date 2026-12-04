@@ -350,7 +350,7 @@ textarea.input{min-height:72px;resize:vertical}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "1.35";
+const APP_VERSION = "1.36";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -757,6 +757,8 @@ function migrate() {
     S.rulesV = 12; touch();
     if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
+  /* Stufe 13 (1.36): Gesundheits-Messwerte mit Referenz 0 → Referenz 30 % des Ziels (nichts tun = Form 0) */
+  if ((S.rulesV || 0) < 13) { ensureHealthNodes(); S.rulesV = 13; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }
   if (S.pillarsV !== 1) {
     S.pillarsV = 1; touch();
     if (S.best) { const L = Math.floor(model().level); if (L > (S.best.__char ?? -1)) S.best.__char = L; }
@@ -1910,6 +1912,8 @@ const HEALTH = [
     { id: "ghVitami", name: "Vitamine & Zink", unit: "Tage/Woche", agg: "days", ref: 0, goal: 7, w: 25, find: /vitamin|zink/i, multi: true, make: ["Vitamine", "Mal"] } ] }
 ];
 /* Talente mit „dose“ sind selbst der Messwert (hängen direkt unter Gesundheit) */
+/* ab 1.36: Referenz 0 hieße „nichts tun = Level 30“. Darum Referenz = 30 % des Ziels → Level = Anteil am Ziel (0 → 0, Ziel → 100) */
+for (const t of HEALTH) for (const i of (t.items || [])) if (i.ref === 0) i.ref = Math.round(i.goal * 0.3 * 10) / 10;
 const HEALTH_ITEMS = HEALTH.flatMap(t => t.dose ? [Object.assign({ id: t.id, name: t.name, talent: HEALTH_ATTR, agg: "dose" }, t.dose)] : t.items.map(i => Object.assign({ talent: t.id }, i)));
 const HEALTH_OBSOLETE = ["ghSchrit", "ghTrampo", "ghAtemMo", "ghLymRou"];   // Einzelwerte bis 1.33
 const healthItem = id => HEALTH_ITEMS.find(i => i.id === id);
@@ -2295,7 +2299,7 @@ function viewNode(id) {
 
   if (i.group) {
     const kids = m.kids[via] || [], tw = kids.reduce((s, c) => s + effW(c), 0);
-    const collapsed = via !== id, childLabel = collapsed || i.depth > 0 ? "Skills" : "Talente";
+    const collapsed = via !== id, childLabel = isHealthTalent(id) ? "Messwerte · Form" : collapsed || i.depth > 0 ? "Skills" : "Talente";
     if (isFrozen(id)) h += `<section><div class="sechead"><h3>${childLabel}</h3><span class="small muted">Fest, nur Einträge</span></div>`; else
     h += `<section><div class="sechead"><h3>${childLabel}</h3><span class="btnrow" style="gap:14px">${collapsed ? `<button class="link" data-act="addnode" data-parent="${esc(id)}">+ Talent</button>` : ""}<button class="link" data-act="addnode" data-parent="${esc(via)}">+ ${collapsed || i.depth > 0 ? "Skill" : "Talent"}</button></span></div>`;
     if (collapsed && !isFrozen(id)) h += `<p class="small muted" style="margin:-4px 0 10px">Enthält nur das Talent „${esc(S.nodes[via].name)}“, darum siehst du direkt seine Skills. <button class="link" style="font-size:13px" data-act="editnode" data-id="${esc(via)}">Talent bearbeiten</button></p>`;

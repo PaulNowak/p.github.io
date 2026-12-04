@@ -113,6 +113,8 @@ function migrate() {
     S.rulesV = 12; touch();
     if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
+  /* Stufe 13 (1.36): Gesundheits-Messwerte mit Referenz 0 → Referenz 30 % des Ziels (nichts tun = Form 0) */
+  if ((S.rulesV || 0) < 13) { ensureHealthNodes(); S.rulesV = 13; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }
   if (S.pillarsV !== 1) {
     S.pillarsV = 1; touch();
     if (S.best) { const L = Math.floor(model().level); if (L > (S.best.__char ?? -1)) S.best.__char = L; }

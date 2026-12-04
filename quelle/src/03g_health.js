@@ -37,6 +37,8 @@ const HEALTH = [
     { id: "ghVitami", name: "Vitamine & Zink", unit: "Tage/Woche", agg: "days", ref: 0, goal: 7, w: 25, find: /vitamin|zink/i, multi: true, make: ["Vitamine", "Mal"] } ] }
 ];
 /* Talente mit „dose“ sind selbst der Messwert (hängen direkt unter Gesundheit) */
+/* ab 1.36: Referenz 0 hieße „nichts tun = Level 30“. Darum Referenz = 30 % des Ziels → Level = Anteil am Ziel (0 → 0, Ziel → 100) */
+for (const t of HEALTH) for (const i of (t.items || [])) if (i.ref === 0) i.ref = Math.round(i.goal * 0.3 * 10) / 10;
 const HEALTH_ITEMS = HEALTH.flatMap(t => t.dose ? [Object.assign({ id: t.id, name: t.name, talent: HEALTH_ATTR, agg: "dose" }, t.dose)] : t.items.map(i => Object.assign({ talent: t.id }, i)));
 const HEALTH_OBSOLETE = ["ghSchrit", "ghTrampo", "ghAtemMo", "ghLymRou"];   // Einzelwerte bis 1.33
 const healthItem = id => HEALTH_ITEMS.find(i => i.id === id);
