@@ -106,7 +106,7 @@ function openNodeEditor(id, draft) {
         <div class="hint small muted" id="ne-train-hint"></div>
       </div>
       <div id="ne-k-wert" ${kind === "wert" ? "" : "hidden"} style="display:grid;gap:12px">
-        <div class="grid2"><div class="field"><label for="ne-cur">Aktueller Wert</label><input class="input num" id="ne-cur" inputmode="decimal" value="${n.cur != null ? esc(fmtAmt(n.cur)) : ""}"></div>
+        <div class="grid2"><div class="field"><label for="ne-cur">Aktueller Wert</label><input class="input num" id="ne-cur" inputmode="decimal" value="${n.cur != null ? esc(fmtAmt(n.cur)) : ""}"${AUTO_WERT[n.id] ? " readonly" : ""}>${AUTO_WERT[n.id] ? `<span class="hint">Wird automatisch aus dem Verlauf berechnet</span>` : ""}</div>
         <div class="field"><label for="ne-unit">Einheit</label><input class="input" id="ne-unit" value="${esc(n.unit || "")}" placeholder="kg, s, €"></div></div>
         <div class="grid2"><div class="field"><label for="ne-ref">Referenz (Level 30)</label><input class="input num" id="ne-ref" inputmode="decimal" value="${n.ref != null ? esc(fmtAmt(n.ref)) : ""}"></div>
         <div class="field"><label for="ne-goal">Ziel (Level 100)</label><input class="input num" id="ne-goal" inputmode="decimal" value="${n.goal != null ? esc(fmtAmt(n.goal)) : ""}"></div></div>

@@ -1,6 +1,6 @@
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "1.20";
+const APP_VERSION = "1.21";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -24,7 +24,7 @@ const parseNum = s => { if (s == null) return NaN; s = String(s).trim().replace(
 const xpForLevel = L => { L = Math.max(0, L); return 81 * L * L + 1900 * L; };
 const levelForXp = x => (-1900 + Math.sqrt(1900 * 1900 + 324 * Math.max(0, x))) / 162;
 /* Messwert: Referenzwert = Level 30, Ziel = Level 100 (funktioniert auch invers, z. B. Laufzeit) */
-const levelForValue = n => { const span = (n.goal ?? 0) - (n.ref ?? 0); if (!span || n.cur == null || n.cur === "") return 0; return Math.max(0, 30 + 70 * (Number(n.cur) - n.ref) / span); };
+const levelForValue = n => { const span = (n.goal ?? 0) - (n.ref ?? 0); if (!span || n.cur == null || n.cur === "") return 0; return Math.min(100, Math.max(0, 30 + 70 * (Number(n.cur) - n.ref) / span)); };   // ab 1.21 auf 0–100 gedeckelt
 
 /* Datum */
 const monthKey = t => { const d = new Date(t); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); };
@@ -84,9 +84,10 @@ function model() {
       i.level = L; i.week = W; i.group = true;
     } else {
       i.group = false;
+      if (AUTO_WERT[n.id]) { const v = AUTO_WERT[n.id](); if (v != null) { n.cur = Math.round(v * 10) / 10; i.auto = true; } }
       if (n.kind === "wert") i.level = levelForValue(n);
       else if (n.kind === "quest") { const q = questProgress(n); i.level = q * 100; i.quest = q; }
-      else i.level = levelForXp(n.xp || 0);
+      else i.level = Math.min(100, levelForXp(n.xp || 0));   // ab 1.21 höchstens 100
       i.week = wxp[n.id] || 0;
     }
     return i;
@@ -112,8 +113,27 @@ function model() {
    Ausdauer (Attribut S1) → Talent Ausdauer → 5 km 45 · 1 km 35 · Heart Rate Recovery 20 */
 const LOCKS = {
   "S1": { "281f50d7012026": 100 },
-  "281f50d7012026": { "2e9072ac": 45, "1a52b79d": 35, "5e9f28c6": 20 }
+  "281f50d7012026": { "2e9072ac": 45, "1a52b79d": 35, "5e9f28c6": 20 },
+  /* Freiheit (ab 1.21): Finanzen 50 · Freizeit 30 · Autarkie 20 */
+  "S2": { "ce6d30ae": 50, "648c0705": 30, "27c9c37e": 20 },
+  "ce6d30ae": { "fpassiv1": 40, "05ad260a": 30, "80d926d7": 30 },   // Passiv-Quote · Reichweite Rücklagen · Restschuld Haus
+  "648c0705": { "49ace320": 100 },                                    // Arbeitsstunden pro Woche
+  "27c9c37e": { "7f675a15": 30, "fd91e183": 30, "284c52b5": 20, "51c9f91f": 20 }   // Wasser · Lebensmittel · Strom · Heizung
 };
+
+/* Automatische Messwerte (ab 1.21): Wert wird aus dem Verlauf berechnet, nicht eingetippt.
+   Arbeitsstunden pro Woche = 40 h Grundarbeitszeit + Mehrarbeit (Aufgabe „Mehrarbeit“) der letzten 28 Tage
+   ÷ betrachtete Wochen. Solange der Verlauf jünger als 28 Tage ist, zählt der Zeitraum seit dem ersten
+   Eintrag (mindestens 7 Tage). */
+const WORK_BASE_H = 40, WORK_TASK = "ecf7db9a";
+function autoWorkWeek() {
+  const now = Date.now(), DAY = 864e5;
+  let first = Infinity; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.t < first) first = e.t;
+  const days = Math.max(7, Math.min(28, first === Infinity ? 7 : (now - first) / DAY));
+  let h = 0; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.t >= now - days * DAY && e.k === "task" && e.task === WORK_TASK) h += +e.a || 0;   // auch historische Einträge
+  return WORK_BASE_H + h / (days / 7);
+}
+const AUTO_WERT = { "49ace320": autoWorkWeek };
 const lockOf = n => (n && n.parent && LOCKS[n.parent]) || null;
 /* Gewicht, mit dem ein Knoten zählt: fest aus LOCKS, sonst das eingestellte */
 const effW = n => { const L = lockOf(n); return L ? (L[n.id] ?? 0) : Math.max(0, +n.weight || 0); };
