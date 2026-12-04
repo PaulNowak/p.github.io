@@ -25,15 +25,14 @@ function migrate() {
   for (const t of Object.values(S.tasks)) { t.links = t.links || []; if (!S.tags[t.tag]) t.tag = "ohne"; }
   /* Säulen (1.19): Die neue Gewichtung ändert das Charakter-Level. Das ist kein echter Rekord,
      darum den Rekord einmalig auf den neuen Stand setzen (keine Truhe dafür). */
-  /* Regelwerk 1.22: Arbeitszeit inkl. Arbeitsweg (Referenz 45 h) und Aufgabe „Home-Office-Tag“ */
-  if ((S.rulesV || 0) < 1) {
-    S.rulesV = 1;
+  /* Regelwerk: Arbeitszeit inkl. Weg (Referenz 45 h). Stufe 1 (1.22), Stufe 2 (1.23): Arbeitsvertrag am Talent Freizeit statt Home-Office-Tage */
+  if ((S.rulesV || 0) < 2) {
     const w = S.nodes["49ace320"];
-    if (w && w.kind === "wert") { w.name = "Arbeitszeit inkl. Weg"; w.ref = 45; w.goal = 20; w.unit = "h/Woche"; w.desc = "Automatisch: 45 h (40 h + 1 h Weg je Bürotag) + Mehrarbeit − 1 h je Home-Office-Tag, Schnitt der letzten 28 Tage. Weniger ist besser."; }
-    if (!S.tasks[HO_TASK]) {
-      const mw = S.tasks[WORK_TASK];
-      S.tasks[HO_TASK] = { id: HO_TASK, name: "Home-Office-Tag", tag: mw ? mw.tag : "ohne", desc: "Spart 1 h Arbeitsweg und zählt für Freiheit → Arbeitszeit inkl. Weg.", prio: false, limit: null, step: 1, unit: "Tag(e)", count: 0, order: mw ? (mw.order || 0) + 1 : 0, links: [], synced: true };
-    }
+    if (w && w.kind === "wert") { w.name = "Arbeitszeit inkl. Weg"; w.ref = 45; w.goal = 20; w.unit = "h/Woche"; w.desc = "Automatisch: Wochenstunden laut Vertrag + Arbeitsweg (entfällt bei Home Office) + Mehrarbeit, Schnitt der letzten 28 Tage. Vertrag pflegst du am Talent Freizeit. Weniger ist besser."; }
+    const ft = S.nodes[WORK_TALENT]; if (ft && !ft.work) ft.work = { hours: 40, ho: true, commute: 1 };   // Paul: kompletter Home-Office-Vertrag
+    const ho = S.tasks["homeoff1"];
+    if (ho && !Object.values(LOGS || {}).some(a => a.some(e => e.task === "homeoff1"))) delete S.tasks["homeoff1"];   // Aufgabe aus 1.22, nur wenn nie benutzt
+    S.rulesV = 2;
     if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
   if (S.pillarsV !== 1) {

@@ -350,7 +350,7 @@ textarea.input{min-height:72px;resize:vertical}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "1.22";
+const APP_VERSION = "1.23";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -471,23 +471,19 @@ const LOCKS = {
   "27c9c37e": { "7f675a15": 30, "fd91e183": 30, "284c52b5": 20, "51c9f91f": 20 }   // Wasser · Lebensmittel · Strom · Heizung
 };
 
-/* Automatische Messwerte (ab 1.21, Arbeitsweg ab 1.22): Wert wird aus dem Verlauf berechnet, nicht eingetippt.
-   Arbeitszeit pro Woche inkl. Arbeitsweg = 45 h (40 h Arbeit + 5 × 1 h Weg, alles im Büro)
-   + Mehrarbeit (Aufgabe „Mehrarbeit“) − 1 h je Home-Office-Tag (Aufgabe „Home-Office-Tag“),
-   jeweils der letzten 28 Tage ÷ betrachtete Wochen. Solange der Verlauf jünger als 28 Tage ist,
-   zählt der Zeitraum seit dem ersten Eintrag (mindestens 7 Tage). Vergessenes Eintragen macht den Wert
-   schlechter, nie besser. */
-const WORK_BASE_H = 45, WORK_TASK = "ecf7db9a", HO_TASK = "homeoff1", HO_SAVE_H = 1;
+/* Automatische Messwerte (ab 1.21; Arbeitsvertrag am Talent ab 1.23): Wert wird aus dem Verlauf berechnet, nicht eingetippt.
+   Arbeitszeit pro Woche inkl. Weg = Wochenstunden laut Vertrag + (ohne Home Office) 5 × Arbeitsweg pro Bürotag
+   + Mehrarbeit (Aufgabe „Mehrarbeit“) der letzten 28 Tage ÷ betrachtete Wochen.
+   Vertrag, Home Office und Arbeitsweg pflegt Paul einmal am Talent „Freizeit“ (n.work).
+   Solange der Verlauf jünger als 28 Tage ist, zählt der Zeitraum seit dem ersten Eintrag (mindestens 7 Tage). */
+const WORK_TALENT = "648c0705", WORK_TASK = "ecf7db9a", WORK_DAYS = 5;
+const workCfg = () => Object.assign({ hours: 40, ho: false, commute: 1 }, (S.nodes[WORK_TALENT] || {}).work || {});
 function autoWorkWeek() {
-  const now = Date.now(), DAY = 864e5;
+  const now = Date.now(), DAY = 864e5, c = workCfg();
   let first = Infinity; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.t < first) first = e.t;
   const days = Math.max(7, Math.min(28, first === Infinity ? 7 : (now - first) / DAY));
-  let h = 0;
-  for (const mk in LOGS) for (const e of LOGS[mk]) if (e.t >= now - days * DAY && e.k === "task") {   // auch historische Einträge
-    if (e.task === WORK_TASK) h += +e.a || 0;
-    else if (e.task === HO_TASK) h -= (+e.a || 0) * HO_SAVE_H;
-  }
-  return Math.max(0, WORK_BASE_H + h / (days / 7));
+  let h = 0; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.t >= now - days * DAY && e.k === "task" && e.task === WORK_TASK) h += +e.a || 0;   // auch historische Einträge
+  return Math.max(0, (+c.hours || 0) + (c.ho ? 0 : WORK_DAYS * (+c.commute || 0)) + h / (days / 7));
 }
 const AUTO_WERT = { "49ace320": autoWorkWeek };
 const lockOf = n => (n && n.parent && LOCKS[n.parent]) || null;
@@ -589,15 +585,14 @@ function migrate() {
   for (const t of Object.values(S.tasks)) { t.links = t.links || []; if (!S.tags[t.tag]) t.tag = "ohne"; }
   /* Säulen (1.19): Die neue Gewichtung ändert das Charakter-Level. Das ist kein echter Rekord,
      darum den Rekord einmalig auf den neuen Stand setzen (keine Truhe dafür). */
-  /* Regelwerk 1.22: Arbeitszeit inkl. Arbeitsweg (Referenz 45 h) und Aufgabe „Home-Office-Tag“ */
-  if ((S.rulesV || 0) < 1) {
-    S.rulesV = 1;
+  /* Regelwerk: Arbeitszeit inkl. Weg (Referenz 45 h). Stufe 1 (1.22), Stufe 2 (1.23): Arbeitsvertrag am Talent Freizeit statt Home-Office-Tage */
+  if ((S.rulesV || 0) < 2) {
     const w = S.nodes["49ace320"];
-    if (w && w.kind === "wert") { w.name = "Arbeitszeit inkl. Weg"; w.ref = 45; w.goal = 20; w.unit = "h/Woche"; w.desc = "Automatisch: 45 h (40 h + 1 h Weg je Bürotag) + Mehrarbeit − 1 h je Home-Office-Tag, Schnitt der letzten 28 Tage. Weniger ist besser."; }
-    if (!S.tasks[HO_TASK]) {
-      const mw = S.tasks[WORK_TASK];
-      S.tasks[HO_TASK] = { id: HO_TASK, name: "Home-Office-Tag", tag: mw ? mw.tag : "ohne", desc: "Spart 1 h Arbeitsweg und zählt für Freiheit → Arbeitszeit inkl. Weg.", prio: false, limit: null, step: 1, unit: "Tag(e)", count: 0, order: mw ? (mw.order || 0) + 1 : 0, links: [], synced: true };
-    }
+    if (w && w.kind === "wert") { w.name = "Arbeitszeit inkl. Weg"; w.ref = 45; w.goal = 20; w.unit = "h/Woche"; w.desc = "Automatisch: Wochenstunden laut Vertrag + Arbeitsweg (entfällt bei Home Office) + Mehrarbeit, Schnitt der letzten 28 Tage. Vertrag pflegst du am Talent Freizeit. Weniger ist besser."; }
+    const ft = S.nodes[WORK_TALENT]; if (ft && !ft.work) ft.work = { hours: 40, ho: true, commute: 1 };   // Paul: kompletter Home-Office-Vertrag
+    const ho = S.tasks["homeoff1"];
+    if (ho && !Object.values(LOGS || {}).some(a => a.some(e => e.task === "homeoff1"))) delete S.tasks["homeoff1"];   // Aufgabe aus 1.22, nur wenn nie benutzt
+    S.rulesV = 2;
     if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
   if (S.pillarsV !== 1) {
@@ -2094,6 +2089,10 @@ function openNodeEditor(id, draft) {
     <div class="grid2">${depth === 0 && m.pillars ? `<div class="field"><span class="lbl">Anteil am Level</span><div class="input num" style="opacity:.75;display:flex;align-items:center">${i && i.pillar ? pct(i.share) : "0 %"}</div><input type="hidden" id="ne-weight" value="${esc(fmtAmt(n.weight))}"></div>` : (fixed ? `<div class="field"><span class="lbl">Anteil (fest)</span><div class="input num" style="opacity:.75;display:flex;align-items:center">${i ? pct(i.share) : "0 %"}</div><input type="hidden" id="ne-weight" value="${esc(fmtAmt(n.weight))}"></div>` : `<div class="field"><label for="ne-weight">Gewicht</label><input class="input num" id="ne-weight" inputmode="decimal" value="${esc(fmtAmt(n.weight))}"></div>`)}
       <div class="field"><label for="ne-parent">Gehört zu</label><select class="input" id="ne-parent"${lockedHere ? " disabled" : ""}><option value="">Charakter (Attribut)</option>${nodeOptions(parent, x => !excl.has(x.id) && x.kind !== "quest")}</select></div></div>
     <div class="hint small muted" id="ne-share">${depth === 0 && m.pillars ? (i && i.pillar ? `Fest über die Säule „${esc(i.pillar)}“: mindestens ${fmt1(m.pillars.min)}, der Rest der Säule geht an das stärkere Attribut. Das Minimum steigt jedes Jahr am 01.01. um 1.` : "Dieses Attribut gehört zu keiner Säule und zählt nicht zum Charakter-Level.") : fixed ? (lockedHere ? "Anteil fest im Regelwerk. Er lässt sich in der App nicht ändern, auch Verschieben und Löschen sind gesperrt." : "Die Anteile hier sind fest im Regelwerk. Ein neuer Eintrag zählt hier mit 0 % zum Level.") : `Geschwister zusammen: ${fmt1(sibW)}. ${S.settings.normalize !== false ? "Gewichte werden automatisch auf 100 % umgerechnet." : "Gewichte zählen als Prozent."}`}</div>
+    ${id === WORK_TALENT ? (() => { const c = workCfg(); return `<div class="sheetcard small" style="display:grid;gap:12px"><div class="eyebrow">Arbeitsvertrag</div>
+      <div class="grid2"><div class="field"><label for="ne-wh">Wochenstunden laut Vertrag</label><input class="input num" id="ne-wh" inputmode="decimal" value="${esc(fmtAmt(c.hours))}"></div>
+      <div class="field"><label for="ne-wc">Arbeitsweg pro Bürotag (h)</label><input class="input num" id="ne-wc" inputmode="decimal" value="${esc(fmtAmt(c.commute))}"></div></div>
+      <label class="switch"><span><b>Home Office</b><br><span class="small muted">Kein Arbeitsweg. Mehrarbeit trägst du weiter als Aufgabe ein.</span></span><input type="checkbox" id="ne-who" ${c.ho ? "checked" : ""}></label></div>`; })() : ""}
     <div class="field"><label for="ne-desc">Beschreibung / Ziel</label><textarea class="input" id="ne-desc">${esc(n.desc || "")}</textarea></div>`;
   if (!parent || depth === 0) h += `<div class="field"><span class="lbl">Farbe des Attributs</span><div class="btnrow" role="radiogroup">${[1, 2, 3, 4, 5, 6, 7, 8].map(c => `<label style="display:inline-flex"><input type="radio" name="ne-color" value="${c}" ${(+n.color || 7) === c ? "checked" : ""} style="position:absolute;opacity:0"><span data-act="pickcolor" data-c="${c}" style="width:34px;height:34px;border-radius:10px;background:var(--p${c});display:block;outline:${(+n.color || 7) === c ? "3px solid var(--ink)" : "none"};outline-offset:2px;cursor:pointer" aria-label="Farbe ${c}"></span></label>`).join("")}</div></div>`;
   if (leaf) {
@@ -2139,6 +2138,7 @@ function saveNodeForm() {
   const parent = get("ne-parent").value || null;
   const data = { name, weight: Math.max(0, parseNum(get("ne-weight").value) || 0), parent, desc: get("ne-desc").value.trim() };
   const col = document.querySelector('input[name="ne-color"]:checked'); if (col && !parent) data.color = +col.value;
+  if (get("ne-wh")) { const wh = parseNum(get("ne-wh").value), wc = parseNum(get("ne-wc").value); data.work = { hours: wh >= 0 ? wh : 40, commute: wc >= 0 ? wc : 0, ho: get("ne-who").checked }; }
   const kindEl = get("ne-kind");
   if (kindEl) {
     const kind = kindEl.value; data.kind = kind;

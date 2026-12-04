@@ -1,6 +1,6 @@
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "1.22";
+const APP_VERSION = "1.23";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -121,23 +121,19 @@ const LOCKS = {
   "27c9c37e": { "7f675a15": 30, "fd91e183": 30, "284c52b5": 20, "51c9f91f": 20 }   // Wasser · Lebensmittel · Strom · Heizung
 };
 
-/* Automatische Messwerte (ab 1.21, Arbeitsweg ab 1.22): Wert wird aus dem Verlauf berechnet, nicht eingetippt.
-   Arbeitszeit pro Woche inkl. Arbeitsweg = 45 h (40 h Arbeit + 5 × 1 h Weg, alles im Büro)
-   + Mehrarbeit (Aufgabe „Mehrarbeit“) − 1 h je Home-Office-Tag (Aufgabe „Home-Office-Tag“),
-   jeweils der letzten 28 Tage ÷ betrachtete Wochen. Solange der Verlauf jünger als 28 Tage ist,
-   zählt der Zeitraum seit dem ersten Eintrag (mindestens 7 Tage). Vergessenes Eintragen macht den Wert
-   schlechter, nie besser. */
-const WORK_BASE_H = 45, WORK_TASK = "ecf7db9a", HO_TASK = "homeoff1", HO_SAVE_H = 1;
+/* Automatische Messwerte (ab 1.21; Arbeitsvertrag am Talent ab 1.23): Wert wird aus dem Verlauf berechnet, nicht eingetippt.
+   Arbeitszeit pro Woche inkl. Weg = Wochenstunden laut Vertrag + (ohne Home Office) 5 × Arbeitsweg pro Bürotag
+   + Mehrarbeit (Aufgabe „Mehrarbeit“) der letzten 28 Tage ÷ betrachtete Wochen.
+   Vertrag, Home Office und Arbeitsweg pflegt Paul einmal am Talent „Freizeit“ (n.work).
+   Solange der Verlauf jünger als 28 Tage ist, zählt der Zeitraum seit dem ersten Eintrag (mindestens 7 Tage). */
+const WORK_TALENT = "648c0705", WORK_TASK = "ecf7db9a", WORK_DAYS = 5;
+const workCfg = () => Object.assign({ hours: 40, ho: false, commute: 1 }, (S.nodes[WORK_TALENT] || {}).work || {});
 function autoWorkWeek() {
-  const now = Date.now(), DAY = 864e5;
+  const now = Date.now(), DAY = 864e5, c = workCfg();
   let first = Infinity; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.t < first) first = e.t;
   const days = Math.max(7, Math.min(28, first === Infinity ? 7 : (now - first) / DAY));
-  let h = 0;
-  for (const mk in LOGS) for (const e of LOGS[mk]) if (e.t >= now - days * DAY && e.k === "task") {   // auch historische Einträge
-    if (e.task === WORK_TASK) h += +e.a || 0;
-    else if (e.task === HO_TASK) h -= (+e.a || 0) * HO_SAVE_H;
-  }
-  return Math.max(0, WORK_BASE_H + h / (days / 7));
+  let h = 0; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.t >= now - days * DAY && e.k === "task" && e.task === WORK_TASK) h += +e.a || 0;   // auch historische Einträge
+  return Math.max(0, (+c.hours || 0) + (c.ho ? 0 : WORK_DAYS * (+c.commute || 0)) + h / (days / 7));
 }
 const AUTO_WERT = { "49ace320": autoWorkWeek };
 const lockOf = n => (n && n.parent && LOCKS[n.parent]) || null;
