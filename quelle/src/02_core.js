@@ -1,6 +1,6 @@
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "1.80";
+const APP_VERSION = "1.81";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -161,9 +161,14 @@ function autoWorkWeek() {
 const FROZEN = ["S2", "S1", "8ade31d0", "fdd59cf2"];   // Freiheit (1.24), Ausdauer und Kraft (1.25), Status (1.26)
 function isFrozen(id) { let n = S.nodes[id], g = 0; while (n && g++ < 50) { if (FROZEN.includes(n.id)) return true; n = S.nodes[n.parent]; } return false; }
 const FIN_OTHER_EXP = 2400;          // feste Ausgaben ohne Kreditrate (3.800 € − 1.400 € Rate, Stand 04.12.2026)
+/* Notstrom und Notheizung (ab 1.81): Inverter-Generator ≈ 1,75 kWh Strom je Liter Benzin (Teillast, 1,5–2 kWh/L);
+   Propan 12,87 kWh je kg (unterer Heizwert), Gasofen im Raum gibt fast alles als Wärme ab; ein Raum ≈ 2 kW × 12 h = 24 kWh pro Tag */
+const KWH_PER_L_BENZIN = 1.75, KWH_PER_KG_GAS = 12.87, HEAT_PER_DAY = 24;
+const powerKwh = f => (+f.strom || 0) + (+f.benzin || 0) * KWH_PER_L_BENZIN;
+const gasKwh = f => (+f.gas || 0) * KWH_PER_KG_GAS;
 const WATER_PER_DAY = 4;             // 2 Personen × 2 L (BBK)
 const POWER_NET_PER_DAY = 1.5;       // Grundbedarf 2,5 kWh − ca. 1 kWh PV bei Winter-Dunkelflaute
-const FIN_DEFAULTS = { passiv: 0, rate: 1400, ruecklagen: 35000, sachwerte: 5500, restschuld: 323000, wasser: 386, strom: 9.6,
+const FIN_DEFAULTS = { passiv: 0, rate: 1400, ruecklagen: 35000, sachwerte: 5500, restschuld: 323000, wasser: 386, strom: 9.6, benzin: 0, gas: 0, heizbasis: 1,
   brutto: 73400, hauswert: 431000, auto: 7000, ausstattung: 1650 };   // Status ab 1.26, Ausstattung ab 1.27
 const finCfg = () => Object.assign({}, FIN_DEFAULTS, S.fin || {});
 /* Mehrarbeit der letzten 12 Monate in Stunden (Aufgabe „Mehrarbeit“, auch historische Einträge) */
@@ -181,7 +186,13 @@ const INPUTS = {
     how: f => `(${fmtAmt(+f.ruecklagen || 0)} € + ${fmtAmt(+f.sachwerte || 0)} €) ÷ (Ausgaben ${fmtAmt(finExp(f))} € − passiv ${fmtAmt(+f.passiv || 0)} €)` },
   "80d926d7": { fields: [["restschuld", "Restschuld Haus", "€"]], calc: f => +f.restschuld || 0, how: () => "Restschuld laut Kreditkonto" },
   "7f675a15": { fields: [["wasser", "Trinkwasser und Getränke", "Liter"]], calc: f => (+f.wasser || 0) / WATER_PER_DAY, how: f => `${fmtAmt(+f.wasser || 0)} L ÷ ${WATER_PER_DAY} L pro Tag (2 Personen)` },
-  "284c52b5": { fields: [["strom", "Speicher + Powerstation", "kWh"]], calc: f => (+f.strom || 0) / POWER_NET_PER_DAY, how: f => `${fmtAmt(+f.strom || 0)} kWh ÷ ${fmtAmt(POWER_NET_PER_DAY)} kWh pro Tag (2,5 kWh Bedarf − ca. 1 kWh PV im Winter)` },
+  /* ab 1.81: Benzin (Generator) und Gas (Heizofen) werden automatisch in kWh umgerechnet */
+  "284c52b5": { fields: [["strom", "Speicher + Powerstation", "kWh"], ["benzin", "Benzin für Generator", "Liter"]],
+    calc: f => powerKwh(f) / POWER_NET_PER_DAY,
+    how: f => `(${fmtAmt(+f.strom || 0)} kWh + ${fmtAmt(+f.benzin || 0)} L Benzin × ${fmtAmt(KWH_PER_L_BENZIN)} kWh = ${fmtAmt(Math.round(powerKwh(f) * 10) / 10)} kWh) ÷ ${fmtAmt(POWER_NET_PER_DAY)} kWh pro Tag (2,5 kWh Bedarf − ca. 1 kWh PV im Winter)` },
+  "51c9f91f": { fields: [["heizbasis", "Ohne Gas", "Tage"], ["gas", "Propan / Butan", "kg"]],
+    calc: f => (+f.heizbasis || 0) + gasKwh(f) / HEAT_PER_DAY,
+    how: f => `${fmtAmt(+f.heizbasis || 0)} Tage + ${fmtAmt(+f.gas || 0)} kg Gas × ${fmtAmt(KWH_PER_KG_GAS)} kWh = ${fmt(gasKwh(f))} kWh ÷ ${fmtAmt(HEAT_PER_DAY)} kWh pro Tag (ein Raum, Gasofen 2 kW × 12 h)` },
   /* Status (ab 1.26) */
   "stBrutto": { fields: [["brutto", "Grundgehalt pro Jahr", "€ brutto"]],
     calc: f => (+f.brutto || 0) + overtimeYear() * otRate(f),

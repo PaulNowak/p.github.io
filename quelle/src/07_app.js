@@ -213,7 +213,8 @@ document.addEventListener("submit", e => {
       S.fin = fin;
     }
     let res = null, main = null;   // kein touch(): setValue misst die Level vorher am alten Stand
-    for (const x of ids) { if (!S.nodes[x]) continue; const v = Math.round(AUTO_WERT[x]() * 10) / 10; if (v !== old[x]) { const r = setValue(x, v); if (r) r.entry.from = old[x]; if (x === f.dataset.id) main = r; else res = res || r; } }
+    const keys = [...f.querySelectorAll("[data-fk]")].map(i => i.dataset.fk);   // ab 1.81: nur Messwerte, die diese Angaben nutzen (sonst Scheineinträge, z. B. Lebensstandard durch Hauszustand)
+    for (const x of ids) { if (!S.nodes[x]) continue; if (x !== f.dataset.id && !(INPUTS[x]?.fields || []).some(([k]) => keys.includes(k))) continue; const v = Math.round(AUTO_WERT[x]() * 10) / 10; if (v !== old[x]) { const r = setValue(x, v); if (r) r.entry.from = old[x]; if (x === f.dataset.id) main = r; else res = res || r; } }
     saveState();
     if (main || res) afterLog(main || res); else { render(); toast("Unverändert"); }
   }

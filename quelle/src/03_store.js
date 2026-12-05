@@ -150,6 +150,14 @@ function migrate() {
   if ((S.rulesV || 0) < 35) { ensureOrd(); S.rulesV = 35; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }   // 1.76: Ordnung (Haus & Garten)
   if ((S.rulesV || 0) < 36) { ensureOrd(); S.ord.start = Date.now(); S.ord.c0 = ORD.c0; S.rulesV = 36; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }   // 1.77: Start unordentlich (45 %)
   if ((S.rulesV || 0) < 37) { ensureOrd(); S.rulesV = 37; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }   // 1.80: Unordnung kostet Status (Beschreibung anpassen)
+  if ((S.rulesV || 0) < 38) {   // 1.81: Heizung aus Tagen ohne Gas + kg Gas, Strom zusätzlich mit Benzin
+    const h = S.nodes["51c9f91f"]; S.fin = S.fin || {};
+    if (S.fin.heizbasis == null) S.fin.heizbasis = h && isFinite(+h.cur) && h.cur !== null && h.cur !== "" ? +h.cur : 1;
+    if (S.fin.gas == null) S.fin.gas = 0; if (S.fin.benzin == null) S.fin.benzin = 0;
+    const u = (id, desc) => { const n = S.nodes[id]; if (n) { n.unit = "Tage"; n.desc = desc; } };
+    u("284c52b5", "(kWh in Speicher und Powerstation + Liter Benzin × 1,75 kWh über einen Inverter-Generator) ÷ 1,5 kWh pro Tag (Grundbedarf 2,5 kWh − ca. 1 kWh PV im Winter). Gilt nur mit Ersatzstrom-fähiger Anlage.");
+    u("51c9f91f", "Tage ohne Gas + kg Propan × 12,87 kWh ÷ 24 kWh pro Tag (ein Raum mit Gasofen, 2 kW × 12 h). Nur mit Gasofen für Innenräume (Sauerstoffmangelsicherung) und CO-Melder.");
+    S.rulesV = 38; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }
   if (S.pillarsV !== 1) {
     S.pillarsV = 1; touch();
     if (S.best) { const L = Math.floor(model().level); if (L > (S.best.__char ?? -1)) S.best.__char = L; }
