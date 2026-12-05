@@ -434,7 +434,7 @@ function taskGroups() {
   const m = model(), live = id => { const i = m.info[id]; if (!i) return false; const root = i.path[0] || id; return (m.info[root]?.share || 0) > 0 || root === "ghMuskel"; };
   const sets = [], more = [], archive = [];
   for (const t of Object.values(S.tasks)) {
-    if (health.has(t.id)) continue;
+    if (health.has(t.id) || t.ord) continue;   // Ordnung hat eine eigene Karte (1.76)
     const sf = (t.links || []).some(l => l.sf > 0 && S.nodes[l.node]);
     if (sf) sets.push(t);
     else if (t.id === WORK_TASK || (t.links || []).some(l => S.nodes[l.node] && live(l.node))) more.push(t);
@@ -505,6 +505,7 @@ function viewTasks() {
       if (ztid) b += goalRow("Zone 2", `diese Woche ${fmtAmt(c.zone)} min · Ziel 300, zusammen mit Sätzen = 100 %`, null, qBtn(ztid, stepOf(ztid), `+${fmtAmt(stepOf(ztid))}`) + moreBtn(ztid)); }
     h += card("ghTraini", b);
   }
+  h += ordTaskCard();   // Haus & Garten (1.76)
   /* Weitere und Archiv */
   const more = [...G.sets, ...G.more];   // Übungen mit Muskel-Verknüpfung, aber ohne Einheit „Sätze“, landen hier
   if (more.length) h += `<section><div class="sechead"><h3>Weitere</h3><button class="link" data-act="newtask">+ Aufgabe</button></div><div class="list">${more.map(t => taskRow(t)).join("")}</div></section>`;

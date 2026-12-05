@@ -246,6 +246,9 @@ input[type=datetime-local].input,input[type=time].input,input[type=date].input{-
 .chiprow{display:flex;gap:8px;flex-wrap:wrap}.chiprow button{padding:8px 12px;border-radius:999px;border:1px solid var(--line);background:var(--raised);font-size:14px}.chiprow button[aria-pressed="true"]{border-color:var(--gold);color:var(--gold)}
 .field label,.field .lbl{font-size:12px;font-weight:700;color:var(--muted)}
 .field .hint{font-size:12px;color:var(--muted)}
+.ordgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}
+.ordtile{display:grid;gap:6px;align-content:start;text-align:left;background:var(--raised);border:1px solid var(--line);border-left:4px solid var(--oc);border-radius:var(--r-m);padding:12px;color:inherit;min-width:0}
+.ordtile b{font-family:var(--f-display);font-size:26px;line-height:1;color:var(--oc)}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .stepper{display:flex;align-items:stretch;gap:8px}
 .stepper button{flex:none;width:52px;border-radius:12px;border:1px solid var(--line);background:var(--raised);font-size:22px;font-weight:700}
@@ -352,7 +355,7 @@ input[type=datetime-local].input,input[type=time].input,input[type=date].input{-
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "1.75";
+const APP_VERSION = "1.76";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -541,8 +544,8 @@ const INPUTS = {
     calc: f => (+f.ruecklagen || 0) + (+f.sachwerte || 0) + (+f.hauswert || 0) - (+f.restschuld || 0),
     how: f => `${fmtAmt(+f.ruecklagen || 0)} € + ${fmtAmt(+f.sachwerte || 0)} € + ${fmtAmt(+f.hauswert || 0)} € − ${fmtAmt(+f.restschuld || 0)} €` },
   "stLebSum": { fields: [["hauswert", "Haus (Kauf + Ausbau)", "€"], ["auto", "Auto (Marktwert)", "€"], ["ausstattung", "Ausstattung (Kaufpreise)", "€"]],
-    calc: f => (+f.hauswert || 0) + (+f.auto || 0) + (+f.ausstattung || 0),
-    how: f => `Haus ${fmtAmt(+f.hauswert || 0)} € + Auto ${fmtAmt(+f.auto || 0)} € + Ausstattung ${fmtAmt(+f.ausstattung || 0)} €` }
+    calc: f => (+f.hauswert || 0) * houseFactor() + (+f.auto || 0) + (+f.ausstattung || 0),   // ab 1.76: Haus zählt nach Hauszustand (25–100 %, Ordnung)
+    how: f => `Haus ${fmtAmt(+f.hauswert || 0)} € × ${fmt(houseFactor() * 100)} % Hauszustand + Auto ${fmtAmt(+f.auto || 0)} € + Ausstattung ${fmtAmt(+f.ausstattung || 0)} €` }
 };
 const AUTO_WERT = { "49ace320": autoWorkWeek };
 for (const id in INPUTS) AUTO_WERT[id] = () => INPUTS[id].calc(finCfg());
@@ -795,6 +798,7 @@ function migrate() {
   if ((S.rulesV || 0) < 33) { if (S.hprog) for (const T of HEALTH) { const st = S.hprog.t[T.id] = S.hprog.t[T.id] || { hist: [] }, b = HP_BASE[T.id] ?? HPROG.start; st.L = b; st.c0 = b; st.floor = Math.min(HPROG.start, b); }
     S.rulesV = 33; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }   // 1.73: eigene Ausgangswerte je Talent
   if ((S.rulesV || 0) < 34) { if (S.settings.gold && +S.settings.gold.drop === 6) S.settings.gold.drop = 2; S.rulesV = 34; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }   // 1.74: weniger Zufallsfunde
+  if ((S.rulesV || 0) < 35) { ensureOrd(); S.rulesV = 35; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }   // 1.76: Ordnung (Haus & Garten)
   if (S.pillarsV !== 1) {
     S.pillarsV = 1; touch();
     if (S.best) { const L = Math.floor(model().level); if (L > (S.best.__char ?? -1)) S.best.__char = L; }
@@ -926,6 +930,7 @@ function undoEntry(id) {
       const n = S.nodes[e.node];
       if (n) { n.cur = e.from; if (n.hist && n.hist.length && n.hist[n.hist.length - 1][0] === e.t) n.hist.pop(); }
     } else if (e.k === "bonus") revertXp(e);
+    if (e.k === "task") ordUndo(e);   // Ordnung (1.76)
     if (e.rec) undoRecords(e);   // Rekord-Level wieder freigeben, damit ein korrigierter Eintrag die Truhe erneut bringt
     LOGS[mk].splice(i, 1);
     if (e.k === "task") { const tn = [...(e.tx || []).map(p => p[0]), ...(S.tasks[e.task]?.links || []).filter(l => l.sf > 0).map(l => l.node)]; if (tn.length) resyncTrain(tn, [e.t]); }
@@ -1674,7 +1679,7 @@ const noGold = tid => ["ghClean1", "ghKoffe1"].some(id => (S.nodes[id]?.src || [
 function rewardTask(e, before) {
   const g = goldCfg(); if (!g.on) return null;
   const ng = noGold(e.task);   // ab 1.70: Süßes, Junk Food, Alkohol, Koffein: keine Zufallsfunde; ab 1.71 kosten sie Gold im Verhältnis der verlorenen XP (1 Gold je 1000 XP, wie beim Verdienen)
-  e.g = ng ? (-sround(Math.max(0, -xpOf(e)) / 1000 * g.rate) || 0) : 1 + sround(Math.max(0, sumX(e.x)) / 1000 * g.rate) + healthGold(e);   // ab 1.33: Gesundheit gibt Gold je Tagesziel
+  e.g = ng ? (-sround(Math.max(0, -xpOf(e)) / 1000 * g.rate) || 0) : 1 + sround(Math.max(0, sumX(e.x)) / 1000 * g.rate) + healthGold(e) + ordGold(e);   // ab 1.33: Gesundheit gibt Gold je Tagesziel
   touch();   // Level-Cache verwerfen: die XP dieses Eintrags sind schon verbucht
   const out = { g: e.g, chests: [] }, m = model(), rec = [];
   let tier = 0, top = null;
@@ -1696,7 +1701,8 @@ function rewardTask(e, before) {
     e.rec = rec;
     if (g.chests) out.chests.push(addChest(e, tier, `Rekord: ${top[0] === "__char" ? S.character.name : S.nodes[top[0]].name} Level ${top[1]}`));
   }
-  const pc = checkPerfect(e); if (pc) out.chests.push(pc);   // perfekter Tag aus den Gesundheits-Tageszielen (1.41)
+  const pc = checkPerfect(e); if (pc) out.chests.push(pc);
+  if (g.chests) out.chests.push(...ordChests(e));   // Ordnung (1.76): Vorzeigehaus, 15-Minuten-Blitz   // perfekter Tag aus den Gesundheits-Tageszielen (1.41)
   if (g.chests && !ng && good && rng() < g.drop / 100) out.chests.push(addChest(e, dropTier(), "Zufälliger Fund"));
   return out;
 }
@@ -2355,7 +2361,7 @@ function taskGroups() {
   const m = model(), live = id => { const i = m.info[id]; if (!i) return false; const root = i.path[0] || id; return (m.info[root]?.share || 0) > 0 || root === "ghMuskel"; };
   const sets = [], more = [], archive = [];
   for (const t of Object.values(S.tasks)) {
-    if (health.has(t.id)) continue;
+    if (health.has(t.id) || t.ord) continue;   // Ordnung hat eine eigene Karte (1.76)
     const sf = (t.links || []).some(l => l.sf > 0 && S.nodes[l.node]);
     if (sf) sets.push(t);
     else if (t.id === WORK_TASK || (t.links || []).some(l => S.nodes[l.node] && live(l.node))) more.push(t);
@@ -2426,6 +2432,7 @@ function viewTasks() {
       if (ztid) b += goalRow("Zone 2", `diese Woche ${fmtAmt(c.zone)} min · Ziel 300, zusammen mit Sätzen = 100 %`, null, qBtn(ztid, stepOf(ztid), `+${fmtAmt(stepOf(ztid))}`) + moreBtn(ztid)); }
     h += card("ghTraini", b);
   }
+  h += ordTaskCard();   // Haus & Garten (1.76)
   /* Weitere und Archiv */
   const more = [...G.sets, ...G.more];   // Übungen mit Muskel-Verknüpfung, aber ohne Einheit „Sätze“, landen hier
   if (more.length) h += `<section><div class="sechead"><h3>Weitere</h3><button class="link" data-act="newtask">+ Aufgabe</button></div><div class="list">${more.map(t => taskRow(t)).join("")}</div></section>`;
@@ -2516,6 +2523,316 @@ function levelXp(before, mult = 1) {
 }
 const xpOf = e => e.xl || 0;
 
+/* ========== Ordnung: Haus & Garten (ab 1.76, Pauls Wunsch 05.12.2026) ==========
+   Das Haus zählt im Lebensstandard (Status) nur so viel, wie es gepflegt ist.
+   - Jede Ordnungs-Aufgabe hat einen Rhythmus (alle d Tage), eine Wichtigkeit w (1–3) und optional eine Saison (Monate).
+   - Zustand einer Aufgabe: direkt nach dem Erledigen 100 %, bis zur Fälligkeit langsam auf 80 %,
+     danach in einem weiteren Rhythmus (mindestens 3 Tage) auf 0 %.
+   - Hauszustand Z = gewichteter Durchschnitt aller Aufgaben in Saison. Außerhalb der Saison zählt eine Aufgabe nicht.
+   - Faktor auf den Hauswert im Lebensstandard: F = 25 % + 75 % × min(1, Z ÷ 90 %). Ab 90 % zählt das Haus voll.
+   - XP kommen wie überall aus dem Level-Einfluss (Status). Gold: 1 + 10 × Wichtigkeit × gewonnener Zustand.
+   - „Von anderen erledigt“: Zustand wird wieder voll, aber ohne XP, Gold und Serie (Eintrag historisch, e.by).
+   - Vorzeigehaus: Hauszustand ≥ 95 % nach einem eigenen Eintrag → seltene Truhe, einmal pro Woche.
+   - 15-Minuten-Blitz: die 3 Aufgaben mit dem größten Gewinn; alle 3 in 15 (+5) Minuten → gewöhnliche Truhe. */
+const ORD = { full: 0.9, floor: 0.25, show: 0.95, gold: 10, blitzMin: 15, grace: 5 };
+const ORD_FLOORS = [["eg", "EG"], ["og", "OG"], ["dg", "DG"], ["haus", "Ganzes Haus"], ["garten", "Garten"]];
+const ORD_ZONES = [
+  ["ozGBad", "eg", "Gästebad"], ["ozKuech", "eg", "Küche"], ["ozWohn", "eg", "Wohnzimmer"], ["ozEss", "eg", "Essbereich"], ["ozHWR", "eg", "Hauswirtschaftsraum"], ["ozFlur", "eg", "Flur"],
+  ["ozBad", "og", "Bad"], ["ozKind", "og", "Kinderzimmer"], ["ozSchl", "og", "Schlafzimmer"], ["ozFit", "og", "Fitnessraum"],
+  ["ozBuero", "dg", "Büro"], ["ozLager", "dg", "Lager"], ["ozKind2", "dg", "Kinderzimmer 2"],
+  ["ozTrep", "haus", "Treppen"], ["ozMuell", "haus", "Müll"], ["ozAll", "haus", "Fenster & Technik"],
+  ["ozRasen", "garten", "Rasen"], ["ozUnkr", "garten", "Beete & Unkraut"], ["ozGOrd", "garten", "Allgemeine Ordnung"]
+];
+const ORD_MONTHS = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
+/* [ID, Bereich, Name, alle … Tage, Wichtigkeit 1–3, Saison [von, bis] (Monate 1–12)] */
+const ORD_TASKS = [
+  ["orGBad1", "ozGBad", "WC und Waschbecken putzen", 7, 2], ["orGBad2", "ozGBad", "Spiegel und Armaturen", 14, 1], ["orGBad3", "ozGBad", "Handtücher wechseln", 7, 1],
+  ["orKue1", "ozKuech", "Küche klar Schiff (Flächen frei, Spüle leer)", 1, 3], ["orKue2", "ozKuech", "Herd und Fronten abwischen", 7, 2], ["orKue3", "ozKuech", "Kühlschrank auswischen", 30, 1], ["orKue4", "ozKuech", "Backofen und Mikrowelle reinigen", 30, 1],
+  ["orWoh1", "ozWohn", "Aufräumen, Flächen frei", 3, 2], ["orWoh2", "ozWohn", "Staub wischen", 14, 1], ["orWoh3", "ozWohn", "Sofa und Kissen absaugen", 30, 1],
+  ["orEss1", "ozEss", "Tisch frei und abwischen", 2, 2], ["orEss2", "ozEss", "Stühle abwischen", 30, 1],
+  ["orHwr1", "ozHWR", "Wäsche waschen und wegräumen", 3, 3], ["orHwr2", "ozHWR", "Regale ordnen", 30, 1],
+  ["orFlu1", "ozFlur", "Schuhe und Jacken wegräumen", 3, 2], ["orFlu2", "ozFlur", "Staub wischen und Spiegel", 14, 1],
+  ["orBad1", "ozBad", "WC, Waschbecken und Dusche putzen", 7, 3], ["orBad2", "ozBad", "Spiegel und Armaturen", 7, 1], ["orBad3", "ozBad", "Handtücher wechseln", 7, 1], ["orBad4", "ozBad", "Fugen und Abflüsse", 30, 1],
+  ["orKin1", "ozKind", "Aufräumen", 3, 2], ["orKin2", "ozKind", "Bett beziehen", 14, 1], ["orKin3", "ozKind", "Staub wischen", 14, 1],
+  ["orSch1", "ozSchl", "Aufräumen, Wäsche weg", 3, 2], ["orSch2", "ozSchl", "Bett beziehen", 14, 2], ["orSch3", "ozSchl", "Staub wischen", 14, 1],
+  ["orFit1", "ozFit", "Gewichte und Geräte zurückräumen", 7, 1], ["orFit2", "ozFit", "Geräte und Matten abwischen", 14, 1],
+  ["orBue1", "ozBuero", "Schreibtisch frei", 7, 2], ["orBue2", "ozBuero", "Papierkram ablegen", 14, 1], ["orBue3", "ozBuero", "Staub wischen", 14, 1],
+  ["orLag1", "ozLager", "Lager ordnen", 30, 2], ["orLag2", "ozLager", "Ausmisten", 180, 2],
+  ["orKi21", "ozKind2", "Aufräumen", 7, 1], ["orKi22", "ozKind2", "Staub wischen", 30, 1],
+  ["orTre1", "ozTrep", "Treppen saugen", 7, 2], ["orTre2", "ozTrep", "Treppen wischen", 14, 2], ["orTre3", "ozTrep", "Geländer abwischen", 30, 1],
+  ["orMue1", "ozMuell", "Mülleimer leeren", 2, 2], ["orMue2", "ozMuell", "Tonnen rausstellen", 14, 2], ["orMue3", "ozMuell", "Mülleimer auswaschen", 30, 1],
+  ["orAll1", "ozAll", "Fenster putzen", 90, 3], ["orAll2", "ozAll", "Saug- und Wischroboter warten", 7, 1],
+  ["orRas1", "ozRasen", "Rasen mähen", 10, 3, [3, 10]], ["orRas2", "ozRasen", "Rasenkanten schneiden", 30, 1, [4, 10]],
+  ["orUnk1", "ozUnkr", "Unkraut jäten", 14, 3, [3, 10]],
+  ["orGOr1", "ozGOrd", "Terrasse und Wege fegen", 14, 2], ["orGOr2", "ozGOrd", "Werkzeug und Gartenmöbel wegräumen", 14, 1, [3, 10]], ["orGOr3", "ozGOrd", "Laub rechen", 14, 2, [10, 11]]
+];
+const ordZone = zid => ORD_ZONES.find(z => z[0] === zid);
+const ordTasks = () => S ? Object.values(S.tasks).filter(t => t.ord && ordZone(t.ord.z)) : [];
+
+/* Einmalig (rulesV 35): Bereiche und Aufgaben anlegen. Gelöschte Standard-Aufgaben (S.ord.del) kommen nicht wieder. */
+function ensureOrd() {
+  S.ord = S.ord || { start: Date.now(), del: [] };
+  S.ord.del = S.ord.del || [];
+  if (!S.tags.ordnung) S.tags.ordnung = "Haus & Garten";
+  const L = S.nodes.stLebSum; if (L && !/Hauszustand/.test(L.desc || "")) L.desc = (L.desc ? L.desc + " " : "") + "Das Haus zählt nach Hauszustand (Haus & Garten): ab 90 % voll, darunter bis auf 25 %.";
+  ORD_TASKS.forEach(([id, z, name, d, w, m], k) => {
+    if (S.tasks[id] || S.ord.del.includes(id)) return;
+    S.tasks[id] = { id, order: 900 + k, name, tag: "ordnung", unit: "Mal", step: 1, limit: null, count: 0, prio: false, desc: "", links: [], synced: true, ord: Object.assign({ z, d, w }, m ? { m } : {}) };
+  });
+}
+
+/* ---------- Saison ---------- */
+function ordActive(o, now = Date.now()) {
+  if (!o || !o.m) return true;
+  const mo = new Date(now).getMonth() + 1, [a, b] = o.m;
+  return a <= b ? mo >= a && mo <= b : mo >= a || mo <= b;
+}
+function ordSeasonStart(o, now = Date.now()) {
+  if (!o || !o.m) return 0;
+  const d = new Date(now), [a, b] = o.m; let y = d.getFullYear();
+  if (a > b && d.getMonth() + 1 < a) y--;
+  return new Date(y, a - 1, 1).getTime();
+}
+const ordSeasonText = o => o && o.m ? `${ORD_MONTHS[o.m[0] - 1]}–${ORD_MONTHS[o.m[1] - 1]}` : "ganzjährig";
+
+/* ---------- Zuletzt erledigt (aus dem Verlauf, auch historisch und von anderen) ---------- */
+let ordCache = { ver: -1 };
+function ordLastMap() {
+  if (ordCache.ver === ver && ordCache.S === S) return ordCache.map;
+  const map = {};
+  for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && S.tasks[e.task]?.ord && e.t <= Date.now() + 60000 && !(map[e.task] >= e.t)) map[e.task] = e.t;
+  ordCache = { ver, S, map };
+  return map;
+}
+/* Letztes Erledigen vor time, ohne den Eintrag skip */
+function ordLastBefore(tid, time, skip) {
+  let last = null;
+  for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === tid && e.id !== skip && e.t <= time && !(last >= e.t)) last = e.t;
+  return last;
+}
+/* Tage seit dem letzten Erledigen (mit Startwert) und Rhythmus */
+function ordDays(t, now = Date.now(), last) {
+  const o = t.ord, I = Math.max(1, +o.d || 7);
+  if (last === undefined) last = ordLastMap()[t.id] ?? null;
+  const base = Math.max(S.ord?.start || now, ordSeasonStart(o, now)) - 0.5 * I * DAY;   // Start: so, als wäre die Hälfte des Rhythmus vorbei (90 %)
+  const L = last == null ? base : Math.max(last, base);
+  return { d: Math.max(0, (now - L) / DAY), I };
+}
+/* Zustand einer Aufgabe (0–1) oder null außerhalb der Saison */
+function ordCond(t, now = Date.now(), last) {
+  if (!t.ord || !ordActive(t.ord, now)) return null;
+  const { d, I } = ordDays(t, now, last);
+  return d <= I ? 1 - 0.2 * d / I : Math.max(0, 0.8 - 0.8 * (d - I) / Math.max(I, 3));
+}
+/* Zustand mehrerer Aufgaben (gewichtet), null wenn keine in Saison */
+function ordZ(list, now = Date.now()) {
+  let s = 0, w = 0;
+  for (const t of list) { const c = ordCond(t, now); if (c == null) continue; const wt = Math.max(0.1, +t.ord.w || 1); s += wt * c; w += wt; }
+  return w ? s / w : null;
+}
+const ordHouseZ = (now = Date.now()) => ordZ(ordTasks(), now);
+const ordFactorOf = Z => Z == null ? 1 : ORD.floor + (1 - ORD.floor) * Math.min(1, Z / ORD.full);
+function houseFactor(now = Date.now()) { if (!S || !S.ord) return 1; return ordFactorOf(ordHouseZ(now)); }
+const ordPct = v => v == null ? "–" : Math.round(v * 100) + " %";
+const ordColor = c => c == null ? "var(--muted)" : classColor(c >= 0.9 ? "B" : c >= 0.7 ? "C" : c >= 0.4 ? "D" : "E");
+function ordDue(t, now = Date.now()) {
+  const last = ordLastMap()[t.id] ?? null, I = Math.max(1, +t.ord.d || 7);
+  const lastTxt = last == null ? "noch nicht eingetragen" : dayStart(last) === dayStart(now) ? "heute erledigt" : `zuletzt vor ${Math.max(1, Math.round((dayStart(now) - dayStart(last)) / DAY))} ${Math.round((dayStart(now) - dayStart(last)) / DAY) === 1 ? "Tag" : "Tagen"}`;
+  if (!ordActive(t.ord, now)) return { txt: `Saison ${ordSeasonText(t.ord)}`, due: false, lastTxt };
+  const { d } = ordDays(t, now), left = Math.ceil(I - d - 1e-9);
+  return { txt: left > 0 ? `fällig in ${left} ${left === 1 ? "Tag" : "Tagen"}` : left === 0 ? "heute fällig" : `seit ${-left} ${left === -1 ? "Tag" : "Tagen"} fällig`, due: left <= 0, lastTxt };
+}
+const ordRhythm = o => +o.d === 1 ? "täglich" : `alle ${fmtAmt(+o.d)} Tage`;
+
+/* ---------- Gold, Truhen, Abzeichen ---------- */
+function ordGold(e) {
+  const t = S.tasks[e.task]; if (!t || !t.ord || e.by || e.his) return 0;
+  const before = ordCond(t, e.t, ordLastBefore(t.id, e.t, e.id)); if (before == null) return 0;
+  return Math.round(ORD.gold * Math.max(0.1, +t.ord.w || 1) * Math.max(0, 1 - before));
+}
+function ordChests(e) {
+  const t = S.tasks[e.task], out = []; if (!t || !t.ord || e.by || e.his || !S.ord) return out;
+  touch();
+  const Z = ordHouseZ(), wk = weekStart(e.t);
+  if (Z != null && Z >= ORD.show && S.ord.vz !== wk) { S.ord.vz = wk; e.vz = 1; out.push(addChest(e, 2, `Vorzeigehaus (${ordPct(Z)})`)); }
+  const b = S.ord.blitz;
+  if (b && !b.won && b.ids.includes(t.id) && e.t >= b.t && e.t <= b.t + (ORD.blitzMin + ORD.grace) * 60000 && !b.done.some(x => x[0] === t.id)) {
+    b.done.push([t.id, e.id]);
+    if (b.ids.every(id => b.done.some(x => x[0] === id))) { b.won = e.id; e.bz = 1; out.push(addChest(e, 1, "15-Minuten-Blitz")); }
+  }
+  return out;
+}
+/* Rückgängig: Vorzeigehaus und Blitz wieder freigeben */
+function ordUndo(e) {
+  if (!S.ord) return;
+  if (e.vz && S.ord.vz === weekStart(e.t)) delete S.ord.vz;
+  const b = S.ord.blitz; if (b) { b.done = b.done.filter(x => x[1] !== e.id); if (b.won === e.id) b.won = false; }
+}
+let ordStatCache = { ver: -1 };
+function ordStats() {
+  if (ordStatCache.ver === ver && ordStatCache.S === S) return ordStatCache;
+  const st = { ver, S, n: 0, vz: 0 };
+  for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && !e.his && !e.by && S.tasks[e.task]?.ord) { st.n++; if (e.vz) st.vz++; }
+  return ordStatCache = st;
+}
+BADGES.push(
+  { id: "or10", icon: "⌂", name: "Hausmeister", desc: "10 Ordnungs-Aufgaben", tier: 1, val: () => ordStats().n, goal: 10 },
+  { id: "or100", icon: "⌂", name: "Hausherr", desc: "100 Ordnungs-Aufgaben", tier: 2, val: () => ordStats().n, goal: 100 },
+  { id: "or500", icon: "⌂", name: "Schlossherr", desc: "500 Ordnungs-Aufgaben", tier: 3, val: () => ordStats().n, goal: 500 },
+  { id: "vz1", icon: "✧", name: "Vorzeigehaus", desc: "Hauszustand 95 % erreicht", tier: 1, val: () => ordStats().vz, goal: 1 },
+  { id: "vz10", icon: "✧", name: "Immer vorzeigbar", desc: "10 Wochen Vorzeigehaus", tier: 2, val: () => ordStats().vz, goal: 10 },
+  { id: "vz52", icon: "✧", name: "Musterhaus", desc: "52 Wochen Vorzeigehaus", tier: 3, val: () => ordStats().vz, goal: 52 }
+);
+
+/* ---------- Eintragen ---------- */
+/* Von jemand anderem erledigt: Zustand voll, keine XP, kein Gold, zählt nicht für die Serie */
+function logOrdOther(tid, time = Date.now()) {
+  const t = S.tasks[tid]; if (!t || !t.ord) return null;
+  const e = { id: uid(), t: time, k: "task", task: tid, name: t.name, unit: t.unit, a: 1, x: [], q: [], his: true, by: "andere", xl: 0 };
+  t.count = (t.count || 0) + 1;
+  const mk = monthKey(time); (LOGS[mk] = LOGS[mk] || []).push(e);
+  saveState(); saveLog(mk);
+  return e;
+}
+/* Vorschau im Eintragen-Blatt */
+function ordPreview(t, tv) {
+  if (!t || !t.ord) return "";
+  const time = tv ? Math.min(new Date(tv).getTime(), Date.now()) : Date.now(), z = ordZone(t.ord.z);
+  const c0 = ordCond(t), Z0 = ordHouseZ(), F0 = ordFactorOf(Z0), mk = monthKey(time), e = { id: "preview", t: time, k: "task", task: t.id, a: 1 };
+  (LOGS[mk] = LOGS[mk] || []).push(e); touch();
+  let c1, Z1, g = 0;
+  try { c1 = ordCond(t); Z1 = ordHouseZ(); g = ordGold(e); } finally { LOGS[mk].splice(LOGS[mk].indexOf(e), 1); if (!LOGS[mk].length) delete LOGS[mk]; touch(); }
+  return `<div><b>${esc(z ? z[2] : "Haus")}</b><span>${esc(ordRhythm(t.ord))}</span></div>
+    <div><span>Zustand der Aufgabe</span><span class="num">${ordPct(c0)} → <b>${ordPct(c1)}</b></span></div>
+    <div><span>Hauszustand</span><span class="num">${ordPct(Z0)} → <b>${ordPct(Z1)}</b></span></div>
+    <div class="muted"><span>Haus zählt im Lebensstandard</span><span class="num">${ordPct(F0)} → ${ordPct(ordFactorOf(Z1))}</span></div>
+    ${goldCfg().on ? `<div class="muted"><span>Gold</span><span class="num">≈ ${goldTxt(1 + g, true)}</span></div>` : ""}`;
+}
+
+/* ---------- 15-Minuten-Blitz ---------- */
+function ordBlitzPick(now = Date.now()) {
+  return ordTasks().map(t => ({ t, c: ordCond(t, now) })).filter(x => x.c != null)
+    .sort((a, b) => (+b.t.ord.w || 1) * (1 - b.c) - (+a.t.ord.w || 1) * (1 - a.c) || a.c - b.c).slice(0, 3).map(x => x.t.id);
+}
+function ordBlitzState(now = Date.now()) {
+  const b = S.ord && S.ord.blitz; if (!b) return null;
+  const end = b.t + ORD.blitzMin * 60000;
+  if (b.won) return now - b.t < 3 * 3600e3 ? Object.assign({ phase: "won", end }, b) : null;
+  if (now <= end + ORD.grace * 60000) return Object.assign({ phase: now <= end ? "run" : "grace", end }, b);
+  return now - b.t < 3 * 3600e3 ? Object.assign({ phase: "over", end }, b) : null;
+}
+const mmss = ms => { const s = Math.max(0, Math.round(ms / 1000)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
+function ordRow(t, extra) {
+  const c = ordCond(t), du = ordDue(t), z = ordZone(t.ord.z), done = extra && extra.done;
+  const btns = done ? `<span class="small" style="color:${ordColor(1)};flex:none">✓ erledigt</span>`
+    : `<button class="btn" style="width:auto;padding:8px 12px;font-size:14px;flex:none" data-act="ordq" data-id="${esc(t.id)}" aria-label="${esc(t.name)} erledigt">✓</button><button class="btn" style="width:auto;padding:8px 10px;font-size:13px;flex:none" data-act="ordother" data-id="${esc(t.id)}" aria-label="${esc(t.name)} von jemand anderem erledigt">Andere</button>`;
+  const sub = `${extra && extra.zone && z ? esc(z[2]) + " · " : ""}${esc(du.txt)} · ${esc(ordRhythm(t.ord))}<br>${esc(du.lastTxt)}`;
+  return `<div style="display:grid;gap:6px"><div style="display:flex;align-items:center;gap:8px"><button class="main" style="flex:1;min-width:0;background:none;border:0;padding:0;text-align:left;color:inherit" data-act="ordedit" data-id="${esc(t.id)}"><div style="font-weight:600;overflow-wrap:anywhere">${esc(t.name)} <span class="num" style="color:${ordColor(c)}">${ordPct(c)}</span></div><div class="small muted num">${sub}</div></button>${btns}</div>${c == null ? "" : bar(c, "thin")}</div>`;
+}
+function ordBlitzHtml() {
+  const b = ordBlitzState(), now = Date.now();
+  if (!b) return `<div style="display:flex;gap:10px;align-items:center"><div class="small muted" style="flex:1">15-Minuten-Blitz: die 3 Aufgaben, die gerade am meisten bringen. Alle 3 in 15 Minuten = Truhe.</div><button class="btn primary" style="width:auto;flex:none;padding:9px 14px" data-act="ordblitz">Blitz starten</button></div>`;
+  const rows = b.ids.map(id => S.tasks[id]).filter(Boolean).map(t => ordRow(t, { zone: true, done: b.done.some(x => x[0] === t.id) })).join("");
+  const n = b.done.length;
+  const head = b.phase === "won" ? `<b style="color:${ordColor(1)}">⚡ Blitz geschafft! Truhe gefunden.</b>`
+    : b.phase === "over" ? `<b>Zeit um · ${n} / ${b.ids.length} geschafft</b>`
+    : `<b>⚡ Blitz läuft · noch <span class="num" id="blitz-t" data-end="${b.end}">${mmss(b.end - now)}</span></b>${b.phase === "grace" ? ` <span class="small muted">(5 Minuten Nachspielzeit)</span>` : ""}`;
+  return `<div style="display:grid;gap:10px;border:1px solid var(--line);border-radius:12px;padding:10px 12px"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap"><div>${head}</div>${b.phase === "won" || b.phase === "over" ? `<button class="link" data-act="ordblitz">Neuer Blitz</button>` : `<span class="small muted num">${n} / ${b.ids.length}</span>`}</div>${b.phase === "won" ? "" : rows}</div>`;
+}
+setInterval(() => { const el = document.getElementById("blitz-t"); if (!el) return; const left = +el.dataset.end - Date.now(); if (left > -ORD.grace * 60000) el.textContent = mmss(left); else render(); }, 1000);
+
+/* ---------- Ansichten ---------- */
+function ordSummaryHtml() {
+  const Z = ordHouseZ(), F = ordFactorOf(Z), f = finCfg(), hv = +f.hauswert || 0;
+  return `<div style="display:flex;align-items:baseline;gap:12px"><div class="bignum num" style="font-size:52px;color:${ordColor(Z)}">${ordPct(Z).replace(" %", "")}<small>%</small></div><div class="small muted" style="flex:1">Hauszustand · das Haus zählt mit <b style="color:${ordColor(F >= 1 ? 1 : Z)}">${ordPct(F)}</b> seines Werts im Lebensstandard (${fmt(hv * F)} € von ${fmt(hv)} €)</div></div>
+    ${bar(Z ?? 0)}`;
+}
+/* Karte in „Erledigen“ */
+function ordTaskCard() {
+  if (!S.ord || !ordTasks().length) return "";
+  const now = Date.now(), b = ordBlitzState(now);
+  const due = ordTasks().map(t => ({ t, c: ordCond(t, now) })).filter(x => x.c != null && ordDue(x.t, now).due && !(b && b.ids.includes(x.t.id)))
+    .sort((x, y) => (+y.t.ord.w || 1) * (1 - y.c) - (+x.t.ord.w || 1) * (1 - x.c)).slice(0, 3);
+  return `<section class="sheetcard" style="gap:14px"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><h3 style="margin:0">Haus & Garten</h3><button class="link small" data-act="ordopen">Hausplan öffnen</button></div>
+    ${ordSummaryHtml()}${ordBlitzHtml()}
+    ${due.length ? `<div class="eyebrow">Am dringendsten</div>${due.map(x => ordRow(x.t, { zone: true })).join("")}` : `<div class="small muted">Nichts fällig. Das Haus ist in Schuss.</div>`}</section>`;
+}
+/* Kleiner Kasten auf der Status- und Lebensstandard-Seite */
+function ordStatusBox() {
+  if (!S.ord) return "";
+  const Z = ordHouseZ(), F = ordFactorOf(Z);
+  return `<button class="sheetcard" style="gap:6px;text-align:left;color:inherit;width:100%" data-act="ordopen"><div style="display:flex;justify-content:space-between;gap:10px"><b>Haus & Garten</b><span class="small muted">Hausplan ›</span></div><div class="small muted num">Hauszustand <b style="color:${ordColor(Z)}">${ordPct(Z)}</b> · Haus zählt <b>${ordPct(F)}</b> im Lebensstandard</div></button>`;
+}
+function viewHouse() {
+  const now = Date.now(), fl = ORD_FLOORS.some(f => f[0] === UI.ordFloor) ? UI.ordFloor : "eg";
+  let h = topbar(`<button class="iconbtn" data-act="ordback" aria-label="Zurück">${ICON.back}</button>`);
+  h += `<div class="sheetcard" style="gap:12px"><div class="eyebrow">Status · Lebensstandard</div><h2 style="margin:0">Haus & Garten</h2>${ordSummaryHtml()}
+    <div class="small muted">Ab ${ordPct(ORD.full)} Hauszustand zählt das Haus voll, darunter sinkt es bis auf ${ordPct(ORD.floor)}. Jede Aufgabe hat ihren Rhythmus: bis zur Fälligkeit verliert sie nur wenig, danach schnell. Ab ${ordPct(ORD.show)} ist es ein Vorzeigehaus (seltene Truhe, einmal pro Woche).</div>
+    ${ordBlitzHtml()}</div>`;
+  h += `<div class="chiprow" role="group" aria-label="Etage" style="margin-top:14px">${ORD_FLOORS.map(([id, name]) => { const z = ordZ(ordTasks().filter(t => ordZone(t.ord.z)[1] === id), now); return `<button data-act="ordfloor" data-id="${id}" aria-pressed="${id === fl}">${esc(name)} <span class="num" style="color:${ordColor(z)}">${z == null ? "–" : Math.round(z * 100)}</span></button>`; }).join("")}</div>`;
+  h += `<div class="ordgrid">${ORD_ZONES.filter(z => z[1] === fl).map(([zid, , name]) => {
+      const ts = ordTasks().filter(t => t.ord.z === zid), z = ordZ(ts, now), due = ts.filter(t => ordDue(t, now).due).length;
+      const sub = !ts.length ? "keine Aufgaben" : z == null ? "Winterpause" : due ? `${due} fällig` : "alles erledigt";
+      return `<button class="ordtile" style="--oc:${ordColor(z)}" data-act="ordzone" data-id="${zid}"><span style="font-weight:700;overflow-wrap:anywhere">${esc(name)}</span><b class="num">${z == null ? "–" : Math.round(z * 100) + " %"}</b>${bar(z ?? 0, "thin")}<span class="small muted">${sub}</span></button>`; }).join("")}</div>`;
+  return h;
+}
+function openOrdZone(zid) {
+  const z = ordZone(zid); if (!z) return;
+  const ts = ordTasks().filter(t => t.ord.z === zid).sort((a, b) => (ordCond(a) ?? 2) - (ordCond(b) ?? 2) || a.name.localeCompare(b.name)), Z = ordZ(ts);
+  const y = document.querySelector(".sheet")?.scrollTop;
+  openSheet(`${sheetHead(z[2], (ORD_FLOORS.find(f => f[0] === z[1]) || [, ""])[1] + " · Zustand " + ordPct(Z))}
+    <div style="display:grid;gap:14px">${ts.length ? ts.map(t => ordRow(t)).join("") : `<div class="empty">Noch keine Aufgaben in diesem Bereich.</div>`}
+    <button class="btn" data-act="ordnew" data-id="${esc(zid)}">+ Aufgabe</button>
+    <div class="small muted">✓ = du hast es erledigt (XP und Gold). „Andere“ = jemand anderes hat es erledigt: der Zustand wird wieder voll, ohne XP und Gold. Aufgabe antippen zum Ändern.</div></div>`, { kind: "ordzone", id: zid });
+  if (y) { const s = document.querySelector(".sheet"); if (s) s.scrollTop = y; }
+}
+function openOrdTask(tid, zid) {
+  const t = tid ? S.tasks[tid] : null, o = t ? t.ord : { z: zid, d: 7, w: 2 };
+  const mo = (id, v) => `<select class="input" id="${id}">${ORD_MONTHS.map((m, k) => `<option value="${k + 1}"${k + 1 === v ? " selected" : ""}>${m}</option>`).join("")}</select>`;
+  openSheet(`${sheetHead(t ? t.name : "Neue Aufgabe", "Haus & Garten")}
+    <form data-form="ordtask" style="display:grid;gap:14px">
+      <div class="field"><label for="ot-name">Name</label><input class="input" id="ot-name" value="${esc(t ? t.name : "")}" required></div>
+      <div class="field"><label for="ot-zone">Bereich</label><select class="input" id="ot-zone">${ORD_FLOORS.map(([f, fn]) => `<optgroup label="${esc(fn)}">${ORD_ZONES.filter(z => z[1] === f).map(z => `<option value="${z[0]}"${z[0] === o.z ? " selected" : ""}>${esc(z[2])}</option>`).join("")}</optgroup>`).join("")}</select></div>
+      <div class="field"><label for="ot-days">Rhythmus: alle … Tage</label><input class="input num" id="ot-days" inputmode="decimal" value="${esc(fmtAmt(o.d))}"></div>
+      <div class="field"><span class="lbl">Wichtigkeit</span><div class="chiprow" role="group">${[[1, "Wenig"], [2, "Normal"], [3, "Hoch"]].map(([v, l]) => `<button type="button" data-act="ordw" data-v="${v}" aria-pressed="${v === (+o.w || 1)}">${l}</button>`).join("")}</div><input type="hidden" id="ot-w" value="${+o.w || 1}"></div>
+      <label class="switch"><span><b>Nur in einer Saison</b><br><span class="small muted">Außerhalb der Saison zählt die Aufgabe nicht (z. B. Rasen im Winter).</span></span><input type="checkbox" id="ot-season" ${o.m ? "checked" : ""}></label>
+      <div class="grid2"><div class="field"><label for="ot-from">Von</label>${mo("ot-from", o.m ? o.m[0] : 3)}</div><div class="field"><label for="ot-to">Bis</label>${mo("ot-to", o.m ? o.m[1] : 10)}</div></div>
+      <div class="btnrow"><button class="btn primary" type="submit" style="flex:1">Speichern</button>${t ? `<button class="btn" type="button" data-act="orddel" data-id="${esc(tid)}">Löschen</button>` : ""}</div>
+    </form>`, { kind: "ordtask", id: tid, zone: o.z });
+}
+function saveOrdTask() {
+  const ctx = sheetCtx, name = $("#ot-name").value.trim(), d = parseNum($("#ot-days").value), w = +$("#ot-w").value || 1, z = $("#ot-zone").value;
+  if (!name) { toast("Bitte gib einen Namen ein."); return; }
+  if (!(d > 0)) { toast("Bitte gib einen Rhythmus in Tagen ein."); return; }
+  const o = { z, d, w }; if ($("#ot-season").checked) o.m = [+$("#ot-from").value, +$("#ot-to").value];
+  if (ctx.id && S.tasks[ctx.id]) Object.assign(S.tasks[ctx.id], { name, ord: o });
+  else { const id = "or" + uid(); S.tasks[id] = { id, order: Object.keys(S.tasks).length, name, tag: "ordnung", unit: "Mal", step: 1, limit: null, count: 0, prio: false, desc: "", links: [], synced: true, ord: o }; }
+  saveState(); render(); openOrdZone(z); toast("Gespeichert");
+}
+
+/* ---------- Ereignisse ---------- */
+document.addEventListener("click", ev => {
+  const b = ev.target.closest("[data-act]"); if (!b || !S) return;
+  const a = b.dataset.act, id = b.dataset.id;
+  if (a === "tab") { UI.ordOpen = false; return; }   // Tab-Wechsel schließt den Hausplan (07_app rendert danach)
+  if (!a.startsWith("ord")) return;
+  const zoneOpen = sheetCtx && sheetCtx.kind === "ordzone" ? sheetCtx.id : null;
+  switch (a) {
+    case "ordopen": closeSheet(); UI.tab = "tasks"; UI.ordOpen = true; render(); window.scrollTo(0, 0); break;
+    case "ordback": UI.ordOpen = false; render(); window.scrollTo(0, 0); break;
+    case "ordfloor": UI.ordFloor = id; render(); break;
+    case "ordzone": openOrdZone(id); break;
+    case "ordq": { if (!S.tasks[id]) break; const res = logTask(id, 1); afterLog(res); if (zoneOpen) openOrdZone(zoneOpen); break; }
+    case "ordother": { const e = logOrdOther(id); if (!e) break; render(); if (zoneOpen) openOrdZone(zoneOpen); toast(`${esc(e.name)} · von anderen erledigt<br><span class="small">Zustand wieder voll, ohne XP und Gold.</span>`, e.id); break; }
+    case "ordedit": openOrdTask(id); break;
+    case "ordnew": openOrdTask(null, id); break;
+    case "ordw": { $("#ot-w").value = b.dataset.v; b.parentElement.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); break; }
+    case "orddel": { if (!armed(b, "Wirklich löschen?")) return; const z = S.tasks[id]?.ord?.z; if (ORD_TASKS.some(x => x[0] === id)) S.ord.del.push(id); deleteTask(id); saveState(); render(); if (z) openOrdZone(z); else closeSheet(); toast("Aufgabe gelöscht"); break; }
+    case "ordblitz": { const ids = ordBlitzPick(); if (!ids.length) { toast("Gerade ist nichts zu tun."); break; } S.ord.blitz = { t: Date.now(), ids, done: [], won: false }; saveState(); render(); toast("⚡ Blitz gestartet: 15 Minuten, 3 Aufgaben."); break; }
+  }
+});
+document.addEventListener("submit", ev => { const f = ev.target.closest('form[data-form="ordtask"]'); if (!f) return; ev.preventDefault(); saveOrdTask(); });
+
 /* ========== Ansichten ========== */
 const UI = { sort: "group", profileOpen: false, tab: "held", stack: [], q: "", cat: "prio", showDone: false, logLimit: 60 };
 const ICON = {
@@ -2544,7 +2861,7 @@ function render() {
   if (hn) setTimeout(() => { const l = hn[hn.length - 1]; toast(`Gesundheit, Zyklus ${l.k}: ` + l.row.map(r => `${S.nodes[r[0]]?.name} ${r[2] >= r[1] ? "+" : "−"}${fmt1(Math.abs(r[2] - r[1]))}`).join(" · ")); }, 300);
   let html = "";
   if (UI.tab === "held") html = UI.stack.length && S.nodes[UI.stack[UI.stack.length - 1]] ? viewNode(UI.stack[UI.stack.length - 1]) : (UI.stack = [], viewHome());
-  else if (UI.tab === "tasks") html = viewTasks();
+  else if (UI.tab === "tasks") html = UI.ordOpen ? viewHouse() : viewTasks();
   else if (UI.tab === "goals") { UI.tab = "tasks"; html = viewTasks(); }   // Ziele-Tab entfernt (1.40)
   else if (UI.tab === "loot") html = viewLoot();
   else html = viewLog();
@@ -2714,6 +3031,7 @@ function viewNode(id) {
   if (n.week) h += `<div><div class="small muted num">Wochenziel: ${fmt(i.week)} / ${fmt(n.week)} XP${i.group ? " (gewichtet)" : ""}</div>${bar(i.week / n.week, "thin xp")}</div>`;
   if (n.desc) h += `<div class="desc">${esc(n.desc)}</div>`;
   h += `</div>`;
+  if (id === "fdd59cf2" || id === "stLebSum") h += ordStatusBox();   // Haus & Garten (1.76)
 
   if (i.group) {
     const kids = m.kids[via] || [], tw = kids.reduce((s, c) => s + effW(c), 0);
@@ -2856,7 +3174,7 @@ function viewLog() {
     if (e.k === "bonus") { h += `<div class="entry bonus"><div class="main"><div style="font-weight:700;overflow-wrap:anywhere">${e.kind === "perfect" ? "🔥 Perfekter Tag" : "Tagesziel: " + esc(e.name)}</div><div class="small muted">Bonus +${fmt1(e.pct)} % · <span class="xpchip">+${fmt(xp)} XP</span>${extra}</div></div><time class="num">${fmtTime(e.t)}</time><span class="small muted" style="width:86px;text-align:center">automatisch</span></div>`; continue; }
     if (e.k === "buy") { h += `<div class="entry buy"><div class="main"><div style="font-weight:700;overflow-wrap:anywhere">♥ ${esc(e.name)}</div><div class="small muted">Belohnung · ${e.v ? "Gutschein eingelöst" : goldTxt(e.g)}</div></div><time class="num">${fmtTime(e.t)}</time><button class="btn" style="padding:7px 10px;font-size:13px" data-act="undo" data-id="${esc(e.id)}">Rückgängig</button></div>`; continue; }
     const what = e.k === "wert" ? `Messwert: ${fmtAmt(e.from)} → <b>${fmtAmt(e.to)}</b> ${esc(e.unit || "")}${xp ? ` · <span class="xpchip">${xp > 0 ? "+" : "−"}${fmt(Math.abs(xp))} XP</span>` : ""}` : `${fmtAmt(e.a)} ${esc(e.unit || "")}${xp ? ` · <span class="xpchip">${xp > 0 ? "+" : "−"}${fmt(Math.abs(xp))} XP</span>` : ""}${e.r ? " " + luckTag(e) : ""}${extra}`;
-    h += `<div class="entry"><div class="main"><div style="font-weight:700;overflow-wrap:anywhere">${esc(e.name)}</div><div class="small muted">${what}${e.his ? ' · <span class="tag">Historisch</span>' : ""}</div></div><time class="num">${fmtTime(e.t)}</time><div style="display:grid;gap:6px"><button class="btn" style="padding:7px 10px;font-size:13px" data-act="editentry" data-id="${esc(e.id)}">Ändern</button><button class="btn" style="padding:7px 10px;font-size:13px" data-act="undo" data-id="${esc(e.id)}">Rückgängig</button></div></div>`;
+    h += `<div class="entry"><div class="main"><div style="font-weight:700;overflow-wrap:anywhere">${esc(e.name)}</div><div class="small muted">${what}${e.by ? ' · <span class="tag">von anderen erledigt</span>' : e.his ? ' · <span class="tag">Historisch</span>' : ""}</div></div><time class="num">${fmtTime(e.t)}</time><div style="display:grid;gap:6px"><button class="btn" style="padding:7px 10px;font-size:13px" data-act="editentry" data-id="${esc(e.id)}">Ändern</button><button class="btn" style="padding:7px 10px;font-size:13px" data-act="undo" data-id="${esc(e.id)}">Rückgängig</button></div></div>`;
   }
   if (all.length > UI.logLimit) h += `<button class="btn block" style="margin-top:12px" data-act="more">Ältere anzeigen</button>`;
   return h + `</section>`;
@@ -2930,6 +3248,7 @@ function updateLogPreview() {
   const total = rows.reduce((s, r) => s + r[1], 0);
   const lc = luckCfg(), gc = goldCfg();
   const extra = (lc && total ? `<div class="muted"><span>Zufall ${luckRangeText(lc)}</span><span>im Schnitt wie angezeigt</span></div>` : "") + (gc.on ? `<div class="muted"><span>Gold</span><span class="num">≈ ${goldTxt(1 + total / 1000 * gc.rate, true)}</span></div>` : "");
+  if (t.ord) { el.innerHTML = ordPreview(t, $("#log-time")?.value); return; }   // Haus & Garten (1.76)
   const hp = healthPreview(t, a, $("#log-time")?.value);   // Gesundheit (ab 1.45)
   if (hp && !rows.length && !qs.length) { el.innerHTML = hp; return; }
   el.innerHTML = (rows.length || qs.length ? `<div><b>Belohnung</b><b class="xpchip num">+${fmt(total)} XP</b></div>${rows.slice(0, 8).map(r => `<div><span>${esc(r[0])}</span><span class="num">+${fmt(r[1])}</span></div>`).join("")}${rows.length > 8 ? `<div class="muted">und ${rows.length - 8} weitere Skills</div>` : ""}${qs.map(q => `<div><span>Quest: ${esc(q)}</span><span class="num">+${fmtAmt(a)}</span></div>`).join("")}`

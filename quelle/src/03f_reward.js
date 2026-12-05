@@ -60,7 +60,7 @@ const noGold = tid => ["ghClean1", "ghKoffe1"].some(id => (S.nodes[id]?.src || [
 function rewardTask(e, before) {
   const g = goldCfg(); if (!g.on) return null;
   const ng = noGold(e.task);   // ab 1.70: Süßes, Junk Food, Alkohol, Koffein: keine Zufallsfunde; ab 1.71 kosten sie Gold im Verhältnis der verlorenen XP (1 Gold je 1000 XP, wie beim Verdienen)
-  e.g = ng ? (-sround(Math.max(0, -xpOf(e)) / 1000 * g.rate) || 0) : 1 + sround(Math.max(0, sumX(e.x)) / 1000 * g.rate) + healthGold(e);   // ab 1.33: Gesundheit gibt Gold je Tagesziel
+  e.g = ng ? (-sround(Math.max(0, -xpOf(e)) / 1000 * g.rate) || 0) : 1 + sround(Math.max(0, sumX(e.x)) / 1000 * g.rate) + healthGold(e) + ordGold(e);   // ab 1.33: Gesundheit gibt Gold je Tagesziel
   touch();   // Level-Cache verwerfen: die XP dieses Eintrags sind schon verbucht
   const out = { g: e.g, chests: [] }, m = model(), rec = [];
   let tier = 0, top = null;
@@ -82,7 +82,8 @@ function rewardTask(e, before) {
     e.rec = rec;
     if (g.chests) out.chests.push(addChest(e, tier, `Rekord: ${top[0] === "__char" ? S.character.name : S.nodes[top[0]].name} Level ${top[1]}`));
   }
-  const pc = checkPerfect(e); if (pc) out.chests.push(pc);   // perfekter Tag aus den Gesundheits-Tageszielen (1.41)
+  const pc = checkPerfect(e); if (pc) out.chests.push(pc);
+  if (g.chests) out.chests.push(...ordChests(e));   // Ordnung (1.76): Vorzeigehaus, 15-Minuten-Blitz   // perfekter Tag aus den Gesundheits-Tageszielen (1.41)
   if (g.chests && !ng && good && rng() < g.drop / 100) out.chests.push(addChest(e, dropTier(), "Zufälliger Fund"));
   return out;
 }

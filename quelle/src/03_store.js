@@ -147,6 +147,7 @@ function migrate() {
   if ((S.rulesV || 0) < 33) { if (S.hprog) for (const T of HEALTH) { const st = S.hprog.t[T.id] = S.hprog.t[T.id] || { hist: [] }, b = HP_BASE[T.id] ?? HPROG.start; st.L = b; st.c0 = b; st.floor = Math.min(HPROG.start, b); }
     S.rulesV = 33; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }   // 1.73: eigene Ausgangswerte je Talent
   if ((S.rulesV || 0) < 34) { if (S.settings.gold && +S.settings.gold.drop === 6) S.settings.gold.drop = 2; S.rulesV = 34; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }   // 1.74: weniger Zufallsfunde
+  if ((S.rulesV || 0) < 35) { ensureOrd(); S.rulesV = 35; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }   // 1.76: Ordnung (Haus & Garten)
   if (S.pillarsV !== 1) {
     S.pillarsV = 1; touch();
     if (S.best) { const L = Math.floor(model().level); if (L > (S.best.__char ?? -1)) S.best.__char = L; }
@@ -278,6 +279,7 @@ function undoEntry(id) {
       const n = S.nodes[e.node];
       if (n) { n.cur = e.from; if (n.hist && n.hist.length && n.hist[n.hist.length - 1][0] === e.t) n.hist.pop(); }
     } else if (e.k === "bonus") revertXp(e);
+    if (e.k === "task") ordUndo(e);   // Ordnung (1.76)
     if (e.rec) undoRecords(e);   // Rekord-Level wieder freigeben, damit ein korrigierter Eintrag die Truhe erneut bringt
     LOGS[mk].splice(i, 1);
     if (e.k === "task") { const tn = [...(e.tx || []).map(p => p[0]), ...(S.tasks[e.task]?.links || []).filter(l => l.sf > 0).map(l => l.node)]; if (tn.length) resyncTrain(tn, [e.t]); }

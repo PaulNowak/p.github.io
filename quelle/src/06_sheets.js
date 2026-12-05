@@ -55,6 +55,7 @@ function updateLogPreview() {
   const total = rows.reduce((s, r) => s + r[1], 0);
   const lc = luckCfg(), gc = goldCfg();
   const extra = (lc && total ? `<div class="muted"><span>Zufall ${luckRangeText(lc)}</span><span>im Schnitt wie angezeigt</span></div>` : "") + (gc.on ? `<div class="muted"><span>Gold</span><span class="num">≈ ${goldTxt(1 + total / 1000 * gc.rate, true)}</span></div>` : "");
+  if (t.ord) { el.innerHTML = ordPreview(t, $("#log-time")?.value); return; }   // Haus & Garten (1.76)
   const hp = healthPreview(t, a, $("#log-time")?.value);   // Gesundheit (ab 1.45)
   if (hp && !rows.length && !qs.length) { el.innerHTML = hp; return; }
   el.innerHTML = (rows.length || qs.length ? `<div><b>Belohnung</b><b class="xpchip num">+${fmt(total)} XP</b></div>${rows.slice(0, 8).map(r => `<div><span>${esc(r[0])}</span><span class="num">+${fmt(r[1])}</span></div>`).join("")}${rows.length > 8 ? `<div class="muted">und ${rows.length - 8} weitere Skills</div>` : ""}${qs.map(q => `<div><span>Quest: ${esc(q)}</span><span class="num">+${fmtAmt(a)}</span></div>`).join("")}`

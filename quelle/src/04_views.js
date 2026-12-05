@@ -26,7 +26,7 @@ function render() {
   if (hn) setTimeout(() => { const l = hn[hn.length - 1]; toast(`Gesundheit, Zyklus ${l.k}: ` + l.row.map(r => `${S.nodes[r[0]]?.name} ${r[2] >= r[1] ? "+" : "−"}${fmt1(Math.abs(r[2] - r[1]))}`).join(" · ")); }, 300);
   let html = "";
   if (UI.tab === "held") html = UI.stack.length && S.nodes[UI.stack[UI.stack.length - 1]] ? viewNode(UI.stack[UI.stack.length - 1]) : (UI.stack = [], viewHome());
-  else if (UI.tab === "tasks") html = viewTasks();
+  else if (UI.tab === "tasks") html = UI.ordOpen ? viewHouse() : viewTasks();
   else if (UI.tab === "goals") { UI.tab = "tasks"; html = viewTasks(); }   // Ziele-Tab entfernt (1.40)
   else if (UI.tab === "loot") html = viewLoot();
   else html = viewLog();
@@ -196,6 +196,7 @@ function viewNode(id) {
   if (n.week) h += `<div><div class="small muted num">Wochenziel: ${fmt(i.week)} / ${fmt(n.week)} XP${i.group ? " (gewichtet)" : ""}</div>${bar(i.week / n.week, "thin xp")}</div>`;
   if (n.desc) h += `<div class="desc">${esc(n.desc)}</div>`;
   h += `</div>`;
+  if (id === "fdd59cf2" || id === "stLebSum") h += ordStatusBox();   // Haus & Garten (1.76)
 
   if (i.group) {
     const kids = m.kids[via] || [], tw = kids.reduce((s, c) => s + effW(c), 0);
