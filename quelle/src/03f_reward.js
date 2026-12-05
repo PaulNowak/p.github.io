@@ -26,7 +26,7 @@ const fmtMult = m => "×" + nf2.format(m);
 const luckRangeText = c => `${fmtMult(c.rolls[0][1])} bis ${fmtMult(Math.max(...c.rolls.map(r => r[1])))}`;
 const luckTag = e => e.r === "krit" ? `<span class="tag luck krit">⚡ Kritisch ${fmtMult(e.m)}</span>` : e.r === "gut" ? `<span class="tag luck">✦ Glück ${fmtMult(e.m)}</span>` : "";
 
-const GOLD_DEFAULTS = { on: true, rate: 1, chests: true, drop: 6 };
+const GOLD_DEFAULTS = { on: true, rate: 1, chests: true, drop: 2 };   // ab 1.74: Zufallsfund 2 % statt 6 %
 const goldCfg = () => Object.assign({}, GOLD_DEFAULTS, (S && S.settings.gold) || {});
 const sround = v => { const f = Math.floor(v); return f + (rng() < v - f ? 1 : 0); };   // zufällig runden, im Mittel exakt
 const coin = '<i class="coin" aria-hidden="true"></i>';
@@ -63,7 +63,11 @@ function rewardTask(e, before) {
   touch();   // Level-Cache verwerfen: die XP dieses Eintrags sind schon verbucht
   const out = { g: e.g, chests: [] }, m = model(), rec = [];
   let tier = 0, top = null;
+  /* ab 1.74: Rekord-Truhen nur für echte Fortschritte – Charakter, Attribute und Gesundheits-Talente, und nur bei positiven XP.
+     Messwerte schwanken täglich und geben keine Truhe mehr. */
+  const good = xpOf(e) > 0;
   for (const id in before) {
+    if (!good || !(id === "__char" || m.info[id]?.depth === 0 || isHealthTalent(id))) continue;
     const lv = id === "__char" ? m.level : m.info[id]?.level; if (lv == null) continue;
     const prev = S.best[id] ?? Math.floor(before[id]), now = Math.floor(lv);
     if (S.best[id] == null) S.best[id] = prev;
@@ -78,7 +82,7 @@ function rewardTask(e, before) {
     if (g.chests) out.chests.push(addChest(e, tier, `Rekord: ${top[0] === "__char" ? S.character.name : S.nodes[top[0]].name} Level ${top[1]}`));
   }
   const pc = checkPerfect(e); if (pc) out.chests.push(pc);   // perfekter Tag aus den Gesundheits-Tageszielen (1.41)
-  if (g.chests && !ng && rng() < g.drop / 100) out.chests.push(addChest(e, dropTier(), "Zufälliger Fund"));
+  if (g.chests && !ng && good && rng() < g.drop / 100) out.chests.push(addChest(e, dropTier(), "Zufälliger Fund"));
   return out;
 }
 function undoRecords(e) { for (const [id, prev, now] of e.rec || []) if (S.best[id] === now) S.best[id] = prev; }
@@ -298,5 +302,5 @@ function readRewardSettings() {
   if (!$("#st-luck")) return;
   S.settings.luck = $("#st-luck").value;
   const n = (id, def, max) => { const v = parseNum($(id).value); return isFinite(v) && v >= 0 ? Math.min(v, max) : def; };
-  S.settings.gold = { on: $("#st-gold").checked, rate: n("#st-grate", 1, 1000), drop: n("#st-gdrop", 6, 100), chests: $("#st-gchest").checked };
+  S.settings.gold = { on: $("#st-gold").checked, rate: n("#st-grate", 1, 1000), drop: n("#st-gdrop", 2, 100), chests: $("#st-gchest").checked };
 }

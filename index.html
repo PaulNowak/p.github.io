@@ -352,7 +352,7 @@ input[type=datetime-local].input,input[type=time].input,input[type=date].input{-
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "1.73";
+const APP_VERSION = "1.74";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -794,6 +794,7 @@ function migrate() {
   if ((S.rulesV || 0) < 32) { ensureHealthNodes(); S.rulesV = 32; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }   // 1.72: Satz-Ziele 15/40, Isolation ×0,5
   if ((S.rulesV || 0) < 33) { if (S.hprog) for (const T of HEALTH) { const st = S.hprog.t[T.id] = S.hprog.t[T.id] || { hist: [] }, b = HP_BASE[T.id] ?? HPROG.start; st.L = b; st.c0 = b; st.floor = Math.min(HPROG.start, b); }
     S.rulesV = 33; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }   // 1.73: eigene Ausgangswerte je Talent
+  if ((S.rulesV || 0) < 34) { if (S.settings.gold && +S.settings.gold.drop === 6) S.settings.gold.drop = 2; S.rulesV = 34; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }   // 1.74: weniger Zufallsfunde
   if (S.pillarsV !== 1) {
     S.pillarsV = 1; touch();
     if (S.best) { const L = Math.floor(model().level); if (L > (S.best.__char ?? -1)) S.best.__char = L; }
@@ -1639,7 +1640,7 @@ const fmtMult = m => "×" + nf2.format(m);
 const luckRangeText = c => `${fmtMult(c.rolls[0][1])} bis ${fmtMult(Math.max(...c.rolls.map(r => r[1])))}`;
 const luckTag = e => e.r === "krit" ? `<span class="tag luck krit">⚡ Kritisch ${fmtMult(e.m)}</span>` : e.r === "gut" ? `<span class="tag luck">✦ Glück ${fmtMult(e.m)}</span>` : "";
 
-const GOLD_DEFAULTS = { on: true, rate: 1, chests: true, drop: 6 };
+const GOLD_DEFAULTS = { on: true, rate: 1, chests: true, drop: 2 };   // ab 1.74: Zufallsfund 2 % statt 6 %
 const goldCfg = () => Object.assign({}, GOLD_DEFAULTS, (S && S.settings.gold) || {});
 const sround = v => { const f = Math.floor(v); return f + (rng() < v - f ? 1 : 0); };   // zufällig runden, im Mittel exakt
 const coin = '<i class="coin" aria-hidden="true"></i>';
@@ -1676,7 +1677,11 @@ function rewardTask(e, before) {
   touch();   // Level-Cache verwerfen: die XP dieses Eintrags sind schon verbucht
   const out = { g: e.g, chests: [] }, m = model(), rec = [];
   let tier = 0, top = null;
+  /* ab 1.74: Rekord-Truhen nur für echte Fortschritte – Charakter, Attribute und Gesundheits-Talente, und nur bei positiven XP.
+     Messwerte schwanken täglich und geben keine Truhe mehr. */
+  const good = xpOf(e) > 0;
   for (const id in before) {
+    if (!good || !(id === "__char" || m.info[id]?.depth === 0 || isHealthTalent(id))) continue;
     const lv = id === "__char" ? m.level : m.info[id]?.level; if (lv == null) continue;
     const prev = S.best[id] ?? Math.floor(before[id]), now = Math.floor(lv);
     if (S.best[id] == null) S.best[id] = prev;
@@ -1691,7 +1696,7 @@ function rewardTask(e, before) {
     if (g.chests) out.chests.push(addChest(e, tier, `Rekord: ${top[0] === "__char" ? S.character.name : S.nodes[top[0]].name} Level ${top[1]}`));
   }
   const pc = checkPerfect(e); if (pc) out.chests.push(pc);   // perfekter Tag aus den Gesundheits-Tageszielen (1.41)
-  if (g.chests && !ng && rng() < g.drop / 100) out.chests.push(addChest(e, dropTier(), "Zufälliger Fund"));
+  if (g.chests && !ng && good && rng() < g.drop / 100) out.chests.push(addChest(e, dropTier(), "Zufälliger Fund"));
   return out;
 }
 function undoRecords(e) { for (const [id, prev, now] of e.rec || []) if (S.best[id] === now) S.best[id] = prev; }
@@ -1911,7 +1916,7 @@ function readRewardSettings() {
   if (!$("#st-luck")) return;
   S.settings.luck = $("#st-luck").value;
   const n = (id, def, max) => { const v = parseNum($(id).value); return isFinite(v) && v >= 0 ? Math.min(v, max) : def; };
-  S.settings.gold = { on: $("#st-gold").checked, rate: n("#st-grate", 1, 1000), drop: n("#st-gdrop", 6, 100), chests: $("#st-gchest").checked };
+  S.settings.gold = { on: $("#st-gold").checked, rate: n("#st-grate", 1, 1000), drop: n("#st-gdrop", 2, 100), chests: $("#st-gchest").checked };
 }
 
 /* ========== Gesundheit (ab 1.33) ==========

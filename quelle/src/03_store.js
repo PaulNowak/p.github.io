@@ -146,6 +146,7 @@ function migrate() {
   if ((S.rulesV || 0) < 32) { ensureHealthNodes(); S.rulesV = 32; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }   // 1.72: Satz-Ziele 15/40, Isolation ×0,5
   if ((S.rulesV || 0) < 33) { if (S.hprog) for (const T of HEALTH) { const st = S.hprog.t[T.id] = S.hprog.t[T.id] || { hist: [] }, b = HP_BASE[T.id] ?? HPROG.start; st.L = b; st.c0 = b; st.floor = Math.min(HPROG.start, b); }
     S.rulesV = 33; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }   // 1.73: eigene Ausgangswerte je Talent
+  if ((S.rulesV || 0) < 34) { if (S.settings.gold && +S.settings.gold.drop === 6) S.settings.gold.drop = 2; S.rulesV = 34; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }   // 1.74: weniger Zufallsfunde
   if (S.pillarsV !== 1) {
     S.pillarsV = 1; touch();
     if (S.best) { const L = Math.floor(model().level); if (L > (S.best.__char ?? -1)) S.best.__char = L; }
