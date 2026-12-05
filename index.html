@@ -352,7 +352,7 @@ input[type=datetime-local].input,input[type=time].input,input[type=date].input{-
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "1.56";
+const APP_VERSION = "1.57";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -1973,6 +1973,12 @@ FROZEN.push(HEALTH_ATTR);
 /* Betrachteter Zeitraum in Tagen: 28, bei jüngerem Verlauf seit dem ersten Eintrag, mindestens 7 */
 /* Kalendertage inkl. heute: 28 (Lymphe & Bewegung 90, ab 1.34), bei jüngerem Verlauf seit dem ersten Eintrag, mindestens 7. Zeitraum beginnt um 0 Uhr. */
 function healthDays(now, max = 28) { let first = Infinity; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.t < first) first = e.t; return Math.max(7, Math.min(max, first === Infinity ? 7 : Math.round((dayStart(now) - dayStart(first)) / DAY) + 1)); }
+/* Fehlende Einträge bei Schlaf und Koffein (ab 1.57): nicht 0, sondern eine mittelmäßige Annahme mit Form 50 –
+   Nacht ohne Schlafeintrag ≈ 6,3 h, ohne „Ins Bett“ = 0 Uhr, Tag ohne jeden Eintrag in der App ≈ Koffein 15:40 Uhr.
+   Der Zeitraum beginnt erst mit dem ersten eigenen Eintrag. */
+const MISS = { sleep: 6 + 1 / 3, bed: 24, caf: 15 + 2 / 3 };
+function firstEntry(src) { let f = Infinity; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && (!src || src.includes(e.task)) && e.t < f) f = e.t; return f; }
+const sinceDays = (first, now, max = 28) => first === Infinity ? 0 : Math.max(1, Math.min(max, Math.round((dayStart(now) - dayStart(first)) / DAY) + 1));
 const healthFrom = (now, days) => dayStart(now) - (days - 1) * DAY;
 const unitScale = t => /tsd|1\.?000|\bk\b/i.test(t?.unit || "") ? 1000 : 1;   // z. B. Schritte in „Tsd.“
 /* Menge je Tag (Tagesbeginn → Summe) für eine Aufgabe im Zeitraum */
@@ -1987,9 +1993,13 @@ function healthValue(id, now = Date.now()) {
   const it = healthItem(id), n = S.nodes[id]; if (!it) return null;
   if (it.agg === "train") return trainAvg(now) * 100;
   if (it.agg === "bed" || it.agg === "bedsd") { const b = bedStats(n, now); return it.agg === "bed" ? b.score : b.sd; }
-  if (it.agg === "caf") { const N = healthDays(now); let s = 0; for (let j = 0; j < N; j++) s += cafScore(lastCaf(n, dayStart(now) - j * DAY)); return s / N; }
+  if (it.agg === "caf") { const N = sinceDays(firstEntry(null), now); if (!N) return null; const act = new Set(); for (const mk in LOGS) for (const e of LOGS[mk]) act.add(dayStart(e.t));
+    let s = 0, c = 0; for (let j = 0; j < N; j++) { const d = dayStart(now) - j * DAY; if (j === 0 && !act.has(d)) continue; s += act.has(d) ? cafScore(lastCaf(n, d)) : cafScore(MISS.caf); c++; } return c ? s / c : null; }   // Tag ohne Eintrag in der App = etwas Koffein am Nachmittag
   const days = healthDays(now, it.window || 28), from = healthFrom(now, days), src = (n && n.src) || [];
   if (it.agg === "tdose") return trainDoseAvg(n, now) * 100;
+  if (it.id === "ghSchDau") { const N = sinceDays(firstEntry(src), now); if (!N) return null; let s = 0, c = 0;
+    const m = {}; for (const tid of src) { const t = S.tasks[tid], x = taskDays(tid, dayStart(now) - (N - 1) * DAY, now); for (const d in x) m[d] = (m[d] || 0) + sleepFix(it, t, x[d]); }
+    for (let j = 0; j < N; j++) { const d = dayStart(now) - j * DAY; if (j === 0 && !m[d]) continue; s += m[d] || MISS.sleep; c++; } return c ? s / c : null; }   // Nacht ohne Eintrag ≈ 6,3 h (Form 50)
   if (it.agg === "wk") { const ws = weekStart(now), end = k => ws - k * 7 * DAY + 7 * DAY - 1, f = k => Math.min(1, partCount(src, k === 0 ? ws : ws - k * 7 * DAY, k === 0 ? now : end(k)) / it.per);
     return (f(1) + f(2) + f(3) + Math.max(f(0), f(4))) / 4 * 100; }
   if (it.agg === "dose") { const cov = doseDays(it, n, from, now); let s = 0; for (const d in cov) s += 1 - (1 - cov[d]) * (1 - cov[d]); return s / days * 100; }   // Tagesnutzen: halbe Dosis = 75 %
@@ -2019,13 +2029,13 @@ const bedHours = t => (t - nightKey(t)) / 3600e3;                         // 22:
 function bedScore(h) { const c = BED_CURVE; if (h <= c[0][0]) return c[0][1]; for (let k = 1; k < c.length; k++) if (h <= c[k][0]) return c[k - 1][1] + (c[k][1] - c[k - 1][1]) * (h - c[k - 1][0]) / (c[k][0] - c[k - 1][0]); return 0; }
 const fmtClock = h => { const m = Math.round((h % 24) * 60); return String(Math.floor(m / 60) % 24).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"); };
 function bedStats(n, now) {
-  const N = healthDays(now), last = {}, src = (n && n.src) || [];
+  const src = (n && n.src) || [], N = Math.max(1, sinceDays(firstEntry(src), now)), last = {};   // ab 1.57: Zeitraum ab erstem Eintrag
   for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && src.includes(e.task)) { const k = nightKey(e.t); if (!last[k] || e.t > last[k]) last[k] = e.t; }
   const tonight = nightKey(now), keys = [];
   for (let j = 1; j <= N; j++) keys.push(tonight - j * DAY);
   if (last[tonight]) { keys.pop(); keys.unshift(tonight); }          // heute schon eingetragen: zählt statt der ältesten Nacht
   const hs = keys.filter(k => last[k]).map(k => bedHours(last[k]));
-  const score = keys.reduce((s, k) => s + (last[k] ? bedScore(bedHours(last[k])) : 0), 0) / N;
+  const score = keys.reduce((s, k) => s + (last[k] ? bedScore(bedHours(last[k])) : bedScore(MISS.bed)), 0) / N;   // Nacht ohne Eintrag = 0 Uhr (50)
   const avg = hs.length ? hs.reduce((a, b) => a + b, 0) / hs.length : null;
   const sd = hs.length >= 3 ? Math.sqrt(hs.reduce((a, h) => a + (h - avg) * (h - avg), 0) / hs.length) * 60 : null;
   return { score, sd, avg, nights: N, logged: hs.length };
@@ -2092,8 +2102,8 @@ function healthSourceHtml(id) {
     <div class="small muted">Ein voll gedeckter Tag = ${HEALTH_GOLD} Gold.</div>`;
   if (it.agg === "bed" || it.agg === "bedsd") { const b = bedStats(n, Date.now()), names = (n.src || []).map(tid => S.tasks[tid] ? `„${esc(S.tasks[tid].name)}“` : "").filter(Boolean).join(", ") || "keine Aufgabe";
     return `<div class="small muted">Aus der Uhrzeit deines Eintrags ${names}: Trag ihn ein, wenn du ins Bett gehst (oder nachträglich mit Uhrzeit). Eine Nacht geht von 12 bis 12 Uhr. Letzte ${b.nights} Nächte, davon ${b.logged} eingetragen${b.logged ? `, Ø ${fmtClock(b.avg)} Uhr, Streuung ${fmt(b.sd ?? 0)} min` : ""}.</div>
-    <div class="small muted">${it.agg === "bed" ? `Nachtwert: 22–23 Uhr = 100 · 21:30 = 60 · 23:30 = 75 · 0 Uhr = 50 · 1 Uhr = 20 · ab 2 Uhr = 0 · Nacht ohne Eintrag = 0. ${HEALTH_GOLD} Gold × Nachtwert.` : "Streuung = Standardabweichung der Einschlafzeiten. 30 min oder weniger = Form 100, 90 min oder mehr = 0. Ab 3 eingetragenen Nächten."}</div>`; }
-  if (it.agg === "caf") { const l = lastCaf(n, dayStart(Date.now())); return `<div class="small muted">Trag „Koffein“ ein, wenn du Kaffee, Energy Drink oder Pre-Workout trinkst. Tageswert nach dem letzten Koffein: bis 14 Uhr 100 · 15 Uhr 70 · 16 Uhr 40 · 17 Uhr 15 · ab 18 Uhr 0; Tag ohne Koffein = 100. Schnitt der letzten ${Math.round(healthDays(Date.now()))} Tage.${l != null ? ` Heute zuletzt ${fmtClock(l)} Uhr.` : ""}</div>
+    <div class="small muted">${it.agg === "bed" ? `Nachtwert: 22–23 Uhr = 100 · 21:30 = 60 · 23:30 = 75 · 0 Uhr = 50 · 1 Uhr = 20 · ab 2 Uhr = 0 · Nacht ohne Eintrag zählt wie 0 Uhr (50). ${HEALTH_GOLD} Gold × Nachtwert.` : "Streuung = Standardabweichung der Einschlafzeiten. 30 min oder weniger = Form 100, 90 min oder mehr = 0. Ab 3 eingetragenen Nächten."}</div>`; }
+  if (it.agg === "caf") { const l = lastCaf(n, dayStart(Date.now())); return `<div class="small muted">Trag „Koffein“ ein, wenn du Kaffee, Energy Drink oder Pre-Workout trinkst. Tageswert nach dem letzten Koffein: bis 14 Uhr 100 · 15 Uhr 70 · 16 Uhr 40 · 17 Uhr 15 · ab 18 Uhr 0; Tag ohne Koffein = 100. Ein Tag ganz ohne Eintrag in der App zählt wie Koffein gegen 15:40 Uhr (50). Schnitt seit deinem ersten Eintrag, höchstens 28 Tage.${l != null ? ` Heute zuletzt ${fmtClock(l)} Uhr.` : ""}</div>
     <div class="small muted">Warum 14 Uhr: Eine Tasse Kaffee sollte laut einer Meta-Analyse mindestens 8,8 h vor dem Schlafen getrunken werden, ein Pre-Workout 13,2 h (also morgens).</div>`; }
   if (it.agg === "train") return `<div class="small muted">Aus deinen harten Sätzen: Trainingsreiz aller Muskeln, Schnitt der letzten 4 Wochen. Sätze trägst du wie bisher ein.</div>`;
   const names = (n.src || []).map(tid => S.tasks[tid] ? `„${esc(S.tasks[tid].name)}“` : null).filter(Boolean).join(", ") || "keine Aufgabe gefunden";
@@ -2615,7 +2625,7 @@ function viewNode(id) {
       <div class="kv"><div class="stat"><b class="num">${fmtAmt(n.cur)}</b><span>Aktuell ${esc(n.unit || "")}</span></div><div class="stat"><b class="num">${fmtAmt(refOf(n))}</b><span>${healthItem(id) ? "Form 0" : "Referenz = Lvl 30"}</span></div><div class="stat"><b class="num">${fmtAmt(goalOf(n))}</b><span>${healthItem(id) ? "Form 100" : "Ziel = Lvl 100"}</span></div></div>
       ${sparkline(n.hist || [])}
       ${inputForm(id) || `<form class="stepper" data-form="value" data-id="${esc(id)}"><input class="input num" id="val-${esc(id)}" inputmode="decimal" placeholder="Neuer Wert" aria-label="Neuer Messwert"><button class="btn primary" style="width:auto;font-size:15px" type="submit">Eintragen</button></form>`}
-      <div class="small muted">${healthItem(id)?.curve === "sleep" ? "" : n.goal < n.ref ? "Niedriger ist besser (z. B. Zeit)." : "Höher ist besser."} ${healthItem(id) ? ({ concave: "Kurve mit abnehmendem Zuwachs: Form = 100 × (1 − (1 − Anteil)²). Halbes Ziel = Form 75, die ersten Schritte bringen am meisten.", linear: "Jeder Tag bzw. Prozentpunkt zählt gleich viel.", sleep: "Schlaf-Kurve: unter 5 h = 0, 6 h = 40, 7 h = 70, 7,5 h = 85, 9 h = 100 (Ideal), darüber fallend." }[healthItem(id).curve] || "") : n.scale === "log" ? "Log-Skala: Level = 30 + 70 × ln(Wert ÷ Referenz) ÷ ln(Ziel ÷ Referenz), jede Verdopplung zählt gleich viel." : "Level = 30 + 70 × Fortschritt von Referenz zu Ziel."}${grows(n) ? ` Referenz und Ziel steigen um ${fmt1(GROWTH.rate * 100)} % pro Jahr (Lohnwachstum), angepasst am Monatsersten.` : ""}${n.decay && n.decay.rate > 0 && S.settings.decay !== false ? ` Verfall: ${fmt1(n.decay.rate * 100)} % ${n.decay.mode === "rel" ? "des erreichten Fortschritts" : "der Spanne Referenz → Ziel"} pro Monat.` : ""}</div></div></section>`;
+      <div class="small muted">${healthItem(id)?.curve === "sleep" ? "" : n.goal < n.ref ? "Niedriger ist besser (z. B. Zeit)." : "Höher ist besser."} ${healthItem(id) ? ({ concave: "Kurve mit abnehmendem Zuwachs: Form = 100 × (1 − (1 − Anteil)²). Halbes Ziel = Form 75, die ersten Schritte bringen am meisten.", linear: "Jeder Tag bzw. Prozentpunkt zählt gleich viel.", sleep: "Schlaf-Kurve: unter 5 h = 0, 6 h = 40, 7 h = 70, 7,5 h = 85, 9 h = 100 (Ideal), darüber fallend. Nacht ohne Eintrag zählt wie 6,3 h (Form 50), gezählt ab deinem ersten Schlafeintrag." }[healthItem(id).curve] || "") : n.scale === "log" ? "Log-Skala: Level = 30 + 70 × ln(Wert ÷ Referenz) ÷ ln(Ziel ÷ Referenz), jede Verdopplung zählt gleich viel." : "Level = 30 + 70 × Fortschritt von Referenz zu Ziel."}${grows(n) ? ` Referenz und Ziel steigen um ${fmt1(GROWTH.rate * 100)} % pro Jahr (Lohnwachstum), angepasst am Monatsersten.` : ""}${n.decay && n.decay.rate > 0 && S.settings.decay !== false ? ` Verfall: ${fmt1(n.decay.rate * 100)} % ${n.decay.mode === "rel" ? "des erreichten Fortschritts" : "der Spanne Referenz → Ziel"} pro Monat.` : ""}</div></div></section>`;
   } else if (n.kind === "quest") {
     h += questBlock(n, true);
   } else {
