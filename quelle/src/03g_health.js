@@ -505,7 +505,6 @@ function viewTasks() {
       if (ztid) b += goalRow("Zone 2", `diese Woche ${fmtAmt(c.zone)} min · Ziel 300, zusammen mit Sätzen = 100 %`, null, qBtn(ztid, stepOf(ztid), `+${fmtAmt(stepOf(ztid))}`) + moreBtn(ztid)); }
     h += card("ghTraini", b);
   }
-  h += ordTaskCard();   // Haus & Garten (1.76)
   /* Weitere und Archiv */
   const more = [...G.sets, ...G.more];   // Übungen mit Muskel-Verknüpfung, aber ohne Einheit „Sätze“, landen hier
   if (more.length) h += `<section><div class="sechead"><h3>Weitere</h3><button class="link" data-act="newtask">+ Aufgabe</button></div><div class="list">${more.map(t => taskRow(t)).join("")}</div></section>`;

@@ -9,7 +9,10 @@
    - „Von anderen erledigt“: Zustand wird wieder voll, aber ohne XP, Gold und Serie (Eintrag historisch, e.by).
    - Vorzeigehaus: Hauszustand ≥ 95 % nach einem eigenen Eintrag → seltene Truhe, einmal pro Woche.
    - 15-Minuten-Blitz: die 3 Aufgaben mit dem größten Gewinn; alle 3 in 15 (+5) Minuten → gewöhnliche Truhe. */
-const ORD = { full: 0.9, floor: 0.25, show: 0.95, gold: 10, blitzMin: 15, grace: 5 };
+const ORD = { full: 0.9, floor: 0.25, show: 0.95, gold: 10, blitzMin: 15, grace: 5, c0: 0.45 };
+/* Skala (ab 1.77): was die Prozente bedeuten. [ab, Name, Beschreibung] */
+const ORD_BANDS = [[0.9, "Vorzeigbar", "alles im Rhythmus erledigt"], [0.7, "Ordentlich", "einzelnes ist fällig"], [0.4, "Unordentlich", "vieles ist überfällig"], [0, "Verwahrlost", "lange nichts gemacht"]];
+const ordBand = c => c == null ? null : ORD_BANDS.find(b => c >= b[0] - 1e-9) || ORD_BANDS[ORD_BANDS.length - 1];
 const ORD_FLOORS = [["eg", "EG"], ["og", "OG"], ["dg", "DG"], ["haus", "Ganzes Haus"], ["garten", "Garten"]];
 const ORD_ZONES = [
   ["ozGBad", "eg", "Gästebad"], ["ozKuech", "eg", "Küche"], ["ozWohn", "eg", "Wohnzimmer"], ["ozEss", "eg", "Essbereich"], ["ozHWR", "eg", "Hauswirtschaftsraum"], ["ozFlur", "eg", "Flur"],
@@ -46,7 +49,7 @@ const ordTasks = () => S ? Object.values(S.tasks).filter(t => t.ord && ordZone(t
 
 /* Einmalig (rulesV 35): Bereiche und Aufgaben anlegen. Gelöschte Standard-Aufgaben (S.ord.del) kommen nicht wieder. */
 function ensureOrd() {
-  S.ord = S.ord || { start: Date.now(), del: [] };
+  S.ord = S.ord || { start: Date.now(), del: [], c0: ORD.c0 };
   S.ord.del = S.ord.del || [];
   if (!S.tags.ordnung) S.tags.ordnung = "Haus & Garten";
   const L = S.nodes.stLebSum; if (L && !/Hauszustand/.test(L.desc || "")) L.desc = (L.desc ? L.desc + " " : "") + "Das Haus zählt nach Hauszustand (Haus & Garten): ab 90 % voll, darunter bis auf 25 %.";
@@ -89,7 +92,9 @@ function ordLastBefore(tid, time, skip) {
 function ordDays(t, now = Date.now(), last) {
   const o = t.ord, I = Math.max(1, +o.d || 7);
   if (last === undefined) last = ordLastMap()[t.id] ?? null;
-  const base = Math.max(S.ord?.start || now, ordSeasonStart(o, now)) - 0.5 * I * DAY;   // Start: so, als wäre die Hälfte des Rhythmus vorbei (90 %)
+  /* Start (ab 1.77): unordentlich angenommen – jede Aufgabe steht beim Start bzw. Saisonbeginn auf c0 (45 %), damit sich Aufräumen sofort lohnt */
+  const c0 = S.ord?.c0 ?? 0.9, off = c0 >= 0.8 ? (1 - c0) / 0.2 * I : I + (0.8 - c0) / 0.8 * Math.max(I, 3);
+  const base = Math.max(S.ord?.start || now, ordSeasonStart(o, now)) - off * DAY;
   const L = last == null ? base : Math.max(last, base);
   return { d: Math.max(0, (now - L) / DAY), I };
 }
@@ -219,31 +224,40 @@ setInterval(() => { const el = document.getElementById("blitz-t"); if (!el) retu
 /* ---------- Ansichten ---------- */
 function ordSummaryHtml() {
   const Z = ordHouseZ(), F = ordFactorOf(Z), f = finCfg(), hv = +f.hauswert || 0;
-  return `<div style="display:flex;align-items:baseline;gap:12px"><div class="bignum num" style="font-size:52px;color:${ordColor(Z)}">${ordPct(Z).replace(" %", "")}<small>%</small></div><div class="small muted" style="flex:1">Hauszustand · das Haus zählt mit <b style="color:${ordColor(F >= 1 ? 1 : Z)}">${ordPct(F)}</b> seines Werts im Lebensstandard (${fmt(hv * F)} € von ${fmt(hv)} €)</div></div>
-    ${bar(Z ?? 0)}`;
-}
-/* Karte in „Erledigen“ */
-function ordTaskCard() {
-  if (!S.ord || !ordTasks().length) return "";
-  const now = Date.now(), b = ordBlitzState(now);
-  const due = ordTasks().map(t => ({ t, c: ordCond(t, now) })).filter(x => x.c != null && ordDue(x.t, now).due && !(b && b.ids.includes(x.t.id)))
-    .sort((x, y) => (+y.t.ord.w || 1) * (1 - y.c) - (+x.t.ord.w || 1) * (1 - x.c)).slice(0, 3);
-  return `<section class="sheetcard" style="gap:14px"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><h3 style="margin:0">Haus & Garten</h3><button class="link small" data-act="ordopen">Hausplan öffnen</button></div>
-    ${ordSummaryHtml()}${ordBlitzHtml()}
-    ${due.length ? `<div class="eyebrow">Am dringendsten</div>${due.map(x => ordRow(x.t, { zone: true })).join("")}` : `<div class="small muted">Nichts fällig. Das Haus ist in Schuss.</div>`}</section>`;
+  return `<div style="display:flex;align-items:baseline;gap:12px"><div class="bignum num" style="font-size:52px;color:${ordColor(Z)}">${ordPct(Z).replace(" %", "")}<small>%</small></div><div class="small muted" style="flex:1"><b style="color:${ordColor(Z)};font-size:15px">${esc(ordBand(Z)?.[1] || "")}</b><br>Hauszustand · das Haus zählt mit <b style="color:${ordColor(F >= 1 ? 1 : Z)}">${ordPct(F)}</b> seines Werts im Lebensstandard (${fmt(hv * F)} € von ${fmt(hv)} €)</div></div>
+`;
 }
 /* Kleiner Kasten auf der Status- und Lebensstandard-Seite */
 function ordStatusBox() {
   if (!S.ord) return "";
   const Z = ordHouseZ(), F = ordFactorOf(Z);
-  return `<button class="sheetcard" style="gap:6px;text-align:left;color:inherit;width:100%" data-act="ordopen"><div style="display:flex;justify-content:space-between;gap:10px"><b>Haus & Garten</b><span class="small muted">Hausplan ›</span></div><div class="small muted num">Hauszustand <b style="color:${ordColor(Z)}">${ordPct(Z)}</b> · Haus zählt <b>${ordPct(F)}</b> im Lebensstandard</div></button>`;
+  return `<button class="sheetcard" style="gap:6px;text-align:left;color:inherit;width:100%" data-act="ordopen"><div style="display:flex;justify-content:space-between;gap:10px"><b>Haus & Garten</b><span class="small muted">Tab Haus ›</span></div><div class="small muted num">Hauszustand <b style="color:${ordColor(Z)}">${ordPct(Z)} · ${esc(ordBand(Z)?.[1] || "")}</b> · Haus zählt <b>${ordPct(F)}</b> im Lebensstandard</div></button>`;
+}
+/* Skala: Bänder mit Markierung des aktuellen Zustands, darunter die Erklärung (ab 1.77) */
+function ordScaleHtml(Z) {
+  const asc = [...ORD_BANDS].reverse(), cur = ordBand(Z)?.[1];
+  const segs = asc.map((b, k) => { const to = k < asc.length - 1 ? asc[k + 1][0] : 1; return `<i style="display:block;width:${((to - b[0]) * 100).toFixed(1)}%;height:8px;border-radius:2px;background:${ordColor(b[0] + 0.001)};opacity:${cur === b[1] ? 1 : 0.4}"></i>`; }).join("");
+  const legend = asc.map((b, k) => { const to = k < asc.length - 1 ? Math.round(asc[k + 1][0] * 100) : 100, on = cur === b[1];
+    return `<div style="min-width:0;font-size:11px;line-height:1.2;${on ? "" : "opacity:.65"}"><b style="color:${ordColor(b[0] + 0.001)};overflow-wrap:anywhere">${esc(b[1])}</b><br><span class="muted num">${Math.round(b[0] * 100)}–${to} %</span></div>`; }).join("");
+  const mark = Z == null ? "" : `<div style="position:absolute;top:-8px;left:calc(${(Z * 100).toFixed(1)}% - 6px);width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-top:7px solid var(--ink)" aria-hidden="true"></div>`;
+  return `<div role="img" aria-label="Skala: Hauszustand ${ordPct(Z)} (${esc(cur || "")})" style="display:grid;gap:8px;margin-top:6px"><div style="position:relative;display:flex;gap:3px">${segs}${mark}</div><div class="ordlegend">${legend}</div></div>
+    <details${UI.ordScale ? " open" : ""} data-ui="ordScale"><summary class="small muted" style="cursor:pointer">Was bedeuten die Prozente?</summary>
+    <div class="small" style="display:grid;gap:10px;margin-top:8px">
+      <div><b>Eine Aufgabe</b><div class="preview" style="margin-top:4px"><div><span>gerade erledigt</span><b class="num">100 %</b></div><div><span>Rhythmus vorbei, jetzt fällig</span><b class="num">80 %</b></div><div><span>halben Rhythmus überfällig</span><b class="num">40 %</b></div><div><span>ganzen Rhythmus überfällig</span><b class="num">0 %</b></div></div>
+        <div class="muted" style="margin-top:4px">Beispiel Bad (alle 7 Tage): nach 7 Tagen 80 %, nach 10–11 Tagen 40 %, nach 14 Tagen 0 %. Tägliche Aufgaben brauchen 3 Tage bis 0 %.</div></div>
+      <div><b>Bereich und Haus</b><div class="muted">Durchschnitt der Aufgaben, wichtige zählen mehr (Wichtigkeit 1–3). Wer alles genau im Rhythmus macht, liegt bei etwa 90 %.</div>
+        <div class="preview" style="margin-top:4px">${ORD_BANDS.map((b, k) => `<div><span style="color:${ordColor(b[0] + 0.001)}">${esc(b[1])}</span><span>${k ? Math.round(b[0] * 100) + "–" + (Math.round(ORD_BANDS[k - 1][0] * 100) - 1) : Math.round(b[0] * 100) + "–100"} % · ${esc(b[2])}</span></div>`).join("")}</div></div>
+      <div><b>Wirkung auf Status</b><div class="preview" style="margin-top:4px">${[0, 0.3, 0.6, 0.9].map(z => `<div><span>Hauszustand ${Math.round(z * 100)} %${z === 0.9 ? " und mehr" : ""}</span><b class="num">Haus zählt ${ordPct(ordFactorOf(z))}</b></div>`).join("")}</div>
+        <div class="muted" style="margin-top:4px">Gezählt wird der Hauswert im Lebensstandard (20 % von Status). Ab ${ordPct(ORD.show)}: Vorzeigehaus, seltene Truhe einmal pro Woche.</div></div>
+    </div></details>`;
 }
 function viewHouse() {
-  const now = Date.now(), fl = ORD_FLOORS.some(f => f[0] === UI.ordFloor) ? UI.ordFloor : "eg";
-  let h = topbar(`<button class="iconbtn" data-act="ordback" aria-label="Zurück">${ICON.back}</button>`);
-  h += `<div class="sheetcard" style="gap:12px"><div class="eyebrow">Status · Lebensstandard</div><h2 style="margin:0">Haus & Garten</h2>${ordSummaryHtml()}
-    <div class="small muted">Ab ${ordPct(ORD.full)} Hauszustand zählt das Haus voll, darunter sinkt es bis auf ${ordPct(ORD.floor)}. Jede Aufgabe hat ihren Rhythmus: bis zur Fälligkeit verliert sie nur wenig, danach schnell. Ab ${ordPct(ORD.show)} ist es ein Vorzeigehaus (seltene Truhe, einmal pro Woche).</div>
-    ${ordBlitzHtml()}</div>`;
+  const now = Date.now(), fl = ORD_FLOORS.some(f => f[0] === UI.ordFloor) ? UI.ordFloor : "eg", Z = ordHouseZ(now), b = ordBlitzState(now);
+  let h = topbar(`<h2>Haus</h2>`);
+  h += `<div class="sheetcard" style="gap:12px"><div class="eyebrow">Haus & Garten · Status</div>${ordSummaryHtml()}${ordScaleHtml(Z)}${ordBlitzHtml()}</div>`;
+  const due = ordTasks().map(t => ({ t, c: ordCond(t, now) })).filter(x => x.c != null && ordDue(x.t, now).due && !(b && b.ids.includes(x.t.id)))
+    .sort((x, y) => (+y.t.ord.w || 1) * (1 - y.c) - (+x.t.ord.w || 1) * (1 - x.c)).slice(0, 3);
+  if (due.length) h += `<section class="sheetcard" style="gap:14px;margin-top:14px"><div class="eyebrow">Am dringendsten</div>${due.map(x => ordRow(x.t, { zone: true })).join("")}</section>`;
   h += `<div class="chiprow" role="group" aria-label="Etage" style="margin-top:14px">${ORD_FLOORS.map(([id, name]) => { const z = ordZ(ordTasks().filter(t => ordZone(t.ord.z)[1] === id), now); return `<button data-act="ordfloor" data-id="${id}" aria-pressed="${id === fl}">${esc(name)} <span class="num" style="color:${ordColor(z)}">${z == null ? "–" : Math.round(z * 100)}</span></button>`; }).join("")}</div>`;
   h += `<div class="ordgrid">${ORD_ZONES.filter(z => z[1] === fl).map(([zid, , name]) => {
       const ts = ordTasks().filter(t => t.ord.z === zid), z = ordZ(ts, now), due = ts.filter(t => ordDue(t, now).due).length;
@@ -289,12 +303,10 @@ function saveOrdTask() {
 document.addEventListener("click", ev => {
   const b = ev.target.closest("[data-act]"); if (!b || !S) return;
   const a = b.dataset.act, id = b.dataset.id;
-  if (a === "tab") { UI.ordOpen = false; return; }   // Tab-Wechsel schließt den Hausplan (07_app rendert danach)
   if (!a.startsWith("ord")) return;
   const zoneOpen = sheetCtx && sheetCtx.kind === "ordzone" ? sheetCtx.id : null;
   switch (a) {
-    case "ordopen": closeSheet(); UI.tab = "tasks"; UI.ordOpen = true; render(); window.scrollTo(0, 0); break;
-    case "ordback": UI.ordOpen = false; render(); window.scrollTo(0, 0); break;
+    case "ordopen": closeSheet(); UI.tab = "haus"; render(); window.scrollTo(0, 0); break;
     case "ordfloor": UI.ordFloor = id; render(); break;
     case "ordzone": openOrdZone(id); break;
     case "ordq": { if (!S.tasks[id]) break; const res = logTask(id, 1); afterLog(res); if (zoneOpen) openOrdZone(zoneOpen); break; }

@@ -148,6 +148,7 @@ function migrate() {
     S.rulesV = 33; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }   // 1.73: eigene Ausgangswerte je Talent
   if ((S.rulesV || 0) < 34) { if (S.settings.gold && +S.settings.gold.drop === 6) S.settings.gold.drop = 2; S.rulesV = 34; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }   // 1.74: weniger Zufallsfunde
   if ((S.rulesV || 0) < 35) { ensureOrd(); S.rulesV = 35; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }   // 1.76: Ordnung (Haus & Garten)
+  if ((S.rulesV || 0) < 36) { ensureOrd(); S.ord.start = Date.now(); S.ord.c0 = ORD.c0; S.rulesV = 36; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }   // 1.77: Start unordentlich (45 %)
   if (S.pillarsV !== 1) {
     S.pillarsV = 1; touch();
     if (S.best) { const L = Math.floor(model().level); if (L > (S.best.__char ?? -1)) S.best.__char = L; }
