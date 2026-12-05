@@ -18,7 +18,7 @@ const PERKS = [
 const PERK_ASTE = [["Gold", "Mehr Gold und Zinsen"], ["Truhen", "Mehr und bessere Truhen"], ["Haus", "Ordnung lohnt sich mehr"]];
 const perkL = id => (S && S.perks && S.perks[id]) || 0;
 const perkDef = id => PERKS.find(p => p.id === id);
-const perkCost = p => p.cost * Math.pow(2, perkL(p.id));
+const perkCost = p => p.cost * 3 * Math.pow(2, perkL(p.id));   // ab 1.84 dreifach (Pauls Wunsch)
 const perkOpen = p => !p.need || perkL(p.need) >= 1;
 const blitzMin = () => ORD.blitzMin + 5 * perkL("blitz");
 const effPrice = r => Math.max(1, Math.round(r.price * (1 - 0.05 * perkL("feilschen"))));
