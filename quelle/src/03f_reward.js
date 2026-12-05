@@ -28,7 +28,7 @@ const luckTag = e => e.r === "krit" ? `<span class="tag luck krit">⚡ Kritisch 
 
 const DROP_CHANCE = 3;   // ab 1.75 fest: Zufallsfund 3 % je Eintrag mit positiven XP, nicht einstellbar
 const GOLD_DEFAULTS = { on: true, rate: 1, chests: true };
-const goldCfg = () => Object.assign({}, GOLD_DEFAULTS, (S && S.settings.gold) || {}, { drop: DROP_CHANCE + (typeof perkL === "function" ? perkL("fund") : 0) });
+const goldCfg = () => Object.assign({}, GOLD_DEFAULTS, (S && S.settings.gold) || {}, { drop: DROP_CHANCE + (typeof perkV === "function" ? perkV("fund") : 0) });
 const sround = v => { const f = Math.floor(v); return f + (rng() < v - f ? 1 : 0); };   // zufällig runden, im Mittel exakt
 const coin = '<i class="coin" aria-hidden="true"></i>';
 const goldTxt = (g, sign) => `<span class="goldtxt num">${coin}${sign && g > 0 ? "+" : g < 0 ? "−" : ""}${fmt(Math.abs(g))}</span>`;
@@ -52,7 +52,7 @@ function addChest(holder, tier, why) {
   (holder.ch = holder.ch || []).push(c);
   return c;
 }
-const dropTier = () => { const u = rng(), L = typeof perkL === "function" ? perkL("glueck") : 0; return u < 0.03 + 0.02 * L ? 3 : u < 0.2 + 0.05 * L ? 2 : 1; };   // Glückspilz (1.83)
+const dropTier = () => { const u = rng(), v = typeof perkV === "function" ? perkV("glueck") : [0, 0]; return u < 0.03 + v[1] / 100 ? 3 : u < 0.2 + v[0] / 100 ? 2 : 1; };   // Glückspilz (1.83)
 
 /* Einträge, die nichts Gutes belohnen sollen (ab 1.70) */
 const noGold = tid => ["ghClean1", "ghKoffe1"].some(id => (S.nodes[id]?.src || []).includes(tid));
