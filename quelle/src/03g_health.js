@@ -515,7 +515,7 @@ function healthPreview(t, a, tv) {
   const e = { id: "preview", t: time, k: "task", task: t.id, a }; (LOGS[mk] = LOGS[mk] || []).push(e);
   let g = 0; try { g = healthGold(e); } finally { LOGS[mk].splice(LOGS[mk].indexOf(e), 1); if (!LOGS[mk].length) delete LOGS[mk]; }
   const where = its.map(i => { const T = HEALTH.find(x => x.id === i.talent) || HEALTH.find(x => x.id === i.id); return `${esc(i.name)}${T && T.id !== i.id ? ` <span class="muted">(${esc(T.name)})</span>` : ""}`; }).join(", ");
-  return `<div><b>Zählt für</b><span>${where}</span></div><div class="muted"><span>Gold</span><span class="num">${noGold(t.id) ? "kein Gold" : `≈ ${goldTxt(1 + g, true)}`}</span></div>`;
+  return `<div><b>Zählt für</b><span>${where}</span></div><div class="muted"><span>Gold</span><span class="num">${noGold(t.id) ? "kostet Gold wie XP (1 je 1.000 XP)" : `≈ ${goldTxt(1 + g, true)}`}</span></div>`;
 }
 /* Uhrzeit-Blatt für „Ins Bett“ und „Koffein“: nur Tag + Uhrzeit, mit Bewertung */
 const TIME_KIND = id => (S.nodes.ghBettZt?.src || []).includes(id) ? "bed" : (S.nodes.ghKoffe1?.src || []).includes(id) ? "caf" : null;
@@ -547,7 +547,7 @@ function updateTimePreview() {
   const t = timeSheetTs(), kind = f.dataset.kind;
   if (t > Date.now() + 60000) { el.innerHTML = `<div class="muted">Dieser Zeitpunkt liegt in der Zukunft.</div>`; return; }
   if (kind === "bed") { const sc = bedScore(bedHours(t)); el.innerHTML = `<div><span>${fmtDate(t)}, ${fmtClock(bedHours(t))} Uhr</span><b class="num">Nachtwert ${fmt(sc)}</b></div><div class="muted"><span>22–23 Uhr = 100</span><span class="num">≈ ${goldTxt(1 + Math.round(HEALTH_GOLD * sc / 100), true)}</span></div>`; }
-  else { const h = (t - dayStart(t)) / 3600e3, sc = cafScore(h + cafShift($("#tl-amt")?.value)); el.innerHTML = `<div><span>${fmtDate(t)}, ${fmtClock(h)} Uhr</span><b class="num">Tageswert ${fmt(sc)}</b></div><div class="muted"><span>Kaffee bis 13:30 · kein Gold für Koffein</span></div>`; }
+  else { const h = (t - dayStart(t)) / 3600e3, sc = cafScore(h + cafShift($("#tl-amt")?.value)); el.innerHTML = `<div><span>${fmtDate(t)}, ${fmtClock(h)} Uhr</span><b class="num">Tageswert ${fmt(sc)}</b></div><div class="muted"><span>Kaffee bis 13:30 · spät kostet Gold</span></div>`; }
 }
 
 /* ========== Aufräumen (1.47, Pauls Wunsch) ==========

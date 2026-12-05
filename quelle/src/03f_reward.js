@@ -58,8 +58,8 @@ const noGold = tid => ["ghClean1", "ghKoffe1"].some(id => (S.nodes[id]?.src || [
 /* Nach einem Eintrag: Gold, Rekord-Level, zufälliger Fund */
 function rewardTask(e, before) {
   const g = goldCfg(); if (!g.on) return null;
-  const ng = noGold(e.task);   // ab 1.70: Süßes, Junk Food, Alkohol, Koffein bringen kein Gold und keine Zufallsfunde
-  e.g = ng ? 0 : 1 + sround(Math.max(0, sumX(e.x)) / 1000 * g.rate) + healthGold(e);   // ab 1.33: Gesundheit gibt Gold je Tagesziel
+  const ng = noGold(e.task);   // ab 1.70: Süßes, Junk Food, Alkohol, Koffein: keine Zufallsfunde; ab 1.71 kosten sie Gold im Verhältnis der verlorenen XP (1 Gold je 1000 XP, wie beim Verdienen)
+  e.g = ng ? (-sround(Math.max(0, -xpOf(e)) / 1000 * g.rate) || 0) : 1 + sround(Math.max(0, sumX(e.x)) / 1000 * g.rate) + healthGold(e);   // ab 1.33: Gesundheit gibt Gold je Tagesziel
   touch();   // Level-Cache verwerfen: die XP dieses Eintrags sind schon verbucht
   const out = { g: e.g, chests: [] }, m = model(), rec = [];
   let tier = 0, top = null;
