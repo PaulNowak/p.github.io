@@ -11,7 +11,7 @@
    - 15-Minuten-Blitz: die 3 Aufgaben mit dem größten Gewinn; alle 3 in 15 (+5) Minuten → gewöhnliche Truhe. */
 const ORD = { full: 0.9, floor: 0.25, show: 0.95, gold: 10, blitzMin: 15, grace: 5, c0: 0.45 };
 /* Skala (ab 1.77): was die Prozente bedeuten. [ab, Name, Beschreibung] */
-const ORD_BANDS = [[0.9, "Vorzeigbar", "alles im Rhythmus erledigt"], [0.7, "Ordentlich", "einzelnes ist fällig"], [0.4, "Unordentlich", "vieles ist überfällig"], [0, "Verwahrlost", "lange nichts gemacht"]];
+const ORD_BANDS = [[0.9, "Schön", "alles im Rhythmus erledigt"], [0.7, "Ordentlich", "einzelnes ist fällig"], [0.4, "Unordentlich", "vieles ist überfällig"], [0, "Verwahrlost", "lange nichts gemacht"]];
 const ordBand = c => c == null ? null : ORD_BANDS.find(b => c >= b[0] - 1e-9) || ORD_BANDS[ORD_BANDS.length - 1];
 const ORD_FLOORS = [["eg", "EG"], ["og", "OG"], ["dg", "DG"], ["haus", "Ganzes Haus"], ["garten", "Garten"]];
 const ORD_ZONES = [
