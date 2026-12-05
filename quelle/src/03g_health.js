@@ -32,7 +32,7 @@ const HEALTH = [
     { id: "ghObstGe", name: "Obst & Gemüse", unit: "Portionen/Tag", agg: "day", ref: 0, goal: 5, curve: "concave", w: 25, find: /obst|gemüse(?!saft)/i, make: ["Obst/Gemüse-Portion", "Portionen"] },
     { id: "ghWasser", name: "Wasser", unit: "L/Tag", agg: "day", ref: 0.5, goal: 3, curve: "concave", w: 5, find: /^wasser\b|^trinken/i, make: ["Wasser", "L"] },
     { id: "ghClean1", name: "Ohne Junk Food & Alkohol", unit: "Tage/Woche", agg: "days", ref: 0, goal: 7, curve: "linear", w: 25, find: /kein(e)?\s*(junk|alkohol|süß)/i, multi: true, avgTasks: true, make: ["Kein Junk Food", "Mal"] },
-    { id: "ghVitami", name: "Nahrungsergänzung", unit: "Tage/Woche", agg: "days", ref: 0, goal: 7, curve: "linear", w: 10, find: /vitamin|zink|omega|fisch[öo]l|algen[öo]l|^bor\b|probiot|magnes/i, not: /^vitamine (morgens|abends)/i, multi: true, avgTasks: true,
+    { id: "ghVitami", name: "Nahrungsergänzung", unit: "Tage/Woche", agg: "days", ref: 0, goal: 7, curve: "linear", w: 10, find: /vitamin|zink|omega|fisch[öo]l|algen[öo]l|^bor\b|probiot|magnes/i, not: /^vitamine (morgens|abends)/i, multi: true, avgTasks: true, every: [[/vitamin ?d/i, 5]],   /* ab 1.56: D3 reicht alle 5 Tage */
       ensure: [[/omega|fisch[öo]l|algen[öo]l/i, "Omega-3", "Mal"], [/^bor\b/i, "Bor", "Mal"], [/probiot/i, "Probiotikum", "Mal"], [/magnes/i, "Magnesium", "Mal"]],   /* ab 1.55: einzelne Präparate statt „Vitamine morgens/abends“ */ make: ["Vitamine", "Mal"] } ] },
   /* ab 1.48: Haut & Haare – Wochenziele (Dermaroller 1× pro Woche Gesicht, 1× Haare). Wert = Ø Erfüllung der letzten 4 Wochen. */
   { id: "ghHautHa", name: "Haut & Haare", w: 5, desc: "Pflege mit festem Wochenrhythmus: Dermaroller einmal pro Woche fürs Gesicht und einmal für die Haare.", items: [
@@ -73,6 +73,10 @@ function healthDays(now, max = 28) { let first = Infinity; for (const mk in LOGS
 const healthFrom = (now, days) => dayStart(now) - (days - 1) * DAY;
 const unitScale = t => /tsd|1\.?000|\bk\b/i.test(t?.unit || "") ? 1000 : 1;   // z. B. Schritte in „Tsd.“
 /* Menge je Tag (Tagesbeginn → Summe) für eine Aufgabe im Zeitraum */
+/* Einnahme-Intervall einer Aufgabe in Tagen (ab 1.56), z. B. Vitamin D3 alle 5 Tage */
+function everyOf(it, tid) { const nm = S.tasks[tid]?.name || ""; for (const [rx, k] of (it && it.every) || []) if (rx.test(nm)) return k; return 1; }
+/* noch gedeckte Tage ab heute (0 = heute fällig) */
+function coverLeft(it, tid, t0) { const k = everyOf(it, tid); if (k <= 1) return 0; let last = null; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === tid && +e.a > 0 && e.t < t0 + DAY && e.t >= t0 - (k - 1) * DAY && (last == null || e.t > last)) last = e.t; return last == null ? 0 : k - Math.round((t0 - dayStart(last)) / DAY); }
 function taskDays(tid, from, to) { const out = {}, t = S.tasks[tid], f = unitScale(t); for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === tid && e.t >= from && e.t <= to) { const d = dayStart(e.t); out[d] = (out[d] || 0) + (+e.a || 0) * f; } return out; }
 /* Schlaf in Minuten erfasst → Stunden */
 const sleepFix = (it, t, v) => it.id === "ghSchDau" && /^min/i.test(t?.unit || "") ? v / 60 : v;
@@ -90,8 +94,8 @@ function healthValue(id, now = Date.now()) {
     let sum = 0; for (const tid of src) { const t = S.tasks[tid], m = taskDays(tid, from, now); for (const d in m) sum += sleepFix(it, t, m[d]); }
     return it.agg === "day" ? sum / days : sum / (days / 7);
   }
-  /* Tage pro Woche: bei avgTasks Schnitt der Aufgaben, sonst Tage mit irgendeiner der Aufgaben */
-  const hit = tid => { const t = S.tasks[tid], m = taskDays(tid, from, now), set = new Set(); for (const d in m) { const g = dailyTarget(t, +d); if (m[d] >= (g != null ? g : 1e-9) - 1e-9 && m[d] > 0) set.add(d); } return set; };
+  /* Tage pro Woche: bei avgTasks Schnitt der Aufgaben, sonst Tage mit irgendeiner der Aufgaben. Mit Intervall (every) deckt eine Einnahme k Tage */
+  const hit = tid => { const t = S.tasks[tid], k = everyOf(it, tid), m = taskDays(tid, from - (k - 1) * DAY, now), set = new Set(); for (const d in m) { const g = dailyTarget(t, +d); if (m[d] >= (g != null ? g : 1e-9) - 1e-9 && m[d] > 0) for (let i = 0; i < k; i++) { const x = dayStart(+d + i * DAY + 3 * 3600e3); if (x >= dayStart(from) && x <= now) set.add(String(x)); } } return set; };
   if (it.avgTasks && src.length) return src.reduce((s, tid) => s + hit(tid).size, 0) / src.length / (days / 7);
   const all = new Set(); for (const tid of src) for (const d of hit(tid)) all.add(d);
   return all.size / (days / 7);
@@ -164,6 +168,7 @@ function healthGold(e) {
     if (it.agg === "dose") { const a = d0, z = e.t; g += HEALTH_GOLD * ((doseDays(it, n, a, z)[d0] || 0) - (doseDays(it, n, a, z, e)[d0] || 0)); continue; }
     const tgt = it.agg === "day" ? it.goal : it.agg === "week" ? it.goal / 7 : (dailyTarget(t, d0) ?? 1);
     if (!(tgt > 0)) continue;
+    if (everyOf(it, e.task) > 1 && LOGS && Object.values(LOGS).some(a => a.some(x => x !== e && x.k === "task" && x.task === e.task && +x.a > 0 && x.t < e.t && x.t >= d0 - (everyOf(it, e.task) - 1) * DAY))) continue;   // noch gedeckt: kein Gold
     let before = 0; for (const mk in LOGS) for (const x of LOGS[mk]) if (x !== e && x.k === "task" && x.task === e.task && dayStart(x.t) === d0 && x.t <= e.t) before += +x.a || 0;
     const sc = unitScale(t) * (it.id === "ghSchDau" && /^min/i.test(t?.unit || "") ? 1 / 60 : 1);
     g += HEALTH_GOLD * (Math.min(1, (before + (+e.a || 0)) * sc / tgt) - Math.min(1, before * sc / tgt));
@@ -320,7 +325,7 @@ function dayGoals(t0 = dayStart(Date.now())) {
   const sl = n("ghSchDau"); if (sl) { const h = todaySum(sl.src, t0) / (/^min/i.test(S.tasks[sl.src?.[0]]?.unit || "") ? 60 : 1); out.push(["ghSchDau", h >= 9 && h <= 10 ? 1 : h > 10 ? clamp(1 - (h - 10) / 4, 0, 1) : clamp(h / 9, 0, 1)]); }
   const bz = n("ghBettZt"); if (bz) { let last = null; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && (bz.src || []).includes(e.task) && nightKey(e.t) === t0 && (!last || e.t > last)) last = e.t; out.push(["ghBettZt", last ? bedScore(bedHours(last)) / 100 : 0]); }
   for (const id of ["ghLicht1", "ghClean1"]) if (n(id)) out.push([id, todaySum(n(id).src, t0) > 0 ? 1 : 0]);
-  if (n("ghVitami")) { const src = n("ghVitami").src || []; out.push(["ghVitami", src.length ? src.filter(tid => todaySum([tid], t0) > 0).length / src.length : 0]); }   // ab 1.54: Anteil der erledigten Einnahmen
+  if (n("ghVitami")) { const src = n("ghVitami").src || []; const vi = healthItem("ghVitami"); out.push(["ghVitami", src.length ? src.filter(tid => todaySum([tid], t0) > 0 || coverLeft(vi, tid, t0) > 0).length / src.length : 0]); }   // ab 1.54: Anteil der erledigten Einnahmen
   if (n("ghKoffe1")) out.push(["ghKoffe1", cafScore(lastCaf(n("ghKoffe1"), t0)) / 100]);
   for (const id of ["ghEiweis", "ghBallas", "ghObstGe", "ghWasser"]) { const x = n(id), i = healthItem(id); if (x && i) out.push([id, clamp(todaySum(x.src, t0) / i.goal, 0, 1)]); }
   return out;
@@ -382,7 +387,8 @@ function viewTasks() {
     let b = "";
     for (const id of ["ghEiweis", "ghBallas", "ghObstGe", "ghWasser"]) { const x = S.nodes[id], i = healthItem(id); if (!x || !i) continue; const tid = firstSrc(id), v = todaySum(x.src, t0);
       b += goalRow(esc(i.name), `${fmtAmt(v)} / ${fmtAmt(i.goal)} ${esc(i.unit.replace("/Tag", ""))}`, gmap[id] ?? 0, qBtn(tid, stepOf(tid, id), `+${fmtAmt(stepOf(tid, id))}`) + moreBtn(tid)); }
-    for (const id of ["ghClean1", "ghVitami"]) { const x = S.nodes[id]; if (!x) continue; for (const tid of x.src || []) { const v = todaySum([tid], t0); b += goalRow(esc(S.tasks[tid].name), v ? "heute erledigt" : "heute offen", v ? 1 : 0, v ? "" : qBtn(tid, stepOf(tid), "✓")); } }
+    for (const id of ["ghClean1", "ghVitami"]) { const x = S.nodes[id]; if (!x) continue; const xi = healthItem(id); for (const tid of x.src || []) { const v = todaySum([tid], t0), k = everyOf(xi, tid), cl = coverLeft(xi, tid, t0), ok = v || cl > 0;
+      b += goalRow(esc(S.tasks[tid].name), v ? "heute erledigt" + (k > 1 ? ` · reicht ${k} Tage` : "") : cl > 0 ? `gedeckt, noch ${cl} ${cl === 1 ? "Tag" : "Tage"}` : k > 1 ? `fällig · alle ${k} Tage` : "heute offen", ok ? 1 : 0, v ? "" : qBtn(tid, stepOf(tid), "✓")); } }
     h += card("ghErnaeh", b);
   }
   /* Haut & Haare (1.48) */
