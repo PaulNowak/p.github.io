@@ -26,7 +26,7 @@ function render() {
   const hn = healthTick();   // Gesundheits-Zyklen auswerten (ab 1.35)
   if (S.cleanupNews) { const c = S.cleanupNews; delete S.cleanupNews; saveState(); setTimeout(() => toast(`Aufgeräumt: ${c.tasks} alte Aufgaben und ${c.nodes} alte Skills gelöscht. Dein Verlauf bleibt erhalten.`), 600); }
   if (hn) setTimeout(() => { const l = hn[hn.length - 1]; toast(`Gesundheit, Zyklus ${l.k}: ` + l.row.map(r => `${S.nodes[r[0]]?.name} ${r[2] >= r[1] ? "+" : "−"}${fmt1(Math.abs(r[2] - r[1]))}`).join(" · ")); }, 300);
-  try { histTick(); } catch (e) {}   // Tagesstand für die Historie (1.82)
+  try { awayTick(); seenTick(); histTick(); } catch (e) {}   // Während du weg warst, Zinsen (1.83)   // Tagesstand für die Historie (1.82)
   let html = "";
   if (UI.tab === "held") html = UI.stack.length && S.nodes[UI.stack[UI.stack.length - 1]] ? viewNode(UI.stack[UI.stack.length - 1]) : (UI.stack = [], viewHome());
   else if (UI.tab === "tasks") html = viewTasks();
@@ -54,7 +54,7 @@ function viewHome() {
   const today = entriesSince(dayStart(Date.now())).filter(e => e.k === "task").length;
   const title = S.character.title || rank[1];
   const R = 52, C = 2 * Math.PI * R, f = frac(L);
-  let h = topbar();
+  let h = topbar() + awayCardHtml();   // 1.83
   h += `<div class="sheetcard">
     <div class="char-top">
       <button class="portrait" data-act="avatar" aria-label="Profilbild ändern">

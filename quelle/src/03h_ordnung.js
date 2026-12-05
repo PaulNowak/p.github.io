@@ -148,7 +148,7 @@ function ordChests(e) {
   const Z = ordHouseZ(), wk = weekStart(e.t);
   if (Z != null && Z >= ORD.show && S.ord.vz !== wk) { S.ord.vz = wk; e.vz = 1; out.push(addChest(e, 2, `Schönes Haus (${ordPct(Z)})`)); }
   const b = S.ord.blitz;
-  if (b && !b.won && b.ids.includes(t.id) && e.t >= b.t && e.t <= b.t + (ORD.blitzMin + ORD.grace) * 60000 && !b.done.some(x => x[0] === t.id)) {
+  if (b && !b.won && b.ids.includes(t.id) && e.t >= b.t && e.t <= b.t + (blitzMin() + ORD.grace) * 60000 && !b.done.some(x => x[0] === t.id)) {
     b.done.push([t.id, e.id]);
     if (b.ids.every(id => b.done.some(x => x[0] === id))) { b.won = e.id; e.bz = 1; out.push(addChest(e, 1, "15-Minuten-Blitz")); }
   }
@@ -208,7 +208,7 @@ function ordBlitzPick(now = Date.now()) {
 }
 function ordBlitzState(now = Date.now()) {
   const b = S.ord && S.ord.blitz; if (!b) return null;
-  const end = b.t + ORD.blitzMin * 60000;
+  const end = b.t + blitzMin() * 60000;
   if (b.won) return now - b.t < 3 * 3600e3 ? Object.assign({ phase: "won", end }, b) : null;
   if (now <= end + ORD.grace * 60000) return Object.assign({ phase: now <= end ? "run" : "grace", end }, b);
   return now - b.t < 3 * 3600e3 ? Object.assign({ phase: "over", end }, b) : null;
@@ -223,7 +223,7 @@ function ordRow(t, extra) {
 }
 function ordBlitzHtml() {
   const b = ordBlitzState(), now = Date.now();
-  if (!b) return `<div style="display:flex;gap:10px;align-items:center"><div class="small muted" style="flex:1">15-Minuten-Blitz: die 3 Aufgaben, die gerade am meisten bringen. Alle 3 in 15 Minuten = Truhe.</div><button class="btn primary" style="width:auto;flex:none;padding:9px 14px" data-act="ordblitz">Blitz starten</button></div>`;
+  if (!b) return `<div style="display:flex;gap:10px;align-items:center"><div class="small muted" style="flex:1">15-Minuten-Blitz: die 3 Aufgaben, die gerade am meisten bringen. Alle 3 in ${blitzMin()} Minuten = Truhe.</div><button class="btn primary" style="width:auto;flex:none;padding:9px 14px" data-act="ordblitz">Blitz starten</button></div>`;
   const rows = b.ids.map(id => S.tasks[id]).filter(Boolean).map(t => ordRow(t, { zone: true, done: b.done.some(x => x[0] === t.id) })).join("");
   const n = b.done.length;
   const head = b.phase === "won" ? `<b style="color:${ordColor(1)}">⚡ Blitz geschafft! Truhe gefunden.</b>`
@@ -327,7 +327,7 @@ document.addEventListener("click", ev => {
     case "ordnew": openOrdTask(null, id); break;
     case "ordw": { $("#ot-w").value = b.dataset.v; b.parentElement.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); break; }
     case "orddel": { if (!armed(b, "Wirklich löschen?")) return; const z = S.tasks[id]?.ord?.z; if (ORD_TASKS.some(x => x[0] === id)) S.ord.del.push(id); deleteTask(id); saveState(); render(); if (z) openOrdZone(z); else closeSheet(); toast("Aufgabe gelöscht"); break; }
-    case "ordblitz": { const ids = ordBlitzPick(); if (!ids.length) { toast("Gerade ist nichts zu tun."); break; } S.ord.blitz = { t: Date.now(), ids, done: [], won: false }; saveState(); render(); toast("⚡ Blitz gestartet: 15 Minuten, 3 Aufgaben."); break; }
+    case "ordblitz": { const ids = ordBlitzPick(); if (!ids.length) { toast("Gerade ist nichts zu tun."); break; } S.ord.blitz = { t: Date.now(), ids, done: [], won: false }; saveState(); render(); toast("⚡ Blitz gestartet: ${blitzMin()} Minuten, 3 Aufgaben."); break; }
   }
 });
 document.addEventListener("submit", ev => { const f = ev.target.closest('form[data-form="ordtask"]'); if (!f) return; ev.preventDefault(); saveOrdTask(); });

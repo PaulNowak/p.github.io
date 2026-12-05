@@ -145,9 +145,9 @@ document.addEventListener("click", e => {
     case "openchest": { const c = openChest(id); if (c) { const nb = checkBadges(); render(); showChest([c]); if (nb.length) toast(`🏅 Abzeichen: ${nb.map(x => esc(x.name)).join(", ")}`); } break; }
     case "openall": { const cs = rewardStats().closed.map(x => openChest(x.c.id)).filter(Boolean); const nb = checkBadges(); render(); showChest(cs); if (nb.length) toast(`🏅 Abzeichen: ${nb.map(x => esc(x.name)).join(", ")}`); break; }
     case "buy": { const r = S.shop.find(x => x.id === id); if (!r) break; const v = (rewardStats().vouch[id] || 0) > 0;
-      if (!armed(b, v ? "Gutschein einlösen?" : `Für ${fmt(r.price)} kaufen?`)) return;
+      if (!armed(b, v ? "Gutschein einlösen?" : `Für ${fmt(effPrice(r))} kaufen?`)) return;
       const e = buyReward(id, v); if (!e) { toast("Nicht genug Gold."); break; } const nb = checkBadges(); render();
-      toast(`♥ ${esc(r.name)} – ${v ? "Gutschein eingelöst" : goldTxt(-r.price)}. Viel Spaß!${nb.length ? `<br>🏅 Abzeichen: ${nb.map(x => esc(x.name)).join(", ")}` : ""}`, e.id); break; }
+      toast(`♥ ${esc(r.name)} – ${v ? "Gutschein eingelöst" : goldTxt(-effPrice(r))}. Viel Spaß!${nb.length ? `<br>🏅 Abzeichen: ${nb.map(x => esc(x.name)).join(", ")}` : ""}`, e.id); break; }
     case "newreward": openRewardEditor(null); break;
     case "editreward": openRewardEditor(id); break;
     case "delreward": if (!armed(b, "Wirklich löschen?")) return; S.shop = S.shop.filter(x => x.id !== id); saveState(); closeSheet(); render(); toast("Belohnung gelöscht"); break;

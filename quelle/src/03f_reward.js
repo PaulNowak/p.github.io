@@ -28,7 +28,7 @@ const luckTag = e => e.r === "krit" ? `<span class="tag luck krit">⚡ Kritisch 
 
 const DROP_CHANCE = 3;   // ab 1.75 fest: Zufallsfund 3 % je Eintrag mit positiven XP, nicht einstellbar
 const GOLD_DEFAULTS = { on: true, rate: 1, chests: true };
-const goldCfg = () => Object.assign({}, GOLD_DEFAULTS, (S && S.settings.gold) || {}, { drop: DROP_CHANCE });
+const goldCfg = () => Object.assign({}, GOLD_DEFAULTS, (S && S.settings.gold) || {}, { drop: DROP_CHANCE + (typeof perkL === "function" ? perkL("fund") : 0) });
 const sround = v => { const f = Math.floor(v); return f + (rng() < v - f ? 1 : 0); };   // zufällig runden, im Mittel exakt
 const coin = '<i class="coin" aria-hidden="true"></i>';
 const goldTxt = (g, sign) => `<span class="goldtxt num">${coin}${sign && g > 0 ? "+" : g < 0 ? "−" : ""}${fmt(Math.abs(g))}</span>`;
@@ -52,7 +52,7 @@ function addChest(holder, tier, why) {
   (holder.ch = holder.ch || []).push(c);
   return c;
 }
-const dropTier = () => { const u = rng(); return u < 0.03 ? 3 : u < 0.2 ? 2 : 1; };
+const dropTier = () => { const u = rng(), L = typeof perkL === "function" ? perkL("glueck") : 0; return u < 0.03 + 0.02 * L ? 3 : u < 0.2 + 0.05 * L ? 2 : 1; };   // Glückspilz (1.83)
 
 /* Einträge, die nichts Gutes belohnen sollen (ab 1.70) */
 const noGold = tid => ["ghClean1", "ghKoffe1"].some(id => (S.nodes[id]?.src || []).includes(tid));
@@ -61,6 +61,7 @@ function rewardTask(e, before) {
   const g = goldCfg(); if (!g.on) return null;
   const ng = noGold(e.task);   // ab 1.70: Süßes, Junk Food, Alkohol, Koffein: keine Zufallsfunde; ab 1.71 kosten sie Gold im Verhältnis der verlorenen XP (1 Gold je 1000 XP, wie beim Verdienen)
   e.g = ng ? (-sround(Math.max(0, -xpOf(e)) / 1000 * g.rate) || 0) : 1 + sround(Math.max(0, sumX(e.x)) / 1000 * g.rate) + healthGold(e) + ordGold(e);   // ab 1.33: Gesundheit gibt Gold je Tagesziel
+  if (e.g > 0 && !ng) e.g = Math.max(1, Math.round(e.g * goldMult(e)));   // Talente + Artefakte (1.83)
   touch();   // Level-Cache verwerfen: die XP dieses Eintrags sind schon verbucht
   const out = { g: e.g, chests: [] }, m = model(), rec = [];
   let tier = 0, top = null;
@@ -141,6 +142,7 @@ function openChest(cid) {
     }
   }
   c.g = Math.max(1, Math.round(g)); c.open = true; c.ot = Date.now();
+  rollArtifact(c);   // Artefakt (1.83)
   f.save();
   return c;
 }
@@ -149,9 +151,10 @@ function openChest(cid) {
 function buyReward(rid, voucher) {
   const r = S.shop.find(x => x.id === rid); if (!r) return null;
   const st = rewardStats();
-  if (voucher ? !(st.vouch[rid] > 0) : st.bal < r.price) return null;
+  const price = effPrice(r);   // Feilschen (1.83)
+  if (voucher ? !(st.vouch[rid] > 0) : st.bal < price) return null;
   const now = Date.now(), mk = monthKey(now);
-  const e = { id: uid(), t: now, k: "buy", reward: rid, name: r.name, g: voucher ? 0 : -r.price };
+  const e = { id: uid(), t: now, k: "buy", reward: rid, name: r.name, g: voucher ? 0 : -price };
   if (voucher) e.v = true;
   (LOGS[mk] = LOGS[mk] || []).push(e);
   saveState(); saveLog(mk);
@@ -231,6 +234,7 @@ function carryRewards() {
 function viewLoot() {
   let h = topbar(`<h2>Schatz</h2>`);
   const g = goldCfg(), lc = luckCfg();
+  if (g.on) { h += lootTabs(); if (UI.lootTab === "talente") return h + viewPerks(); if (UI.lootTab === "sammlung") return h + viewArts(); }   // 1.83
   if (!g.on) return h + `<div class="empty">Gold, Truhen und Belohnungen sind ausgeschaltet.<br><br><button class="btn" data-act="settings" data-panel="game">Einstellungen öffnen</button></div>`;
   const st = rewardStats();
   h += `<div class="sheetcard goldcard"><div class="goldhead"><div><div class="eyebrow">Dein Gold</div><div class="goldbig num">${coin}${st.bal < 0 ? "−" : ""}${fmt(Math.abs(st.bal))}</div></div>
@@ -245,8 +249,8 @@ function viewLoot() {
   // Belohnungen
   h += `<section><div class="sechead"><h3>Belohnungen</h3><button class="link" data-act="newreward">+ Belohnung</button></div>`;
   if (S.shop.length) h += `<div class="list">${[...S.shop].sort((a, b) => a.price - b.price || a.name.localeCompare(b.name)).map(r => {
-      const v = st.vouch[r.id] || 0, can = st.bal >= r.price;
-      return `<div class="task reward"><button class="main" data-act="editreward" data-id="${esc(r.id)}"><div class="title">${esc(r.name)}</div><div class="sub">${goldTxt(r.price)}${v > 0 ? ` · <span class="tag xp">${v} ${v === 1 ? "Gutschein" : "Gutscheine"}</span>` : can ? "" : ` · noch ${fmt(r.price - st.bal)}`}</div>${!v ? bar(st.bal / r.price, "thin xp") : ""}</button>
+      const v = st.vouch[r.id] || 0, P = effPrice(r), can = st.bal >= P;
+      return `<div class="task reward"><button class="main" data-act="editreward" data-id="${esc(r.id)}"><div class="title">${esc(r.name)}</div><div class="sub">${goldTxt(P)}${P < r.price ? ` <s class="muted num">${fmt(r.price)}</s>` : ""}${v > 0 ? ` · <span class="tag xp">${v} ${v === 1 ? "Gutschein" : "Gutscheine"}</span>` : can ? "" : ` · noch ${fmt(P - st.bal)}`}</div>${!v ? bar(st.bal / P, "thin xp") : ""}</button>
         <button class="btn${v || can ? " gold" : ""}" data-act="buy" data-id="${esc(r.id)}" ${v || can ? "" : "disabled"}>${v ? "Einlösen" : "Kaufen"}</button></div>`; }).join("")}</div>`;
   else h += `<div class="empty">Lege echte Belohnungen mit einem Gold-Preis an, z. B. „Kaffee auswärts“. Gold verdienst du mit jeder Aufgabe.<br><br><button class="btn" data-act="examplerewards">Beispiele anlegen</button></div>`;
   h += `</section>`;
@@ -264,6 +268,7 @@ function showChest(cs) {
   const el = document.createElement("div"); el.className = "levelup"; el.id = "levelup";
   el.innerHTML = `<div class="card chestcard" style="--cc:${CHEST_TIERS[top.tier].color}">${chestSvg(top.tier, true)}<div class="eyebrow">${cs.length > 1 ? `${cs.length} Truhen geöffnet` : esc(CHEST_TIERS[top.tier].name)}</div><div class="bignum num">+${fmt(g)}</div><div class="small muted">Gold</div>${vs.map(c => `<p class="voucher">Gutschein: <b>${esc(c.vn || S.shop.find(r => r.id === c.v)?.name || "Belohnung")}</b></p>`).join("")}<button class="btn gold block" style="margin-top:16px" data-act="closelevel">Weiter</button></div>`;
   el.addEventListener("click", e => { if (e.target === el) el.remove(); });
+  const arts = cs.filter(c => c.art); if (arts.length) el.querySelector(".card .small")?.insertAdjacentHTML("afterend", arts.map(c => { const a = ARTS.find(x => x.id === c.art); return a ? `<p class="voucher">${c.artL > 1 ? "Artefakt verstärkt" : "Neues Artefakt"}: <b>${esc(a.icon)} ${esc(a.name)}</b>${c.artL > 1 ? ` · Stufe ${c.artL}` : ""}</p>` : ""; }).join(""));
   $("#levelup")?.remove(); document.body.appendChild(el);
 }
 /* Belohnung bearbeiten / anlegen */

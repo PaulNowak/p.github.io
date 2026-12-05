@@ -290,6 +290,7 @@ function undoEntry(id) {
       if (n) { n.cur = e.from; if (n.hist && n.hist.length && n.hist[n.hist.length - 1][0] === e.t) n.hist.pop(); }
     } else if (e.k === "bonus") revertXp(e);
     if (e.k === "task") ordUndo(e);   // Ordnung (1.76)
+    undoPerk(e);   // Talent zurück (1.83)
     if (e.rec) undoRecords(e);   // Rekord-Level wieder freigeben, damit ein korrigierter Eintrag die Truhe erneut bringt
     LOGS[mk].splice(i, 1);
     if (e.k === "task") { const tn = [...(e.tx || []).map(p => p[0]), ...(S.tasks[e.task]?.links || []).filter(l => l.sf > 0).map(l => l.node)]; if (tn.length) resyncTrain(tn, [e.t]); }

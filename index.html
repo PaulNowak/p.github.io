@@ -246,6 +246,23 @@ input[type=datetime-local].input,input[type=time].input,input[type=date].input{-
 .chiprow{display:flex;gap:8px;flex-wrap:wrap}.chiprow button{padding:8px 12px;border-radius:999px;border:1px solid var(--line);background:var(--raised);font-size:14px}.chiprow button[aria-pressed="true"]{border-color:var(--gold);color:var(--gold)}
 .field label,.field .lbl{font-size:12px;font-weight:700;color:var(--muted)}
 .field .hint{font-size:12px;color:var(--muted)}
+/* Idle (1.83) */
+.perktree{display:grid;gap:8px;border-left:2px solid var(--line);margin-left:8px;padding-left:12px}
+.perk{display:flex;align-items:center;gap:12px;padding:12px;border-radius:var(--r-m);border:1px solid var(--line);background:var(--raised);position:relative}
+.perk::before{content:"";position:absolute;left:-14px;top:50%;width:12px;border-top:2px solid var(--line)}
+.perk.on{border-color:color-mix(in srgb,var(--gold) 55%,var(--line))}.perk.on::before{border-color:var(--gold)}
+.perk.locked{opacity:.55}.perk .btn{flex:none;padding:9px 12px;width:auto}
+.perk-main{flex:1;min-width:0;display:grid;gap:3px}
+.perk-dots{display:grid;gap:4px;flex:none}.perk-dots i{display:block;width:8px;height:8px;border-radius:50%;border:1.5px solid var(--line)}.perk-dots i.on{background:var(--gold);border-color:var(--gold)}
+.artgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.art{display:grid;gap:3px;justify-items:center;text-align:center;padding:12px 6px;border-radius:var(--r-m);border:1px dashed var(--line);background:var(--surface);min-width:0;font-size:13px}
+.art.on{border-style:solid;background:linear-gradient(160deg,color-mix(in srgb,var(--pc) 16%,var(--raised)),var(--raised) 70%)}
+.art-ico{font-size:24px;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:var(--raised);border:1px solid var(--line);color:var(--muted)}
+.art.on .art-ico{color:var(--pc);border-color:var(--pc)}.art-stars{color:var(--gold);font-size:12px;letter-spacing:1px}
+.awayrow{display:flex;align-items:center;gap:10px;text-align:left;color:inherit;background:none;border:0;padding:0;font-size:14px}
+.awayico{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--surface);border:1px solid var(--line);font-size:13px}
+.awayico.good{color:var(--ok);border-color:var(--ok)}.awayico.bad{color:var(--warn);border-color:var(--warn)}
+@media (max-width:380px){.artgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 /* Historie (1.82) */
 .hchart{width:100%;height:auto;display:block;touch-action:pan-y;user-select:none}
 .hchart .hgrid{stroke:var(--line);stroke-width:1;opacity:.7}.hchart .haxis,.hbars .haxis{fill:var(--muted);font-size:11px;font-family:inherit}.hbars .haxis.strong{fill:var(--ink);font-weight:700}
@@ -376,7 +393,7 @@ input[type=datetime-local].input,input[type=time].input,input[type=date].input{-
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "1.82";
+const APP_VERSION = "1.83";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -974,6 +991,7 @@ function undoEntry(id) {
       if (n) { n.cur = e.from; if (n.hist && n.hist.length && n.hist[n.hist.length - 1][0] === e.t) n.hist.pop(); }
     } else if (e.k === "bonus") revertXp(e);
     if (e.k === "task") ordUndo(e);   // Ordnung (1.76)
+    undoPerk(e);   // Talent zurück (1.83)
     if (e.rec) undoRecords(e);   // Rekord-Level wieder freigeben, damit ein korrigierter Eintrag die Truhe erneut bringt
     LOGS[mk].splice(i, 1);
     if (e.k === "task") { const tn = [...(e.tx || []).map(p => p[0]), ...(S.tasks[e.task]?.links || []).filter(l => l.sf > 0).map(l => l.node)]; if (tn.length) resyncTrain(tn, [e.t]); }
@@ -1690,7 +1708,7 @@ const luckTag = e => e.r === "krit" ? `<span class="tag luck krit">⚡ Kritisch 
 
 const DROP_CHANCE = 3;   // ab 1.75 fest: Zufallsfund 3 % je Eintrag mit positiven XP, nicht einstellbar
 const GOLD_DEFAULTS = { on: true, rate: 1, chests: true };
-const goldCfg = () => Object.assign({}, GOLD_DEFAULTS, (S && S.settings.gold) || {}, { drop: DROP_CHANCE });
+const goldCfg = () => Object.assign({}, GOLD_DEFAULTS, (S && S.settings.gold) || {}, { drop: DROP_CHANCE + (typeof perkL === "function" ? perkL("fund") : 0) });
 const sround = v => { const f = Math.floor(v); return f + (rng() < v - f ? 1 : 0); };   // zufällig runden, im Mittel exakt
 const coin = '<i class="coin" aria-hidden="true"></i>';
 const goldTxt = (g, sign) => `<span class="goldtxt num">${coin}${sign && g > 0 ? "+" : g < 0 ? "−" : ""}${fmt(Math.abs(g))}</span>`;
@@ -1714,7 +1732,7 @@ function addChest(holder, tier, why) {
   (holder.ch = holder.ch || []).push(c);
   return c;
 }
-const dropTier = () => { const u = rng(); return u < 0.03 ? 3 : u < 0.2 ? 2 : 1; };
+const dropTier = () => { const u = rng(), L = typeof perkL === "function" ? perkL("glueck") : 0; return u < 0.03 + 0.02 * L ? 3 : u < 0.2 + 0.05 * L ? 2 : 1; };   // Glückspilz (1.83)
 
 /* Einträge, die nichts Gutes belohnen sollen (ab 1.70) */
 const noGold = tid => ["ghClean1", "ghKoffe1"].some(id => (S.nodes[id]?.src || []).includes(tid));
@@ -1723,6 +1741,7 @@ function rewardTask(e, before) {
   const g = goldCfg(); if (!g.on) return null;
   const ng = noGold(e.task);   // ab 1.70: Süßes, Junk Food, Alkohol, Koffein: keine Zufallsfunde; ab 1.71 kosten sie Gold im Verhältnis der verlorenen XP (1 Gold je 1000 XP, wie beim Verdienen)
   e.g = ng ? (-sround(Math.max(0, -xpOf(e)) / 1000 * g.rate) || 0) : 1 + sround(Math.max(0, sumX(e.x)) / 1000 * g.rate) + healthGold(e) + ordGold(e);   // ab 1.33: Gesundheit gibt Gold je Tagesziel
+  if (e.g > 0 && !ng) e.g = Math.max(1, Math.round(e.g * goldMult(e)));   // Talente + Artefakte (1.83)
   touch();   // Level-Cache verwerfen: die XP dieses Eintrags sind schon verbucht
   const out = { g: e.g, chests: [] }, m = model(), rec = [];
   let tier = 0, top = null;
@@ -1803,6 +1822,7 @@ function openChest(cid) {
     }
   }
   c.g = Math.max(1, Math.round(g)); c.open = true; c.ot = Date.now();
+  rollArtifact(c);   // Artefakt (1.83)
   f.save();
   return c;
 }
@@ -1811,9 +1831,10 @@ function openChest(cid) {
 function buyReward(rid, voucher) {
   const r = S.shop.find(x => x.id === rid); if (!r) return null;
   const st = rewardStats();
-  if (voucher ? !(st.vouch[rid] > 0) : st.bal < r.price) return null;
+  const price = effPrice(r);   // Feilschen (1.83)
+  if (voucher ? !(st.vouch[rid] > 0) : st.bal < price) return null;
   const now = Date.now(), mk = monthKey(now);
-  const e = { id: uid(), t: now, k: "buy", reward: rid, name: r.name, g: voucher ? 0 : -r.price };
+  const e = { id: uid(), t: now, k: "buy", reward: rid, name: r.name, g: voucher ? 0 : -price };
   if (voucher) e.v = true;
   (LOGS[mk] = LOGS[mk] || []).push(e);
   saveState(); saveLog(mk);
@@ -1893,6 +1914,7 @@ function carryRewards() {
 function viewLoot() {
   let h = topbar(`<h2>Schatz</h2>`);
   const g = goldCfg(), lc = luckCfg();
+  if (g.on) { h += lootTabs(); if (UI.lootTab === "talente") return h + viewPerks(); if (UI.lootTab === "sammlung") return h + viewArts(); }   // 1.83
   if (!g.on) return h + `<div class="empty">Gold, Truhen und Belohnungen sind ausgeschaltet.<br><br><button class="btn" data-act="settings" data-panel="game">Einstellungen öffnen</button></div>`;
   const st = rewardStats();
   h += `<div class="sheetcard goldcard"><div class="goldhead"><div><div class="eyebrow">Dein Gold</div><div class="goldbig num">${coin}${st.bal < 0 ? "−" : ""}${fmt(Math.abs(st.bal))}</div></div>
@@ -1907,8 +1929,8 @@ function viewLoot() {
   // Belohnungen
   h += `<section><div class="sechead"><h3>Belohnungen</h3><button class="link" data-act="newreward">+ Belohnung</button></div>`;
   if (S.shop.length) h += `<div class="list">${[...S.shop].sort((a, b) => a.price - b.price || a.name.localeCompare(b.name)).map(r => {
-      const v = st.vouch[r.id] || 0, can = st.bal >= r.price;
-      return `<div class="task reward"><button class="main" data-act="editreward" data-id="${esc(r.id)}"><div class="title">${esc(r.name)}</div><div class="sub">${goldTxt(r.price)}${v > 0 ? ` · <span class="tag xp">${v} ${v === 1 ? "Gutschein" : "Gutscheine"}</span>` : can ? "" : ` · noch ${fmt(r.price - st.bal)}`}</div>${!v ? bar(st.bal / r.price, "thin xp") : ""}</button>
+      const v = st.vouch[r.id] || 0, P = effPrice(r), can = st.bal >= P;
+      return `<div class="task reward"><button class="main" data-act="editreward" data-id="${esc(r.id)}"><div class="title">${esc(r.name)}</div><div class="sub">${goldTxt(P)}${P < r.price ? ` <s class="muted num">${fmt(r.price)}</s>` : ""}${v > 0 ? ` · <span class="tag xp">${v} ${v === 1 ? "Gutschein" : "Gutscheine"}</span>` : can ? "" : ` · noch ${fmt(P - st.bal)}`}</div>${!v ? bar(st.bal / P, "thin xp") : ""}</button>
         <button class="btn${v || can ? " gold" : ""}" data-act="buy" data-id="${esc(r.id)}" ${v || can ? "" : "disabled"}>${v ? "Einlösen" : "Kaufen"}</button></div>`; }).join("")}</div>`;
   else h += `<div class="empty">Lege echte Belohnungen mit einem Gold-Preis an, z. B. „Kaffee auswärts“. Gold verdienst du mit jeder Aufgabe.<br><br><button class="btn" data-act="examplerewards">Beispiele anlegen</button></div>`;
   h += `</section>`;
@@ -1926,6 +1948,7 @@ function showChest(cs) {
   const el = document.createElement("div"); el.className = "levelup"; el.id = "levelup";
   el.innerHTML = `<div class="card chestcard" style="--cc:${CHEST_TIERS[top.tier].color}">${chestSvg(top.tier, true)}<div class="eyebrow">${cs.length > 1 ? `${cs.length} Truhen geöffnet` : esc(CHEST_TIERS[top.tier].name)}</div><div class="bignum num">+${fmt(g)}</div><div class="small muted">Gold</div>${vs.map(c => `<p class="voucher">Gutschein: <b>${esc(c.vn || S.shop.find(r => r.id === c.v)?.name || "Belohnung")}</b></p>`).join("")}<button class="btn gold block" style="margin-top:16px" data-act="closelevel">Weiter</button></div>`;
   el.addEventListener("click", e => { if (e.target === el) el.remove(); });
+  const arts = cs.filter(c => c.art); if (arts.length) el.querySelector(".card .small")?.insertAdjacentHTML("afterend", arts.map(c => { const a = ARTS.find(x => x.id === c.art); return a ? `<p class="voucher">${c.artL > 1 ? "Artefakt verstärkt" : "Neues Artefakt"}: <b>${esc(a.icon)} ${esc(a.name)}</b>${c.artL > 1 ? ` · Stufe ${c.artL}` : ""}</p>` : ""; }).join(""));
   $("#levelup")?.remove(); document.body.appendChild(el);
 }
 /* Belohnung bearbeiten / anlegen */
@@ -2715,7 +2738,7 @@ function ordChests(e) {
   const Z = ordHouseZ(), wk = weekStart(e.t);
   if (Z != null && Z >= ORD.show && S.ord.vz !== wk) { S.ord.vz = wk; e.vz = 1; out.push(addChest(e, 2, `Schönes Haus (${ordPct(Z)})`)); }
   const b = S.ord.blitz;
-  if (b && !b.won && b.ids.includes(t.id) && e.t >= b.t && e.t <= b.t + (ORD.blitzMin + ORD.grace) * 60000 && !b.done.some(x => x[0] === t.id)) {
+  if (b && !b.won && b.ids.includes(t.id) && e.t >= b.t && e.t <= b.t + (blitzMin() + ORD.grace) * 60000 && !b.done.some(x => x[0] === t.id)) {
     b.done.push([t.id, e.id]);
     if (b.ids.every(id => b.done.some(x => x[0] === id))) { b.won = e.id; e.bz = 1; out.push(addChest(e, 1, "15-Minuten-Blitz")); }
   }
@@ -2775,7 +2798,7 @@ function ordBlitzPick(now = Date.now()) {
 }
 function ordBlitzState(now = Date.now()) {
   const b = S.ord && S.ord.blitz; if (!b) return null;
-  const end = b.t + ORD.blitzMin * 60000;
+  const end = b.t + blitzMin() * 60000;
   if (b.won) return now - b.t < 3 * 3600e3 ? Object.assign({ phase: "won", end }, b) : null;
   if (now <= end + ORD.grace * 60000) return Object.assign({ phase: now <= end ? "run" : "grace", end }, b);
   return now - b.t < 3 * 3600e3 ? Object.assign({ phase: "over", end }, b) : null;
@@ -2790,7 +2813,7 @@ function ordRow(t, extra) {
 }
 function ordBlitzHtml() {
   const b = ordBlitzState(), now = Date.now();
-  if (!b) return `<div style="display:flex;gap:10px;align-items:center"><div class="small muted" style="flex:1">15-Minuten-Blitz: die 3 Aufgaben, die gerade am meisten bringen. Alle 3 in 15 Minuten = Truhe.</div><button class="btn primary" style="width:auto;flex:none;padding:9px 14px" data-act="ordblitz">Blitz starten</button></div>`;
+  if (!b) return `<div style="display:flex;gap:10px;align-items:center"><div class="small muted" style="flex:1">15-Minuten-Blitz: die 3 Aufgaben, die gerade am meisten bringen. Alle 3 in ${blitzMin()} Minuten = Truhe.</div><button class="btn primary" style="width:auto;flex:none;padding:9px 14px" data-act="ordblitz">Blitz starten</button></div>`;
   const rows = b.ids.map(id => S.tasks[id]).filter(Boolean).map(t => ordRow(t, { zone: true, done: b.done.some(x => x[0] === t.id) })).join("");
   const n = b.done.length;
   const head = b.phase === "won" ? `<b style="color:${ordColor(1)}">⚡ Blitz geschafft! Truhe gefunden.</b>`
@@ -2894,7 +2917,7 @@ document.addEventListener("click", ev => {
     case "ordnew": openOrdTask(null, id); break;
     case "ordw": { $("#ot-w").value = b.dataset.v; b.parentElement.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); break; }
     case "orddel": { if (!armed(b, "Wirklich löschen?")) return; const z = S.tasks[id]?.ord?.z; if (ORD_TASKS.some(x => x[0] === id)) S.ord.del.push(id); deleteTask(id); saveState(); render(); if (z) openOrdZone(z); else closeSheet(); toast("Aufgabe gelöscht"); break; }
-    case "ordblitz": { const ids = ordBlitzPick(); if (!ids.length) { toast("Gerade ist nichts zu tun."); break; } S.ord.blitz = { t: Date.now(), ids, done: [], won: false }; saveState(); render(); toast("⚡ Blitz gestartet: 15 Minuten, 3 Aufgaben."); break; }
+    case "ordblitz": { const ids = ordBlitzPick(); if (!ids.length) { toast("Gerade ist nichts zu tun."); break; } S.ord.blitz = { t: Date.now(), ids, done: [], won: false }; saveState(); render(); toast("⚡ Blitz gestartet: ${blitzMin()} Minuten, 3 Aufgaben."); break; }
   }
 });
 document.addEventListener("submit", ev => { const f = ev.target.closest('form[data-form="ordtask"]'); if (!f) return; ev.preventDefault(); saveOrdTask(); });
@@ -3048,6 +3071,171 @@ document.addEventListener("pointermove", ev => { if (ev.pointerType !== "mouse" 
 document.addEventListener("pointerdown", histPoint);
 document.addEventListener("click", ev => { const b = ev.target.closest("[data-act='histrange']"); if (!b) return; UI.histRange = b.dataset.id; render(); });
 
+/* ========== Idle-Mechaniken (ab 1.83, Pauls Wunsch): Talentbaum für Gold, Artefakte, „Während du weg warst“ ==========
+   Grundsatz: nichts davon ändert Level oder XP. Alles wirkt nur auf Gold, Truhen und Komfort. */
+
+/* ---------- Talentbaum ----------
+   S.perks = {id: Stufe}. Lernen kostet Gold (Eintrag k:"perk", g: −Preis, his → zählt nicht für Serie/Woche, rückgängig möglich).
+   Preis = Grundpreis × 2^Stufe. Ein Talent braucht das vorherige im selben Ast (mindestens Stufe 1). */
+const PERKS = [
+  { id: "goldader", ast: "Gold", name: "Goldader", max: 5, cost: 250, eff: L => `+${L * 5} % Gold auf alle Einträge` },
+  { id: "zins", ast: "Gold", need: "goldader", name: "Sparbuch", max: 3, cost: 400, eff: L => `${fmtAmt([0, 0.3, 0.6, 1][L])} % Zinsen pro Tag auf dein Gold (höchstens ${[0, 25, 50, 100][L]} am Tag)` },
+  { id: "feilschen", ast: "Gold", need: "zins", name: "Feilschen", max: 3, cost: 600, eff: L => `Belohnungen ${L * 5} % günstiger` },
+  { id: "fund", ast: "Truhen", name: "Schatzsucher", max: 3, cost: 300, eff: L => `Zufallsfund ${3 + L} % statt 3 % je Eintrag` },
+  { id: "glueck", ast: "Truhen", need: "fund", name: "Glückspilz", max: 2, cost: 600, eff: L => `seltene Truhen ${20 + L * 5} %, epische ${3 + L * 2} %` },
+  { id: "spuersinn", ast: "Truhen", need: "glueck", name: "Spürsinn", max: 3, cost: 500, eff: L => `+${L * 3} Prozentpunkte Chance auf ein Artefakt je Truhe` },
+  { id: "praemie", ast: "Haus", name: "Ordnungsprämie", max: 3, cost: 250, eff: L => `+${L * 10} % Gold auf Haus-Aufgaben` },
+  { id: "blitz", ast: "Haus", need: "praemie", name: "Langer Blitz", max: 2, cost: 300, eff: L => `Blitz dauert ${15 + L * 5} statt 15 Minuten` },
+  { id: "rueckblick", ast: "Haus", need: "blitz", name: "Hausmeister-Bericht", max: 1, cost: 400, eff: L => L ? "„Während du weg warst“ zeigt alle fälligen Haus-Aufgaben" : "„Während du weg warst“ zeigt die 3 dringendsten" }
+];
+const PERK_ASTE = [["Gold", "Mehr Gold und Zinsen"], ["Truhen", "Mehr und bessere Truhen"], ["Haus", "Ordnung lohnt sich mehr"]];
+const perkL = id => (S && S.perks && S.perks[id]) || 0;
+const perkDef = id => PERKS.find(p => p.id === id);
+const perkCost = p => p.cost * Math.pow(2, perkL(p.id));
+const perkOpen = p => !p.need || perkL(p.need) >= 1;
+const blitzMin = () => ORD.blitzMin + 5 * perkL("blitz");
+const effPrice = r => Math.max(1, Math.round(r.price * (1 - 0.05 * perkL("feilschen"))));
+function learnPerk(id) {
+  const p = perkDef(id); if (!p || perkL(id) >= p.max || !perkOpen(p)) return null;
+  const c = perkCost(p); if (goldBalance() < c) return null;
+  const now = Date.now(), mk = monthKey(now), e = { id: uid(), t: now, k: "perk", perk: id, lv: perkL(id) + 1, name: `${p.name} Stufe ${perkL(id) + 1}`, g: -c, his: true };
+  S.perks = S.perks || {}; S.perks[id] = perkL(id) + 1;
+  (LOGS[mk] = LOGS[mk] || []).push(e); saveState(); saveLog(mk);
+  return e;
+}
+/* Rückgängig eines Talent-Kaufs: Stufe zurück (nur wenn es die letzte Stufe dieses Talents war) */
+function undoPerk(e) { if (e.k === "perk" && S.perks && S.perks[e.perk] === e.lv) S.perks[e.perk] = e.lv - 1; }
+
+/* ---------- Artefakte ----------
+   S.arts = {id: Stufe 1–5}. Beim Öffnen einer Truhe: Chance gewöhnlich 4 %, selten 12 %, episch 35 % (+ Spürsinn).
+   Doppelter Fund = Stufe +1. Bonus: +5 % Gold je Stufe auf Einträge, die das Attribut voranbringen (Haus: Haus-Aufgaben). */
+const ARTS = [
+  { id: "aKelch", attr: "6bc7c5ac", icon: "♨", name: "Kelch der Erholung" }, { id: "aKraeut", attr: "6bc7c5ac", icon: "✿", name: "Kräuterbeutel" },
+  { id: "aHantel", attr: "8ade31d0", icon: "⚒", name: "Hantel des Titanen" }, { id: "aGuertel", attr: "8ade31d0", icon: "⛨", name: "Kriegsgürtel" },
+  { id: "aStiefel", attr: "S1", icon: "➶", name: "Windläufer-Stiefel" }, { id: "aAtem", attr: "S1", icon: "◎", name: "Atemstein" },
+  { id: "aRing", attr: "fdd59cf2", icon: "♛", name: "Siegelring" }, { id: "aFeder", attr: "fdd59cf2", icon: "✒", name: "Goldene Feder" },
+  { id: "aKompass", attr: "S2", icon: "✧", name: "Kompass der Freiheit" }, { id: "aKiste", attr: "S2", icon: "▣", name: "Vorratskiste" },
+  { id: "aBesen", attr: "haus", icon: "⌂", name: "Besen der Ordnung" }, { id: "aSchl", attr: "haus", icon: "⚿", name: "Hausschlüssel" }
+];
+const ART_MAX = 5, ART_CHANCE = { 1: 0.04, 2: 0.12, 3: 0.35 };
+const artL = id => (S && S.arts && S.arts[id]) || 0;
+const artAttrName = a => a.attr === "haus" ? "Haus & Garten" : (S.nodes[a.attr]?.name || "Attribut");
+function artBonus(attr) { return ARTS.filter(a => a.attr === attr).reduce((s, a) => s + 0.05 * artL(a.id), 0); }
+function rollArtifact(c) {
+  const ch = (ART_CHANCE[c.tier] || 0.04) + 0.03 * perkL("spuersinn"); if (rng() >= ch) return null;
+  const pool = ARTS.filter(a => artL(a.id) < ART_MAX); if (!pool.length) return null;
+  const a = pool[Math.floor(rng() * pool.length)];
+  S.arts = S.arts || {}; S.arts[a.id] = artL(a.id) + 1; c.art = a.id; c.artL = S.arts[a.id];
+  return a;
+}
+/* Gold-Faktor eines Eintrags: Goldader + Ordnungsprämie + Artefakt des stärksten Attributs */
+function goldMult(e) {
+  let m = 1 + 0.05 * perkL("goldader");
+  const t = S.tasks[e.task];
+  if (t && t.ord) m += 0.1 * perkL("praemie") + artBonus("haus");
+  else { const top = (e.xa || []).filter(p => p[1] > 0).sort((a, b) => b[1] - a[1])[0]; if (top) m += artBonus(top[0]); }
+  return m;
+}
+
+/* ---------- Zinsen ----------
+   Einmal pro Tag (beim ersten Öffnen): Zinsen auf das Gold, für verpasste Tage nachgeholt (höchstens 30). */
+function interestTick(now = Date.now()) {
+  const L = perkL("zins"); if (!L || !goldCfg().on) { if (S) S.zinsT = dayStart(now); return 0; }
+  const today = dayStart(now), from = S.zinsT || today; if (from >= today) { S.zinsT = today; return 0; }
+  const days = Math.min(30, Math.round((today - from) / DAY)), rate = [0, 0.003, 0.006, 0.01][L], cap = [0, 25, 50, 100][L];
+  let bal = goldBalance(), sum = 0; for (let k = 0; k < days; k++) { const z = Math.min(cap, Math.floor(Math.max(0, bal) * rate)); sum += z; bal += z; }
+  S.zinsT = today;
+  if (sum > 0) { const mk = monthKey(now), e = { id: uid(), t: now, k: "zins", name: "Zinsen", days, g: sum, his: true }; (LOGS[mk] = LOGS[mk] || []).push(e); saveLog(mk); }
+  saveState();
+  return sum;
+}
+
+/* ---------- „Während du weg warst“ ----------
+   Nach mindestens 6 Stunden Pause: Karte oben auf „Held“ mit Zinsen, Level-Veränderung, Hauszustand, Fälligem und Truhen. */
+const AWAY_MIN = 6 * 3600e3;
+let awayDone = false;
+function awayTick() {
+  if (!S || awayDone) return; awayDone = true;
+  const now = Date.now(), seen = S.seen || 0;
+  const zins = interestTick(now);
+  if (seen && now - seen >= AWAY_MIN) {
+    const H = S.hist || {}, k0 = toDateInput(seen), snap = H[k0], m = model(), items = [];
+    if (zins > 0) items.push({ icon: "◉", text: `Zinsen: +${fmt(zins)} Gold`, good: true });
+    if (snap) { const d = m.level - snap.c; if (Math.abs(d) >= 0.05) items.push({ icon: d > 0 ? "▲" : "▼", text: `Charakter ${d > 0 ? "+" : "−"}${fmt1(Math.abs(d))} Level`, good: d > 0 });
+      for (const r of m.roots) { const a0 = (snap.a || {})[r.id]; if (a0 == null) continue; const da = m.info[r.id].level - a0; if (Math.abs(da) >= 0.5) items.push({ icon: da > 0 ? "▲" : "▼", text: `${r.name} ${da > 0 ? "+" : "−"}${fmt1(Math.abs(da))}`, good: da > 0, id: r.id }); } }
+    if (S.ord && typeof ordHouseZ === "function") {
+      let zs = 0, zw = 0; for (const t of ordTasks()) { const c = ordCond(t, seen, ordLastBefore(t.id, seen)); if (c == null) continue; const w = Math.max(0.1, +t.ord.w || 1); zs += w * c; zw += w; }
+      const z0 = zw ? zs / zw : null, z1 = ordHouseZ(now); if (z0 != null && z1 != null && Math.abs(z1 - z0) >= 0.01) items.push({ icon: "⌂", text: `Hauszustand ${Math.round(z0 * 100)} → ${Math.round(z1 * 100)} %`, good: z1 > z0, act: "haus" });
+      const due = ordTasks().filter(t => ordCond(t, now) != null && ordDue(t, now).due).sort((a, b) => (ordCond(a) ?? 1) - (ordCond(b) ?? 1));
+      if (due.length) items.push({ icon: "!", text: `${due.length} Haus-Aufgaben fällig: ${due.slice(0, perkL("rueckblick") ? 99 : 3).map(t => t.name).join(", ")}${!perkL("rueckblick") && due.length > 3 ? " …" : ""}`, act: "haus" });
+    }
+    const nc = goldCfg().on ? rewardStats().closed.length : 0; if (nc) items.push({ icon: "▣", text: `${nc} ${nc === 1 ? "Truhe wartet" : "Truhen warten"} auf dich`, good: true, act: "loot" });
+    if (items.length) S.away = { t: now, since: seen, items };
+  }
+  S.seen = now; saveState();
+}
+function seenTick() { if (!S) return; const now = Date.now(); if (now - (S.seen || 0) > 10 * 60000) { S.seen = now; saveState(); } }
+function awayCardHtml() {
+  const a = S.away; if (!a || !a.items || Date.now() - a.t > 12 * 3600e3) return "";
+  const h = Math.round((a.t - a.since) / 3600e3), when = h >= 48 ? `${Math.round(h / 24)} Tage` : `${h} Stunden`;
+  return `<section class="sheetcard awaycard" style="gap:10px;margin-bottom:14px"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><h3 style="margin:0">Während du weg warst</h3><button class="link small" data-act="awayclose">Schließen</button></div>
+    <div class="small muted">Seit ${esc(when)}</div>
+    <div style="display:grid;gap:8px">${a.items.map(it => `<${it.act || it.id ? "button" : "div"} class="awayrow"${it.act ? ` data-act="tab" data-tab="${it.act}"` : it.id ? ` data-act="open" data-id="${esc(it.id)}"` : ""}><span class="awayico${it.good ? " good" : it.good === false ? " bad" : ""}" aria-hidden="true">${esc(it.icon)}</span><span>${esc(it.text)}</span></${it.act || it.id ? "button" : "div"}>`).join("")}</div></section>`;
+}
+
+/* ---------- Ansicht im Schatz-Tab: Talente und Sammlung ---------- */
+function lootTabs() {
+  const t = UI.lootTab || "schatz";
+  return `<div class="chiprow" role="group" aria-label="Bereich" style="margin-bottom:14px">${[["schatz", "Schatz"], ["talente", "Talente"], ["sammlung", "Sammlung"]].map(([k, l]) => `<button data-act="loottab" data-id="${k}" aria-pressed="${k === t}">${l}${k === "sammlung" ? ` <span class="muted num">${ARTS.filter(a => artL(a.id)).length}/${ARTS.length}</span>` : ""}</button>`).join("")}</div>`;
+}
+function viewPerks() {
+  const bal = goldBalance();
+  let h = `<div class="small muted" style="margin-bottom:12px">Talente kosten Gold und wirken dauerhaft, aber nur auf Gold, Truhen und Komfort, nie auf Level. Jede Stufe kostet das Doppelte der vorigen.</div>`;
+  for (const [ast, sub] of PERK_ASTE) {
+    h += `<section><div class="sechead"><h3>${esc(ast)}</h3><span class="small muted">${esc(sub)}</span></div><div class="perktree">`;
+    for (const p of PERKS.filter(x => x.ast === ast)) {
+      const L = perkL(p.id), open = perkOpen(p), full = L >= p.max, c = perkCost(p), can = open && !full && bal >= c;
+      h += `<div class="perk${L ? " on" : ""}${open ? "" : " locked"}"><div class="perk-dots" aria-label="Stufe ${L} von ${p.max}">${Array.from({ length: p.max }, (_, k) => `<i class="${k < L ? "on" : ""}"></i>`).join("")}</div>
+        <div class="perk-main"><b>${esc(p.name)}</b><span class="small">${esc(p.eff(Math.max(1, L)))}${L && !full ? `<br><span class="muted">Nächste Stufe: ${esc(p.eff(L + 1))}</span>` : ""}</span>${open ? "" : `<span class="small muted">braucht ${esc(perkDef(p.need).name)}</span>`}</div>
+        ${full ? `<span class="small" style="color:var(--gold);font-weight:700">Voll</span>` : `<button class="btn${can ? " gold" : ""}" data-act="perklearn" data-id="${p.id}" ${can ? "" : "disabled"}>${coin}${fmt(c)}</button>`}</div>`;
+    }
+    h += `</div></section>`;
+  }
+  return h;
+}
+function viewArts() {
+  const n = ARTS.filter(a => artL(a.id)).length;
+  let h = `<div class="small muted" style="margin-bottom:12px">Artefakte findest du selten beim Öffnen von Truhen (gewöhnlich ${ART_CHANCE[1] * 100 + 3 * perkL("spuersinn")} %, selten ${ART_CHANCE[2] * 100 + 3 * perkL("spuersinn")} %, episch ${ART_CHANCE[3] * 100 + 3 * perkL("spuersinn")} %). Jedes gibt +5 % Gold je Stufe auf Einträge, die sein Attribut voranbringen. Doppelte Funde heben die Stufe (bis ${ART_MAX}).</div>
+    <div class="sheetcard" style="gap:6px;margin-bottom:14px"><div style="display:flex;justify-content:space-between"><b>Sammlung</b><span class="num">${n} / ${ARTS.length}</span></div>${bar(n / ARTS.length, "thin xp")}</div>`;
+  const groups = [...new Set(ARTS.map(a => a.attr))];
+  h += `<div class="artgrid">`;
+  for (const g of groups) for (const a of ARTS.filter(x => x.attr === g)) {
+    const L = artL(a.id), col = g === "haus" ? "var(--gold)" : colorOf(g);
+    h += L ? `<div class="art on" style="--pc:${col}"><span class="art-ico" aria-hidden="true">${esc(a.icon)}</span><b>${esc(a.name)}</b><span class="small muted">${esc(artAttrName(a))}</span><span class="art-stars" aria-label="Stufe ${L} von ${ART_MAX}">${"★".repeat(L)}<span class="muted">${"★".repeat(ART_MAX - L)}</span></span><span class="small num" style="color:var(--gold)">+${L * 5} % Gold</span></div>`
+      : `<div class="art"><span class="art-ico" aria-hidden="true">?</span><b class="muted">Unbekannt</b><span class="small muted">${esc(artAttrName(a))}</span></div>`;
+  }
+  return h + `</div>`;
+}
+
+/* Abzeichen für die Sammlung */
+BADGES.push(
+  { id: "art1", icon: "✦", name: "Fundstück", desc: "Erstes Artefakt", tier: 1, val: () => ARTS.filter(a => artL(a.id)).length, goal: 1 },
+  { id: "art6", icon: "✦", name: "Sammler", desc: "6 verschiedene Artefakte", tier: 2, val: () => ARTS.filter(a => artL(a.id)).length, goal: 6 },
+  { id: "art12", icon: "✦", name: "Kurator", desc: "Alle 12 Artefakte", tier: 3, val: () => ARTS.filter(a => artL(a.id)).length, goal: 12 },
+  { id: "perk5", icon: "✚", name: "Gelehrt", desc: "5 Talentstufen gelernt", tier: 1, val: () => Object.values((S && S.perks) || {}).reduce((s, v) => s + v, 0), goal: 5 }
+);
+
+/* ---------- Ereignisse ---------- */
+document.addEventListener("click", ev => {
+  const b = ev.target.closest("[data-act]"); if (!b || !S) return;
+  const a = b.dataset.act, id = b.dataset.id;
+  if (a === "loottab") { UI.lootTab = id; render(); }
+  else if (a === "awayclose") { delete S.away; saveState(); render(); }
+  else if (a === "perklearn") { const p = perkDef(id); if (!p) return; if (!armed(b, `${p.name} für ${fmt(perkCost(p))}?`)) return;
+    const e = learnPerk(id); if (!e) { toast("Nicht genug Gold."); return; } const nb = checkBadges(); render();
+    toast(`✚ ${esc(e.name)} gelernt · ${goldTxt(e.g)}${nb.length ? `<br>🏅 Abzeichen: ${nb.map(x => esc(x.name)).join(", ")}` : ""}`, e.id); }
+});
+
 /* ========== Ansichten ========== */
 const UI = { histRange: "30", sort: "group", profileOpen: false, tab: "held", stack: [], q: "", cat: "prio", showDone: false, logLimit: 60 };
 const ICON = {
@@ -3076,7 +3264,7 @@ function render() {
   const hn = healthTick();   // Gesundheits-Zyklen auswerten (ab 1.35)
   if (S.cleanupNews) { const c = S.cleanupNews; delete S.cleanupNews; saveState(); setTimeout(() => toast(`Aufgeräumt: ${c.tasks} alte Aufgaben und ${c.nodes} alte Skills gelöscht. Dein Verlauf bleibt erhalten.`), 600); }
   if (hn) setTimeout(() => { const l = hn[hn.length - 1]; toast(`Gesundheit, Zyklus ${l.k}: ` + l.row.map(r => `${S.nodes[r[0]]?.name} ${r[2] >= r[1] ? "+" : "−"}${fmt1(Math.abs(r[2] - r[1]))}`).join(" · ")); }, 300);
-  try { histTick(); } catch (e) {}   // Tagesstand für die Historie (1.82)
+  try { awayTick(); seenTick(); histTick(); } catch (e) {}   // Während du weg warst, Zinsen (1.83)   // Tagesstand für die Historie (1.82)
   let html = "";
   if (UI.tab === "held") html = UI.stack.length && S.nodes[UI.stack[UI.stack.length - 1]] ? viewNode(UI.stack[UI.stack.length - 1]) : (UI.stack = [], viewHome());
   else if (UI.tab === "tasks") html = viewTasks();
@@ -3104,7 +3292,7 @@ function viewHome() {
   const today = entriesSince(dayStart(Date.now())).filter(e => e.k === "task").length;
   const title = S.character.title || rank[1];
   const R = 52, C = 2 * Math.PI * R, f = frac(L);
-  let h = topbar();
+  let h = topbar() + awayCardHtml();   // 1.83
   h += `<div class="sheetcard">
     <div class="char-top">
       <button class="portrait" data-act="avatar" aria-label="Profilbild ändern">
@@ -3392,6 +3580,7 @@ function viewLog() {
     const xp = xpOf(e);
     const extra = (e.g > 0 ? " · " + goldTxt(e.g, true) : "") + (e.ch || []).map(c => ` · <span class="tag xp">${c.open ? "Truhe geöffnet" : "Truhe"}</span>`).join("");
     if (e.k === "bonus") { h += `<div class="entry bonus"><div class="main"><div style="font-weight:700;overflow-wrap:anywhere">${e.kind === "perfect" ? "🔥 Perfekter Tag" : "Tagesziel: " + esc(e.name)}</div><div class="small muted">Bonus +${fmt1(e.pct)} % · <span class="xpchip">+${fmt(xp)} XP</span>${extra}</div></div><time class="num">${fmtTime(e.t)}</time><span class="small muted" style="width:86px;text-align:center">automatisch</span></div>`; continue; }
+    if (e.k === "perk" || e.k === "zins") { h += `<div class="entry buy"><div class="main"><div style="font-weight:700;overflow-wrap:anywhere">${e.k === "perk" ? "✚ Talent: " : "◉ "}${esc(e.name)}</div><div class="small muted">${e.k === "perk" ? "Talentbaum" : `Zinsen${e.days > 1 ? ` für ${e.days} Tage` : ""}`} · ${goldTxt(e.g, true)}</div></div><time class="num">${fmtTime(e.t)}</time>${e.k === "perk" ? `<button class="btn" style="padding:7px 10px;font-size:13px" data-act="undo" data-id="${esc(e.id)}">Rückgängig</button>` : `<span class="small muted" style="width:86px;text-align:center">automatisch</span>`}</div>`; continue; }
     if (e.k === "buy") { h += `<div class="entry buy"><div class="main"><div style="font-weight:700;overflow-wrap:anywhere">♥ ${esc(e.name)}</div><div class="small muted">Belohnung · ${e.v ? "Gutschein eingelöst" : goldTxt(e.g)}</div></div><time class="num">${fmtTime(e.t)}</time><button class="btn" style="padding:7px 10px;font-size:13px" data-act="undo" data-id="${esc(e.id)}">Rückgängig</button></div>`; continue; }
     const what = e.k === "wert" ? `Messwert: ${fmtAmt(e.from)} → <b>${fmtAmt(e.to)}</b> ${esc(e.unit || "")}${xp ? ` · <span class="xpchip">${xp > 0 ? "+" : "−"}${fmt(Math.abs(xp))} XP</span>` : ""}` : `${fmtAmt(e.a)} ${esc(e.unit || "")}${xp ? ` · <span class="xpchip">${xp > 0 ? "+" : "−"}${fmt(Math.abs(xp))} XP</span>` : ""}${e.r ? " " + luckTag(e) : ""}${extra}`;
     h += `<div class="entry"><div class="main"><div style="font-weight:700;overflow-wrap:anywhere">${esc(e.name)}</div><div class="small muted">${what}${e.by ? ' · <span class="tag">von anderen erledigt</span>' : e.his ? ' · <span class="tag">Historisch</span>' : ""}</div></div><time class="num">${fmtTime(e.t)}</time><div style="display:grid;gap:6px"><button class="btn" style="padding:7px 10px;font-size:13px" data-act="editentry" data-id="${esc(e.id)}">Ändern</button><button class="btn" style="padding:7px 10px;font-size:13px" data-act="undo" data-id="${esc(e.id)}">Rückgängig</button></div></div>`;
@@ -3809,9 +3998,9 @@ document.addEventListener("click", e => {
     case "openchest": { const c = openChest(id); if (c) { const nb = checkBadges(); render(); showChest([c]); if (nb.length) toast(`🏅 Abzeichen: ${nb.map(x => esc(x.name)).join(", ")}`); } break; }
     case "openall": { const cs = rewardStats().closed.map(x => openChest(x.c.id)).filter(Boolean); const nb = checkBadges(); render(); showChest(cs); if (nb.length) toast(`🏅 Abzeichen: ${nb.map(x => esc(x.name)).join(", ")}`); break; }
     case "buy": { const r = S.shop.find(x => x.id === id); if (!r) break; const v = (rewardStats().vouch[id] || 0) > 0;
-      if (!armed(b, v ? "Gutschein einlösen?" : `Für ${fmt(r.price)} kaufen?`)) return;
+      if (!armed(b, v ? "Gutschein einlösen?" : `Für ${fmt(effPrice(r))} kaufen?`)) return;
       const e = buyReward(id, v); if (!e) { toast("Nicht genug Gold."); break; } const nb = checkBadges(); render();
-      toast(`♥ ${esc(r.name)} – ${v ? "Gutschein eingelöst" : goldTxt(-r.price)}. Viel Spaß!${nb.length ? `<br>🏅 Abzeichen: ${nb.map(x => esc(x.name)).join(", ")}` : ""}`, e.id); break; }
+      toast(`♥ ${esc(r.name)} – ${v ? "Gutschein eingelöst" : goldTxt(-effPrice(r))}. Viel Spaß!${nb.length ? `<br>🏅 Abzeichen: ${nb.map(x => esc(x.name)).join(", ")}` : ""}`, e.id); break; }
     case "newreward": openRewardEditor(null); break;
     case "editreward": openRewardEditor(id); break;
     case "delreward": if (!armed(b, "Wirklich löschen?")) return; S.shop = S.shop.filter(x => x.id !== id); saveState(); closeSheet(); render(); toast("Belohnung gelöscht"); break;

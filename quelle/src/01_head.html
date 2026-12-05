@@ -246,6 +246,23 @@ input[type=datetime-local].input,input[type=time].input,input[type=date].input{-
 .chiprow{display:flex;gap:8px;flex-wrap:wrap}.chiprow button{padding:8px 12px;border-radius:999px;border:1px solid var(--line);background:var(--raised);font-size:14px}.chiprow button[aria-pressed="true"]{border-color:var(--gold);color:var(--gold)}
 .field label,.field .lbl{font-size:12px;font-weight:700;color:var(--muted)}
 .field .hint{font-size:12px;color:var(--muted)}
+/* Idle (1.83) */
+.perktree{display:grid;gap:8px;border-left:2px solid var(--line);margin-left:8px;padding-left:12px}
+.perk{display:flex;align-items:center;gap:12px;padding:12px;border-radius:var(--r-m);border:1px solid var(--line);background:var(--raised);position:relative}
+.perk::before{content:"";position:absolute;left:-14px;top:50%;width:12px;border-top:2px solid var(--line)}
+.perk.on{border-color:color-mix(in srgb,var(--gold) 55%,var(--line))}.perk.on::before{border-color:var(--gold)}
+.perk.locked{opacity:.55}.perk .btn{flex:none;padding:9px 12px;width:auto}
+.perk-main{flex:1;min-width:0;display:grid;gap:3px}
+.perk-dots{display:grid;gap:4px;flex:none}.perk-dots i{display:block;width:8px;height:8px;border-radius:50%;border:1.5px solid var(--line)}.perk-dots i.on{background:var(--gold);border-color:var(--gold)}
+.artgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.art{display:grid;gap:3px;justify-items:center;text-align:center;padding:12px 6px;border-radius:var(--r-m);border:1px dashed var(--line);background:var(--surface);min-width:0;font-size:13px}
+.art.on{border-style:solid;background:linear-gradient(160deg,color-mix(in srgb,var(--pc) 16%,var(--raised)),var(--raised) 70%)}
+.art-ico{font-size:24px;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:var(--raised);border:1px solid var(--line);color:var(--muted)}
+.art.on .art-ico{color:var(--pc);border-color:var(--pc)}.art-stars{color:var(--gold);font-size:12px;letter-spacing:1px}
+.awayrow{display:flex;align-items:center;gap:10px;text-align:left;color:inherit;background:none;border:0;padding:0;font-size:14px}
+.awayico{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--surface);border:1px solid var(--line);font-size:13px}
+.awayico.good{color:var(--ok);border-color:var(--ok)}.awayico.bad{color:var(--warn);border-color:var(--warn)}
+@media (max-width:380px){.artgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 /* Historie (1.82) */
 .hchart{width:100%;height:auto;display:block;touch-action:pan-y;user-select:none}
 .hchart .hgrid{stroke:var(--line);stroke-width:1;opacity:.7}.hchart .haxis,.hbars .haxis{fill:var(--muted);font-size:11px;font-family:inherit}.hbars .haxis.strong{fill:var(--ink);font-weight:700}
