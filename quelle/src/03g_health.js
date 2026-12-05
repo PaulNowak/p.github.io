@@ -26,13 +26,13 @@ const HEALTH = [
     { id: "ghLicht1", name: "Licht & Bildschirm", unit: "Tage/Woche", agg: "days", ref: 0, goal: 7, curve: "linear", w: 15, find: /tageslicht|bildschirm/i, multi: true, avgTasks: true, make: ["Tageslicht am Morgen", "Mal"] },
     /* ab 1.43: Koffein-Grenze 14 Uhr (≈ 8,8 h vor 22:30–23 Uhr; Gardiner et al., Sleep Med Rev 2023). Eintrag „Koffein“ beim Trinken. */
     { id: "ghKoffe1", name: "Koffein-Grenze", unit: "% Tage (bis 14 Uhr)", agg: "caf", ref: 0, goal: 100, curve: "linear", w: 15, find: /^(koffein|kaffee|espresso)/i, multi: true, make: ["Koffein", "Mal"] } ] },
-  { id: "ghErnaeh", name: "Ernährung", w: 25, desc: "Genug Eiweiß, Ballaststoffe, Pflanzen und Wasser, wenig Junk Food und Alkohol, dazu Vitamine und Zink.", items: [
-    { id: "ghEiweis", name: "Eiweiß", unit: "g/Tag", agg: "day", ref: 40, goal: 150, curve: "concave", w: 30, find: /eiwei|protein/i, make: ["Eiweiß", "g"] },
-    { id: "ghBallas", name: "Ballaststoffe", unit: "g/Tag", agg: "day", ref: 5, goal: 30, curve: "concave", w: 20, find: /ballast/i, make: ["Ballaststoffe", "g"] },
-    { id: "ghObstGe", name: "Obst & Gemüse", unit: "Portionen/Tag", agg: "day", ref: 0, goal: 5, curve: "concave", w: 15, find: /obst|gemüse(?!saft)/i, make: ["Obst/Gemüse-Portion", "Portionen"] },
-    { id: "ghWasser", name: "Wasser", unit: "L/Tag", agg: "day", ref: 0.5, goal: 3, curve: "concave", w: 15, find: /^wasser\b|^trinken/i, make: ["Wasser", "L"] },
-    { id: "ghClean1", name: "Ohne Junk Food & Alkohol", unit: "Tage/Woche", agg: "days", ref: 0, goal: 7, curve: "linear", w: 10, find: /kein(e)?\s*(junk|alkohol|süß)/i, multi: true, avgTasks: true, make: ["Kein Junk Food", "Mal"] },
-    { id: "ghVitami", name: "Vitamine & Zink", unit: "Tage/Woche", agg: "days", ref: 0, goal: 7, curve: "linear", w: 10, find: /vitamin|zink/i, multi: true, make: ["Vitamine", "Mal"] } ] },
+  { id: "ghErnaeh", name: "Ernährung", w: 25, desc: "Viel Obst & Gemüse, genug Eiweiß und Ballaststoffe, kein Junk Food und Alkohol, dazu Vitamine, Zink und Omega-3 sowie Wasser.", items: [
+    { id: "ghEiweis", name: "Eiweiß", unit: "g/Tag", agg: "day", ref: 40, goal: 120, curve: "concave", w: 20, find: /eiwei|protein/i, make: ["Eiweiß", "g"] },
+    { id: "ghBallas", name: "Ballaststoffe", unit: "g/Tag", agg: "day", ref: 5, goal: 30, curve: "concave", w: 15, find: /ballast/i, make: ["Ballaststoffe", "g"] },
+    { id: "ghObstGe", name: "Obst & Gemüse", unit: "Portionen/Tag", agg: "day", ref: 0, goal: 5, curve: "concave", w: 25, find: /obst|gemüse(?!saft)/i, make: ["Obst/Gemüse-Portion", "Portionen"] },
+    { id: "ghWasser", name: "Wasser", unit: "L/Tag", agg: "day", ref: 0.5, goal: 3, curve: "concave", w: 5, find: /^wasser\b|^trinken/i, make: ["Wasser", "L"] },
+    { id: "ghClean1", name: "Ohne Junk Food & Alkohol", unit: "Tage/Woche", agg: "days", ref: 0, goal: 7, curve: "linear", w: 25, find: /kein(e)?\s*(junk|alkohol|süß)/i, multi: true, avgTasks: true, make: ["Kein Junk Food", "Mal"] },
+    { id: "ghVitami", name: "Vitamine, Zink & Omega-3", unit: "Tage/Woche", agg: "days", ref: 0, goal: 7, curve: "linear", w: 10, find: /vitamin|zink|omega|fisch[öo]l|algen[öo]l/i, multi: true, avgTasks: true, ensure: [[/omega|fisch[öo]l|algen[öo]l/i, "Omega-3", "Mal"]], make: ["Vitamine", "Mal"] } ] },
   /* ab 1.48: Haut & Haare – Wochenziele (Dermaroller 1× pro Woche Gesicht, 1× Haare). Wert = Ø Erfüllung der letzten 4 Wochen. */
   { id: "ghHautHa", name: "Haut & Haare", w: 5, desc: "Pflege mit festem Wochenrhythmus: Dermaroller einmal pro Woche fürs Gesicht und einmal für die Haare.", items: [
     { id: "ghDermGe", name: "Dermaroller Gesicht", unit: "% der Wochen", agg: "wk", per: 1, ref: 0, goal: 100, curve: "linear", w: 50, find: /dermaroller.*gesicht|gesicht.*dermaroller/i, make: ["Dermaroller Gesicht", "Mal"] },
@@ -233,6 +233,7 @@ function ensureHealthNodes() {
     let src = (x.multi ? hits : hits.slice(0, 1)).map(t => t.id);
     if (!src.length && x.make) { const tid = "t" + key; S.tasks[tid] = S.tasks[tid] || { id: tid, name: x.make[0], unit: x.make[1], tag: "ohne", links: [], count: 0 }; src = [tid]; }
     if (x.also) for (const t of Object.values(S.tasks)) if (x.also.test(t.name || "") && !src.includes(t.id)) src.push(t.id);   // zusätzliche Aufgaben, die ebenfalls zählen
+    if (x.ensure) x.ensure.forEach(([rx, nm, un], j) => { if (!src.some(id => rx.test(S.tasks[id]?.name || ""))) { const tid = "t" + key + "e" + j; S.tasks[tid] = S.tasks[tid] || { id: tid, name: nm, unit: un, tag: "ohne", links: [], count: 0 }; src.push(tid); } });   // ab 1.54: feste Zusatz-Aufgaben (Omega-3)
     return src; };
   const legacy = { 0: "ghSchrit", 1: "ghTrampo", 2: "ghAtemMo", 3: "ghLymRou" };   // in 1.33 angelegte Aufgaben weiter nutzen
   for (const it of HEALTH_ITEMS) {
@@ -317,7 +318,8 @@ function dayGoals(t0 = dayStart(Date.now())) {
   if (L && it) out.push(["ghLymph1", doseDays(it, L, t0, t0 + DAY - 1)[t0] || 0]);
   const sl = n("ghSchDau"); if (sl) { const h = todaySum(sl.src, t0) / (/^min/i.test(S.tasks[sl.src?.[0]]?.unit || "") ? 60 : 1); out.push(["ghSchDau", h >= 9 && h <= 10 ? 1 : h > 10 ? clamp(1 - (h - 10) / 4, 0, 1) : clamp(h / 9, 0, 1)]); }
   const bz = n("ghBettZt"); if (bz) { let last = null; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && (bz.src || []).includes(e.task) && nightKey(e.t) === t0 && (!last || e.t > last)) last = e.t; out.push(["ghBettZt", last ? bedScore(bedHours(last)) / 100 : 0]); }
-  for (const id of ["ghLicht1", "ghClean1", "ghVitami"]) if (n(id)) out.push([id, todaySum(n(id).src, t0) > 0 ? 1 : 0]);
+  for (const id of ["ghLicht1", "ghClean1"]) if (n(id)) out.push([id, todaySum(n(id).src, t0) > 0 ? 1 : 0]);
+  if (n("ghVitami")) { const src = n("ghVitami").src || []; out.push(["ghVitami", src.length ? src.filter(tid => todaySum([tid], t0) > 0).length / src.length : 0]); }   // ab 1.54: Anteil der erledigten Einnahmen
   if (n("ghKoffe1")) out.push(["ghKoffe1", cafScore(lastCaf(n("ghKoffe1"), t0)) / 100]);
   for (const id of ["ghEiweis", "ghBallas", "ghObstGe", "ghWasser"]) { const x = n(id), i = healthItem(id); if (x && i) out.push([id, clamp(todaySum(x.src, t0) / i.goal, 0, 1)]); }
   return out;

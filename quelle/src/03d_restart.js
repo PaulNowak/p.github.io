@@ -4,7 +4,7 @@
    wird ein prozentualer Verfall gesetzt, sodass die Grundlagen allein den Skill bei einem Ziel-Level halten.
    Gleichgewicht bei prozentualem Verfall siehe basisRate. */
 const BASIS_RX = /schlaf|kalorien|eiwei|protein|essen nach training/i;
-const BASIS_DEFAULTS = [[/schlaf/i, 7.5], [/kalorien/i, 2800], [/eiwei|protein/i, 150], [/essen nach training/i, 0.5]];
+const BASIS_DEFAULTS = [[/schlaf/i, 7.5], [/kalorien/i, 2800], [/eiwei|protein/i, 120], [/essen nach training/i, 0.5]];
 const isBasisCandidate = t => t.basis === true || (t.basis !== false && BASIS_RX.test(t.name || ""));
 
 /* Typische Menge pro Tag: gespeicherte Angabe, sonst Dailies-Plan (Woche ÷ 7), sonst letzte 4 Wochen, sonst Vorschlag */
