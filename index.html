@@ -352,7 +352,7 @@ input[type=datetime-local].input,input[type=time].input,input[type=date].input{-
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "1.67";
+const APP_VERSION = "1.68";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -790,6 +790,7 @@ function migrate() {
   if ((S.rulesV || 0) < 29) { for (const t of Object.values(S.tasks)) if (/^tageslicht am morgen$/i.test(t.name || "")) { t.name = "Tageslicht"; t.desc = t.desc || "Mindestens 10–20 Minuten draußen bei Tageslicht. Zählt nach Uhrzeit: morgens am meisten, später am Tag weniger. Über „…“ kannst du die Uhrzeit nachtragen."; }
     ensureHealthNodes(); S.rulesV = 29; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }   // 1.66: Tageslicht nach Uhrzeit
   if ((S.rulesV || 0) < 30) { ensureHealthNodes(); S.rulesV = 30; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }   // 1.67: Koffein 13:30 + Menge, Tageslicht steiler
+  if ((S.rulesV || 0) < 31) { ensureHealthNodes(); S.rulesV = 31; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }   // 1.68: Lymph-Dosen höher, harte Sätze zählen mit
   if (S.pillarsV !== 1) {
     S.pillarsV = 1; touch();
     if (S.best) { const L = Math.floor(model().level); if (L > (S.best.__char ?? -1)) S.best.__char = L; }
@@ -1925,12 +1926,16 @@ const LIGHT_CURVE = [[9, 100], [10, 90], [11, 75], [12, 60], [14, 40], [16, 25],
 const HEALTH = [
   /* ab 1.34: Lymphe & Bewegung ist EIN Messwert. Jede Aktivität kann den Tagesbedarf allein decken, braucht dafür aber
      unterschiedlich viel. Tagesabdeckung = Summe (Menge ÷ Tagesdosis), höchstens 100 %. Wert = Ø Abdeckung pro Tag. */
-  { id: "ghLymph1", name: "Lymphe & Bewegung", w: 25, desc: "Die Lymphe hat keine eigene Pumpe: Muskelbewegung und tiefe Atmung bewegen sie. Jede Aktivität allein kann den Tagesbedarf decken, mehr als 100 % am Tag zählt nicht. Schnitt der letzten 90 Tage.",
+  { id: "ghLymph1", name: "Lymphe & Bewegung", w: 25, desc: "Die Lymphe hat keine eigene Pumpe: Muskelarbeit und tiefe Atmung bewegen sie. Jede Aktivität allein kann den Tagesbedarf decken (20.000 Schritte, 30 min Trampolin, 60 min Atmung & Mobility, 10× Lymph-Routine oder 20 harte Sätze), Kombinationen addieren sich, mehr als 100 % am Tag zählt nicht. Schnitt der letzten 90 Tage.",
     dose: { unit: "% Tagesnutzen", ref: 0, goal: 100, curve: "linear", window: 90, parts: [
-      { name: "Schritte", dose: 8000, unit: "Schritte", find: /schritt/i, make: ["Schritte", "Schritte"] },
-      { name: "Trampolin", dose: 10, unit: "min", find: /trampolin|rebound/i, make: ["Trampolin", "min"] },
-      { name: "Atmung & Mobility", dose: 20, unit: "min", find: /mobility|dehnen|atem|atmung/i, multi: true, make: ["Atmung & Mobility", "min"] },
-      { name: "Lymph-Routine", dose: 6, unit: "Mal", find: /gua ?sha|trockenb(ü|ue)rst|trocken b(ü|ue)rst|lymph|selbstmassage/i, multi: true, make: ["Lymph-Routine (Trockenbürsten, Massage)", "Mal"] } ] } },
+      { name: "Schritte", dose: 20000, unit: "Schritte", find: /schritt/i, make: ["Schritte", "Schritte"] },
+      { name: "Trampolin", dose: 30, unit: "min", find: /trampolin|rebound/i, make: ["Trampolin", "min"] },
+      { name: "Atmung & Mobility", dose: 60, unit: "min", find: /mobility|dehnen|atem|atmung/i, multi: true, make: ["Atmung & Mobility", "min"] },
+      { name: "Lymph-Routine", dose: 10, unit: "Mal", find: /gua ?sha|trockenb(ü|ue)rst|trocken b(ü|ue)rst|lymph|selbstmassage/i, multi: true, make: ["Lymph-Routine (Trockenbürsten, Massage)", "Mal"] },
+      /* ab 1.68: Krafttraining pumpt die Lymphe aus dem arbeitenden Muskel (Szintigrafie: 3- bis 6-fach schnellerer Abtransport
+         bei Muskelarbeit, Havas 1997). 20 harte Sätze ≈ eine Ganzkörper-Einheit von 45–60 min = 100 %. Kein eigener Knopf hier,
+         die Sätze trägst du bei Training ein. */
+      { name: "Harte Sätze", dose: 20, unit: "Sätze", find: /^harte s(ä|ae)tze/i, alsoSets: true, noRow: true } ] } },
   { id: "ghSchlaf", name: "Schlaf", w: 25, desc: "Genug, regelmäßig und gut vorbereitet schlafen.", items: [
     { id: "ghSchDau", name: "Schlafdauer", unit: "h/Nacht", agg: "day", ref: 5, goal: 9, curve: "sleep", w: 30, find: /^schlaf(en)?\b(?!enszeit)/i, make: ["Schlafen", "h"] },
     /* ab 1.39: Einschlafzeit und Regelmäßigkeit aus der Uhrzeit des Eintrags „Ins Bett“ (Nacht = 12 Uhr bis 12 Uhr) */
@@ -2358,8 +2363,8 @@ function viewTasks() {
   const L = S.nodes.ghLymph1, Li = healthItem("ghLymph1");
   if (L && Li) {
     const cov = gmap.ghLymph1 || 0;
-    let b = goalRow("Tagesdosis", `${fmt(cov * 100)} % von 100 % · jede Aktivität allein reicht`, cov, "");
-    Li.parts.forEach((p, k) => { const tids = (L.srcParts || [])[k] || [], tid = tids[0], v = todaySum(tids, t0); b += goalRow(esc(p.name), `heute ${fmtAmt(v)} ${esc(p.unit)} · allein ${fmtAmt(p.dose)} = 100 %`, null, qBtn(tid, stepOf(tid), `+${fmtAmt(stepOf(tid))}`) + moreBtn(tid)); });
+    let b = goalRow("Tagesdosis", `${fmt(cov * 100)} % von 100 % · jede Aktivität allein reicht · auch 20 harte Sätze`, cov, "");
+    Li.parts.forEach((p, k) => { if (p.noRow) return; const tids = (L.srcParts || [])[k] || [], tid = tids[0], v = todaySum(tids, t0); b += goalRow(esc(p.name), `heute ${fmtAmt(v)} ${esc(p.unit)} · allein ${fmtAmt(p.dose)} = 100 %`, null, qBtn(tid, stepOf(tid), `+${fmtAmt(stepOf(tid))}`) + moreBtn(tid)); });
     h += card("ghLymph1", b);
   }
   /* Schlaf */

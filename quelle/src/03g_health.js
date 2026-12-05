@@ -16,12 +16,16 @@ const LIGHT_CURVE = [[9, 100], [10, 90], [11, 75], [12, 60], [14, 40], [16, 25],
 const HEALTH = [
   /* ab 1.34: Lymphe & Bewegung ist EIN Messwert. Jede Aktivität kann den Tagesbedarf allein decken, braucht dafür aber
      unterschiedlich viel. Tagesabdeckung = Summe (Menge ÷ Tagesdosis), höchstens 100 %. Wert = Ø Abdeckung pro Tag. */
-  { id: "ghLymph1", name: "Lymphe & Bewegung", w: 25, desc: "Die Lymphe hat keine eigene Pumpe: Muskelbewegung und tiefe Atmung bewegen sie. Jede Aktivität allein kann den Tagesbedarf decken, mehr als 100 % am Tag zählt nicht. Schnitt der letzten 90 Tage.",
+  { id: "ghLymph1", name: "Lymphe & Bewegung", w: 25, desc: "Die Lymphe hat keine eigene Pumpe: Muskelarbeit und tiefe Atmung bewegen sie. Jede Aktivität allein kann den Tagesbedarf decken (20.000 Schritte, 30 min Trampolin, 60 min Atmung & Mobility, 10× Lymph-Routine oder 20 harte Sätze), Kombinationen addieren sich, mehr als 100 % am Tag zählt nicht. Schnitt der letzten 90 Tage.",
     dose: { unit: "% Tagesnutzen", ref: 0, goal: 100, curve: "linear", window: 90, parts: [
-      { name: "Schritte", dose: 8000, unit: "Schritte", find: /schritt/i, make: ["Schritte", "Schritte"] },
-      { name: "Trampolin", dose: 10, unit: "min", find: /trampolin|rebound/i, make: ["Trampolin", "min"] },
-      { name: "Atmung & Mobility", dose: 20, unit: "min", find: /mobility|dehnen|atem|atmung/i, multi: true, make: ["Atmung & Mobility", "min"] },
-      { name: "Lymph-Routine", dose: 6, unit: "Mal", find: /gua ?sha|trockenb(ü|ue)rst|trocken b(ü|ue)rst|lymph|selbstmassage/i, multi: true, make: ["Lymph-Routine (Trockenbürsten, Massage)", "Mal"] } ] } },
+      { name: "Schritte", dose: 20000, unit: "Schritte", find: /schritt/i, make: ["Schritte", "Schritte"] },
+      { name: "Trampolin", dose: 30, unit: "min", find: /trampolin|rebound/i, make: ["Trampolin", "min"] },
+      { name: "Atmung & Mobility", dose: 60, unit: "min", find: /mobility|dehnen|atem|atmung/i, multi: true, make: ["Atmung & Mobility", "min"] },
+      { name: "Lymph-Routine", dose: 10, unit: "Mal", find: /gua ?sha|trockenb(ü|ue)rst|trocken b(ü|ue)rst|lymph|selbstmassage/i, multi: true, make: ["Lymph-Routine (Trockenbürsten, Massage)", "Mal"] },
+      /* ab 1.68: Krafttraining pumpt die Lymphe aus dem arbeitenden Muskel (Szintigrafie: 3- bis 6-fach schnellerer Abtransport
+         bei Muskelarbeit, Havas 1997). 20 harte Sätze ≈ eine Ganzkörper-Einheit von 45–60 min = 100 %. Kein eigener Knopf hier,
+         die Sätze trägst du bei Training ein. */
+      { name: "Harte Sätze", dose: 20, unit: "Sätze", find: /^harte s(ä|ae)tze/i, alsoSets: true, noRow: true } ] } },
   { id: "ghSchlaf", name: "Schlaf", w: 25, desc: "Genug, regelmäßig und gut vorbereitet schlafen.", items: [
     { id: "ghSchDau", name: "Schlafdauer", unit: "h/Nacht", agg: "day", ref: 5, goal: 9, curve: "sleep", w: 30, find: /^schlaf(en)?\b(?!enszeit)/i, make: ["Schlafen", "h"] },
     /* ab 1.39: Einschlafzeit und Regelmäßigkeit aus der Uhrzeit des Eintrags „Ins Bett“ (Nacht = 12 Uhr bis 12 Uhr) */
@@ -449,8 +453,8 @@ function viewTasks() {
   const L = S.nodes.ghLymph1, Li = healthItem("ghLymph1");
   if (L && Li) {
     const cov = gmap.ghLymph1 || 0;
-    let b = goalRow("Tagesdosis", `${fmt(cov * 100)} % von 100 % · jede Aktivität allein reicht`, cov, "");
-    Li.parts.forEach((p, k) => { const tids = (L.srcParts || [])[k] || [], tid = tids[0], v = todaySum(tids, t0); b += goalRow(esc(p.name), `heute ${fmtAmt(v)} ${esc(p.unit)} · allein ${fmtAmt(p.dose)} = 100 %`, null, qBtn(tid, stepOf(tid), `+${fmtAmt(stepOf(tid))}`) + moreBtn(tid)); });
+    let b = goalRow("Tagesdosis", `${fmt(cov * 100)} % von 100 % · jede Aktivität allein reicht · auch 20 harte Sätze`, cov, "");
+    Li.parts.forEach((p, k) => { if (p.noRow) return; const tids = (L.srcParts || [])[k] || [], tid = tids[0], v = todaySum(tids, t0); b += goalRow(esc(p.name), `heute ${fmtAmt(v)} ${esc(p.unit)} · allein ${fmtAmt(p.dose)} = 100 %`, null, qBtn(tid, stepOf(tid), `+${fmtAmt(stepOf(tid))}`) + moreBtn(tid)); });
     h += card("ghLymph1", b);
   }
   /* Schlaf */
