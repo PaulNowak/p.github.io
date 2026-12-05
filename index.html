@@ -352,7 +352,7 @@ input[type=datetime-local].input,input[type=time].input,input[type=date].input{-
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "1.59";
+const APP_VERSION = "1.60";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -784,6 +784,7 @@ function migrate() {
   if ((S.rulesV || 0) < 23) { ensureHealthNodes(); S.rulesV = 23; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }
   if ((S.rulesV || 0) < 24) { ensureHealthNodes(); S.rulesV = 24; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }
   if ((S.rulesV || 0) < 25) { ensureHealthNodes(); S.rulesV = 25; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }
+  if ((S.rulesV || 0) < 26) { ensureHealthNodes(); S.rulesV = 26; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }   // 1.60: „Trockenbau“ nicht mehr als Trockenbürsten
   if (S.pillarsV !== 1) {
     S.pillarsV = 1; touch();
     if (S.best) { const L = Math.floor(model().level); if (L > (S.best.__char ?? -1)) S.best.__char = L; }
@@ -1920,7 +1921,7 @@ const HEALTH = [
       { name: "Schritte", dose: 8000, unit: "Schritte", find: /schritt/i, make: ["Schritte", "Schritte"] },
       { name: "Trampolin", dose: 10, unit: "min", find: /trampolin|rebound/i, make: ["Trampolin", "min"] },
       { name: "Atmung & Mobility", dose: 20, unit: "min", find: /mobility|dehnen|atem|atmung/i, multi: true, make: ["Atmung & Mobility", "min"] },
-      { name: "Lymph-Routine", dose: 6, unit: "Mal", find: /gua ?sha|trockenb|lymph|selbstmassage/i, multi: true, make: ["Lymph-Routine (Trockenbürsten, Massage)", "Mal"] } ] } },
+      { name: "Lymph-Routine", dose: 6, unit: "Mal", find: /gua ?sha|trockenb(ü|ue)rst|trocken b(ü|ue)rst|lymph|selbstmassage/i, multi: true, make: ["Lymph-Routine (Trockenbürsten, Massage)", "Mal"] } ] } },
   { id: "ghSchlaf", name: "Schlaf", w: 25, desc: "Genug, regelmäßig und gut vorbereitet schlafen.", items: [
     { id: "ghSchDau", name: "Schlafdauer", unit: "h/Nacht", agg: "day", ref: 5, goal: 9, curve: "sleep", w: 30, find: /^schlaf(en)?\b(?!enszeit)/i, make: ["Schlafen", "h"] },
     /* ab 1.39: Einschlafzeit und Regelmäßigkeit aus der Uhrzeit des Eintrags „Ins Bett“ (Nacht = 12 Uhr bis 12 Uhr) */
@@ -1972,7 +1973,15 @@ FROZEN.push(HEALTH_ATTR);
 
 /* Betrachteter Zeitraum in Tagen: 28, bei jüngerem Verlauf seit dem ersten Eintrag, mindestens 7 */
 /* Kalendertage inkl. heute: 28 (Lymphe & Bewegung 90, ab 1.34), bei jüngerem Verlauf seit dem ersten Eintrag, mindestens 7. Zeitraum beginnt um 0 Uhr. */
-function healthDays(now, max = 28) { let first = Infinity; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.t < first) first = e.t; return Math.max(7, Math.min(max, first === Infinity ? 7 : Math.round((dayStart(now) - dayStart(first)) / DAY) + 1)); }
+/* Wochen-Schnitt über 4 Wochen, aber nur Wochen seit dem ersten Gesundheits-Eintrag (ab 1.60).
+   Die laufende Woche zählt, sobald sie besser ist als die 5. Woche zurück. */
+function weekAvg(now, val) { const ws = weekStart(now), end = k => ws - k * 7 * DAY + 7 * DAY - 1, f = firstEntry(healthSrc()); if (f === Infinity) return 0;
+  const past = [1, 2, 3].filter(k => end(k) >= f).map(val), cur = end(4) >= f ? Math.max(val(0), val(4)) : val(0);
+  return (past.reduce((a, b) => a + b, 0) + cur) / (past.length + 1); }
+/* Zeitraum ab dem ersten Gesundheits-Eintrag (ab 1.60, vorher ab dem ältesten Eintrag überhaupt, min. 7 Tage).
+   Der heutige Tag zählt erst mit, sobald heute etwas für Gesundheit eingetragen ist. */
+function healthToday(now) { const t0 = dayStart(now), src = new Set(healthSrc()); for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && !e.his && src.has(e.task) && e.t >= t0 && e.t <= now) return true; return false; }
+function healthDays(now, max = 28) { const f = firstEntry(healthSrc()); if (f === Infinity) return 1; const past = Math.max(0, Math.round((dayStart(now) - dayStart(f)) / DAY)); return Math.max(1, Math.min(max, past + (healthToday(now) ? 1 : 0))); }
 /* Fehlende Einträge bei Schlaf und Koffein (ab 1.57): nicht 0, sondern eine mittelmäßige Annahme mit Form 50 –
    Nacht ohne Schlafeintrag ≈ 6,3 h, ohne „Ins Bett“ = 0 Uhr, Tag ohne jeden Eintrag in der App ≈ Koffein 15:40 Uhr.
    Der Zeitraum beginnt erst mit dem ersten eigenen Eintrag. */
@@ -1980,7 +1989,7 @@ const MISS = { sleep: 6 + 1 / 3, bed: 24, caf: 15 + 2 / 3 };
 function firstEntry(src) { let f = Infinity; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && !e.his && (!src || src.includes(e.task)) && e.t < f) f = e.t; return f; }
 const healthSrc = () => [...new Set(HEALTH_ITEMS.flatMap(i => S.nodes[i.id]?.src || []))];   // Koffein-Zeitraum ab erstem Gesundheits-Eintrag (1.58)
 const sinceDays = (first, now, max = 28) => first === Infinity ? 0 : Math.max(1, Math.min(max, Math.round((dayStart(now) - dayStart(first)) / DAY) + 1));
-const healthFrom = (now, days) => dayStart(now) - (days - 1) * DAY;
+const healthFrom = (now, days) => (healthToday(now) ? dayStart(now) : dayStart(now) - DAY) - (days - 1) * DAY;
 const unitScale = t => /tsd|1\.?000|\bk\b/i.test(t?.unit || "") ? 1000 : 1;   // z. B. Schritte in „Tsd.“
 /* Menge je Tag (Tagesbeginn → Summe) für eine Aufgabe im Zeitraum */
 /* Einnahme-Intervall einer Aufgabe in Tagen (ab 1.56), z. B. Vitamin D3 alle 5 Tage */
@@ -2002,7 +2011,7 @@ function healthValue(id, now = Date.now()) {
     const m = {}; for (const tid of src) { const t = S.tasks[tid], x = taskDays(tid, dayStart(now) - (N - 1) * DAY, now); for (const d in x) m[d] = (m[d] || 0) + sleepFix(it, t, x[d]); }
     for (let j = 0; j < N; j++) { const d = dayStart(now) - j * DAY; if (j === 0 && !m[d]) continue; s += m[d] || MISS.sleep; c++; } return c ? s / c : null; }   // Nacht ohne Eintrag ≈ 6,3 h (Form 50)
   if (it.agg === "wk") { const ws = weekStart(now), end = k => ws - k * 7 * DAY + 7 * DAY - 1, f = k => Math.min(1, partCount(src, k === 0 ? ws : ws - k * 7 * DAY, k === 0 ? now : end(k)) / it.per);
-    return (f(1) + f(2) + f(3) + Math.max(f(0), f(4))) / 4 * 100; }
+    return weekAvg(now, f) * 100; }
   if (it.agg === "dose") { const cov = doseDays(it, n, from, now); let s = 0; for (const d in cov) s += 1 - (1 - cov[d]) * (1 - cov[d]); return s / days * 100; }   // Tagesnutzen: halbe Dosis = 75 %
   if (it.agg === "day" || it.agg === "week") {
     let sum = 0; for (const tid of src) { const t = S.tasks[tid], m = taskDays(tid, from, now); for (const d in m) sum += sleepFix(it, t, m[d]); }
@@ -2055,7 +2064,7 @@ function trainCov(n, t) { const it = healthItem("ghTraini"), sets = partWeek(n, 
 function trainDoseAvg(n, now = Date.now()) {
   const ws = weekStart(now), end = k => ws - k * 7 * DAY + 7 * DAY - 1, ben = c => 1 - (1 - c) * (1 - c);
   const b = k => ben(trainCov(n, k === 0 ? now : end(k)).cov);
-  return (b(1) + b(2) + b(3) + Math.max(b(0), b(4))) / 4;   // laufende Woche zählt, sobald sie besser ist als die 5. Woche zurück
+  return weekAvg(now, b);
 }
 /* Trainingsreiz: Schnitt aller Muskel-Skills über 4 Wochen */
 function trainAvg(now = Date.now()) {
