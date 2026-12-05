@@ -55,7 +55,7 @@ const HEALTH = [
    sleep:   umgedrehtes U – unter 5 h 0, 6 h 40, 7 h 70, 7,5 h 85, 9 h 100 (Ideal), darüber fallend */
 const SLEEP_CURVE = [[5, 0], [6, 40], [7, 70], [7.5, 85], [9, 100], [10, 85], [11, 70]];
 function healthForm(it, v) {
-  if (v == null || v === "" || !isFinite(+v)) return 0; v = +v;
+  if (v == null || v === "" || !isFinite(+v)) return it.agg === "bedsd" ? 50 : 0; v = +v;   // Regelmäßigkeit braucht 3 Nächte, bis dahin 50 (1.58)
   if (it.curve === "sleep") { const c = SLEEP_CURVE; if (v <= c[0][0]) return 0; for (let k = 1; k < c.length; k++) if (v <= c[k][0]) return c[k - 1][1] + (c[k][1] - c[k - 1][1]) * (v - c[k - 1][0]) / (c[k][0] - c[k - 1][0]); return c[c.length - 1][1]; }
   const x = clamp((v - it.ref) / (it.goal - it.ref), 0, 1);
   return 100 * (it.curve === "concave" ? 1 - (1 - x) * (1 - x) : x);
@@ -74,7 +74,8 @@ function healthDays(now, max = 28) { let first = Infinity; for (const mk in LOGS
    Nacht ohne Schlafeintrag ≈ 6,3 h, ohne „Ins Bett“ = 0 Uhr, Tag ohne jeden Eintrag in der App ≈ Koffein 15:40 Uhr.
    Der Zeitraum beginnt erst mit dem ersten eigenen Eintrag. */
 const MISS = { sleep: 6 + 1 / 3, bed: 24, caf: 15 + 2 / 3 };
-function firstEntry(src) { let f = Infinity; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && (!src || src.includes(e.task)) && e.t < f) f = e.t; return f; }
+function firstEntry(src) { let f = Infinity; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && !e.his && (!src || src.includes(e.task)) && e.t < f) f = e.t; return f; }
+const healthSrc = () => [...new Set(HEALTH_ITEMS.flatMap(i => S.nodes[i.id]?.src || []))];   // Koffein-Zeitraum ab erstem Gesundheits-Eintrag (1.58)
 const sinceDays = (first, now, max = 28) => first === Infinity ? 0 : Math.max(1, Math.min(max, Math.round((dayStart(now) - dayStart(first)) / DAY) + 1));
 const healthFrom = (now, days) => dayStart(now) - (days - 1) * DAY;
 const unitScale = t => /tsd|1\.?000|\bk\b/i.test(t?.unit || "") ? 1000 : 1;   // z. B. Schritte in „Tsd.“
@@ -90,7 +91,7 @@ function healthValue(id, now = Date.now()) {
   const it = healthItem(id), n = S.nodes[id]; if (!it) return null;
   if (it.agg === "train") return trainAvg(now) * 100;
   if (it.agg === "bed" || it.agg === "bedsd") { const b = bedStats(n, now); return it.agg === "bed" ? b.score : b.sd; }
-  if (it.agg === "caf") { const N = sinceDays(firstEntry(null), now); if (!N) return null; const act = new Set(); for (const mk in LOGS) for (const e of LOGS[mk]) act.add(dayStart(e.t));
+  if (it.agg === "caf") { const N = sinceDays(firstEntry(healthSrc()), now); if (!N) return null; const act = new Set(); for (const mk in LOGS) for (const e of LOGS[mk]) if (!e.his) act.add(dayStart(e.t));
     let s = 0, c = 0; for (let j = 0; j < N; j++) { const d = dayStart(now) - j * DAY; if (j === 0 && !act.has(d)) continue; s += act.has(d) ? cafScore(lastCaf(n, d)) : cafScore(MISS.caf); c++; } return c ? s / c : null; }   // Tag ohne Eintrag in der App = etwas Koffein am Nachmittag
   const days = healthDays(now, it.window || 28), from = healthFrom(now, days), src = (n && n.src) || [];
   if (it.agg === "tdose") return trainDoseAvg(n, now) * 100;
