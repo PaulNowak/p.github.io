@@ -75,13 +75,13 @@ FROZEN.push(HEALTH_ATTR);
 /* Kalendertage inkl. heute: 28 (Lymphe & Bewegung 90, ab 1.34), bei jüngerem Verlauf seit dem ersten Eintrag, mindestens 7. Zeitraum beginnt um 0 Uhr. */
 /* ========== Süßes, Junk Food & Alkohol (ab 1.61) ==========
    Süßigkeiten in g (Produktgewicht, Schokolade ≈ 50 % Zucker). WHO: freier Zucker < 10 % der Energie, besser < 5 % (≈ 25 g/Tag).
-   Ein Teil kommt ohnehin aus anderen Lebensmitteln, daher: bis 20 g Süßes 100 · 50 g (≈ 25 g Zucker) 75 · 100 g 35 · 150 g 10 · ab 200 g 0.
+   Keine Schwelle (Karies log-linear auch unter 5 %): 5 g 98 · 10 g 95 · 25 g 88 · 50 g (≈ 25 g Zucker) 70 · 100 g 35 · 150 g 10 · ab 200 g 0.
    Junk Food in Portionen (Fast-Food-Mahlzeit, Pizza, Chips-Tüte, Fertiggericht). Hoch verarbeitete Lebensmittel: linearer Zusammenhang
    mit der Sterblichkeit (≈ +10 % je 10 % Anteil an der Energie) → 0 Portionen 100 · 1 Portion 60 · 2 Portionen 25 · ab 3 Portionen 0.
    Alkohol in Standardgläsern à 10 g (0,25 l Bier, 0,1 l Wein, 4 cl Schnaps) pro WOCHE (Kanada 2023: 0 kein Risiko, ≤ 2 Drinks à 13,5 g
    gering, 3–6 mittel, ab 7 steigend): 0 = 100 · 1 = 85 · 3 = 65 · 5 = 45 · 8 = 25 · 10 = 10 · ab 14 = 0.
    Tag ganz ohne Eintrag in der App = 50 (wie bei Koffein). Laufende Woche zählt beim Alkohol sofort mit. */
-const SWEET_CURVE = [[20, 100], [50, 75], [100, 35], [150, 10], [200, 0]], JUNK_CURVE = [[0, 100], [1, 60], [2, 25], [3, 0]], ALC_CURVE = [[0, 100], [1, 85], [3, 65], [5, 45], [8, 25], [10, 10], [14, 0]];
+const SWEET_CURVE = [[0, 100], [5, 98], [10, 95], [25, 88], [50, 70], [100, 35], [150, 10], [200, 0]]   /* ab 1.62: kein Freibetrag mehr, sanfter Abfall ab dem ersten Gramm */, JUNK_CURVE = [[0, 100], [1, 60], [2, 25], [3, 0]], ALC_CURVE = [[0, 100], [1, 85], [3, 65], [5, 45], [8, 25], [10, 10], [14, 0]];
 const curveAt = (c, x) => { if (x <= c[0][0]) return c[0][1]; for (let k = 1; k < c.length; k++) if (x <= c[k][0]) return c[k - 1][1] + (c[k][1] - c[k - 1][1]) * (x - c[k - 1][0]) / (c[k][0] - c[k - 1][0]); return c[c.length - 1][1]; };
 const junkPart = (n, k) => ((n && n.srcParts) || [])[k] || [];
 const junkDay = (n, d0, end) => curveAt(SWEET_CURVE, todaySumUntil(junkPart(n, 0), d0, end)) * curveAt(JUNK_CURVE, todaySumUntil(junkPart(n, 1), d0, end)) / 100;
@@ -236,7 +236,7 @@ function healthSourceHtml(id) {
     return `<div class="small muted">Aus der Uhrzeit deines Eintrags ${names}: Trag ihn ein, wenn du ins Bett gehst (oder nachträglich mit Uhrzeit). Eine Nacht geht von 12 bis 12 Uhr. Letzte ${b.nights} Nächte, davon ${b.logged} eingetragen${b.logged ? `, Ø ${fmtClock(b.avg)} Uhr, Streuung ${fmt(b.sd ?? 0)} min` : ""}.</div>
     <div class="small muted">${it.agg === "bed" ? `Nachtwert: 22–23 Uhr = 100 · 21:30 = 60 · 23:30 = 75 · 0 Uhr = 50 · 1 Uhr = 20 · ab 2 Uhr = 0 · Nacht ohne Eintrag zählt wie 0 Uhr (50). ${HEALTH_GOLD} Gold × Nachtwert.` : "Streuung = Standardabweichung der Einschlafzeiten. 30 min oder weniger = Form 100, 90 min oder mehr = 0. Ab 3 eingetragenen Nächten."}</div>`; }
   if (it.agg === "junk") { const st = junkStats(n);
-    return `<div class="small muted">Nicht Ja/Nein, sondern die Menge zählt. Süßigkeiten in Gramm pro Tag: bis 20 g 100 · 50 g 75 · 100 g 35 · 150 g 10 · ab 200 g 0. Junk Food in Portionen pro Tag: 1 = 60 · 2 = 25 · ab 3 = 0; beides wird pro Tag multipliziert. Alkohol in Gläsern à 10 g (0,25 l Bier, 0,1 l Wein, 4 cl Schnaps) pro Woche: 1 = 85 · 3 = 65 · 5 = 45 · 8 = 25 · 10 = 10 · ab 14 = 0. Wert = ½ Essen + ½ Alkohol. Tage ganz ohne Eintrag in der App zählen 50.</div>
+    return `<div class="small muted">Nicht Ja/Nein, sondern die Menge zählt. Süßigkeiten in Gramm pro Tag: 5 g 98 · 10 g 95 · 25 g 88 · 50 g 70 · 100 g 35 · 150 g 10 · ab 200 g 0. Junk Food in Portionen pro Tag: 1 = 60 · 2 = 25 · ab 3 = 0; beides wird pro Tag multipliziert. Alkohol in Gläsern à 10 g (0,25 l Bier, 0,1 l Wein, 4 cl Schnaps) pro Woche: 1 = 85 · 3 = 65 · 5 = 45 · 8 = 25 · 10 = 10 · ab 14 = 0. Wert = ½ Essen + ½ Alkohol. Tage ganz ohne Eintrag in der App zählen 50.</div>
     <div class="small num">Essen ${fmt1(st.food)} · Alkohol ${fmt1(st.alc)} (diese Woche ${fmtAmt(st.week)} Gläser) · heute ${fmt(st.today)}</div>`; }
   if (it.agg === "caf") { const l = lastCaf(n, dayStart(Date.now())); return `<div class="small muted">Trag „Koffein“ ein, wenn du Kaffee, Energy Drink oder Pre-Workout trinkst. Tageswert nach dem letzten Koffein: bis 14 Uhr 100 · 15 Uhr 70 · 16 Uhr 40 · 17 Uhr 15 · ab 18 Uhr 0; Tag ohne Koffein = 100. Ein Tag ganz ohne Eintrag in der App zählt wie Koffein gegen 15:40 Uhr (50). Schnitt seit deinem ersten Eintrag, höchstens 28 Tage.${l != null ? ` Heute zuletzt ${fmtClock(l)} Uhr.` : ""}</div>
     <div class="small muted">Warum 14 Uhr: Eine Tasse Kaffee sollte laut einer Meta-Analyse mindestens 8,8 h vor dem Schlafen getrunken werden, ein Pre-Workout 13,2 h (also morgens).</div>`; }
