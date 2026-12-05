@@ -53,10 +53,13 @@ function addChest(holder, tier, why) {
 }
 const dropTier = () => { const u = rng(); return u < 0.03 ? 3 : u < 0.2 ? 2 : 1; };
 
+/* Einträge, die nichts Gutes belohnen sollen (ab 1.70) */
+const noGold = tid => ["ghClean1", "ghKoffe1"].some(id => (S.nodes[id]?.src || []).includes(tid));
 /* Nach einem Eintrag: Gold, Rekord-Level, zufälliger Fund */
 function rewardTask(e, before) {
   const g = goldCfg(); if (!g.on) return null;
-  e.g = 1 + sround(Math.max(0, sumX(e.x)) / 1000 * g.rate) + healthGold(e);   // ab 1.33: Gesundheit gibt Gold je Tagesziel
+  const ng = noGold(e.task);   // ab 1.70: Süßes, Junk Food, Alkohol, Koffein bringen kein Gold und keine Zufallsfunde
+  e.g = ng ? 0 : 1 + sround(Math.max(0, sumX(e.x)) / 1000 * g.rate) + healthGold(e);   // ab 1.33: Gesundheit gibt Gold je Tagesziel
   touch();   // Level-Cache verwerfen: die XP dieses Eintrags sind schon verbucht
   const out = { g: e.g, chests: [] }, m = model(), rec = [];
   let tier = 0, top = null;
@@ -75,7 +78,7 @@ function rewardTask(e, before) {
     if (g.chests) out.chests.push(addChest(e, tier, `Rekord: ${top[0] === "__char" ? S.character.name : S.nodes[top[0]].name} Level ${top[1]}`));
   }
   const pc = checkPerfect(e); if (pc) out.chests.push(pc);   // perfekter Tag aus den Gesundheits-Tageszielen (1.41)
-  if (g.chests && rng() < g.drop / 100) out.chests.push(addChest(e, dropTier(), "Zufälliger Fund"));
+  if (g.chests && !ng && rng() < g.drop / 100) out.chests.push(addChest(e, dropTier(), "Zufälliger Fund"));
   return out;
 }
 function undoRecords(e) { for (const [id, prev, now] of e.rec || []) if (S.best[id] === now) S.best[id] = prev; }

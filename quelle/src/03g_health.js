@@ -515,7 +515,7 @@ function healthPreview(t, a, tv) {
   const e = { id: "preview", t: time, k: "task", task: t.id, a }; (LOGS[mk] = LOGS[mk] || []).push(e);
   let g = 0; try { g = healthGold(e); } finally { LOGS[mk].splice(LOGS[mk].indexOf(e), 1); if (!LOGS[mk].length) delete LOGS[mk]; }
   const where = its.map(i => { const T = HEALTH.find(x => x.id === i.talent) || HEALTH.find(x => x.id === i.id); return `${esc(i.name)}${T && T.id !== i.id ? ` <span class="muted">(${esc(T.name)})</span>` : ""}`; }).join(", ");
-  return `<div><b>Zählt für</b><span>${where}</span></div><div class="muted"><span>Gold</span><span class="num">≈ ${goldTxt(1 + g, true)}</span></div>`;
+  return `<div><b>Zählt für</b><span>${where}</span></div><div class="muted"><span>Gold</span><span class="num">${noGold(t.id) ? "kein Gold" : `≈ ${goldTxt(1 + g, true)}`}</span></div>`;
 }
 /* Uhrzeit-Blatt für „Ins Bett“ und „Koffein“: nur Tag + Uhrzeit, mit Bewertung */
 const TIME_KIND = id => (S.nodes.ghBettZt?.src || []).includes(id) ? "bed" : (S.nodes.ghKoffe1?.src || []).includes(id) ? "caf" : null;
