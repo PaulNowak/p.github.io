@@ -398,9 +398,12 @@ function hpBoxHtml(tid) {
 /* ========== Erledigen = Tagesplan nach Gesundheit (ab 1.41) ==========
    Karten je Talent mit heutigem Fortschritt, Schnellknöpfen (1 Tipp = 1 Eintrag) und „…“ für eigene Menge/Uhrzeit.
    Die Tagesziele kommen aus Gesundheit (Dailies entfallen). Perfekter Tag = alle Tagesziele erfüllt → seltene Truhe. */
-/* Schnellknöpfe (ab 1.42): Standardmenge der Aufgabe („step“), nur Eiweiß fest 15 g (Pauls Wunsch) */
+/* Schnellknöpfe (ab 1.42): Standardmenge der Aufgabe („step“); Eiweiß 15 g nur, wenn die Aufgabe keine eigene Standardmenge hat (ab 1.86) */
 const QUICK_FIX = { ghEiweis: 15, ghSchDau: 1.5 };   // Schlaf in 1,5-h-Schritten (1.50, Schlafzyklus), in Stunden
-const fixAmt = (id, tid) => id === "ghSchDau" && /^min/i.test(S.tasks[tid]?.unit || "") ? QUICK_FIX[id] * 60 : QUICK_FIX[id];   // Schlaf in Minuten erfasst → 90
+const fixAmt = (id, tid) => {
+  if (id === "ghEiweis" && +S.tasks[tid]?.step > 1) return +S.tasks[tid].step;   // ab 1.86: eigene Standardmenge der Aufgabe gilt, 15 g nur ohne eigene Angabe
+  return id === "ghSchDau" && /^min/i.test(S.tasks[tid]?.unit || "") ? QUICK_FIX[id] * 60 : QUICK_FIX[id];   // Schlaf in Minuten erfasst → 90
+};
 const stepOf = (tid, id) => (QUICK_FIX[id] && fixAmt(id, tid)) || +S.tasks[tid]?.step || 1;
 const stepOfTask = tid => { for (const id in QUICK_FIX) if ((S.nodes[id]?.src || []).includes(tid)) return fixAmt(id, tid); return +S.tasks[tid]?.step || 1; };   // auch Vorauswahl im Eintragen-Blatt
 const firstSrc = id => (S.nodes[id]?.src || []).find(t => S.tasks[t]) || null;
