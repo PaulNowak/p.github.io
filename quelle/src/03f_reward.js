@@ -26,8 +26,9 @@ const fmtMult = m => "×" + nf2.format(m);
 const luckRangeText = c => `${fmtMult(c.rolls[0][1])} bis ${fmtMult(Math.max(...c.rolls.map(r => r[1])))}`;
 const luckTag = e => e.r === "krit" ? `<span class="tag luck krit">⚡ Kritisch ${fmtMult(e.m)}</span>` : e.r === "gut" ? `<span class="tag luck">✦ Glück ${fmtMult(e.m)}</span>` : "";
 
-const GOLD_DEFAULTS = { on: true, rate: 1, chests: true, drop: 2 };   // ab 1.74: Zufallsfund 2 % statt 6 %
-const goldCfg = () => Object.assign({}, GOLD_DEFAULTS, (S && S.settings.gold) || {});
+const DROP_CHANCE = 3;   // ab 1.75 fest: Zufallsfund 3 % je Eintrag mit positiven XP, nicht einstellbar
+const GOLD_DEFAULTS = { on: true, rate: 1, chests: true };
+const goldCfg = () => Object.assign({}, GOLD_DEFAULTS, (S && S.settings.gold) || {}, { drop: DROP_CHANCE });
 const sround = v => { const f = Math.floor(v); return f + (rng() < v - f ? 1 : 0); };   // zufällig runden, im Mittel exakt
 const coin = '<i class="coin" aria-hidden="true"></i>';
 const goldTxt = (g, sign) => `<span class="goldtxt num">${coin}${sign && g > 0 ? "+" : g < 0 ? "−" : ""}${fmt(Math.abs(g))}</span>`;
@@ -294,13 +295,12 @@ function rewardSettingsHtml() {
     <div class="preview">${rows}</div></div>
   <div style="display:grid;gap:10px"><h3>Gold & Truhen</h3>
     <label class="switch"><span><b>Gold, Truhen und Belohnungen</b><br><span class="small muted">Eigene Währung für echte Belohnungen im Tab „Schatz“. Verändert keine Level.</span></span><input type="checkbox" id="st-gold" ${g.on ? "checked" : ""}></label>
-    <div class="grid2"><div class="field"><label for="st-grate">Gold pro 1.000 XP</label><input class="input num" id="st-grate" inputmode="decimal" value="${esc(fmtAmt(g.rate))}"><span class="hint">plus 1 Gold je Eintrag</span></div>
-      <div class="field"><label for="st-gdrop">Zufällige Truhe</label><input class="input num" id="st-gdrop" inputmode="decimal" value="${esc(fmtAmt(g.drop))}"><span class="hint">% Chance je Eintrag</span></div></div>
+    <div class="field"><label for="st-grate">Gold pro 1.000 XP</label><input class="input num" id="st-grate" inputmode="decimal" value="${esc(fmtAmt(g.rate))}"><span class="hint">plus 1 Gold je Eintrag · zufällige Truhe fest ${fmtAmt(DROP_CHANCE)} % je Eintrag mit positiven XP</span></div>
     <label class="switch"><span><b>Truhen</b><br><span class="small muted">Für neue Rekord-Level, perfekte Tage, Abzeichen und zufällige Funde.</span></span><input type="checkbox" id="st-gchest" ${g.chests ? "checked" : ""}></label></div>`;
 }
 function readRewardSettings() {
   if (!$("#st-luck")) return;
   S.settings.luck = $("#st-luck").value;
   const n = (id, def, max) => { const v = parseNum($(id).value); return isFinite(v) && v >= 0 ? Math.min(v, max) : def; };
-  S.settings.gold = { on: $("#st-gold").checked, rate: n("#st-grate", 1, 1000), drop: n("#st-gdrop", 2, 100), chests: $("#st-gchest").checked };
+  S.settings.gold = { on: $("#st-gold").checked, rate: n("#st-grate", 1, 1000), chests: $("#st-gchest").checked };
 }
