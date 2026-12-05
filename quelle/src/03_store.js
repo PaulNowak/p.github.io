@@ -158,6 +158,7 @@ function migrate() {
     u("284c52b5", "(kWh in Speicher und Powerstation + Liter Benzin × 1,75 kWh über einen Inverter-Generator) ÷ 1,5 kWh pro Tag (Grundbedarf 2,5 kWh − ca. 1 kWh PV im Winter). Gilt nur mit Ersatzstrom-fähiger Anlage.");
     u("51c9f91f", "Tage ohne Gas + kg Propan × 12,87 kWh ÷ 24 kWh pro Tag (ein Raum mit Gasofen, 2 kW × 12 h). Nur mit Gasofen für Innenräume (Sauerstoffmangelsicherung) und CO-Melder.");
     S.rulesV = 38; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }
+  if ((S.rulesV || 0) < 39) { if (S.ord) ensureOrd(); S.rulesV = 39; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }   // 1.87: Saugen & Wischen je Etage
   if (S.pillarsV !== 1) {
     S.pillarsV = 1; touch();
     if (S.best) { const L = Math.floor(model().level); if (L > (S.best.__char ?? -1)) S.best.__char = L; }

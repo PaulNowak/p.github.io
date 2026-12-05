@@ -17,6 +17,7 @@ const ORD_FLOORS = [["eg", "EG"], ["og", "OG"], ["dg", "DG"], ["haus", "Ganzes H
 const ORD_ZONES = [
   ["ozGBad", "eg", "Gästebad"], ["ozKuech", "eg", "Küche"], ["ozWohn", "eg", "Wohnzimmer"], ["ozEss", "eg", "Essbereich"], ["ozHWR", "eg", "Hauswirtschaftsraum"], ["ozFlur", "eg", "Flur"],
   ["ozBad", "og", "Bad"], ["ozKind", "og", "Kinderzimmer"], ["ozSchl", "og", "Schlafzimmer"], ["ozFit", "og", "Fitnessraum"],
+  ["ozBodEG", "eg", "Böden EG"], ["ozBodOG", "og", "Böden OG"], ["ozBodDG", "dg", "Böden DG"],   // 1.87: Saugen & Wischen je Etage (Hund, Roboter → „Andere“)
   ["ozBuero", "dg", "Büro"], ["ozLager", "dg", "Lager"], ["ozKind2", "dg", "Kinderzimmer 2"],
   ["ozTrep", "haus", "Treppen"], ["ozMuell", "haus", "Müll"], ["ozAll", "haus", "Fenster & Technik"],
   ["ozRasen", "garten", "Rasen"], ["ozUnkr", "garten", "Beete & Unkraut"], ["ozGOrd", "garten", "Allgemeine Ordnung"]
@@ -40,6 +41,9 @@ const ORD_TASKS = [
   ["orTre1", "ozTrep", "Treppen saugen", 7, 2], ["orTre2", "ozTrep", "Treppen wischen", 14, 2], ["orTre3", "ozTrep", "Geländer abwischen", 30, 1],
   ["orMue1", "ozMuell", "Mülleimer leeren", 2, 2], ["orMue2", "ozMuell", "Tonnen rausstellen", 14, 2], ["orMue3", "ozMuell", "Mülleimer auswaschen", 30, 1],
   ["orAll1", "ozAll", "Fenster putzen", 90, 3], ["orAll2", "ozAll", "Saug- und Wischroboter warten", 7, 1],
+  ["orBodE1", "ozBodEG", "Saugen EG", 2, 3], ["orBodE2", "ozBodEG", "Wischen EG", 7, 3],
+  ["orBodO1", "ozBodOG", "Saugen OG", 2, 3], ["orBodO2", "ozBodOG", "Wischen OG", 7, 3],
+  ["orBodD1", "ozBodDG", "Saugen DG", 4, 2], ["orBodD2", "ozBodDG", "Wischen DG", 14, 2],
   ["orRas1", "ozRasen", "Rasen mähen", 10, 3, [3, 10]], ["orRas2", "ozRasen", "Rasenkanten schneiden", 30, 1, [4, 10]],
   ["orUnk1", "ozUnkr", "Unkraut jäten", 14, 3, [3, 10]],
   ["orGOr1", "ozGOrd", "Terrasse und Wege fegen", 14, 2], ["orGOr2", "ozGOrd", "Werkzeug und Gartenmöbel wegräumen", 14, 1, [3, 10]], ["orGOr3", "ozGOrd", "Laub rechen", 14, 2, [10, 11]]
@@ -56,7 +60,7 @@ function ensureOrd() {
   if (L && !/Hauszustand/.test(L.desc || "")) L.desc = (L.desc ? L.desc + " " : "") + "Das Haus zählt nach Hauszustand (Haus & Garten): ab 90 % voll, darunter bis auf 0 %.";
   ORD_TASKS.forEach(([id, z, name, d, w, m], k) => {
     if (S.tasks[id] || S.ord.del.includes(id)) return;
-    S.tasks[id] = { id, order: 900 + k, name, tag: "ordnung", unit: "Mal", step: 1, limit: null, count: 0, prio: false, desc: "", links: [], synced: true, ord: Object.assign({ z, d, w }, m ? { m } : {}) };
+    S.tasks[id] = { id, order: 900 + k, name, tag: "ordnung", unit: "Mal", step: 1, limit: null, count: 0, prio: false, desc: "", links: [], synced: true, ord: Object.assign({ z, d, w, s: Date.now() }, m ? { m } : {}) };   // s: angelegt (Startwert ab dann, 1.87)
   });
 }
 
@@ -95,7 +99,7 @@ function ordDays(t, now = Date.now(), last) {
   if (last === undefined) last = ordLastMap()[t.id] ?? null;
   /* Start (ab 1.77): unordentlich angenommen – jede Aufgabe steht beim Start bzw. Saisonbeginn auf c0 (45 %), damit sich Aufräumen sofort lohnt */
   const c0 = S.ord?.c0 ?? 0.9, off = c0 >= 0.8 ? (1 - c0) / 0.2 * I : I + (0.8 - c0) / 0.8 * Math.max(I, 3);
-  const base = Math.max(S.ord?.start || now, ordSeasonStart(o, now)) - off * DAY;
+  const base = Math.max(S.ord?.start || now, ordSeasonStart(o, now), o.s || 0) - off * DAY;   // o.s: später angelegte Aufgaben starten ab Anlage (1.87)
   const L = last == null ? base : Math.max(last, base);
   return { d: Math.max(0, (now - L) / DAY), I };
 }
@@ -306,8 +310,8 @@ function saveOrdTask() {
   if (!name) { toast("Bitte gib einen Namen ein."); return; }
   if (!(d > 0)) { toast("Bitte gib einen Rhythmus in Tagen ein."); return; }
   const o = { z, d, w }; if ($("#ot-season").checked) o.m = [+$("#ot-from").value, +$("#ot-to").value];
-  if (ctx.id && S.tasks[ctx.id]) Object.assign(S.tasks[ctx.id], { name, ord: o });
-  else { const id = "or" + uid(); S.tasks[id] = { id, order: Object.keys(S.tasks).length, name, tag: "ordnung", unit: "Mal", step: 1, limit: null, count: 0, prio: false, desc: "", links: [], synced: true, ord: o }; }
+  if (ctx.id && S.tasks[ctx.id]) { if (S.tasks[ctx.id].ord?.s) o.s = S.tasks[ctx.id].ord.s; Object.assign(S.tasks[ctx.id], { name, ord: o }); }
+  else { const id = "or" + uid(); o.s = Date.now(); S.tasks[id] = { id, order: Object.keys(S.tasks).length, name, tag: "ordnung", unit: "Mal", step: 1, limit: null, count: 0, prio: false, desc: "", links: [], synced: true, ord: o }; }
   saveState(); render(); openOrdZone(z); toast("Gespeichert");
 }
 
