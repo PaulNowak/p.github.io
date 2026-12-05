@@ -19,7 +19,7 @@ const HEALTH = [
       { name: "Atmung & Mobility", dose: 20, unit: "min", find: /mobility|dehnen|atem|atmung/i, multi: true, make: ["Atmung & Mobility", "min"] },
       { name: "Lymph-Routine", dose: 6, unit: "Mal", find: /gua ?sha|trockenb|lymph|selbstmassage/i, multi: true, make: ["Lymph-Routine (Trockenbürsten, Massage)", "Mal"] } ] } },
   { id: "ghSchlaf", name: "Schlaf", w: 25, desc: "Genug, regelmäßig und gut vorbereitet schlafen.", items: [
-    { id: "ghSchDau", name: "Schlafdauer", unit: "h/Nacht", agg: "day", ref: 5, goal: 8, curve: "sleep", w: 30, find: /^schlaf(en)?\b(?!enszeit)/i, make: ["Schlafen", "h"] },
+    { id: "ghSchDau", name: "Schlafdauer", unit: "h/Nacht", agg: "day", ref: 5, goal: 9, curve: "sleep", w: 30, find: /^schlaf(en)?\b(?!enszeit)/i, make: ["Schlafen", "h"] },
     /* ab 1.39: Einschlafzeit und Regelmäßigkeit aus der Uhrzeit des Eintrags „Ins Bett“ (Nacht = 12 Uhr bis 12 Uhr) */
     { id: "ghBettZt", name: "Einschlafzeit", unit: "% (22–23 Uhr = 100)", agg: "bed", ref: 0, goal: 100, curve: "linear", w: 20, find: /ins bett|zu bett|eingeschlafen/i, make: ["Ins Bett", "Mal"], makeId: "ghBettZt" },
     { id: "ghRegel1", name: "Regelmäßigkeit", unit: "min Streuung", agg: "bedsd", ref: 90, goal: 30, curve: "linear", w: 20, find: /ins bett|zu bett|eingeschlafen/i, make: ["Ins Bett", "Mal"], makeId: "ghBettZt" },
@@ -44,15 +44,15 @@ const HEALTH = [
       /* ab 1.46: allgemeine Aufgabe „Harte Sätze“ statt Trainingsreiz je Muskel. 40 harte Sätze/Woche ≈ 2–3 Ganzkörper-Einheiten.
          Alte Übungs-Aufgaben mit Einheit „Sätze“ zählen mit. */
       { name: "Harte Sätze", dose: 40, unit: "Sätze", find: /^harte s(ä|ae)tze/i, make: ["Harte Sätze", "Sätze"], alsoSets: true },
-      { name: "Zone 2", dose: 150, unit: "min", find: /zone ?2/i, make: ["Zone 2", "min"] } ] } }
+      { name: "Zone 2", dose: 150, unit: "min", find: /zone ?2/i, make: ["Zone 2", "min"], also: /trampolin|rebound/i } ] } }   /* ab 1.51: Trampolin-Minuten zählen zusätzlich als Zone 2 */
 ];
 /* Talente mit „dose“ sind selbst der Messwert (hängen direkt unter Gesundheit) */
 /* Form-Kurven (ab 1.37): In Gesundheit ist „ref“ der Nullpunkt (Form 0), „goal“ = Form 100.
    concave: Form = 100 × (1 − (1 − x)²), x = Anteil zwischen Null und Ziel – die ersten Schritte bringen am meisten
             (Studien: Schritte und Bewegung haben eine steile, dann flache Dosis-Wirkungs-Kurve)
    linear:  Tage pro Woche, jeder Tag zählt gleich viel
-   sleep:   umgedrehtes U – unter 5 h 0, 6 h 40, 7 h 75, 7,5–9 h 100, darüber leicht fallend */
-const SLEEP_CURVE = [[5, 0], [6, 40], [7, 75], [7.5, 100], [9, 100], [10, 85], [11, 70]];
+   sleep:   umgedrehtes U – unter 5 h 0, 6 h 40, 7 h 70, 7,5 h 85, 9 h 100 (Ideal), darüber fallend */
+const SLEEP_CURVE = [[5, 0], [6, 40], [7, 70], [7.5, 85], [9, 100], [10, 85], [11, 70]];
 function healthForm(it, v) {
   if (v == null || v === "" || !isFinite(+v)) return 0; v = +v;
   if (it.curve === "sleep") { const c = SLEEP_CURVE; if (v <= c[0][0]) return 0; for (let k = 1; k < c.length; k++) if (v <= c[k][0]) return c[k - 1][1] + (c[k][1] - c[k - 1][1]) * (v - c[k - 1][0]) / (c[k][0] - c[k - 1][0]); return c[c.length - 1][1]; }
@@ -232,6 +232,7 @@ function ensureHealthNodes() {
   const findTasks = (x, key) => { if (!x.find) return []; const hits = Object.values(S.tasks).filter(t => x.find.test(t.name || "")).sort((a, b) => (isDaily(b) ? 1 : 0) - (isDaily(a) ? 1 : 0));
     let src = (x.multi ? hits : hits.slice(0, 1)).map(t => t.id);
     if (!src.length && x.make) { const tid = "t" + key; S.tasks[tid] = S.tasks[tid] || { id: tid, name: x.make[0], unit: x.make[1], tag: "ohne", links: [], count: 0 }; src = [tid]; }
+    if (x.also) for (const t of Object.values(S.tasks)) if (x.also.test(t.name || "") && !src.includes(t.id)) src.push(t.id);   // zusätzliche Aufgaben, die ebenfalls zählen
     return src; };
   const legacy = { 0: "ghSchrit", 1: "ghTrampo", 2: "ghAtemMo", 3: "ghLymRou" };   // in 1.33 angelegte Aufgaben weiter nutzen
   for (const it of HEALTH_ITEMS) {
@@ -314,7 +315,7 @@ function dayGoals(t0 = dayStart(Date.now())) {
   const out = [], n = id => S.nodes[id];
   const L = n("ghLymph1"), it = healthItem("ghLymph1");
   if (L && it) out.push(["ghLymph1", doseDays(it, L, t0, t0 + DAY - 1)[t0] || 0]);
-  const sl = n("ghSchDau"); if (sl) { const h = todaySum(sl.src, t0) / (/^min/i.test(S.tasks[sl.src?.[0]]?.unit || "") ? 60 : 1); out.push(["ghSchDau", h >= 7.5 && h <= 9 ? 1 : clamp(h / 7.5, 0, 1)]); }
+  const sl = n("ghSchDau"); if (sl) { const h = todaySum(sl.src, t0) / (/^min/i.test(S.tasks[sl.src?.[0]]?.unit || "") ? 60 : 1); out.push(["ghSchDau", h >= 9 && h <= 10 ? 1 : h > 10 ? clamp(1 - (h - 10) / 4, 0, 1) : clamp(h / 9, 0, 1)]); }
   const bz = n("ghBettZt"); if (bz) { let last = null; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && (bz.src || []).includes(e.task) && nightKey(e.t) === t0 && (!last || e.t > last)) last = e.t; out.push(["ghBettZt", last ? bedScore(bedHours(last)) / 100 : 0]); }
   for (const id of ["ghLicht1", "ghClean1", "ghVitami"]) if (n(id)) out.push([id, todaySum(n(id).src, t0) > 0 ? 1 : 0]);
   if (n("ghKoffe1")) out.push(["ghKoffe1", cafScore(lastCaf(n("ghKoffe1"), t0)) / 100]);
@@ -368,7 +369,7 @@ function viewTasks() {
     let b = "";
     const bz = S.nodes.ghBettZt; if (bz) { const tid = firstSrc("ghBettZt"); let last = null; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && (bz.src || []).includes(e.task) && nightKey(e.t) === nightKey(Date.now()) && (!last || e.t > last)) last = e.t;
       b += goalRow("Ins Bett", last ? `heute ${fmtClock(bedHours(last))} Uhr · Nachtwert ${fmt(bedScore(bedHours(last)))}` : "ideal 22–23 Uhr · tippe beim Hinlegen", last ? bedScore(bedHours(last)) / 100 : 0, last ? moreBtn(tid) : qBtn(tid, 1, "Jetzt") + moreBtn(tid)); }
-    const sl = S.nodes.ghSchDau; if (sl) { const tid = firstSrc("ghSchDau"), v = todaySum(sl.src, t0); b += goalRow("Schlafdauer letzte Nacht", v ? `${fmtAmt(v)} ${esc(S.tasks[tid]?.unit || "h")} · ideal 7,5–9 h` : "morgens eintragen · ideal 7,5–9 h", gmap.ghSchDau ?? 0, qBtn(tid, stepOf(tid, "ghSchDau"), `+${fmtAmt(stepOf(tid, "ghSchDau"))}`) + moreBtn(tid)); }
+    const sl = S.nodes.ghSchDau; if (sl) { const tid = firstSrc("ghSchDau"), v = todaySum(sl.src, t0); b += goalRow("Schlafdauer letzte Nacht", v ? `${fmtAmt(v)} ${esc(S.tasks[tid]?.unit || "h")} · ideal 9 h` : "morgens eintragen · ideal 9 h", gmap.ghSchDau ?? 0, qBtn(tid, stepOf(tid, "ghSchDau"), `+${fmtAmt(stepOf(tid, "ghSchDau"))}`) + moreBtn(tid)); }
     const kf = S.nodes.ghKoffe1; if (kf) { const tid = firstSrc("ghKoffe1"), l = lastCaf(kf, t0); b += goalRow("Koffein", l != null ? `heute zuletzt ${fmtClock(l)} Uhr · Grenze 14 Uhr` : "heute noch keins · Grenze 14 Uhr", cafScore(l) / 100, qBtn(tid, stepOf(tid), "Jetzt") + moreBtn(tid)); }
     for (const id of ["ghLicht1"]) if (S.nodes[id]) for (const tid of S.nodes[id].src || []) { const v = todaySum([tid], t0); b += goalRow(esc(S.tasks[tid].name), v ? "heute erledigt" : "heute offen", v ? 1 : 0, v ? "" : qBtn(tid, stepOf(tid), "✓")); }
     h += card("ghSchlaf", b);
