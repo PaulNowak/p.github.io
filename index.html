@@ -352,7 +352,7 @@ input[type=datetime-local].input,input[type=time].input,input[type=date].input{-
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "1.49";
+const APP_VERSION = "1.50";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -2202,9 +2202,10 @@ function hpBoxHtml(tid) {
    Karten je Talent mit heutigem Fortschritt, Schnellknöpfen (1 Tipp = 1 Eintrag) und „…“ für eigene Menge/Uhrzeit.
    Die Tagesziele kommen aus Gesundheit (Dailies entfallen). Perfekter Tag = alle Tagesziele erfüllt → seltene Truhe. */
 /* Schnellknöpfe (ab 1.42): Standardmenge der Aufgabe („step“), nur Eiweiß fest 15 g (Pauls Wunsch) */
-const QUICK_FIX = { ghEiweis: 15 };
-const stepOf = (tid, id) => QUICK_FIX[id] || +S.tasks[tid]?.step || 1;
-const stepOfTask = tid => { for (const id in QUICK_FIX) if ((S.nodes[id]?.src || []).includes(tid)) return QUICK_FIX[id]; return +S.tasks[tid]?.step || 1; };   // auch Vorauswahl im Eintragen-Blatt
+const QUICK_FIX = { ghEiweis: 15, ghSchDau: 1.5 };   // Schlaf in 1,5-h-Schritten (1.50, Schlafzyklus), in Stunden
+const fixAmt = (id, tid) => id === "ghSchDau" && /^min/i.test(S.tasks[tid]?.unit || "") ? QUICK_FIX[id] * 60 : QUICK_FIX[id];   // Schlaf in Minuten erfasst → 90
+const stepOf = (tid, id) => (QUICK_FIX[id] && fixAmt(id, tid)) || +S.tasks[tid]?.step || 1;
+const stepOfTask = tid => { for (const id in QUICK_FIX) if ((S.nodes[id]?.src || []).includes(tid)) return fixAmt(id, tid); return +S.tasks[tid]?.step || 1; };   // auch Vorauswahl im Eintragen-Blatt
 const firstSrc = id => (S.nodes[id]?.src || []).find(t => S.tasks[t]) || null;
 function todaySum(tids, t0 = dayStart(Date.now())) { let s = 0; for (const tid of tids || []) { const t = S.tasks[tid], f = unitScale(t); for (const e of LOGS[monthKey(t0)] || []) if (e.k === "task" && e.task === tid && e.t >= t0 && e.t < t0 + DAY) s += (+e.a || 0) * f; } return s; }
 function weekSum(tids) { const w0 = weekStart(Date.now()); let s = 0; for (const tid of tids || []) for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === tid && e.t >= w0) s += +e.a || 0; return s; }
@@ -2267,7 +2268,7 @@ function viewTasks() {
     let b = "";
     const bz = S.nodes.ghBettZt; if (bz) { const tid = firstSrc("ghBettZt"); let last = null; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && (bz.src || []).includes(e.task) && nightKey(e.t) === nightKey(Date.now()) && (!last || e.t > last)) last = e.t;
       b += goalRow("Ins Bett", last ? `heute ${fmtClock(bedHours(last))} Uhr · Nachtwert ${fmt(bedScore(bedHours(last)))}` : "ideal 22–23 Uhr · tippe beim Hinlegen", last ? bedScore(bedHours(last)) / 100 : 0, last ? moreBtn(tid) : qBtn(tid, 1, "Jetzt") + moreBtn(tid)); }
-    const sl = S.nodes.ghSchDau; if (sl) { const tid = firstSrc("ghSchDau"), v = todaySum(sl.src, t0); b += goalRow("Schlafdauer letzte Nacht", v ? `${fmtAmt(v)} ${esc(S.tasks[tid]?.unit || "h")} · ideal 7,5–9 h` : "morgens eintragen · ideal 7,5–9 h", gmap.ghSchDau ?? 0, `<button class="btn" style="width:auto;padding:8px 12px;font-size:14px;flex:none" data-act="logsheet" data-id="${esc(tid || "")}">Eintragen</button>`); }
+    const sl = S.nodes.ghSchDau; if (sl) { const tid = firstSrc("ghSchDau"), v = todaySum(sl.src, t0); b += goalRow("Schlafdauer letzte Nacht", v ? `${fmtAmt(v)} ${esc(S.tasks[tid]?.unit || "h")} · ideal 7,5–9 h` : "morgens eintragen · ideal 7,5–9 h", gmap.ghSchDau ?? 0, qBtn(tid, stepOf(tid, "ghSchDau"), `+${fmtAmt(stepOf(tid, "ghSchDau"))}`) + moreBtn(tid)); }
     const kf = S.nodes.ghKoffe1; if (kf) { const tid = firstSrc("ghKoffe1"), l = lastCaf(kf, t0); b += goalRow("Koffein", l != null ? `heute zuletzt ${fmtClock(l)} Uhr · Grenze 14 Uhr` : "heute noch keins · Grenze 14 Uhr", cafScore(l) / 100, qBtn(tid, stepOf(tid), "Jetzt") + moreBtn(tid)); }
     for (const id of ["ghLicht1"]) if (S.nodes[id]) for (const tid of S.nodes[id].src || []) { const v = todaySum([tid], t0); b += goalRow(esc(S.tasks[tid].name), v ? "heute erledigt" : "heute offen", v ? 1 : 0, v ? "" : qBtn(tid, stepOf(tid), "✓")); }
     h += card("ghSchlaf", b);
