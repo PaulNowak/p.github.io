@@ -1,0 +1,148 @@
+/* ========== Entwicklung: Historie von Charakter und Attributen (ab 1.82, Pauls Wunsch) ==========
+   - Tages-Schnappschüsse (S.hist["JJJJ-MM-TT"] = {t, c, a: {Attribut-ID: Level}}): beim Rendern, wenn sich ein Wert um ≥ 0,01 ändert.
+   - Tage vor dem ersten Schnappschuss werden aus den Einträgen rekonstruiert: Ziel-Level-XP (e.xl, e.xa ab 1.49) rückwärts
+     vom ersten Schnappschuss abgezogen (Charakter: xl ÷ 10.000; Attribut: xa ÷ (Anteil × 10.000)). Verfall und Zeit-Effekte
+     (Gesundheits-Zyklen, Hauszustand) fehlen dort, darum als „rekonstruiert“ gekennzeichnet.
+   - Tage ohne Öffnen nach dem ersten Schnappschuss: letzter bekannter Stand. */
+const HIST_RANGES = [["7", "7 Tage", 7], ["30", "30 Tage", 30], ["90", "90 Tage", 90], ["all", "Alles", 3650]];
+const dayKey = t => toDateInput(t);
+function histTick() {
+  if (!S) return;
+  const m = model(), k = dayKey(Date.now()), a = {};
+  for (const r of m.roots) if ((m.info[r.id].share || 0) > 0) a[r.id] = Math.round(m.info[r.id].level * 100) / 100;
+  const snap = { t: Date.now(), c: Math.round(m.level * 100) / 100, a };
+  S.hist = S.hist || {};
+  const old = S.hist[k];
+  const changed = !old || Math.abs(old.c - snap.c) >= 0.01 || Object.keys(a).some(id => Math.abs((old.a || {})[id] - a[id]) >= 0.01 || (old.a || {})[id] == null);
+  if (changed) { S.hist[k] = snap; saveState(); }
+}
+/* Tagesreihe: [{t, c, a, rec}] von from bis heute */
+let histCache = { ver: -1 };
+function histSeries() {
+  if (histCache.ver === ver && histCache.S === S) return histCache.list;
+  const m = model(), now = Date.now(), H = S.hist || {}, keys = Object.keys(H).sort();
+  let first = Infinity; for (const mk in LOGS) for (const e of LOGS[mk]) if (!e.his && e.t < first) first = e.t;
+  if (keys.length) first = Math.min(first, H[keys[0]].t);
+  const start = dayStart(first === Infinity ? now : first), share = {}; for (const r of m.roots) share[r.id] = m.info[r.id].share || 0;
+  const base = keys.length ? H[keys[0]] : { t: now, c: m.level, a: Object.fromEntries(m.roots.map(r => [r.id, m.info[r.id].level])) };
+  const ents = []; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.xl && e.t <= base.t) ents.push(e);
+  const list = []; let last = null;
+  for (let d = start; d <= dayStart(now); d += DAY) {
+    const k = dayKey(d);
+    if (H[k]) { last = { t: d, c: H[k].c, a: H[k].a, rec: false }; list.push(last); continue; }
+    if (d + DAY - 1 >= base.t && last) { list.push(Object.assign({}, last, { t: d })); continue; }
+    const end = d + DAY - 1; let c = base.c; const a = Object.assign({}, base.a);
+    for (const e of ents) if (e.t > end) { c -= xpOf(e) / XP_PER_LEVEL; for (const [id, x] of e.xa || []) if (a[id] != null && share[id] > 0) a[id] -= x / (share[id] * XP_PER_LEVEL); }
+    last = { t: d, c: clamp(c, 0, 100), a: Object.fromEntries(Object.entries(a).map(([id, v]) => [id, clamp(v, 0, 100)])), rec: true };
+    list.push(last);
+  }
+  histCache = { ver, S, list };
+  return list;
+}
+const histRange = () => HIST_RANGES.find(r => r[0] === UI.histRange) || HIST_RANGES[1];
+const fmtShort = t => new Date(t).toLocaleDateString("de-DE", { day: "numeric", month: "short" }).replace(".", "");
+const signed = v => (v > 0.005 ? "+" : v < -0.005 ? "−" : "±") + fmt1(Math.abs(v));
+
+/* Linien-Diagramm (SVG, 2 px Linie, ruhiges Raster, Fadenkreuz per Antippen) */
+function lineChart(pts, opt) {
+  const W = 340, H = opt.h || 150, P = { l: 30, r: 10, t: 12, b: 22 };
+  if (!pts.length) return "";
+  let lo = Math.min(...pts.map(p => p.v)), hi = Math.max(...pts.map(p => p.v));
+  for (const g of opt.guides || []) if (g.v <= hi + 6 && g.v >= lo - 6) { lo = Math.min(lo, g.v); hi = Math.max(hi, g.v); }
+  const span = Math.max(opt.minSpan || 4, hi - lo); lo = Math.max(0, (lo + hi) / 2 - span / 2 - span * 0.08); hi = Math.min(100, lo + span * 1.16);
+  const x = i => P.l + (pts.length < 2 ? (W - P.l - P.r) / 2 : i * (W - P.l - P.r) / (pts.length - 1)), y = v => P.t + (1 - (v - lo) / (hi - lo || 1)) * (H - P.t - P.b);
+  const ticks = []; const step = span > 30 ? 10 : span > 12 ? 5 : span > 5 ? 2 : 1; for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) ticks.push(v);
+  let s = `<svg class="hchart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(opt.label)}" data-pts='${esc(JSON.stringify(pts.map(p => [p.t, Math.round(p.v * 10) / 10, p.rec ? 1 : 0])))}' data-x0="${P.l}" data-x1="${W - P.r}" data-unit="${esc(opt.unit || "Level")}">`;
+  for (const v of ticks) s += `<line x1="${P.l}" x2="${W - P.r}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" class="hgrid"/><text x="${P.l - 6}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end" class="haxis">${v}</text>`;
+  for (const g of opt.guides || []) if (g.v >= lo && g.v <= hi) s += `<line x1="${P.l}" x2="${W - P.r}" y1="${y(g.v).toFixed(1)}" y2="${y(g.v).toFixed(1)}" class="hguide"/><text x="${W - P.r}" y="${(y(g.v) - 4).toFixed(1)}" text-anchor="end" class="hguidet">${esc(g.label)}</text>`;
+  const recEnd = pts.reduce((k, p, i) => p.rec ? i : k, -1);
+  const path = (a, b) => pts.slice(a, b + 1).map((p, i) => `${(i ? "L" : "M")}${x(a + i).toFixed(1)},${y(p.v).toFixed(1)}`).join("");
+  const col = opt.color || "var(--gold)";
+  if (opt.area && pts.length > 1) s += `<path d="${path(0, pts.length - 1)}L${x(pts.length - 1).toFixed(1)},${H - P.b}L${x(0).toFixed(1)},${H - P.b}Z" fill="${col}" opacity=".12"/>`;
+  if (recEnd >= 0) s += `<path d="${path(0, Math.min(recEnd + 1, pts.length - 1))}" fill="none" stroke="${col}" stroke-width="2" stroke-dasharray="4 4" stroke-linecap="round"/>`;
+  if (recEnd < pts.length - 1) s += `<path d="${path(Math.max(0, recEnd), pts.length - 1)}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+  const L = pts[pts.length - 1]; s += `<circle cx="${x(pts.length - 1).toFixed(1)}" cy="${y(L.v).toFixed(1)}" r="4.5" fill="${col}" stroke="var(--raised)" stroke-width="2"/>`;
+  const labs = pts.length > 1 ? [0, pts.length - 1] : [0]; for (const i of labs) s += `<text x="${x(i).toFixed(1)}" y="${H - 6}" text-anchor="${i === 0 && pts.length > 1 ? "start" : "end"}" class="haxis">${esc(i === pts.length - 1 ? "Heute" : fmtShort(pts[i].t))}</text>`;
+  s += `<line class="hcross" x1="0" x2="0" y1="${P.t}" y2="${H - P.b}" style="display:none"/>`;
+  return s + `</svg>`;
+}
+/* Sparkline für Attribut-Karten */
+function spark(pts, color) {
+  const W = 120, H = 36; if (pts.length < 2) return `<svg viewBox="0 0 ${W} ${H}" class="hspark" aria-hidden="true"><line x1="0" x2="${W}" y1="${H / 2}" y2="${H / 2}" stroke="${color}" stroke-width="2"/></svg>`;
+  let lo = Math.min(...pts.map(p => p.v)), hi = Math.max(...pts.map(p => p.v)); if (hi - lo < 2) { lo = (lo + hi) / 2 - 1; hi = lo + 2; }
+  const d = pts.map((p, i) => `${i ? "L" : "M"}${(i * W / (pts.length - 1)).toFixed(1)},${(3 + (1 - (p.v - lo) / (hi - lo)) * (H - 6)).toFixed(1)}`).join("");
+  return `<svg viewBox="0 0 ${W} ${H}" class="hspark" aria-hidden="true" preserveAspectRatio="none"><path d="${d}" fill="none" stroke="${color}" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>`;
+}
+/* XP pro Woche (letzte 12 Wochen) */
+function weekBars() {
+  const ws = weekStart(Date.now()), weeks = []; for (let k = 11; k >= 0; k--) weeks.push({ t: ws - k * 7 * DAY, xp: 0 });
+  for (const mk in LOGS) for (const e of LOGS[mk]) { if (e.his) continue; const i = weeks.findIndex(w => e.t >= w.t && e.t < w.t + 7 * DAY); if (i >= 0) weeks[i].xp += xpOf(e); }
+  const max = Math.max(1, ...weeks.map(w => Math.abs(w.xp))), W = 340, H = 110, bw = (W - 8) / 12;
+  let s = `<svg class="hbars" viewBox="0 0 ${W} ${H}" role="img" aria-label="XP pro Woche, letzte 12 Wochen: ${weeks.map(w => fmt(w.xp)).join(", ")}">`;
+  weeks.forEach((w, i) => { const h = Math.max(w.xp ? 3 : 0, Math.abs(w.xp) / max * (H - 30)), x0 = 4 + i * bw + 2, cur = i === 11;
+    s += `<g><title>Woche ab ${fmtShort(w.t)}: ${fmt(w.xp)} XP</title><rect x="${x0.toFixed(1)}" y="${(H - 18 - h).toFixed(1)}" width="${(bw - 4).toFixed(1)}" height="${h.toFixed(1)}" rx="3" fill="${w.xp < 0 ? "var(--warn)" : "var(--gold)"}" opacity="${cur ? 1 : 0.55}"/></g>`;
+    if (i % 3 === 2 || cur) s += `<text x="${(x0 + (bw - 4) / 2).toFixed(1)}" y="${H - 4}" text-anchor="middle" class="haxis">${cur ? "jetzt" : fmtShort(w.t)}</text>`; });
+  const top = weeks.reduce((a, b) => b.xp > a.xp ? b : a); if (top.xp > 0) { const i = weeks.indexOf(top); s += `<text x="${(4 + i * bw + bw / 2).toFixed(1)}" y="${(H - 22 - Math.abs(top.xp) / max * (H - 30)).toFixed(1)}" text-anchor="middle" class="haxis strong">${fmt(top.xp / 1000)}k</text>`; }
+  return s + `</svg>`;
+}
+/* Meilensteine aus der Reihe (Level, Rang, Klasse) und Abzeichen */
+function milestones(list) {
+  const out = []; let pc = null;
+  for (const p of list) { if (pc != null) {
+      for (let L = Math.floor(pc) + 1; L <= Math.floor(p.c); L++) out.push({ t: p.t, icon: "▲", text: `Charakter-Level ${L}`, rec: p.rec });
+      const r0 = rankFor(pc), r1 = rankFor(p.c); if (r1[0] > r0[0]) out.push({ t: p.t, icon: "♛", text: `Neuer Rang: ${r1[1]}`, rec: p.rec, big: true });
+      const c0 = classFor(pc), c1 = classFor(p.c); if (c1[1] !== c0[1] && S.classes.indexOf(c1) > S.classes.indexOf(c0)) out.push({ t: p.t, icon: "◆", text: `Klasse ${c1[1]} erreicht`, rec: p.rec, big: true }); }
+    pc = p.c; }
+  for (const b of BADGES) if (S.badges && S.badges[b.id] && S.badgesInit) out.push({ t: S.badges[b.id].t, icon: b.icon, text: `Abzeichen: ${b.name}` });
+  return out.map((x, i) => Object.assign(x, { i })).sort((a, b) => b.t - a.t || b.i - a.i);
+}
+
+function viewHistory() {
+  let h = topbar(`<h2>Historie</h2>`);
+  const all = histSeries(), R = histRange(), m = model();
+  const list = all.slice(-R[2]), first = list[0], last = list[list.length - 1];
+  if (!list.length) return h + `<div class="empty">Noch keine Daten.</div>`;
+  const dC = last.c - first.c, rec = list.some(p => p.rec);
+  h += `<div class="chiprow hrange" role="group" aria-label="Zeitraum" style="margin-bottom:12px">${HIST_RANGES.map(r => `<button data-act="histrange" data-id="${r[0]}" aria-pressed="${r[0] === R[0]}">${r[1]}</button>`).join("")}</div>`;
+  /* Charakter */
+  const L = m.level, nr = nextRank(L), cls = classFor(L);
+  h += `<div class="sheetcard" style="gap:10px">
+    <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:10px"><div><div class="eyebrow">Charakter</div><div class="bignum num" style="font-size:52px"${lvStyle(L)}>${fmt1(L)}</div></div>
+      <div style="text-align:right"><div class="num" style="font-size:22px;font-weight:800;color:${dC >= 0 ? "var(--ok)" : "var(--warn)"}">${signed(dC)}</div><div class="small muted">${R[0] === "all" ? "seit Beginn" : `in ${R[1]}`}</div></div></div>
+    <div class="htip small muted num" aria-live="polite">Antippen zeigt den Stand eines Tages.</div>
+    ${lineChart(list.map(p => ({ t: p.t, v: p.c, rec: p.rec })), { label: `Charakter-Level von ${fmt1(first.c)} auf ${fmt1(last.c)}`, area: true, color: "var(--gold)", guides: nr ? [{ v: nr[0], label: `${nr[1]} ${nr[0]}` }] : [], h: 170 })}
+    <div class="small muted">${esc(rankFor(L)[1])} · Klasse ${esc(cls[1])}${nr ? ` · nächster Rang ${esc(nr[1])} ab ${nr[0]}` : ""}${rec ? `<br><span style="letter-spacing:2px">- -</span> gestrichelt: aus Einträgen rekonstruiert (vor dem ersten gespeicherten Tagesstand)` : ""}</div></div>`;
+  /* Attribute */
+  const roots = m.roots.filter(r => (m.info[r.id].share || 0) > 0);
+  h += `<section><div class="sechead"><h3>Attribute</h3><span class="small muted">${R[0] === "all" ? "seit Beginn" : R[1]}</span></div><div class="hgrid2">`;
+  for (const r of roots) {
+    const pts = list.map(p => ({ t: p.t, v: (p.a || {})[r.id] })).filter(p => p.v != null), now = m.info[r.id].level, d = pts.length ? now - pts[0].v : 0;
+    h += `<button class="hcard" data-act="open" data-id="${esc(r.id)}" data-tab="held" style="--pc:${colorOf(r.id)}">
+      <span class="hcard-top"><span class="hcard-name">${esc(r.name)}</span><span class="small muted num">${pct(m.info[r.id].share)}</span></span>
+      <span class="hcard-val"><b class="num">${fmt1(now)}</b><span class="num" style="color:${d > 0.05 ? "var(--ok)" : d < -0.05 ? "var(--warn)" : "var(--muted)"}">${signed(d)}</span></span>
+      ${spark(pts, colorOf(r.id))}</button>`;
+  }
+  h += `</div></section>`;
+  /* Wochen-XP */
+  const wk = weekBars();
+  h += `<section><div class="sechead"><h3>XP pro Woche</h3><span class="small muted">letzte 12 Wochen</span></div><div class="sheetcard" style="gap:8px">${wk}</div></section>`;
+  /* Meilensteine */
+  const ms = milestones(all).filter(x => R[0] === "all" || x.t >= first.t).slice(0, 15);
+  h += `<section><div class="sechead"><h3>Meilensteine</h3><span class="small muted">${ms.length ? `${ms.length} ${ms.length === 1 ? "Ereignis" : "Ereignisse"}` : ""}</span></div>`;
+  h += ms.length ? `<div class="htimeline">${ms.map(x => `<div class="hms${x.big ? " big" : ""}"><span class="hms-ico" aria-hidden="true">${esc(x.icon)}</span><span class="hms-main"><b>${esc(x.text)}</b><span class="small muted">${esc(fmtDay(x.t))}${x.rec ? " · rekonstruiert" : ""}</span></span></div>`).join("")}</div>`
+    : `<div class="empty">Noch keine Meilensteine in diesem Zeitraum. Das nächste Level ist der erste.</div>`;
+  return h + `</section>`;
+}
+
+/* Antippen/Ziehen im Diagramm: Stand des nächsten Tages anzeigen */
+function histPoint(ev) {
+  const svg = ev.target.closest && ev.target.closest("svg.hchart"); if (!svg) return;
+  const pts = JSON.parse(svg.dataset.pts || "[]"); if (!pts.length) return;
+  const r = svg.getBoundingClientRect(), vb = svg.viewBox.baseVal, x = (ev.clientX - r.left) / r.width * vb.width, x0 = +svg.dataset.x0, x1 = +svg.dataset.x1;
+  const i = clamp(Math.round((x - x0) / ((x1 - x0) / Math.max(1, pts.length - 1))), 0, pts.length - 1), px = pts.length < 2 ? (x0 + x1) / 2 : x0 + i * (x1 - x0) / (pts.length - 1);
+  const cr = svg.querySelector(".hcross"); if (cr) { cr.setAttribute("x1", px); cr.setAttribute("x2", px); cr.style.display = ""; }
+  const tip = svg.parentElement.querySelector(".htip"); if (tip) tip.innerHTML = `<b style="color:var(--ink)">${esc(fmtDay(pts[i][0]))}</b> · ${svg.dataset.unit} ${fmt1(pts[i][1])}${pts[i][2] ? " (rekonstruiert)" : ""}`;
+}
+document.addEventListener("pointermove", ev => { if (ev.pointerType !== "mouse" && !ev.buttons) return; histPoint(ev); });
+document.addEventListener("pointerdown", histPoint);
+document.addEventListener("click", ev => { const b = ev.target.closest("[data-act='histrange']"); if (!b) return; UI.histRange = b.dataset.id; render(); });

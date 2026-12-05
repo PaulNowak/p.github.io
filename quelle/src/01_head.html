@@ -246,6 +246,23 @@ input[type=datetime-local].input,input[type=time].input,input[type=date].input{-
 .chiprow{display:flex;gap:8px;flex-wrap:wrap}.chiprow button{padding:8px 12px;border-radius:999px;border:1px solid var(--line);background:var(--raised);font-size:14px}.chiprow button[aria-pressed="true"]{border-color:var(--gold);color:var(--gold)}
 .field label,.field .lbl{font-size:12px;font-weight:700;color:var(--muted)}
 .field .hint{font-size:12px;color:var(--muted)}
+/* Historie (1.82) */
+.hchart{width:100%;height:auto;display:block;touch-action:pan-y;user-select:none}
+.hchart .hgrid{stroke:var(--line);stroke-width:1;opacity:.7}.hchart .haxis,.hbars .haxis{fill:var(--muted);font-size:11px;font-family:inherit}.hbars .haxis.strong{fill:var(--ink);font-weight:700}
+.hchart .hguide{stroke:var(--gold);stroke-dasharray:5 4;opacity:.8}.hchart .hguidet{fill:var(--gold);font-size:11px;font-weight:700}
+.hchart .hcross{stroke:var(--ink);stroke-width:1;opacity:.5}
+.hbars{width:100%;height:auto;display:block}
+.hgrid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.hcard{display:grid;gap:4px;text-align:left;color:inherit;padding:12px;border-radius:var(--r-m);border:1px solid var(--line);background:linear-gradient(160deg,color-mix(in srgb,var(--pc) 12%,var(--raised)),var(--raised) 70%);min-width:0}
+.hcard-top{display:flex;flex-wrap:wrap;justify-content:space-between;column-gap:6px;align-items:baseline}.hcard-name{font-weight:700;font-size:14px}
+.hcard-val{display:flex;align-items:baseline;gap:8px}.hcard-val b{font-family:var(--f-display);font-size:26px;font-weight:800}.hcard-val span{font-size:13px;font-weight:700}
+.hspark{width:100%;height:36px;display:block}
+.htimeline{display:grid;gap:0;border-left:2px solid var(--line);margin-left:12px}
+.hms{display:flex;gap:12px;align-items:flex-start;padding:8px 0 8px 0;position:relative;left:-13px}
+.hms-ico{flex:none;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:var(--raised);border:1px solid var(--line);font-size:12px;color:var(--gold)}
+.hms.big .hms-ico{background:var(--gold);color:var(--bg);border-color:var(--gold)}
+.hms-main{display:grid;gap:2px;min-width:0}
+@media (max-width:380px){.tabbar button{font-size:10px;letter-spacing:-.01em}.hrange button{padding:8px 10px}}
 .ordlegend{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 @media (max-width:380px){.ordlegend{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .ordgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}
@@ -268,7 +285,7 @@ input[type=datetime-local].input,input[type=time].input,input[type=date].input{-
 
 /* Tabbar */
 .tabbar{position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--raised);border-top:1px solid var(--line);padding:0 max(8px,env(safe-area-inset-right,0px)) env(safe-area-inset-bottom,0px) max(8px,env(safe-area-inset-left,0px))}
-.tabbar nav{max-width:600px;margin:0 auto;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));height:var(--tab-h)}
+.tabbar nav{max-width:600px;margin:0 auto;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));height:var(--tab-h)}
 .tabbar button{position:relative;border:0;background:none;display:grid;place-items:center;align-content:center;gap:3px;font-size:11px;font-weight:700;color:var(--muted);padding:0 2px;min-width:0}
 .tabbar button[data-count]::after{content:attr(data-count);position:absolute;top:7px;left:calc(50% + 6px);min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:var(--gold);color:var(--bg);font-size:10px;font-weight:800;line-height:17px;text-align:center}
 .tabbar svg{width:22px;height:22px}
