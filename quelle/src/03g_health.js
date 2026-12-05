@@ -16,15 +16,15 @@ const LIGHT_CURVE = [[9, 100], [10, 90], [11, 75], [12, 60], [14, 40], [16, 25],
 const HEALTH = [
   /* ab 1.34: Lymphe & Bewegung ist EIN Messwert. Jede Aktivität kann den Tagesbedarf allein decken, braucht dafür aber
      unterschiedlich viel. Tagesabdeckung = Summe (Menge ÷ Tagesdosis), höchstens 100 %. Wert = Ø Abdeckung pro Tag. */
-  { id: "ghLymph1", name: "Lymphe & Bewegung", w: 25, desc: "Die Lymphe hat keine eigene Pumpe: Muskelarbeit und tiefe Atmung bewegen sie. Jede Aktivität allein kann den Tagesbedarf decken (20.000 Schritte, 30 min Trampolin, 60 min Atmung & Mobility, 10× Lymph-Routine oder 20 harte Sätze), Kombinationen addieren sich, mehr als 100 % am Tag zählt nicht. Schnitt der letzten 90 Tage.",
+  { id: "ghLymph1", name: "Lymphe & Bewegung", w: 25, desc: "Die Lymphe hat keine eigene Pumpe: Muskelarbeit und tiefe Atmung bewegen sie. Jede Aktivität allein kann den Tagesbedarf decken (20.000 Schritte, 30 min Trampolin, 60 min Atmung & Mobility, 10× Lymph-Routine oder 15 harte Sätze; Verbundübungen ×1, andere ×0,5), Kombinationen addieren sich, mehr als 100 % am Tag zählt nicht. Schnitt der letzten 90 Tage.",
     dose: { unit: "% Tagesnutzen", ref: 0, goal: 100, curve: "linear", window: 90, parts: [
       { name: "Schritte", dose: 20000, unit: "Schritte", find: /schritt/i, make: ["Schritte", "Schritte"] },
       { name: "Trampolin", dose: 30, unit: "min", find: /trampolin|rebound/i, make: ["Trampolin", "min"] },
       { name: "Atmung & Mobility", dose: 60, unit: "min", find: /mobility|dehnen|atem|atmung/i, multi: true, make: ["Atmung & Mobility", "min"] },
       { name: "Lymph-Routine", dose: 10, unit: "Mal", find: /gua ?sha|trockenb(ü|ue)rst|trocken b(ü|ue)rst|lymph|selbstmassage/i, multi: true, make: ["Lymph-Routine (Trockenbürsten, Massage)", "Mal"] },
       /* ab 1.68: Krafttraining pumpt die Lymphe aus dem arbeitenden Muskel (Szintigrafie: 3- bis 6-fach schnellerer Abtransport
-         bei Muskelarbeit, Havas 1997). 20 harte Sätze ≈ eine Ganzkörper-Einheit von 45–60 min = 100 %. Ein Eintrag zählt hier UND bei Training. */
-      { name: "Harte Sätze", dose: 20, unit: "Sätze", find: /^harte s(ä|ae)tze/i, alsoSets: true, note: "zählt auch für Training" } ] } },
+         bei Muskelarbeit, Havas 1997). 15 harte Sätze = 100 % (ab 1.72, vorher 20). Ein Eintrag zählt hier UND bei Training. */
+      { name: "Harte Sätze", dose: 15, unit: "Sätze", find: /^harte s(ä|ae)tze/i, alsoSets: true, note: "Verbundübungen ×1, andere ×0,5 · zählt auch für Training" } ] } },
   { id: "ghSchlaf", name: "Schlaf", w: 25, desc: "Genug, regelmäßig und gut vorbereitet schlafen.", items: [
     { id: "ghSchDau", name: "Schlafdauer", unit: "h/Nacht", agg: "day", ref: 5, goal: 9, curve: "sleep", w: 30, find: /^schlaf(en)?\b(?!enszeit)/i, make: ["Schlafen", "h"] },
     /* ab 1.39: Einschlafzeit und Regelmäßigkeit aus der Uhrzeit des Eintrags „Ins Bett“ (Nacht = 12 Uhr bis 12 Uhr) */
@@ -53,12 +53,12 @@ const HEALTH = [
     { id: "ghDermGe", name: "Dermaroller Gesicht", unit: "% der Wochen", agg: "wk", per: 1, ref: 0, goal: 100, curve: "linear", w: 50, find: /dermaroller.*gesicht|gesicht.*dermaroller/i, make: ["Dermaroller Gesicht", "Mal"] },
     { id: "ghDermHa", name: "Dermaroller Haare", unit: "% der Wochen", agg: "wk", per: 1, ref: 0, goal: 100, curve: "linear", w: 50, find: /dermaroller.*(haar|kopf)|(haar|kopf).*dermaroller/i, make: ["Dermaroller Haare", "Mal"] } ] },
   /* ab 1.44: Training additiv wie Lymphe, aber pro WOCHE: harte Sätze und Zone 2 können den Wochenbedarf jeweils allein decken.
-     Wochenabdeckung = Sätze ÷ 60 + Zone-2-Minuten ÷ 300 (ab 1.52 höhere Ziele, Sätze ab 1.53 auf 60), höchstens 100 %. Nutzen = 1 − (1 − Abdeckung)². Wert = Ø der letzten 4 Wochen. */
-  { id: "ghTraini", name: "Training", w: 15, desc: "Der Einsatz im Training. Harte Sätze (60/Woche) und Zone 2 (300 min/Woche) ergänzen sich. 100 % heißt zum Beispiel 30 Sätze und 150 min, oder 40 Sätze und 100 min – nur eines von beiden reicht nur für 50 %. Was daraus an Kraft und Ausdauer wird, zeigen die Attribute Kraft und Ausdauer.",
+     Wochenabdeckung = Sätze ÷ 40 + Zone-2-Minuten ÷ 300 (Sätze ab 1.72 auf 40, Verbundübungen ×1, andere ×0,5), höchstens 100 %. Nutzen = 1 − (1 − Abdeckung)². Wert = Ø der letzten 4 Wochen. */
+  { id: "ghTraini", name: "Training", w: 15, desc: "Der Einsatz im Training. Harte Sätze (40/Woche, Verbundübungen ×1, andere ×0,5) und Zone 2 (300 min/Woche) ergänzen sich. 100 % heißt zum Beispiel 20 Sätze und 150 min, oder 30 Sätze und 75 min – nur eines von beiden reicht nur für 50 %. Was daraus an Kraft und Ausdauer wird, zeigen die Attribute Kraft und Ausdauer.",
     dose: { agg: "tdose", unit: "% Wochenbedarf", ref: 0, goal: 100, curve: "linear", parts: [
       /* ab 1.46: allgemeine Aufgabe „Harte Sätze“ statt Trainingsreiz je Muskel. 40 harte Sätze/Woche ≈ 2–3 Ganzkörper-Einheiten.
          Alte Übungs-Aufgaben mit Einheit „Sätze“ zählen mit. */
-      { name: "Harte Sätze", dose: 60, unit: "Sätze", find: /^harte s(ä|ae)tze/i, make: ["Harte Sätze", "Sätze"], alsoSets: true },
+      { name: "Harte Sätze", dose: 40, unit: "Sätze", find: /^harte s(ä|ae)tze/i, make: ["Harte Sätze", "Sätze"], alsoSets: true },
       { name: "Zone 2", dose: 300, unit: "min", find: /zone ?2/i, make: ["Zone 2", "min"], also: /trampolin|rebound/i } ] } }   /* ab 1.51: Trampolin-Minuten zählen zusätzlich als Zone 2 */
 ];
 /* Talente mit „dose“ sind selbst der Messwert (hängen direkt unter Gesundheit) */
@@ -121,7 +121,11 @@ function firstEntry(src) { let f = Infinity; for (const mk in LOGS) for (const e
 const healthSrc = () => [...new Set(HEALTH_ITEMS.flatMap(i => S.nodes[i.id]?.src || []))];   // Koffein-Zeitraum ab erstem Gesundheits-Eintrag (1.58)
 const sinceDays = (first, now, max = 28) => first === Infinity ? 0 : Math.max(1, Math.min(max, Math.round((dayStart(now) - dayStart(first)) / DAY) + 1));
 const healthFrom = (now, days) => (healthToday(now) ? dayStart(now) : dayStart(now) - DAY) - (days - 1) * DAY;
-const unitScale = t => /tsd|1\.?000|\bk\b/i.test(t?.unit || "") ? 1000 : 1;   // z. B. Schritte in „Tsd.“
+/* Sätze (ab 1.72): Verbundübungen zählen ×1, Isolationsübungen ×0,5. Die allgemeine Aufgabe „Harte Sätze“ zählt ×1
+   (dort rechnest du selbst: Isolationssätze halb). */
+const COMPOUND_RX = /kniebeug|squat|kreuzheb|deadlift|beinpresse|bankdr|brustpresse|schulterdr|\bohp\b|overhead|rudern|\brow|klimmzug|latzug|pull ?-?up|chin ?-?up|dips|liegest(ü|ue)tz|push ?-?up|ausfallschritt|lunge|hip ?thrust|split squat|springen|sprung|clean|snatch|thruster|burpee/i;
+const setFactor = t => !t || !SET_UNIT_RX.test(t.unit || "") || /^harte s(ä|ae)tze/i.test(t.name || "") || COMPOUND_RX.test(t.name || "") ? 1 : 0.5;
+const unitScale = t => (/tsd|1\.?000|\bk\b/i.test(t?.unit || "") ? 1000 : 1) * setFactor(t);   // z. B. Schritte in „Tsd.“
 /* Menge je Tag (Tagesbeginn → Summe) für eine Aufgabe im Zeitraum */
 /* Einnahme-Intervall einer Aufgabe in Tagen (ab 1.56), z. B. Vitamin D3 alle 5 Tage */
 /* Aufgaben, die nach Uhrzeit zählen (Tageslicht): je Tag der beste Eintrag, Anteil 0–1 */
@@ -202,8 +206,8 @@ function lastCaf(n, d0) { let last = null; for (const e of LOGS[monthKey(d0)] ||
 function partCount(tids, from, to) { let c = 0; for (const tid of tids || []) for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === tid && e.t >= from && e.t <= to) c += +e.a || 0; return c; }
 /* Training-Wochendosis (ab 1.44) */
 function trainWeekG(t) { const par = new Set(Object.values(S.nodes).map(n => n.parent)); const ns = Object.values(S.nodes).filter(n => n.train && (n.kind || "xp") === "xp" && !par.has(n.id)); return ns.length ? ns.reduce((s, n) => s + trainWeekState(n.id, t).g, 0) / ns.length : 0; }
-function zoneWeek(n, t) { const w0 = weekStart(t); let m = 0; for (const tid of ((n && n.srcParts) || [])[1] || []) for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === tid && e.t >= w0 && e.t <= t) m += +e.a || 0; return m; }
-function partWeek(n, k, t) { const w0 = weekStart(t); let m = 0; for (const tid of ((n && n.srcParts) || [])[k] || []) for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === tid && e.t >= w0 && e.t <= t) m += +e.a || 0; return m; }
+function zoneWeek(n, t) { const w0 = weekStart(t); let m = 0; for (const tid of ((n && n.srcParts) || [])[1] || []) for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === tid && e.t >= w0 && e.t <= t) m += (+e.a || 0) * unitScale(S.tasks[tid]); return m; }
+function partWeek(n, k, t) { const w0 = weekStart(t); let m = 0; for (const tid of ((n && n.srcParts) || [])[k] || []) for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === tid && e.t >= w0 && e.t <= t) m += (+e.a || 0) * unitScale(S.tasks[tid]); return m; }
 function trainCov(n, t) { const it = healthItem("ghTraini"), sets = partWeek(n, 0, t), zone = partWeek(n, 1, t); return { sets, zone, cov: Math.min(1, sets / it.parts[0].dose + zone / it.parts[1].dose) }; }
 function trainDoseAvg(n, now = Date.now()) {
   const ws = weekStart(now), end = k => ws - k * 7 * DAY + 7 * DAY - 1, ben = c => 1 - (1 - c) * (1 - c);
@@ -231,7 +235,7 @@ function healthGold(e) {
     const n = S.nodes[it.id]; if (!n || !(n.src || []).includes(e.task) || it.agg === "train" || it.agg === "bedsd" || it.agg === "caf" || it.agg === "junk") continue;   // Koffein, Süßes/Junk/Alkohol geben kein Gold
     if (it.agg === "bed") { const k = nightKey(e.t), first = !Object.values(LOGS).some(a => a.some(x => x !== e && x.k === "task" && (n.src || []).includes(x.task) && nightKey(x.t) === k)); if (first) g += HEALTH_GOLD * bedScore(bedHours(e.t)) / 100; continue; }
     if (it.agg === "wk") { const w0 = weekStart(e.t), before = partCount(n.src, w0, e.t) - (+e.a || 0); g += HEALTH_GOLD * (Math.min(1, (before + (+e.a || 0)) / it.per) - Math.min(1, Math.max(0, before) / it.per)); continue; }
-    if (it.agg === "tdose") { const k = ((n.srcParts || [])[0] || []).includes(e.task) ? 0 : ((n.srcParts || [])[1] || []).includes(e.task) ? 1 : -1; if (k < 0) continue; const tgt = it.parts[k].dose / 7; let before = 0; for (const mk in LOGS) for (const x of LOGS[mk]) if (x !== e && x.k === "task" && x.task === e.task && dayStart(x.t) === d0 && x.t <= e.t) before += +x.a || 0; g += HEALTH_GOLD * (Math.min(1, (before + (+e.a || 0)) / tgt) - Math.min(1, before / tgt)); continue; }
+    if (it.agg === "tdose") { const k = ((n.srcParts || [])[0] || []).includes(e.task) ? 0 : ((n.srcParts || [])[1] || []).includes(e.task) ? 1 : -1; if (k < 0) continue; const tgt = it.parts[k].dose / 7, fs = unitScale(S.tasks[e.task]); let before = 0; for (const mk in LOGS) for (const x of LOGS[mk]) if (x !== e && x.k === "task" && x.task === e.task && dayStart(x.t) === d0 && x.t <= e.t) before += (+x.a || 0) * fs; g += HEALTH_GOLD * (Math.min(1, (before + (+e.a || 0) * fs) / tgt) - Math.min(1, before / tgt)); continue; }
     if (it.agg === "dose") { const a = d0, z = e.t; g += HEALTH_GOLD * ((doseDays(it, n, a, z)[d0] || 0) - (doseDays(it, n, a, z, e)[d0] || 0)); continue; }
     const tgt = it.agg === "day" ? it.goal : it.agg === "week" ? it.goal / 7 : (dailyTarget(t, d0) ?? 1);
     if (!(tgt > 0)) continue;
@@ -249,7 +253,7 @@ function healthSourceHtml(id) {
   const days = Math.round(healthDays(Date.now(), it.window || 28));
   if (it.agg === "wk") { const c = partCount(n.src, weekStart(Date.now()), Date.now()); return `<div class="small muted">Wochenziel: ${it.per}× pro Woche (Mo–So) mit „${esc(S.tasks[(n.src || [])[0]]?.name || it.name)}“. Wert = Anteil der erfüllten Wochen, Schnitt der letzten 4 Wochen (die laufende zählt, sobald sie erfüllt ist). Diese Woche: ${fmtAmt(c)}×. Erfüllte Woche = ${HEALTH_GOLD} Gold.</div>`; }
   if (it.agg === "tdose") { const c = trainCov(n, Date.now()), nm = k => ((n.srcParts || [])[k] || []).map(t => S.tasks[t]?.name).filter(Boolean).join(", ") || "keine Aufgabe";
-    return `<div class="small muted">Harte Sätze und Zone 2 ergänzen sich. Zusammen ergeben sie die Woche, zum Beispiel 30 Sätze und 150 min Zone 2 für 100 %. Wochenabdeckung = Sätze ÷ 60 + Minuten ÷ 300, höchstens 100 %; eines allein bringt höchstens 50 %. Nutzen = 1 − (1 − Abdeckung)², halbe Dosis = 75 %. Wert = Ø der letzten 4 Wochen.</div>
+    return `<div class="small muted">Harte Sätze und Zone 2 ergänzen sich. Zusammen ergeben sie die Woche, zum Beispiel 20 Sätze und 150 min Zone 2 für 100 %. Verbundübungen zählen ×1, andere ×0,5. Wochenabdeckung = Sätze ÷ 40 + Minuten ÷ 300, höchstens 100 %; eines allein bringt höchstens 50 %. Nutzen = 1 − (1 − Abdeckung)², halbe Dosis = 75 %. Wert = Ø der letzten 4 Wochen.</div>
     <div class="small num">Diese Woche: ${fmtAmt(c.sets)} Sätze (${esc(nm(0))}) · Zone 2 ${fmtAmt(c.zone)} min (${esc(nm(1))}) · Abdeckung ${fmt(c.cov * 100)} %</div>`; }
   if (it.agg === "dose") return `<div class="small muted">Jede Aktivität deckt den Tagesbedarf allein, wenn du genug davon machst. Tagesabdeckung = Summe der Anteile, höchstens 100 % pro Tag. Tagesnutzen = 1 − (1 − Abdeckung)², also halbe Dosis = 75 % Nutzen. Wert = Ø Tagesnutzen der letzten ${days} Tage, Tage ohne Eintrag zählen 0 %.</div>
     <div class="small" style="display:grid;gap:4px">${it.parts.map((p, k) => `<div style="display:flex;justify-content:space-between;gap:10px"><span>${esc(p.name)} <span class="muted">(${((n.srcParts || [])[k] || []).map(tid => S.tasks[tid] ? esc(S.tasks[tid].name) : "").filter(Boolean).join(", ") || "keine Aufgabe"})</span></span><b class="num" style="flex:none">${fmtAmt(p.dose)} ${esc(p.unit)} = 100 %</b></div>`).join("")}</div>
@@ -495,7 +499,7 @@ function viewTasks() {
     const T = S.nodes.ghTraini, Ti = healthItem("ghTraini");
     if (T && Ti) { const c = trainCov(T, Date.now()), ztid = ((T.srcParts || [])[1] || [])[0];
       b += goalRow("Wochendosis", `${fmt(c.cov * 100)} % · Sätze und Zone 2 ergänzen sich`, c.cov, "");
-      const stid = ((T.srcParts || [])[0] || [])[0]; b += goalRow("Harte Sätze", `diese Woche ${fmtAmt(c.sets)} · Ziel 60, zusammen mit Zone 2 = 100 %`, null, stid ? qBtn(stid, stepOf(stid), `+${fmtAmt(stepOf(stid))}`) + moreBtn(stid) : "");
+      const stid = ((T.srcParts || [])[0] || [])[0]; b += goalRow("Harte Sätze", `diese Woche ${fmtAmt(c.sets)} · Ziel 40, zusammen mit Zone 2 = 100 %<br>Verbundübungen ×1, andere ×0,5`, null, stid ? qBtn(stid, stepOf(stid), `+${fmtAmt(stepOf(stid))}`) + moreBtn(stid) : "");
       if (ztid) b += goalRow("Zone 2", `diese Woche ${fmtAmt(c.zone)} min · Ziel 300, zusammen mit Sätzen = 100 %`, null, qBtn(ztid, stepOf(ztid), `+${fmtAmt(stepOf(ztid))}`) + moreBtn(ztid)); }
     h += card("ghTraini", b);
   }

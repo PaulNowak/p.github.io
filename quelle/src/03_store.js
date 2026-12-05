@@ -143,6 +143,7 @@ function migrate() {
     ensureHealthNodes(); S.rulesV = 29; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }   // 1.66: Tageslicht nach Uhrzeit
   if ((S.rulesV || 0) < 30) { ensureHealthNodes(); S.rulesV = 30; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }   // 1.67: Koffein 13:30 + Menge, Tageslicht steiler
   if ((S.rulesV || 0) < 31) { ensureHealthNodes(); S.rulesV = 31; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }   // 1.68: Lymph-Dosen höher, harte Sätze zählen mit
+  if ((S.rulesV || 0) < 32) { ensureHealthNodes(); S.rulesV = 32; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }   // 1.72: Satz-Ziele 15/40, Isolation ×0,5
   if (S.pillarsV !== 1) {
     S.pillarsV = 1; touch();
     if (S.best) { const L = Math.floor(model().level); if (L > (S.best.__char ?? -1)) S.best.__char = L; }
