@@ -26,13 +26,14 @@ const HEALTH = [
     { id: "ghLicht1", name: "Licht & Bildschirm", unit: "Tage/Woche", agg: "days", ref: 0, goal: 7, curve: "linear", w: 15, find: /tageslicht|bildschirm/i, multi: true, avgTasks: true, make: ["Tageslicht am Morgen", "Mal"] },
     /* ab 1.43: Koffein-Grenze 14 Uhr (≈ 8,8 h vor 22:30–23 Uhr; Gardiner et al., Sleep Med Rev 2023). Eintrag „Koffein“ beim Trinken. */
     { id: "ghKoffe1", name: "Koffein-Grenze", unit: "% Tage (bis 14 Uhr)", agg: "caf", ref: 0, goal: 100, curve: "linear", w: 15, find: /^(koffein|kaffee|espresso)/i, multi: true, make: ["Koffein", "Mal"] } ] },
-  { id: "ghErnaeh", name: "Ernährung", w: 25, desc: "Viel Obst & Gemüse, genug Eiweiß und Ballaststoffe, kein Junk Food und Alkohol, dazu Vitamine, Zink und Omega-3 sowie Wasser.", items: [
+  { id: "ghErnaeh", name: "Ernährung", w: 25, desc: "Viel Obst & Gemüse, genug Eiweiß und Ballaststoffe, kein Junk Food und Alkohol, dazu Nahrungsergänzung (D3, Zink, Omega-3, Bor, Magnesium, Probiotikum) sowie Wasser.", items: [
     { id: "ghEiweis", name: "Eiweiß", unit: "g/Tag", agg: "day", ref: 40, goal: 120, curve: "concave", w: 20, find: /eiwei|protein/i, make: ["Eiweiß", "g"] },
     { id: "ghBallas", name: "Ballaststoffe", unit: "g/Tag", agg: "day", ref: 5, goal: 30, curve: "concave", w: 15, find: /ballast/i, make: ["Ballaststoffe", "g"] },
     { id: "ghObstGe", name: "Obst & Gemüse", unit: "Portionen/Tag", agg: "day", ref: 0, goal: 5, curve: "concave", w: 25, find: /obst|gemüse(?!saft)/i, make: ["Obst/Gemüse-Portion", "Portionen"] },
     { id: "ghWasser", name: "Wasser", unit: "L/Tag", agg: "day", ref: 0.5, goal: 3, curve: "concave", w: 5, find: /^wasser\b|^trinken/i, make: ["Wasser", "L"] },
     { id: "ghClean1", name: "Ohne Junk Food & Alkohol", unit: "Tage/Woche", agg: "days", ref: 0, goal: 7, curve: "linear", w: 25, find: /kein(e)?\s*(junk|alkohol|süß)/i, multi: true, avgTasks: true, make: ["Kein Junk Food", "Mal"] },
-    { id: "ghVitami", name: "Vitamine, Zink & Omega-3", unit: "Tage/Woche", agg: "days", ref: 0, goal: 7, curve: "linear", w: 10, find: /vitamin|zink|omega|fisch[öo]l|algen[öo]l/i, multi: true, avgTasks: true, ensure: [[/omega|fisch[öo]l|algen[öo]l/i, "Omega-3", "Mal"]], make: ["Vitamine", "Mal"] } ] },
+    { id: "ghVitami", name: "Nahrungsergänzung", unit: "Tage/Woche", agg: "days", ref: 0, goal: 7, curve: "linear", w: 10, find: /vitamin|zink|omega|fisch[öo]l|algen[öo]l|^bor\b|probiot|magnes/i, not: /^vitamine (morgens|abends)/i, multi: true, avgTasks: true,
+      ensure: [[/omega|fisch[öo]l|algen[öo]l/i, "Omega-3", "Mal"], [/^bor\b/i, "Bor", "Mal"], [/probiot/i, "Probiotikum", "Mal"], [/magnes/i, "Magnesium", "Mal"]],   /* ab 1.55: einzelne Präparate statt „Vitamine morgens/abends“ */ make: ["Vitamine", "Mal"] } ] },
   /* ab 1.48: Haut & Haare – Wochenziele (Dermaroller 1× pro Woche Gesicht, 1× Haare). Wert = Ø Erfüllung der letzten 4 Wochen. */
   { id: "ghHautHa", name: "Haut & Haare", w: 5, desc: "Pflege mit festem Wochenrhythmus: Dermaroller einmal pro Woche fürs Gesicht und einmal für die Haare.", items: [
     { id: "ghDermGe", name: "Dermaroller Gesicht", unit: "% der Wochen", agg: "wk", per: 1, ref: 0, goal: 100, curve: "linear", w: 50, find: /dermaroller.*gesicht|gesicht.*dermaroller/i, make: ["Dermaroller Gesicht", "Mal"] },
@@ -229,7 +230,7 @@ function ensureHealthNodes() {
   HEALTH.forEach((t, k) => { S.nodes[t.id] = Object.assign(S.nodes[t.id] || {}, { id: t.id, name: t.name, parent: HEALTH_ATTR, weight: 0, order: k, kind: "container", xp: 0, desc: t.desc }); });
   /* Aufgaben zuordnen: passende vorhandene Aufgaben (Dailies zuerst), sonst neu anlegen */
   const tasks = Object.values(S.tasks);
-  const findTasks = (x, key) => { if (!x.find) return []; const hits = Object.values(S.tasks).filter(t => x.find.test(t.name || "")).sort((a, b) => (isDaily(b) ? 1 : 0) - (isDaily(a) ? 1 : 0));
+  const findTasks = (x, key) => { if (!x.find) return []; const hits = Object.values(S.tasks).filter(t => x.find.test(t.name || "") && !(x.not && x.not.test(t.name || ""))).sort((a, b) => (isDaily(b) ? 1 : 0) - (isDaily(a) ? 1 : 0));
     let src = (x.multi ? hits : hits.slice(0, 1)).map(t => t.id);
     if (!src.length && x.make) { const tid = "t" + key; S.tasks[tid] = S.tasks[tid] || { id: tid, name: x.make[0], unit: x.make[1], tag: "ohne", links: [], count: 0 }; src = [tid]; }
     if (x.also) for (const t of Object.values(S.tasks)) if (x.also.test(t.name || "") && !src.includes(t.id)) src.push(t.id);   // zusätzliche Aufgaben, die ebenfalls zählen

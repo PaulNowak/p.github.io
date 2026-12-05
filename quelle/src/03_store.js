@@ -135,6 +135,7 @@ function migrate() {
   if ((S.rulesV || 0) < 22) { ensureHealthNodes(); if (S.hprog) for (const T of HEALTH) S.hprog.t[T.id] = S.hprog.t[T.id] || { L: HPROG.start, hist: [] }; S.rulesV = 22; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }
   if ((S.rulesV || 0) < 23) { ensureHealthNodes(); S.rulesV = 23; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }
   if ((S.rulesV || 0) < 24) { ensureHealthNodes(); S.rulesV = 24; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }
+  if ((S.rulesV || 0) < 25) { ensureHealthNodes(); S.rulesV = 25; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }
   if (S.pillarsV !== 1) {
     S.pillarsV = 1; touch();
     if (S.best) { const L = Math.floor(model().level); if (L > (S.best.__char ?? -1)) S.best.__char = L; }
