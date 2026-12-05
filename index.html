@@ -352,7 +352,7 @@ input[type=datetime-local].input,input[type=time].input,input[type=date].input{-
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "1.72";
+const APP_VERSION = "1.73";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -792,6 +792,8 @@ function migrate() {
   if ((S.rulesV || 0) < 30) { ensureHealthNodes(); S.rulesV = 30; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }   // 1.67: Koffein 13:30 + Menge, Tageslicht steiler
   if ((S.rulesV || 0) < 31) { ensureHealthNodes(); S.rulesV = 31; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }   // 1.68: Lymph-Dosen höher, harte Sätze zählen mit
   if ((S.rulesV || 0) < 32) { ensureHealthNodes(); S.rulesV = 32; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }   // 1.72: Satz-Ziele 15/40, Isolation ×0,5
+  if ((S.rulesV || 0) < 33) { if (S.hprog) for (const T of HEALTH) { const st = S.hprog.t[T.id] = S.hprog.t[T.id] || { hist: [] }, b = HP_BASE[T.id] ?? HPROG.start; st.L = b; st.c0 = b; st.floor = Math.min(HPROG.start, b); }
+    S.rulesV = 33; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }   // 1.73: eigene Ausgangswerte je Talent
   if (S.pillarsV !== 1) {
     S.pillarsV = 1; touch();
     if (S.best) { const L = Math.floor(model().level); if (L > (S.best.__char ?? -1)) S.best.__char = L; }
@@ -2254,6 +2256,8 @@ const HPROG = { start: 20, cycle: 28, down: 4, cycles: 12 };
    und 20 → 100 in genau 12 Zyklen. Nie über die Form hinaus. Liegt die Form darunter, sinkt es pro Tag um 1/56 des Abstands
    (≈ halber Abstand pro Zyklus), höchstens 4 pro Zyklus. */
 const fmt2 = v => (v || 0).toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/* Ausgangswerte je Talent (ab 1.73, eigene Einschätzung): Level 20 → 100 dauert mit voller Form 12 Zyklen, das Tempo bleibt gleich. */
+const HP_BASE = { ghLymph1: 10, ghSchlaf: 65, ghErnaeh: 25, ghTraini: 35, ghHautHa: 20 };
 const HP_RATE = (100 - HPROG.start) / (HPROG.cycles * HPROG.cycle);
 const hpCap = () => HP_RATE * HPROG.cycle;   // höchstens pro Zyklus
 const hpStep = (L, form) => form > L ? Math.min(HP_RATE, form - L) : -Math.min(HPROG.down / HPROG.cycle, (L - form) / (2 * HPROG.cycle));
@@ -2276,7 +2280,7 @@ function healthTick(now = Date.now()) {
   for (const T of HEALTH) { const st = P.t[T.id] = P.t[T.id] || { L: HPROG.start, hist: [] }; if (st.c0 == null) { st.c0 = st.L; ch = true; } }
   while (P.day + DAY <= dayStart(now)) {
     const end = P.day + DAY - 1;
-    for (const T of HEALTH) { const st = P.t[T.id]; st.L = Math.round(clamp(st.L + hpStep(st.L, talentForm(T.id, end)), HPROG.start, 100) * 1e6) / 1e6; }   // Baseline 20 ist die Untergrenze
+    for (const T of HEALTH) { const st = P.t[T.id]; st.L = Math.round(clamp(st.L + hpStep(st.L, talentForm(T.id, end)), st.floor ?? HPROG.start, 100) * 1e6) / 1e6; }   // Untergrenze: 20 bzw. ein niedrigerer Ausgangswert
     P.day += DAY; ch = true;
     if (P.day >= hpCycleEnd(P.done + 1)) {
       const k = P.done + 1, row = [];
@@ -2303,7 +2307,7 @@ function hpBoxHtml(tid) {
   const c0 = S.hprog.t[tid]?.c0 ?? L, hist = (S.hprog.t[tid]?.hist || []).slice(-6);
   return `<div class="sheetcard small" style="gap:8px"><div class="eyebrow">Entwicklung · Zyklus ${k} · Tag ${day}/${HPROG.cycle} · endet ${fmtDate(end)}</div>
     <div class="kv"><div class="stat"><b class="num">${fmt1(L)}</b><span>Level</span></div><div class="stat"><b class="num">${fmt1(form)}</b><span>Form jetzt</span></div><div class="stat"><b class="num"${d >= 0 ? ' style="color:var(--good, #5BD66F)"' : ' style="color:var(--warn)"'}>${d >= 0 ? "+" : "−"}${fmt2(Math.abs(d))}</b><span>heute Nacht</span></div><div class="stat"><b class="num">${L - c0 >= 0 ? "+" : "−"}${fmt1(Math.abs(L - c0))}</b><span>dieser Zyklus</span></div></div>
-    <div class="muted">Das Level folgt deiner Form jeden Tag, höchstens +${fmt2(HP_RATE)} pro Tag (+${fmt1(hpCap())} pro Zyklus). Mit voller Form dauert ${HPROG.start} → 100 genau ${HPROG.cycles} Zyklen (≈ 11 Monate). Liegt die Form darunter, sinkt es langsam, höchstens ${HPROG.down} pro Zyklus, aber nie unter ${HPROG.start}. Die Form ist der Schnitt der letzten 28 Tage.</div>
+    <div class="muted">Das Level folgt deiner Form jeden Tag, höchstens +${fmt2(HP_RATE)} pro Tag (+${fmt1(hpCap())} pro Zyklus). Mit voller Form steigt es pro 12 Zyklen (≈ 11 Monate) um 80 Level. Liegt die Form darunter, sinkt es langsam, höchstens ${HPROG.down} pro Zyklus, aber nie unter ${fmt(S.hprog.t[tid]?.floor ?? HPROG.start)}. Die Form ist der Schnitt der letzten 28 Tage.</div>
     ${hist.length ? `<div class="muted num">Bisher: ${hist.map(h => `${fmtDate(h[0]).slice(0, 6)} Form ${fmt1(h[1])} → ${fmt1(h[2])}`).join(" · ")}</div>` : ""}</div>`;
 }
 
