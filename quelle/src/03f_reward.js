@@ -83,7 +83,7 @@ function rewardTask(e, before) {
     if (g.chests) out.chests.push(addChest(e, tier, `Rekord: ${top[0] === "__char" ? S.character.name : S.nodes[top[0]].name} Level ${top[1]}`));
   }
   const pc = checkPerfect(e); if (pc) out.chests.push(pc);
-  if (g.chests) out.chests.push(...ordChests(e));   // Ordnung (1.76): Vorzeigehaus, 15-Minuten-Blitz   // perfekter Tag aus den Gesundheits-Tageszielen (1.41)
+  if (g.chests) out.chests.push(...ordChests(e));   // Ordnung (1.76): Schönes Haus, 15-Minuten-Blitz   // perfekter Tag aus den Gesundheits-Tageszielen (1.41)
   if (g.chests && !ng && good && rng() < g.drop / 100) out.chests.push(addChest(e, dropTier(), "Zufälliger Fund"));
   return out;
 }

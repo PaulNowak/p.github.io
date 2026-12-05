@@ -7,7 +7,7 @@
    - Faktor auf den Hauswert im Lebensstandard: F = 25 % + 75 % × min(1, Z ÷ 90 %). Ab 90 % zählt das Haus voll.
    - XP kommen wie überall aus dem Level-Einfluss (Status). Gold: 1 + 10 × Wichtigkeit × gewonnener Zustand.
    - „Von anderen erledigt“: Zustand wird wieder voll, aber ohne XP, Gold und Serie (Eintrag historisch, e.by).
-   - Vorzeigehaus: Hauszustand ≥ 95 % nach einem eigenen Eintrag → seltene Truhe, einmal pro Woche.
+   - Schönes Haus (früher Vorzeigehaus): Hauszustand ≥ 95 % nach einem eigenen Eintrag → seltene Truhe, einmal pro Woche.
    - 15-Minuten-Blitz: die 3 Aufgaben mit dem größten Gewinn; alle 3 in 15 (+5) Minuten → gewöhnliche Truhe. */
 const ORD = { full: 0.9, floor: 0.25, show: 0.95, gold: 10, blitzMin: 15, grace: 5, c0: 0.45 };
 /* Skala (ab 1.77): was die Prozente bedeuten. [ab, Name, Beschreibung] */
@@ -134,7 +134,7 @@ function ordChests(e) {
   const t = S.tasks[e.task], out = []; if (!t || !t.ord || e.by || e.his || !S.ord) return out;
   touch();
   const Z = ordHouseZ(), wk = weekStart(e.t);
-  if (Z != null && Z >= ORD.show && S.ord.vz !== wk) { S.ord.vz = wk; e.vz = 1; out.push(addChest(e, 2, `Vorzeigehaus (${ordPct(Z)})`)); }
+  if (Z != null && Z >= ORD.show && S.ord.vz !== wk) { S.ord.vz = wk; e.vz = 1; out.push(addChest(e, 2, `Schönes Haus (${ordPct(Z)})`)); }
   const b = S.ord.blitz;
   if (b && !b.won && b.ids.includes(t.id) && e.t >= b.t && e.t <= b.t + (ORD.blitzMin + ORD.grace) * 60000 && !b.done.some(x => x[0] === t.id)) {
     b.done.push([t.id, e.id]);
@@ -142,7 +142,7 @@ function ordChests(e) {
   }
   return out;
 }
-/* Rückgängig: Vorzeigehaus und Blitz wieder freigeben */
+/* Rückgängig: Schönes Haus und Blitz wieder freigeben */
 function ordUndo(e) {
   if (!S.ord) return;
   if (e.vz && S.ord.vz === weekStart(e.t)) delete S.ord.vz;
@@ -159,9 +159,9 @@ BADGES.push(
   { id: "or10", icon: "⌂", name: "Hausmeister", desc: "10 Ordnungs-Aufgaben", tier: 1, val: () => ordStats().n, goal: 10 },
   { id: "or100", icon: "⌂", name: "Hausherr", desc: "100 Ordnungs-Aufgaben", tier: 2, val: () => ordStats().n, goal: 100 },
   { id: "or500", icon: "⌂", name: "Schlossherr", desc: "500 Ordnungs-Aufgaben", tier: 3, val: () => ordStats().n, goal: 500 },
-  { id: "vz1", icon: "✧", name: "Vorzeigehaus", desc: "Hauszustand 95 % erreicht", tier: 1, val: () => ordStats().vz, goal: 1 },
-  { id: "vz10", icon: "✧", name: "Immer vorzeigbar", desc: "10 Wochen Vorzeigehaus", tier: 2, val: () => ordStats().vz, goal: 10 },
-  { id: "vz52", icon: "✧", name: "Musterhaus", desc: "52 Wochen Vorzeigehaus", tier: 3, val: () => ordStats().vz, goal: 52 }
+  { id: "vz1", icon: "✧", name: "Schönes Haus", desc: "Hauszustand 95 % erreicht", tier: 1, val: () => ordStats().vz, goal: 1 },
+  { id: "vz10", icon: "✧", name: "Immer schön", desc: "10 Wochen schönes Haus", tier: 2, val: () => ordStats().vz, goal: 10 },
+  { id: "vz52", icon: "✧", name: "Musterhaus", desc: "52 Wochen schönes Haus", tier: 3, val: () => ordStats().vz, goal: 52 }
 );
 
 /* ---------- Eintragen ---------- */
@@ -248,7 +248,7 @@ function ordScaleHtml(Z) {
       <div><b>Bereich und Haus</b><div class="muted">Durchschnitt der Aufgaben, wichtige zählen mehr (Wichtigkeit 1–3). Wer alles genau im Rhythmus macht, liegt bei etwa 90 %.</div>
         <div class="preview" style="margin-top:4px">${ORD_BANDS.map((b, k) => `<div><span style="color:${ordColor(b[0] + 0.001)}">${esc(b[1])}</span><span>${k ? Math.round(b[0] * 100) + "–" + (Math.round(ORD_BANDS[k - 1][0] * 100) - 1) : Math.round(b[0] * 100) + "–100"} % · ${esc(b[2])}</span></div>`).join("")}</div></div>
       <div><b>Wirkung auf Status</b><div class="preview" style="margin-top:4px">${[0, 0.3, 0.6, 0.9].map(z => `<div><span>Hauszustand ${Math.round(z * 100)} %${z === 0.9 ? " und mehr" : ""}</span><b class="num">Haus zählt ${ordPct(ordFactorOf(z))}</b></div>`).join("")}</div>
-        <div class="muted" style="margin-top:4px">Gezählt wird der Hauswert im Lebensstandard (20 % von Status). Ab ${ordPct(ORD.show)}: Vorzeigehaus, seltene Truhe einmal pro Woche.</div></div>
+        <div class="muted" style="margin-top:4px">Gezählt wird der Hauswert im Lebensstandard (20 % von Status). Ab ${ordPct(ORD.show)}: schönes Haus, seltene Truhe einmal pro Woche.</div></div>
     </div></details>`;
 }
 function viewHouse() {
