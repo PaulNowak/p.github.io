@@ -352,7 +352,7 @@ input[type=datetime-local].input,input[type=time].input,input[type=date].input{-
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "1.68";
+const APP_VERSION = "1.69";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -1933,9 +1933,8 @@ const HEALTH = [
       { name: "Atmung & Mobility", dose: 60, unit: "min", find: /mobility|dehnen|atem|atmung/i, multi: true, make: ["Atmung & Mobility", "min"] },
       { name: "Lymph-Routine", dose: 10, unit: "Mal", find: /gua ?sha|trockenb(ü|ue)rst|trocken b(ü|ue)rst|lymph|selbstmassage/i, multi: true, make: ["Lymph-Routine (Trockenbürsten, Massage)", "Mal"] },
       /* ab 1.68: Krafttraining pumpt die Lymphe aus dem arbeitenden Muskel (Szintigrafie: 3- bis 6-fach schnellerer Abtransport
-         bei Muskelarbeit, Havas 1997). 20 harte Sätze ≈ eine Ganzkörper-Einheit von 45–60 min = 100 %. Kein eigener Knopf hier,
-         die Sätze trägst du bei Training ein. */
-      { name: "Harte Sätze", dose: 20, unit: "Sätze", find: /^harte s(ä|ae)tze/i, alsoSets: true, noRow: true } ] } },
+         bei Muskelarbeit, Havas 1997). 20 harte Sätze ≈ eine Ganzkörper-Einheit von 45–60 min = 100 %. Ein Eintrag zählt hier UND bei Training. */
+      { name: "Harte Sätze", dose: 20, unit: "Sätze", find: /^harte s(ä|ae)tze/i, alsoSets: true, note: "zählt auch für Training" } ] } },
   { id: "ghSchlaf", name: "Schlaf", w: 25, desc: "Genug, regelmäßig und gut vorbereitet schlafen.", items: [
     { id: "ghSchDau", name: "Schlafdauer", unit: "h/Nacht", agg: "day", ref: 5, goal: 9, curve: "sleep", w: 30, find: /^schlaf(en)?\b(?!enszeit)/i, make: ["Schlafen", "h"] },
     /* ab 1.39: Einschlafzeit und Regelmäßigkeit aus der Uhrzeit des Eintrags „Ins Bett“ (Nacht = 12 Uhr bis 12 Uhr) */
@@ -2363,8 +2362,8 @@ function viewTasks() {
   const L = S.nodes.ghLymph1, Li = healthItem("ghLymph1");
   if (L && Li) {
     const cov = gmap.ghLymph1 || 0;
-    let b = goalRow("Tagesdosis", `${fmt(cov * 100)} % von 100 % · jede Aktivität allein reicht · auch 20 harte Sätze`, cov, "");
-    Li.parts.forEach((p, k) => { if (p.noRow) return; const tids = (L.srcParts || [])[k] || [], tid = tids[0], v = todaySum(tids, t0); b += goalRow(esc(p.name), `heute ${fmtAmt(v)} ${esc(p.unit)} · allein ${fmtAmt(p.dose)} = 100 %`, null, qBtn(tid, stepOf(tid), `+${fmtAmt(stepOf(tid))}`) + moreBtn(tid)); });
+    let b = goalRow("Tagesdosis", `${fmt(cov * 100)} % von 100 % · jede Aktivität allein reicht`, cov, "");
+    Li.parts.forEach((p, k) => { if (p.noRow) return; const tids = (L.srcParts || [])[k] || [], tid = tids[0], v = todaySum(tids, t0); b += goalRow(esc(p.name), `heute ${fmtAmt(v)} ${esc(p.unit)} · allein ${fmtAmt(p.dose)} = 100 %` + (p.note ? `<br>${esc(p.note)}` : ""), null, qBtn(tid, stepOf(tid), `+${fmtAmt(stepOf(tid))}`) + moreBtn(tid)); });
     h += card("ghLymph1", b);
   }
   /* Schlaf */
