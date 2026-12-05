@@ -160,6 +160,7 @@ document.addEventListener("click", e => {
     case "hq": { const a = +b.dataset.a; if (S.tasks[id] && a > 0) afterLog(logTask(id, a)); break; }   // Schnellknopf im Tagesplan (1.41)
     case "logsheet": if (TIME_KIND(id)) openTimeSheet(id); else openLogSheet(id); break;
     case "timesheet": openTimeSheet(id); break;
+    case "tlamt": { $("#tl-amt").value = b.dataset.v; b.parentElement.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); updateTimePreview(); break; }
     case "tlday": { $("#tl-day").value = b.dataset.v; b.parentElement.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); updateTimePreview(); break; }
     case "step": { const t = S.tasks[sheetCtx.id], inp = $("#log-amt"); const v = Math.max(0, (parseNum(inp.value) || 0) + (+b.dataset.d) * (t.step || 1)); inp.value = fmtAmt(v); updateLogPreview(); break; }
     case "undo": if (undoEntry(id)) { $("#toast")?.remove(); render(); toast("Rückgängig gemacht"); } break;
@@ -198,7 +199,7 @@ document.addEventListener("submit", e => {
   const f = e.target.closest("form[data-form]"); if (!f) return;
   e.preventDefault();
   const k = f.dataset.form;
-  if (k === "timelog") { const t = timeSheetTs(); if (!(t <= Date.now() + 60000)) { toast("Dieser Zeitpunkt liegt in der Zukunft."); return; } const res = logTask(sheetCtx.id, 1, Math.min(t, Date.now()), Date.now() - t > 2 * DAY); closeSheet(); afterLog(res); return; }
+  if (k === "timelog") { const t = timeSheetTs(); if (!(t <= Date.now() + 60000)) { toast("Dieser Zeitpunkt liegt in der Zukunft."); return; } const res = logTask(sheetCtx.id, +($("#tl-amt")?.value) || 1, Math.min(t, Date.now()), Date.now() - t > 2 * DAY); closeSheet(); afterLog(res); return; }
   if (k === "log") { const a = parseNum($("#log-amt").value), tv = $("#log-time").value; const t = tv ? new Date(tv).getTime() : Date.now(); if (!(a > 0)) { toast("Bitte gib eine Menge größer als 0 ein."); return; } const res = logTask(sheetCtx.id, a, Math.min(t, Date.now()), $("#log-his")?.checked); closeSheet(); afterLog(res); }
   else if (k === "fin") {
     const ids = ["49ace320", ...Object.keys(INPUTS)], old = {}; for (const x of ids) old[x] = S.nodes[x]?.cur;

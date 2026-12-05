@@ -141,6 +141,7 @@ function migrate() {
   if ((S.rulesV || 0) < 28) { ensureHealthNodes(); S.rulesV = 28; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }   // 1.64: Erklärungen, Junk Food in ½ Portionen
   if ((S.rulesV || 0) < 29) { for (const t of Object.values(S.tasks)) if (/^tageslicht am morgen$/i.test(t.name || "")) { t.name = "Tageslicht"; t.desc = t.desc || "Mindestens 10–20 Minuten draußen bei Tageslicht. Zählt nach Uhrzeit: morgens am meisten, später am Tag weniger. Über „…“ kannst du die Uhrzeit nachtragen."; }
     ensureHealthNodes(); S.rulesV = 29; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }   // 1.66: Tageslicht nach Uhrzeit
+  if ((S.rulesV || 0) < 30) { ensureHealthNodes(); S.rulesV = 30; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }   // 1.67: Koffein 13:30 + Menge, Tageslicht steiler
   if (S.pillarsV !== 1) {
     S.pillarsV = 1; touch();
     if (S.best) { const L = Math.floor(model().level); if (L > (S.best.__char ?? -1)) S.best.__char = L; }
