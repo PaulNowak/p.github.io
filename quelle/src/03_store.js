@@ -354,7 +354,7 @@ function deleteTask(id) {
 }
 
 /* Backup */
-function backupData() { return { format: "grind-backup-1", exportedAt: new Date().toISOString(), state: S, avatar: AVATAR, logs: LOGS }; }
+function backupData() { return { format: "grind-backup-1", exportedAt: new Date().toISOString(), state: S, avatar: AVATAR, logs: LOGS, rivals: rivalEditLoad() }; }   // rivals: eigene Namen/Bilder der Rivalen (1.92)
 function restoreBackup(obj) {
   let st, logs = {}, av = null;
   if (obj && obj.format === "grind-backup-1") { st = obj.state; logs = obj.logs || {}; av = obj.avatar || null; }
@@ -365,6 +365,7 @@ function restoreBackup(obj) {
   S = st; migrate(); LOGS = logs; AVATAR = av;
   if (!S.decayAt || obj.format === "grind-1") S.decayAt = Date.now();
   saveState(); for (const mk in LOGS) saveLog(mk); saveAvatar();
+  if (obj && obj.rivals && typeof obj.rivals === "object") rivalEditSave(obj.rivals);   // 1.92
 }
 
 /* Reparatur für den Zahlenfehler bis Version 1.10: „4.500“ wurde beim Speichern als 4,5 gelesen.

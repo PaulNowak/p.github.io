@@ -93,7 +93,7 @@ function milestones(list) {
       const r0 = rankFor(pc), r1 = rankFor(p.c); if (r1[0] > r0[0]) out.push({ t: p.t, icon: "♛", text: `Neuer Rang: ${r1[1]}`, rec: p.rec, big: true });
       const c0 = classFor(pc), c1 = classFor(p.c); if (c1[1] !== c0[1] && S.classes.indexOf(c1) > S.classes.indexOf(c0)) out.push({ t: p.t, icon: "◆", text: `Klasse ${c1[1]} erreicht`, rec: p.rec, big: true }); }
     pc = p.c; }
-  if (S.rivals && S.rivals.passed) for (const [id, t] of Object.entries(S.rivals.passed)) { const r = RIVALS.find(x => x[0] === id); if (r && t > (S.rivals.init || 0)) out.push({ t, icon: "⚔", text: `Rivale überholt: ${r[1]}`, big: r[3] >= 55 }); }   // Rangliste (1.91)
+  if (S.rivals && S.rivals.passed) for (const [id, t] of Object.entries(S.rivals.passed)) { const r = RIVALS.find(x => x[0] === id); if (r && t > (S.rivals.init || 0)) out.push({ t, icon: "⚔", text: `Rivale überholt: ${rivalName(r)}`, big: r[3] >= 55 }); }   // Rangliste (1.91)
   for (const b of BADGES) if (S.badges && S.badges[b.id] && S.badgesInit) out.push({ t: S.badges[b.id].t, icon: b.icon, text: `Abzeichen: ${b.name}` });
   return out.map((x, i) => Object.assign(x, { i })).sort((a, b) => b.t - a.t || b.i - a.i);
 }
