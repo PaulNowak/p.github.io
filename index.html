@@ -267,6 +267,10 @@ input[type=datetime-local].input,input[type=time].input,input[type=date].input{-
 @media (max-width:380px){.artgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .subnav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:14px 0 0}.subnav button{display:grid;justify-items:center;gap:2px;padding:12px 6px;border-radius:var(--r-m);border:1px solid var(--line);background:var(--raised);color:inherit;text-align:center;min-height:44px;min-width:0}.subnav .ti{width:22px;height:22px;color:var(--gold)}.subnav b{font-size:14px}
+.lgline{display:flex;align-items:center;gap:10px;margin-top:8px;background:none;border:0;padding:0;color:inherit;text-align:left}.lgline .lgemblem{filter:drop-shadow(0 0 8px color-mix(in srgb,var(--lc) 55%,transparent))}
+.lgline-txt{display:grid;line-height:1.05}.lgline-name{font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--lc)}.lgline-pos{font-family:var(--f-display);font-size:30px;font-weight:800;white-space:nowrap}.lgline-pos small{font-size:15px;color:var(--muted);font-weight:700}
+.lghero2{display:grid;gap:12px;margin-top:14px}.lghero2 .lgweek-main{display:block;flex:1 1 0;min-width:0}.lghero2 .lgweek-main>*{display:block;white-space:normal}.lghero2 .lgweek-prize{max-width:38%;overflow-wrap:anywhere}
+@media (max-width:380px){.lgline-pos{font-size:25px}.lgline-pos small{font-size:13px}.lgline .lgemblem{width:34px;height:38px}}
 .lghero{display:grid;gap:10px;padding:12px;border-radius:var(--r-m);background:linear-gradient(150deg,color-mix(in srgb,var(--lc) 18%,var(--surface)),var(--surface) 65%);border:1px solid color-mix(in srgb,var(--lc) 45%,var(--line))}
 .lgmain{display:flex;align-items:center;gap:14px;background:none;border:0;padding:0;color:inherit;text-align:left;width:100%}.lgemblem{flex:none;filter:drop-shadow(0 0 10px color-mix(in srgb,var(--lc) 55%,transparent))}
 .lginfo{display:grid;gap:2px;min-width:0}.lgpos{font-family:var(--f-display);font-size:40px;font-weight:800;line-height:1}.lgpos small{font-size:16px;color:var(--muted);font-weight:700}
@@ -411,7 +415,7 @@ input[type=datetime-local].input,input[type=time].input,input[type=date].input{-
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "1.98";
+const APP_VERSION = "1.99";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -3634,28 +3638,27 @@ function leagueEmblem(lg, size = 64) {
     <path d="M32 10 L53 19 V38 C53 50 43 58 32 62 C21 58 11 50 11 38 V19 Z" fill="rgba(0,0,0,.28)"/>
     <text x="32" y="${lg[0] === "L" ? 46 : 47}" text-anchor="middle" font-family="var(--f-display)" font-weight="800" font-size="${lg[0] === "L" ? 28 : 30}" fill="#fff">${sym}</text></svg>`;
 }
-function leagueHeroHtml(wxp) {
+/* Startseite neu (1.99, Pauls Rückmeldung „zu voll“): eine Identität, ein Ziel, eine Wochenschleife.
+   Liga + Platz sitzen unter dem Namen (statt Klassen-Raute und „noch x % bis Level“); darunter nur der Aufstiegs-Balken
+   und das Wochenrennen. Gesamtplatz, Top-%, nächster Gegner, Tagesziele und Serie stehen in Rangliste bzw. Erledigen. */
+function leagueNow() {
+  const now = Date.now(), list = rankBoard(now), me = list.find(x => x.me), li = leagueIdx(me.L), mates = list.filter(x => leagueIdx(x.L) === li);
+  return { now, list, me, L: me.L, li, lg: LEAGUES[li], mates, pos: mates.findIndex(x => x.me) + 1 };
+}
+function leagueLineHtml() {
+  if (!S || !S.createdAt || !S.rulesV) return "";
+  const k = leagueNow();
+  return `<button class="lgline" data-act="rankopen" data-id="liga" style="--lc:${k.lg[4]}" aria-label="${esc(k.lg[1])}, Platz ${k.pos} von ${k.mates.length}, Rangliste öffnen">${leagueEmblem(k.lg, 40)}<span class="lgline-txt"><span class="lgline-name">${esc(k.lg[1])}</span><span class="lgline-pos num">#${k.pos}<small> von ${k.mates.length}</small></span></span></button>`;
+}
+function leagueHeroHtml() {
   if (!S || !S.createdAt || !S.rulesV) return "";
   try { weekTick(); } catch (e) {}
-  const now = Date.now(), list = rankBoard(now), me = list.find(x => x.me), L = me.L, li = leagueIdx(L), lg = LEAGUES[li];
-  const mates = list.filter(x => leagueIdx(x.L) === li), pos = mates.findIndex(x => x.me) + 1, above = mates[pos - 2];
-  const up = li < LEAGUES.length - 1 ? lg[3] - L : null, prog = clamp((L - lg[2]) / (lg[3] - lg[2]), 0, 1);
-  const wk = S.rivals && S.rivals.wk, wb = wk ? weekBoard(wk, now) : null, wme = wb ? wb.find(x => x.me) : null, wab = wme && wb[wme.pos - 2];
-  const g = dayGoals(), gd = g.filter(x => x[1] >= 1 - 1e-9).length, st = streak();
-  return `<div class="lghero" style="--lc:${lg[4]}">
-    <button class="lgmain" data-act="rankopen" data-id="liga" aria-label="${esc(lg[1])}, Platz ${pos} von ${mates.length}, Rangliste öffnen">
-      ${leagueEmblem(lg)}
-      <span class="lginfo"><span class="eyebrow" style="color:${lg[4]}">${esc(lg[1])}</span><span class="lgpos num">#${pos}<small> von ${mates.length}</small></span>
-        <span class="small muted num">Gesamt #${me.pos} von ${list.length} · Top ${fmt1(100 - menPct(L))} %</span></span>
-    </button>
-    ${up != null ? `<div class="lgup"><div class="small" style="display:flex;justify-content:space-between;gap:8px"><span>Aufstieg in die ${esc(LEAGUES[li + 1][1])}</span><b class="num">noch ${fmt1(up)} Level</b></div>${bar(prog, "thin xp")}</div>` : `<div class="small muted">Höchste Liga erreicht. Level 100 bleibt das Ziel.</div>`}
-    ${above && !above.me ? `<div class="small muted">Nächster Gegner: <b style="color:var(--ink)">${esc(above.name)}</b> · noch ${fmt1(above.L - L)} Level ≈ ${fmt(Math.ceil((above.L - L) * XP_PER_LEVEL))} XP</div>` : ""}
-    ${wme ? `<button class="lgweek" data-act="rankopen" data-id="woche"><span class="lgweek-pos num">#${wme.pos}</span><span class="lgweek-main"><b>Wochenrennen</b><span class="small muted num">${fmt(wme.xp)} XP${wab ? ` · noch ${fmt(wab.xp - wme.xp + 1)} bis #${wme.pos - 1}` : " · du führst!"}</span></span><span class="lgweek-prize small">${wme.pos === 1 ? "Epische Truhe" : wme.pos <= 3 ? "Seltene Truhe" : wme.pos <= Math.ceil(wb.length / 2) ? "Truhe" : `Truhe ab #${Math.ceil(wb.length / 2)}`}</span></button>` : ""}
-    <div class="lgchips">
-      <button class="lgchip" data-act="tab" data-tab="tasks"><b class="num">${gd}/${g.length}</b> Tagesziele</button>
-      <span class="lgchip"><b class="num">${st}</b> ${st === 1 ? "Tag" : "Tage"} in Folge</span>
-      <span class="lgchip"><b class="num">${fmt(wxp)}</b> XP Woche</span>
-    </div>
+  const k = leagueNow(), up = k.li < LEAGUES.length - 1 ? k.lg[3] - k.L : null, prog = clamp((k.L - k.lg[2]) / (k.lg[3] - k.lg[2]), 0, 1);
+  const wk = S.rivals && S.rivals.wk, wb = wk ? weekBoard(wk, k.now) : null, wme = wb ? wb.find(x => x.me) : null, wab = wme && wb[wme.pos - 2], half = wb ? Math.ceil(wb.length / 2) : 0;
+  const prize = !wme ? "" : wme.pos === 1 ? "Epische Truhe" : wme.pos <= 3 ? "Seltene Truhe" : wme.pos <= half ? "Truhe" : `Truhe ab #${half}`;
+  return `<div class="lghero2" style="--lc:${k.lg[4]}">
+    ${up != null ? `<div class="lgup"><div class="small" style="display:flex;justify-content:space-between;gap:8px"><span class="muted">Aufstieg in die ${esc(LEAGUES[k.li + 1][1])}</span><b class="num">noch ${fmt1(up)} Level</b></div>${bar(prog, "thin xp")}</div>` : `<div class="small muted">Höchste Liga erreicht – Level 100 bleibt das Ziel.</div>`}
+    ${wme ? `<button class="lgweek" data-act="rankopen" data-id="woche"><span class="lgweek-pos num">#${wme.pos}</span><span class="lgweek-main"><b>Wochenrennen</b><span class="small muted num">${wab ? `noch ${fmt(wab.xp - wme.xp + 1)} XP bis #${wme.pos - 1}` : "Du führst!"}</span></span><span class="lgweek-prize small${wme.pos > half ? " muted" : ""}">${prize}</span></button>` : ""}
   </div>`;
 }
 document.addEventListener("click", ev => { const b = ev.target.closest("[data-act='rankopen']"); if (!b) return; UI.rankView = b.dataset.id; UI.tab = "rank"; render(); window.scrollTo(0, 0); });
@@ -3799,12 +3802,11 @@ function viewHome() {
         <span class="lvbadge num"${lvStyle(L)}>LVL ${Math.floor(L)}</span>
       </button>
       <div class="who"><div class="eyebrow">${esc(title)}</div><h1>${esc(S.character.name)}</h1>
-        <div class="rankline">${clsBadge(L, false)}<span class="small muted">Noch <b class="num">${fmt1(100 - f * 100)} %</b> bis Level ${Math.floor(L) + 1}${nr ? `<br>Nächster Rang: <b>${esc(nr[1])}</b> ab ${nr[0]}` : "<br>Höchster Rang erreicht"}</span></div></div>
+        ${leagueLineHtml()}</div>
     </div>
-    ${leagueHeroHtml(wxp)}
-    <div class="quote">„${esc(cls[2])}“</div>
+    ${leagueHeroHtml()}
   </div>
-  <div class="subnav">${(() => { const b = rankBoard(), me = b.find(x => x.me); const lg = leagueOf(me.L), mates = b.filter(x => leagueIdx(x.L) === leagueIdx(me.L)); return `<button data-act="tab" data-tab="rank"><span class="ti" aria-hidden="true">${ICON.rank}</span><b>Rangliste</b><span class="small muted num">${esc(lg[1])} · #${mates.findIndex(x => x.me) + 1}</span></button>`; })()}<button data-act="tab" data-tab="hist"><span class="ti" aria-hidden="true">${ICON.hist}</span><b>Historie</b><span class="small muted">Entwicklung</span></button><button data-act="tab" data-tab="log"><span class="ti" aria-hidden="true">${ICON.log}</span><b>Verlauf</b><span class="small muted">Einträge</span></button></div>`;
+  <div class="subnav">${(() => { const b = rankBoard(), me = b.find(x => x.me); const lg = leagueOf(me.L), mates = b.filter(x => leagueIdx(x.L) === leagueIdx(me.L)); return `<button data-act="tab" data-tab="rank"><span class="ti" aria-hidden="true">${ICON.rank}</span><b>Rangliste</b><span class="small muted">Ligen</span></button>`; })()}<button data-act="tab" data-tab="hist"><span class="ti" aria-hidden="true">${ICON.hist}</span><b>Historie</b><span class="small muted">Entwicklung</span></button><button data-act="tab" data-tab="log"><span class="ti" aria-hidden="true">${ICON.log}</span><b>Verlauf</b><span class="small muted">Einträge</span></button></div>`;
   const roots = m.roots, radarRoots = roots.filter(r => (m.info[r.id].share || 0) > 0);
   if (radarRoots.length >= 3) h += `<section><div class="sechead"><h2>Profil</h2><span class="small muted">${nextRank(L) && nextRank(L)[0] <= 100 ? `Gestrichelt: Rang ${esc(nextRank(L)[1])} (Level ${nextRank(L)[0]})` : "Verhältnis deiner Attribute"}</span></div><div class="sheetcard radarcard" data-act="toggleprofile" role="button" tabindex="0" aria-expanded="${UI.profileOpen}">${radar(radarRoots, UI.profileOpen)}<div class="radar-more">${UI.profileOpen ? "Weniger anzeigen ▴" : "Tippen für Details ▾"}</div></div>${UI.profileOpen ? insights(radarRoots) + pillarBox() : ""}</section>`;
   h += `<section><div class="sechead"><h2>Attribute</h2><button class="link" data-act="addnode" data-parent="">+ Attribut</button></div><div class="list">`;
