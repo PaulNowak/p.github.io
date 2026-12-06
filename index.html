@@ -415,7 +415,7 @@ input[type=datetime-local].input,input[type=time].input,input[type=date].input{-
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "2.00";
+const APP_VERSION = "2.01";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -3312,7 +3312,8 @@ document.addEventListener("click", ev => {
 /* ========== Rangliste mit fiktiven Rivalen (ab 1.91, Pauls Wunsch) ==========
    Eigene, frei erfundene Figuren im Stil von Anime-Heldenrängen (keine bekannten Figuren).
    Level 100 = absolutes Lebensziel (niemand erreicht es). Nach dem Aufbau der App ist Level 30 die Referenz
-   (≈ Median, z. B. Status L30 = Ost-Median), der Durchschnittsmann liegt also bei etwa 30–35.
+   (≈ Median, z. B. Status L30 = Ost-Median). Ab 2.01 nachgerechnet mit allen Attributen und Pauls Gewichtung: Gesundheit misst Verhalten ab Nullpunkt
+   (Ø Mann ≈ 55–65), Status/Kraft/Ausdauer/Freiheit ≈ 25–30 → Charakter ≈ 38 (37–41). Der Durchschnittsmann liegt also bei etwa 38.
    Rivalen bewegen sich: Grundlevel + Trend pro Woche + ruhige Schwankung (deterministisch, ab 01.12.2026). */
 const RIVAL_T0 = new Date(2026, 11, 1).getTime();
 /* [ID, Name, Beiname, Grundlevel, Trend/Woche, Schwankung] */
@@ -3335,7 +3336,7 @@ const RIVALS = [
   ["rv16", "Kazuki Yamada", "Der Sammler", 45.5, 0.02, 0.8],
   ["rv17", "Naoki Endō", "Halbherz", 42.6, -0.02, 1.2],
   ["rv18", "Shun Takahashi", "Der Zögerer", 39.4, 0.00, 0.9],
-  ["rv19", "Taro Suzuki", "Durchschnittsmann", 33.0, 0.00, 0.5],
+  ["rv19", "Taro Suzuki", "Durchschnittsmann", 38.0, 0.00, 0.5],
   ["rv20", "Hiro Satō", "Der Bequeme", 29.5, -0.03, 0.7],
   ["rv21", "Gorō Matsuda", "Sofa-Ritter", 24.0, -0.02, 0.6],
   ["rv22", "Yasuo Kondō", "Der Schläfer", 17.5, 0.00, 0.5],
@@ -3401,8 +3402,8 @@ function rivalSvg(id, ring) {
     ${HAIR[style]}${EX[extra]}</svg>`;
 }
 
-/* Geschätzter Anteil der Männer unter einem Level (Level 30 = Median nach Aufbau der Referenzen) */
-const MEN_PCT = [[0, 0], [15, 10], [25, 33], [30, 50], [35, 62], [40, 72], [50, 86], [60, 94], [70, 98], [80, 99.5], [90, 99.9], [100, 99.99]];
+/* Geschätzter Anteil der Männer unter einem Level (ab 2.01: Median ≈ 38, siehe oben; Modellrechnung, keine Messung) */
+const MEN_PCT = [[0, 0], [15, 2], [25, 8], [30, 20], [35, 36], [38, 50], [42, 63], [48, 78], [55, 88], [62, 94], [70, 97.5], [80, 99.3], [90, 99.9], [100, 99.99]];
 function menPct(L) { for (let i = 1; i < MEN_PCT.length; i++) { const [a, pa] = MEN_PCT[i - 1], [b, pb] = MEN_PCT[i]; if (L <= b) return pa + (pb - pa) * (L - a) / (b - a); } return 99.99; }
 function hashStr(s) { let h = 2166136261; for (const ch of s) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return (h >>> 0) / 4294967296; }
 function rivalLevel(r, t = Date.now()) {
@@ -3544,7 +3545,7 @@ function viewRank() {
     h += `<div class="small muted" style="margin-bottom:10px">Platz ${me.pos} von ${list.length} · Top ${fmt1(100 - menPct(L))} % aller Männer (Schätzung). Antippen zum Umbenennen oder für ein eigenes Bild.</div><div class="rlist">`;
     let cur = null, median = false;
     for (const x of list) { const g = leagueOf(x.L); if (g !== cur) { cur = g; h += `<div class="rleague" style="--lc:${g[4]}"><b>${esc(g[1])}</b><span class="small muted">Level ${g[2]}${g[3] > 100 ? "+" : "–" + g[3]}</span></div>`; }
-      if (!median && x.L < 32.5) { median = true; h += `<div class="rmedian"><span>Ø Mann (Median) ≈ Level 30–35</span></div>`; }
+      if (!median && x.L < 38) { median = true; h += `<div class="rmedian"><span>Ø Mann (Median) ≈ Level 38</span></div>`; }
       h += rrowHtml(x, lvExtra(x, now, L7), now); }
     return h + `</div>`;
   }
