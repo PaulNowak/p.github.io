@@ -315,3 +315,40 @@ document.addEventListener("submit", ev => {
   if (!E[id].name && !E[id].nick && !E[id].img) delete E[id];
   rivalEditSave(); render(); closeSheet(); toast("Gespeichert");
 });
+
+/* ---------- Liga prominent auf der Startseite (ab 1.98, Pauls Wunsch) ----------
+   Statt „XP diese Woche / Tagesziele / Tage in Folge“: Liga-Wappen, Platz in der Liga, Weg zum Aufstieg, Wochenrennen.
+   Tagesziele, Serie und Wochen-XP bleiben als kleine Chips. */
+function leagueEmblem(lg, size = 64) {
+  const sym = lg[0] === "L" ? "★" : lg[0];
+  return `<svg viewBox="0 0 64 72" width="${size}" height="${Math.round(size * 1.125)}" aria-hidden="true" class="lgemblem" style="--lc:${lg[4]}">
+    <defs><linearGradient id="lg-${lg[0]}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${lg[4]}" stop-opacity=".95"/><stop offset="1" stop-color="${lg[4]}" stop-opacity=".45"/></linearGradient></defs>
+    <path d="M32 3 L59 15 V38 C59 54 46 64 32 69 C18 64 5 54 5 38 V15 Z" fill="url(#lg-${lg[0]})" stroke="${lg[4]}" stroke-width="2"/>
+    <path d="M32 10 L53 19 V38 C53 50 43 58 32 62 C21 58 11 50 11 38 V19 Z" fill="rgba(0,0,0,.28)"/>
+    <text x="32" y="${lg[0] === "L" ? 46 : 47}" text-anchor="middle" font-family="var(--f-display)" font-weight="800" font-size="${lg[0] === "L" ? 28 : 30}" fill="#fff">${sym}</text></svg>`;
+}
+function leagueHeroHtml(wxp) {
+  if (!S || !S.createdAt || !S.rulesV) return "";
+  try { weekTick(); } catch (e) {}
+  const now = Date.now(), list = rankBoard(now), me = list.find(x => x.me), L = me.L, li = leagueIdx(L), lg = LEAGUES[li];
+  const mates = list.filter(x => leagueIdx(x.L) === li), pos = mates.findIndex(x => x.me) + 1, above = mates[pos - 2];
+  const up = li < LEAGUES.length - 1 ? lg[3] - L : null, prog = clamp((L - lg[2]) / (lg[3] - lg[2]), 0, 1);
+  const wk = S.rivals && S.rivals.wk, wb = wk ? weekBoard(wk, now) : null, wme = wb ? wb.find(x => x.me) : null, wab = wme && wb[wme.pos - 2];
+  const g = dayGoals(), gd = g.filter(x => x[1] >= 1 - 1e-9).length, st = streak();
+  return `<div class="lghero" style="--lc:${lg[4]}">
+    <button class="lgmain" data-act="rankopen" data-id="liga" aria-label="${esc(lg[1])}, Platz ${pos} von ${mates.length}, Rangliste öffnen">
+      ${leagueEmblem(lg)}
+      <span class="lginfo"><span class="eyebrow" style="color:${lg[4]}">${esc(lg[1])}</span><span class="lgpos num">#${pos}<small> von ${mates.length}</small></span>
+        <span class="small muted num">Gesamt #${me.pos} von ${list.length} · Top ${fmt1(100 - menPct(L))} %</span></span>
+    </button>
+    ${up != null ? `<div class="lgup"><div class="small" style="display:flex;justify-content:space-between;gap:8px"><span>Aufstieg in die ${esc(LEAGUES[li + 1][1])}</span><b class="num">noch ${fmt1(up)} Level</b></div>${bar(prog, "thin xp")}</div>` : `<div class="small muted">Höchste Liga erreicht. Level 100 bleibt das Ziel.</div>`}
+    ${above && !above.me ? `<div class="small muted">Nächster Gegner: <b style="color:var(--ink)">${esc(above.name)}</b> · noch ${fmt1(above.L - L)} Level ≈ ${fmt(Math.ceil((above.L - L) * XP_PER_LEVEL))} XP</div>` : ""}
+    ${wme ? `<button class="lgweek" data-act="rankopen" data-id="woche"><span class="lgweek-pos num">#${wme.pos}</span><span class="lgweek-main"><b>Wochenrennen</b><span class="small muted num">${fmt(wme.xp)} XP${wab ? ` · noch ${fmt(wab.xp - wme.xp + 1)} bis #${wme.pos - 1}` : " · du führst!"}</span></span><span class="lgweek-prize small">${wme.pos === 1 ? "Epische Truhe" : wme.pos <= 3 ? "Seltene Truhe" : wme.pos <= Math.ceil(wb.length / 2) ? "Truhe" : `Truhe ab #${Math.ceil(wb.length / 2)}`}</span></button>` : ""}
+    <div class="lgchips">
+      <button class="lgchip" data-act="tab" data-tab="tasks"><b class="num">${gd}/${g.length}</b> Tagesziele</button>
+      <span class="lgchip"><b class="num">${st}</b> ${st === 1 ? "Tag" : "Tage"} in Folge</span>
+      <span class="lgchip"><b class="num">${fmt(wxp)}</b> XP Woche</span>
+    </div>
+  </div>`;
+}
+document.addEventListener("click", ev => { const b = ev.target.closest("[data-act='rankopen']"); if (!b) return; UI.rankView = b.dataset.id; UI.tab = "rank"; render(); window.scrollTo(0, 0); });

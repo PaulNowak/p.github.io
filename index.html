@@ -267,6 +267,12 @@ input[type=datetime-local].input,input[type=time].input,input[type=date].input{-
 @media (max-width:380px){.artgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .subnav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:14px 0 0}.subnav button{display:grid;justify-items:center;gap:2px;padding:12px 6px;border-radius:var(--r-m);border:1px solid var(--line);background:var(--raised);color:inherit;text-align:center;min-height:44px;min-width:0}.subnav .ti{width:22px;height:22px;color:var(--gold)}.subnav b{font-size:14px}
+.lghero{display:grid;gap:10px;padding:12px;border-radius:var(--r-m);background:linear-gradient(150deg,color-mix(in srgb,var(--lc) 18%,var(--surface)),var(--surface) 65%);border:1px solid color-mix(in srgb,var(--lc) 45%,var(--line))}
+.lgmain{display:flex;align-items:center;gap:14px;background:none;border:0;padding:0;color:inherit;text-align:left;width:100%}.lgemblem{flex:none;filter:drop-shadow(0 0 10px color-mix(in srgb,var(--lc) 55%,transparent))}
+.lginfo{display:grid;gap:2px;min-width:0}.lgpos{font-family:var(--f-display);font-size:40px;font-weight:800;line-height:1}.lgpos small{font-size:16px;color:var(--muted);font-weight:700}
+.lgup{display:grid;gap:5px}
+.lgweek{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:12px;border:1px solid var(--line);background:var(--raised);color:inherit;text-align:left;width:100%}.lgweek-pos{font-family:var(--f-display);font-size:22px;font-weight:800;color:var(--gold);min-width:34px}.lgweek-main{flex:1;min-width:0;display:grid}.lgweek-prize{flex:none;color:var(--gold);font-weight:700;text-align:right}
+.lgchips{display:flex;flex-wrap:wrap;gap:6px}.lgchip{font-size:12px;color:var(--muted);background:var(--raised);border:1px solid var(--line);border-radius:999px;padding:5px 10px}.lgchip b{color:var(--ink);font-size:13px}button.lgchip{cursor:pointer}
 .rleague{display:flex;justify-content:space-between;align-items:baseline;margin:12px 2px 2px;padding-bottom:4px;border-bottom:2px solid var(--lc)}.rleague b{color:var(--lc);font-family:var(--f-display);text-transform:uppercase;letter-spacing:.04em}
 .rzone{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700;margin:2px 0}.rzone::before,.rzone::after{content:"";flex:1;border-top:1px dashed currentColor;opacity:.6}.rzone.up{color:var(--ok)}.rzone.down{color:var(--muted)}
 .rtop3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.rtop{display:grid;justify-items:center;gap:4px;padding:12px 6px;border-radius:var(--r-m);border:1px solid var(--line);border-top:3px solid var(--tc);background:var(--raised);color:inherit;text-align:center;min-width:0}.rtop .ravatar{width:48px;height:48px}.rtop b{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
@@ -405,7 +411,7 @@ input[type=datetime-local].input,input[type=time].input,input[type=date].input{-
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "1.97";
+const APP_VERSION = "1.98";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -3617,6 +3623,43 @@ document.addEventListener("submit", ev => {
   rivalEditSave(); render(); closeSheet(); toast("Gespeichert");
 });
 
+/* ---------- Liga prominent auf der Startseite (ab 1.98, Pauls Wunsch) ----------
+   Statt „XP diese Woche / Tagesziele / Tage in Folge“: Liga-Wappen, Platz in der Liga, Weg zum Aufstieg, Wochenrennen.
+   Tagesziele, Serie und Wochen-XP bleiben als kleine Chips. */
+function leagueEmblem(lg, size = 64) {
+  const sym = lg[0] === "L" ? "★" : lg[0];
+  return `<svg viewBox="0 0 64 72" width="${size}" height="${Math.round(size * 1.125)}" aria-hidden="true" class="lgemblem" style="--lc:${lg[4]}">
+    <defs><linearGradient id="lg-${lg[0]}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${lg[4]}" stop-opacity=".95"/><stop offset="1" stop-color="${lg[4]}" stop-opacity=".45"/></linearGradient></defs>
+    <path d="M32 3 L59 15 V38 C59 54 46 64 32 69 C18 64 5 54 5 38 V15 Z" fill="url(#lg-${lg[0]})" stroke="${lg[4]}" stroke-width="2"/>
+    <path d="M32 10 L53 19 V38 C53 50 43 58 32 62 C21 58 11 50 11 38 V19 Z" fill="rgba(0,0,0,.28)"/>
+    <text x="32" y="${lg[0] === "L" ? 46 : 47}" text-anchor="middle" font-family="var(--f-display)" font-weight="800" font-size="${lg[0] === "L" ? 28 : 30}" fill="#fff">${sym}</text></svg>`;
+}
+function leagueHeroHtml(wxp) {
+  if (!S || !S.createdAt || !S.rulesV) return "";
+  try { weekTick(); } catch (e) {}
+  const now = Date.now(), list = rankBoard(now), me = list.find(x => x.me), L = me.L, li = leagueIdx(L), lg = LEAGUES[li];
+  const mates = list.filter(x => leagueIdx(x.L) === li), pos = mates.findIndex(x => x.me) + 1, above = mates[pos - 2];
+  const up = li < LEAGUES.length - 1 ? lg[3] - L : null, prog = clamp((L - lg[2]) / (lg[3] - lg[2]), 0, 1);
+  const wk = S.rivals && S.rivals.wk, wb = wk ? weekBoard(wk, now) : null, wme = wb ? wb.find(x => x.me) : null, wab = wme && wb[wme.pos - 2];
+  const g = dayGoals(), gd = g.filter(x => x[1] >= 1 - 1e-9).length, st = streak();
+  return `<div class="lghero" style="--lc:${lg[4]}">
+    <button class="lgmain" data-act="rankopen" data-id="liga" aria-label="${esc(lg[1])}, Platz ${pos} von ${mates.length}, Rangliste öffnen">
+      ${leagueEmblem(lg)}
+      <span class="lginfo"><span class="eyebrow" style="color:${lg[4]}">${esc(lg[1])}</span><span class="lgpos num">#${pos}<small> von ${mates.length}</small></span>
+        <span class="small muted num">Gesamt #${me.pos} von ${list.length} · Top ${fmt1(100 - menPct(L))} %</span></span>
+    </button>
+    ${up != null ? `<div class="lgup"><div class="small" style="display:flex;justify-content:space-between;gap:8px"><span>Aufstieg in die ${esc(LEAGUES[li + 1][1])}</span><b class="num">noch ${fmt1(up)} Level</b></div>${bar(prog, "thin xp")}</div>` : `<div class="small muted">Höchste Liga erreicht. Level 100 bleibt das Ziel.</div>`}
+    ${above && !above.me ? `<div class="small muted">Nächster Gegner: <b style="color:var(--ink)">${esc(above.name)}</b> · noch ${fmt1(above.L - L)} Level ≈ ${fmt(Math.ceil((above.L - L) * XP_PER_LEVEL))} XP</div>` : ""}
+    ${wme ? `<button class="lgweek" data-act="rankopen" data-id="woche"><span class="lgweek-pos num">#${wme.pos}</span><span class="lgweek-main"><b>Wochenrennen</b><span class="small muted num">${fmt(wme.xp)} XP${wab ? ` · noch ${fmt(wab.xp - wme.xp + 1)} bis #${wme.pos - 1}` : " · du führst!"}</span></span><span class="lgweek-prize small">${wme.pos === 1 ? "Epische Truhe" : wme.pos <= 3 ? "Seltene Truhe" : wme.pos <= Math.ceil(wb.length / 2) ? "Truhe" : `Truhe ab #${Math.ceil(wb.length / 2)}`}</span></button>` : ""}
+    <div class="lgchips">
+      <button class="lgchip" data-act="tab" data-tab="tasks"><b class="num">${gd}/${g.length}</b> Tagesziele</button>
+      <span class="lgchip"><b class="num">${st}</b> ${st === 1 ? "Tag" : "Tage"} in Folge</span>
+      <span class="lgchip"><b class="num">${fmt(wxp)}</b> XP Woche</span>
+    </div>
+  </div>`;
+}
+document.addEventListener("click", ev => { const b = ev.target.closest("[data-act='rankopen']"); if (!b) return; UI.rankView = b.dataset.id; UI.tab = "rank"; render(); window.scrollTo(0, 0); });
+
 /* ========== Automatische Sicherung (ab 1.94, Pauls Wunsch) ==========
    - Einmal am Tag beim Öffnen der App: kompletter Stand (wie das Backup) in IndexedDB, die letzten 7 Tage bleiben.
      IndexedDB statt localStorage, weil dort Platz für mehrere Kopien ist. Schützt vor Bedienfehlern und fehlerhaften Updates,
@@ -3758,11 +3801,7 @@ function viewHome() {
       <div class="who"><div class="eyebrow">${esc(title)}</div><h1>${esc(S.character.name)}</h1>
         <div class="rankline">${clsBadge(L, false)}<span class="small muted">Noch <b class="num">${fmt1(100 - f * 100)} %</b> bis Level ${Math.floor(L) + 1}${nr ? `<br>Nächster Rang: <b>${esc(nr[1])}</b> ab ${nr[0]}` : "<br>Höchster Rang erreicht"}</span></div></div>
     </div>
-    <div class="stats">
-      <div class="stat"><b class="num">${fmt(wxp)}</b><span>XP diese Woche</span></div>
-      ${(() => { const g = dayGoals(); return `<button class="stat" data-act="tab" data-tab="tasks" style="text-align:left;border:0;color:inherit"><b class="num">${g.filter(x => x[1] >= 1 - 1e-9).length} / ${g.length}</b><span>Tagesziele heute</span></button>`; })()}
-      <div class="stat"><b class="num">${streak()}</b><span>${streak() === 1 ? "Tag" : "Tage"} in Folge</span></div>
-    </div>
+    ${leagueHeroHtml(wxp)}
     <div class="quote">„${esc(cls[2])}“</div>
   </div>
   <div class="subnav">${(() => { const b = rankBoard(), me = b.find(x => x.me); const lg = leagueOf(me.L), mates = b.filter(x => leagueIdx(x.L) === leagueIdx(me.L)); return `<button data-act="tab" data-tab="rank"><span class="ti" aria-hidden="true">${ICON.rank}</span><b>Rangliste</b><span class="small muted num">${esc(lg[1])} · #${mates.findIndex(x => x.me) + 1}</span></button>`; })()}<button data-act="tab" data-tab="hist"><span class="ti" aria-hidden="true">${ICON.hist}</span><b>Historie</b><span class="small muted">Entwicklung</span></button><button data-act="tab" data-tab="log"><span class="ti" aria-hidden="true">${ICON.log}</span><b>Verlauf</b><span class="small muted">Einträge</span></button></div>`;
