@@ -150,7 +150,11 @@ function healthValue(id, now = Date.now()) {
   if (it.agg === "tdose") return trainDoseAvg(n, now) * 100;
   if (it.id === "ghSchDau") { const N = sinceDays(firstEntry(src), now); if (!N) return null; let s = 0, c = 0;
     const m = {}; for (const tid of src) { const t = S.tasks[tid], x = taskDays(tid, dayStart(now) - (N - 1) * DAY, now); for (const d in x) m[d] = (m[d] || 0) + sleepFix(it, t, x[d]); }
-    for (let j = 0; j < N; j++) { const d = dayStart(now) - j * DAY; if (j === 0 && !m[d]) continue; s += m[d] || MISS.sleep; c++; } return c ? s / c : null; }   // Nacht ohne Eintrag ≈ 6,3 h (Form 50)
+    for (let j = 1; j < N; j++) { const d = dayStart(now) - j * DAY; s += m[d] || MISS.sleep; c++; }   // Nacht ohne Eintrag ≈ 6,3 h (Form 50)
+    /* Letzte Nacht (heute eingetragen, ab 1.97): zählt erst, wenn sie über dem Schnitt der anderen Nächte liegt.
+       So zieht der erste 1,5-h-Eintrag keine XP ab; jeder weitere Eintrag darüber bringt XP. Ab Mitternacht zählt der echte Wert. */
+    const d0 = dayStart(now); if (m[d0]) { const avg = c ? s / c : MISS.sleep; s += Math.max(m[d0], avg); c++; }
+    return c ? s / c : null; }
   if (it.agg === "wk") { const ws = weekStart(now), end = k => ws - k * 7 * DAY + 7 * DAY - 1, f = k => Math.min(1, partCount(src, k === 0 ? ws : ws - k * 7 * DAY, k === 0 ? now : end(k)) / it.per);
     return weekAvg(now, f) * 100; }
   if (it.agg === "dose") { const cov = doseDays(it, n, from, now); let s = 0; for (const d in cov) s += 1 - (1 - cov[d]) * (1 - cov[d]); return s / days * 100; }   // Tagesnutzen: halbe Dosis = 75 %
