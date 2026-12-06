@@ -416,7 +416,7 @@ input[type=datetime-local].input,input[type=time].input,input[type=date].input{-
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "2.06";
+const APP_VERSION = "2.07";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -3727,13 +3727,15 @@ document.addEventListener("submit", ev => {
 /* ---------- Liga prominent auf der Startseite (ab 1.98, Pauls Wunsch) ----------
    Statt „XP diese Woche / Tagesziele / Tage in Folge“: Liga-Wappen, Platz in der Liga, Weg zum Aufstieg, Wochenrennen.
    Tagesziele, Serie und Wochen-XP bleiben als kleine Chips. */
-function leagueEmblem(lg, size = 64) {
-  const sym = lg[0] === "L" ? "★" : lg[0];
+/* Feinstufe im Wappen (2.07, Pauls Wunsch): unteres Drittel der Liga „−“ (frisch aufgestiegen), oberes Drittel „+“ (kurz vor dem Aufstieg) */
+function leagueMod(L) { const g = leagueOf(L); if (g[0] === "L") return ""; const f = (L - g[2]) / (g[3] - g[2]); return f < 1 / 3 ? "−" : f >= 2 / 3 ? "+" : ""; }
+function leagueEmblem(lg, size = 64, mod = "") {
+  const sym = lg[0] === "L" ? "★" : lg[0] + mod;
   return `<svg viewBox="0 0 64 72" width="${size}" height="${Math.round(size * 1.125)}" aria-hidden="true" class="lgemblem" style="--lc:${lg[4]}">
     <defs><linearGradient id="lg-${lg[0]}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${lg[4]}" stop-opacity=".95"/><stop offset="1" stop-color="${lg[4]}" stop-opacity=".45"/></linearGradient></defs>
     <path d="M32 3 L59 15 V38 C59 54 46 64 32 69 C18 64 5 54 5 38 V15 Z" fill="url(#lg-${lg[0]})" stroke="${lg[4]}" stroke-width="2"/>
     <path d="M32 10 L53 19 V38 C53 50 43 58 32 62 C21 58 11 50 11 38 V19 Z" fill="rgba(0,0,0,.28)"/>
-    <text x="32" y="${lg[0] === "L" ? 46 : 47}" text-anchor="middle" font-family="var(--f-display)" font-weight="800" font-size="${lg[0] === "L" ? 28 : 30}" fill="#fff">${sym}</text></svg>`;
+    <text x="32" y="${lg[0] === "L" ? 46 : 47}" text-anchor="middle" font-family="var(--f-display)" font-weight="800" font-size="${lg[0] === "L" ? 28 : mod ? 25 : 30}" fill="#fff">${sym}</text></svg>`;
 }
 /* Startseite neu (1.99, Pauls Rückmeldung „zu voll“): eine Identität, ein Ziel, eine Wochenschleife.
    Liga + Platz sitzen unter dem Namen (statt Klassen-Raute und „noch x % bis Level“); darunter nur der Aufstiegs-Balken
@@ -3745,7 +3747,7 @@ function leagueNow() {
 function leagueLineHtml() {
   if (!S || !S.createdAt || !S.rulesV) return "";
   const k = leagueNow();
-  return `<button class="lgline" data-act="rankopen" data-id="liga" style="--lc:${k.lg[4]}" aria-label="${esc(k.lg[1])}, Platz ${k.pos} von ${k.mates.length}, Rangliste öffnen">${leagueEmblem(k.lg, 40)}<span class="lgline-txt"><span class="lgline-name">${esc(k.lg[1])}<span class="lgline-sub"> · nach Level</span></span><span class="lgline-pos num">#${k.pos}<small> von ${k.mates.length}</small></span></span></button>`;
+  return `<button class="lgline" data-act="rankopen" data-id="liga" style="--lc:${k.lg[4]}" aria-label="${esc(k.lg[1])}${leagueMod(k.L) ? (leagueMod(k.L) === "+" ? ", kurz vor dem Aufstieg" : ", frisch aufgestiegen") : ""}, Platz ${k.pos} von ${k.mates.length}, Rangliste öffnen">${leagueEmblem(k.lg, 40, leagueMod(k.L))}<span class="lgline-txt"><span class="lgline-name">${esc(k.lg[1])}<span class="lgline-sub"> · nach Level</span></span><span class="lgline-pos num">#${k.pos}<small> von ${k.mates.length}</small></span></span></button>`;
 }
 function leagueHeroHtml() {
   if (!S || !S.createdAt || !S.rulesV) return "";
