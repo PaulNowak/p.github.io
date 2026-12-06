@@ -96,6 +96,7 @@ const MEN_PCT = [[0, 0], [15, 2], [25, 8], [30, 20], [35, 36], [38, 50], [42, 63
 function menPct(L) { for (let i = 1; i < MEN_PCT.length; i++) { const [a, pa] = MEN_PCT[i - 1], [b, pb] = MEN_PCT[i]; if (L <= b) return pa + (pb - pa) * (L - a) / (b - a); } return 99.99; }
 function hashStr(s) { let h = 2166136261; for (const ch of s) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return (h >>> 0) / 4294967296; }
 function rivalLevel(r, t = Date.now()) {
+  if (r[6] === "arch") return archLevel(r[0], t);   // Erzrivalen (2.02)
   const [id, , , base, trend, amp] = r, wk = (t - RIVAL_T0) / (7 * DAY), ph = hashStr(id) * 2 * Math.PI;
   return clamp(base + trend * wk + amp * (0.6 * Math.sin(wk * 0.9 + ph) + 0.4 * Math.sin(wk * 2.3 + ph * 1.7)), 1, 99.6);
 }
@@ -106,7 +107,8 @@ let RIVAL_EDIT = null;
 function rivalEditLoad() { if (RIVAL_EDIT) return RIVAL_EDIT; try { RIVAL_EDIT = JSON.parse(store.get(KEY_RIVALS) || "{}") || {}; } catch (e) { RIVAL_EDIT = {}; } return RIVAL_EDIT; }
 function rivalEditSave(obj) { if (obj) RIVAL_EDIT = obj; const ok = store.set(KEY_RIVALS, JSON.stringify(RIVAL_EDIT || {})); if (!ok) toast("Speicher voll – Bild konnte nicht gespeichert werden."); return ok; }
 const rivalName = r => (rivalEditLoad()[r[0]] || {}).name || r[1];
-const rivalNick = r => (rivalEditLoad()[r[0]] || {}).nick || r[2];
+const rivalNick = r => (rivalEditLoad()[r[0]] || {}).nick || rivalNickDefault(r);
+const rivalNickDefault = r => r[0] === "rvA2" ? archStage(rivalLevel(r)) : r[2];
 const rivalImg = r => (rivalEditLoad()[r[0]] || {}).img || null;
 const tierOf = L => L >= 90 ? ["Legende", "#E3AE4A"] : L >= 80 ? ["S-Rang", "#A98BFF"] : L >= 65 ? ["A-Rang", "#4DA8FF"] : L >= 50 ? ["B-Rang", "#5DBE8B"] : L >= 35 ? ["C-Rang", "#C8874A"] : ["D-Rang", "#95A1AF"];
 const initials = n => n.split(/\s+/).map(w => w[0]).join("").slice(0, 2);
@@ -138,6 +140,49 @@ const initials = n => n.split(/\s+/).map(w => w[0]).join("").slice(0, 2);
   for (const r of RIVALS) { r[4] = (hashStr(r[0] + ":t2") - 0.5) * (r[3] >= 65 ? 0.06 : 0.16); sum[band(r)] = (sum[band(r)] || 0) + r[4]; cnt[band(r)] = (cnt[band(r)] || 0) + 1; }
   for (const r of RIVALS) r[4] -= sum[band(r)] / cnt[band(r)];
 })();
+
+/* ---------- Erzrivalen (ab 2.02, Pauls Wunsch) ----------
+   Zwei Rivalen, die auf dich reagieren statt einer festen Kurve zu folgen. Namen im Code neutral;
+   eigene Namen und Bilder wie bei allen Rivalen nur auf dem Gerät und im Backup.
+   - Klassenrivale (rvA1): startet 1,5 Level über dir. Solange er vorn liegt, wächst er nur, wenn du einen neuen Höchststand
+     erreichst, und dann nur halb so viel wie du – stehst du still, steht er auch. Überholst du ihn, holt er auf, höchstens so
+     schnell wie deine beste Woche, bis er wieder 1,5 Level vor dir liegt.
+   - Spiegel (rvA2): startet bei Level 10 und wächst stetig mit dem 1,05-Fachen deiner besten Woche.
+   Beste Woche = größter Level-Zuwachs innerhalb von 7 Tagen in den Tages-Schnappschüssen (S.hist), höchstens 5 Level;
+   der Höchstwert bleibt gemerkt. Zustand in S.rivals.arch = {t, P, M, bk, jw, chase, best, h: {Tag: [bk, jw]}, msg: {}, chest: {}}. */
+const ARCH = { gap: 1.5, slow: 0.5, start: 10, mult: 1.05, cap: 5 };
+RIVALS.push(["rvA1", "Raiden Akagami", "Der Klassenrivale", 0, 0, 0, "arch"], ["rvA2", "Shun Kagemura", "", 0, 0, 0, "arch"]);
+const isArch = r => !!r && r[6] === "arch";
+const ARCH_STAGES = [[0, "The Weakest Hunter"], [30, "The Awakened"], [50, "The Player"], [65, "Shadow Commander"], [80, "Lord of Shadows"], [90, "The Shadow King"]];
+const archStage = L => ARCH_STAGES.filter(s => L >= s[0]).pop()[1];
+function archBest() {
+  const A = S.rivals.arch, H = S.hist || {}, ks = Object.keys(H).sort(); let b = 0;
+  for (let i = 0; i < ks.length; i++) for (let j = i + 1; j < ks.length; j++) { const a = H[ks[i]], c = H[ks[j]]; if (c.t - a.t > 7.5 * DAY) break; b = Math.max(b, c.c - a.c); }
+  A.best = clamp(Math.max(A.best || 0, b), 0, ARCH.cap); return A.best;
+}
+function archTick(P, now = Date.now()) {
+  S.rivals = S.rivals || { passed: {} };
+  let A = S.rivals.arch;
+  if (!A) A = S.rivals.arch = { t: now, P, M: P, bk: Math.min(99.5, P + ARCH.gap), jw: ARCH.start, best: 0, h: {}, msg: {}, chest: {} };
+  const R = archBest(), dw = Math.max(0, now - A.t) / (7 * DAY), dM = Math.max(0, P - A.M);
+  if (A.bk <= A.P) A.chase = true;                                         // du bist vorbei: er jagt dich
+  if (A.chase) { A.bk += Math.min(R * dw, Math.max(0, P + ARCH.gap - A.bk)); if (A.bk >= P + ARCH.gap - 0.01) A.chase = false; }   // höchstens so schnell wie deine beste Woche, bis 1,5 Level vor dir
+  else A.bk += ARCH.slow * dM;                                              // vorn: wächst nur mit deinen neuen Höchstständen, halb so viel
+  A.jw += ARCH.mult * R * dw;
+  A.bk = clamp(A.bk, 1, 99.5); A.jw = clamp(A.jw, 1, 99.5); A.M = Math.max(A.M, P); A.P = P; A.t = now;
+  A.h[dayKey(now)] = [Math.round(A.bk * 100) / 100, Math.round(A.jw * 100) / 100];
+  const ks = Object.keys(A.h).sort(); while (ks.length > 60) delete A.h[ks.shift()];
+  return A;
+}
+function archLevel(id, t) {
+  const A = S && S.rivals && S.rivals.arch, i = id === "rvA1" ? 0 : 1;
+  if (!A) return i ? ARCH.start : model().level + ARCH.gap;
+  const cur = i ? A.jw : A.bk;
+  if (t >= A.t - 3600e3) return cur;
+  const k = dayKey(t), ks = Object.keys(A.h).sort(); let v = null;
+  for (const x of ks) { if (x <= k) v = A.h[x]; else break; }
+  return v ? v[i] : ks.length ? A.h[ks[0]][i] : cur;
+}
 /* ---------- Ligen (ab 1.95, nach Level) ---------- */
 const LEAGUES = [["D", "Liga D", 0, 35, "#95A1AF"], ["C", "Liga C", 35, 50, "#C8874A"], ["B", "Liga B", 50, 65, "#5DBE8B"], ["A", "Liga A", 65, 80, "#4DA8FF"], ["S", "Liga S", 80, 90, "#A98BFF"], ["L", "Legenden", 90, 101, "#E3AE4A"]];
 const leagueIdx = L => Math.max(0, LEAGUES.findIndex(g => L >= g[2] && L < g[3]));
@@ -196,7 +241,20 @@ function rankTick() {
   /* Neu hinzugekommene Rivalen (Erweiterungen) werden wie beim ersten Öffnen still eingeordnet */
   if (!S.rivals.known) S.rivals.known = fresh ? [] : RIVALS.filter(r => +r[0].slice(2) <= 22).map(r => r[0]);
   let changed = false;
-  for (const r of RIVALS) { const isNew = !S.rivals.known.includes(r[0]); if (isNew) { S.rivals.known.push(r[0]); changed = true; }
+  /* Erzrivalen (2.02): eigene Fortschreibung und eigene Meldungen, nicht in „passed“ (man kann sie mehrmals überholen) */
+  const A0 = S.rivals.arch, prev = A0 ? { bk: A0.bk, jw: A0.jw, P: A0.P, day: !!(A0.h && A0.h[dayKey(now)]) } : null, A = archTick(L, now);
+  if (!prev || !prev.day || Math.abs(prev.bk - A.bk) >= 0.005 || Math.abs(prev.jw - A.jw) >= 0.005) changed = true;
+  if (prev && !fresh) for (const [id, was, cur] of [["rvA1", prev.bk, A.bk], ["rvA2", prev.jw, A.jw]]) {
+    const r = RIVALS.find(x => x[0] === id), nm = esc(rivalName(r)), day = dayKey(now), wasAhead = was > prev.P, isAhead = cur > L;
+    if (wasAhead === isAhead || A.msg[id + (isAhead ? "b" : "a")] === day) continue;
+    A.msg[id + (isAhead ? "b" : "a")] = day; changed = true;
+    if (!isAhead) {   // du ziehst vorbei
+      const tier = id === "rvA2" ? 3 : 1, ws = weekStart(now), gift = goldCfg().on && A.chest[id] !== ws;
+      if (gift) { A.chest[id] = ws; addChest(S, tier, `Erzrivale überholt: ${rivalName(r)}`); }
+      out.msgs.push(`⚔ Du hast ${nm} überholt!${id === "rvA1" ? " Jetzt holt er auf – halte dein Tempo." : " Du warst schneller als je zuvor."}${gift ? `<br>${tier === 3 ? "Epische Truhe" : "Truhe"} gefunden.` : ""}`);
+    } else out.msgs.push(id === "rvA1" ? `⚔ ${nm} ist wieder vor dir. Hol ihn dir zurück!` : `⚔ ${nm} hat dich überholt. Nur eine neue Bestwoche bringt dich wieder heran.`);
+  }
+  for (const r of RIVALS) { if (isArch(r)) continue; const isNew = !S.rivals.known.includes(r[0]); if (isNew) { S.rivals.known.push(r[0]); changed = true; }
     if (S.rivals.passed[r[0]]) continue; if (L > rivalLevel(r, now)) { S.rivals.passed[r[0]] = isNew && !fresh ? (S.rivals.init || now) : now; changed = true; if (!fresh && !isNew) got.push(r); } }
   const li = leagueIdx(L);
   if (S.rivals.league == null) { S.rivals.league = li; changed = true; }
@@ -216,13 +274,13 @@ function rankTickToast() { try { const o = rankTick(); if (o) setTimeout(() => t
 function rrowHtml(x, extra, now) {
   const tr = tierOf(x.tcL != null ? x.tcL : x.L != null ? x.L : model().level), img = x.me ? null : rivalImg(x.r), tag = x.me ? "div" : "button";
   return `<${tag} class="rrow${x.me ? " me" : ""}"${x.me ? "" : ` data-act="rivaledit" data-id="${x.id}" aria-label="${esc(x.name)} bearbeiten"`} style="--tc:${tr[1]}"><span class="rpos num">${x.pos}</span><span class="ravatar" aria-hidden="true">${x.me ? avatarHtml() : img ? `<img src="${img}" alt="">` : rivalSvg(x.id, tr[1])}</span>
-    <span class="rmain"><b>${esc(x.name)}${x.me ? " (Du)" : ""}</b><span class="small muted">${esc(x.nick)}${x.L != null ? ` · <span style="color:${tr[1]}">${tr[0]}</span>` : ""}</span></span>${extra}</${tag}>`;
+    <span class="rmain"><b>${esc(x.name)}${x.me ? " (Du)" : ""}</b><span class="small muted">${!x.me && isArch(x.r) ? `<span class="rarch">⚔ Erzrivale</span> · ` : ""}${esc(x.nick)}${x.L != null ? ` · <span style="color:${tr[1]}">${tr[0]}</span>` : ""}</span></span>${extra}</${tag}>`;
 }
 function lvExtra(x, now, L7) {
   const d7 = x.me ? (L7 == null ? null : x.L - L7) : x.L - rivalLevel(x.r, now - 7 * DAY);
   return `<span class="rlv"><b class="num">${fmt1(x.L)}</b>${d7 == null || Math.abs(d7) < 0.05 ? `<span class="small muted num">±0</span>` : `<span class="small num" style="color:${d7 > 0 ? "var(--ok)" : "var(--warn)"}">${d7 > 0 ? "▲" : "▼"}${fmt1(Math.abs(d7))}</span>`}</span>`;
 }
-const rankSeg = cur => `<div class="seg" role="group" aria-label="Rangliste" style="margin-bottom:14px">${[["liga", "Liga"], ["woche", "Woche"], ["alle", "Alle 100"]].map(([k, l]) => `<button type="button" data-act="rankview" data-id="${k}" aria-pressed="${k === cur}">${l}</button>`).join("")}</div>`;
+const rankSeg = cur => `<div class="seg" role="group" aria-label="Rangliste" style="margin-bottom:14px">${[["liga", "Liga"], ["woche", "Woche"], ["alle", `Alle ${RIVALS.length + 1}`]].map(([k, l]) => `<button type="button" data-act="rankview" data-id="${k}" aria-pressed="${k === cur}">${l}</button>`).join("")}</div>`;
 function viewRank() {
   weekTick();
   const view = ["liga", "woche", "alle"].includes(UI.rankView) ? UI.rankView : "liga";
@@ -246,7 +304,7 @@ function viewRank() {
       <div style="text-align:right"><div class="num" style="font-size:18px;font-weight:800">#${me.pos} von ${list.length}</div><div class="small muted">gesamt · Top ${fmt1(100 - menPct(L))} % der Männer</div></div></div>
     ${up != null ? `<div class="rivalnext"><span class="small muted">Aufstieg in die ${esc(LEAGUES[li + 1][1])} ab Level ${lg[3]}</span><b class="num">noch ${fmt1(up)} Level ≈ ${fmt(Math.ceil(up * XP_PER_LEVEL))} XP</b>${bar(clamp((L - lg[2]) / (lg[3] - lg[2]), 0, 1), "thin xp")}</div>` : `<div class="rivalnext"><b>Du bist bei den Legenden.</b><span class="small muted">Level 100 bleibt das Ziel.</span></div>`}
     ${above && !above.me ? `<div class="small muted">Nächster Gegner: <b style="color:var(--ink)">${esc(above.name)}</b>, noch ${fmt1(above.L - L)} Level${below && !below.me ? ` · hinter dir: <b style="color:var(--ink)">${esc(below.name)}</b> (${fmt1(L - below.L)})` : ""}</div>` : ""}
-  </div>`;
+  </div>` + archCardHtml(list, L);
   const top3 = list.slice(0, 3);
   h += `<section><div class="sechead"><h3>Die Spitze</h3><span class="small muted">Level 100 = Lebensziel</span></div><div class="rtop3">${top3.map(x => { const tr = tierOf(x.L), img = rivalImg(x.r); return `<button class="rtop" data-act="rivaledit" data-id="${x.id}" style="--tc:${tr[1]}"><span class="ravatar">${img ? `<img src="${img}" alt="">` : rivalSvg(x.id, tr[1])}</span><b>${esc(x.name)}</b><span class="small num" style="color:${tr[1]}">#${x.pos} · ${fmt1(x.L)}</span></button>`; }).join("")}</div></section>`;
   h += `<section><div class="sechead"><h3>${esc(lg[1])}</h3><span class="small muted">Level ${lg[2]}${lg[3] > 100 ? "+" : "–" + lg[3]}</span></div><div class="rlist">`;
@@ -286,7 +344,7 @@ function openRivalEdit(id) {
         <div style="display:grid;gap:8px"><label class="btn" style="width:auto;padding:9px 14px">Bild wählen<input type="file" accept="image/*" id="rv-file" style="display:none"></label>${img ? `<button type="button" class="link small" data-act="rivalimgdel" data-id="${id}">Bild entfernen</button>` : ""}</div></div>
       <div class="field"><label for="rv-name">Name</label><input class="input" id="rv-name" value="${esc(rivalName(r))}"></div>
       <div class="field"><label for="rv-nick">Beiname</label><input class="input" id="rv-nick" value="${esc(rivalNick(r))}"></div>
-      <div class="small muted">Level und Entwicklung bleiben wie sie sind (Grundlevel ${fmt1(r[3])}). Name und Bild speichert nur dein Handy, im Backup sind sie enthalten.</div>
+      <div class="small muted">${isArch(r) ? `Erzrivale: Sein Level folgt deinem Wachstum. ${id === "rvA1" ? "Er bleibt knapp vor dir und holt höchstens so schnell auf wie deine beste Woche." : "Er wächst mit dem 1,05-Fachen deiner besten Woche."}` : `Level und Entwicklung bleiben wie sie sind (Grundlevel ${fmt1(r[3])}).`} Name und Bild speichert nur dein Handy, im Backup sind sie enthalten.</div>
       <div class="btnrow"><button class="btn primary" type="submit" style="flex:1">Speichern</button>${ed.name || ed.nick || ed.img ? `<button class="btn" type="button" data-act="rivalreset" data-id="${id}">Original</button>` : ""}</div>
     </form>`, { kind: "rival", id });
 }
@@ -312,7 +370,7 @@ document.addEventListener("change", ev => { if (ev.target.id === "rv-file" && ev
 document.addEventListener("submit", ev => {
   const f = ev.target.closest('form[data-form="rival"]'); if (!f) return; ev.preventDefault();
   const id = sheetCtx.id, r = RIVALS.find(x => x[0] === id), name = $("#rv-name").value.trim(), nick = $("#rv-nick").value.trim(), E = rivalEditLoad();
-  E[id] = Object.assign({}, E[id], { name: name && name !== r[1] ? name : undefined, nick: nick && nick !== r[2] ? nick : undefined });
+  E[id] = Object.assign({}, E[id], { name: name && name !== r[1] ? name : undefined, nick: nick && nick !== rivalNickDefault(r) ? nick : undefined });
   if (!E[id].name && !E[id].nick && !E[id].img) delete E[id];
   rivalEditSave(); render(); closeSheet(); toast("Gespeichert");
 });
@@ -349,6 +407,26 @@ function leagueHeroHtml() {
   return `<div class="lghero2" style="--lc:${k.lg[4]}">
     ${up != null ? `<div class="lgup"><div class="small" style="display:flex;justify-content:space-between;gap:8px"><span class="muted">Aufstieg in die ${esc(LEAGUES[k.li + 1][1])}</span><b class="num">noch ${fmt1(up)} Level</b></div>${bar(prog, "thin xp")}</div>` : `<div class="small muted">Höchste Liga erreicht – Level 100 bleibt das Ziel.</div>`}
     ${wme ? `<button class="lgweek" data-act="rankopen" data-id="woche"><span class="lgweek-pos num">#${wme.pos}</span><span class="lgweek-main"><b>Wochenrennen</b><span class="small muted num">${wab ? `noch ${fmt(wab.xp - wme.xp + 1)} XP bis #${wme.pos - 1}` : "Du führst!"}</span></span><span class="lgweek-prize small${wme.pos > half ? " muted" : ""}">${prize}</span></button>` : ""}
+    ${archLineHtml(k.L)}
   </div>`;
 }
 document.addEventListener("click", ev => { const b = ev.target.closest("[data-act='rankopen']"); if (!b) return; UI.rankView = b.dataset.id; UI.tab = "rank"; render(); window.scrollTo(0, 0); });
+
+/* ---------- Erzrivalen in der Ansicht (2.02) ---------- */
+function archInfo(L) {
+  const A = S.rivals && S.rivals.arch; if (!A) return null;
+  const r1 = RIVALS.find(x => x[0] === "rvA1"), r2 = RIVALS.find(x => x[0] === "rvA2"), R = A.best || 0;
+  return { A, R, r1, r2, n1: rivalName(r1), n2: rivalName(r2), d1: A.bk - L, d2: A.jw - L };
+}
+function archCardHtml(list, L) {
+  const k = archInfo(L); if (!k) return "";
+  const row = (r, d, txt) => { const x = list.find(y => y.id === r[0]); return rrowHtml(x, `<span class="rlv"><b class="num">${fmt1(x.L)}</b><span class="small num" style="color:${d > 0 ? "var(--warn)" : "var(--ok)"}">${d > 0 ? "+" : "−"}${fmt1(Math.abs(d))}</span></span>`, Date.now()) + `<div class="small muted" style="margin:-2px 0 8px 4px">${txt}</div>`; };
+  const t1 = k.d1 > 0 ? `liegt ${fmt1(k.d1)} Level vor dir. Er wächst nur mit deinen neuen Höchstständen – und nur halb so viel wie du.` : `Du liegst ${fmt1(-k.d1)} Level vorn. Er holt auf, höchstens ${fmt1(k.R)} Level pro Woche – so schnell wie deine beste Woche.`;
+  const t2 = k.R <= 0 ? "wartet auf deine erste Woche mit Zuwachs – dann wächst er mit." : `wächst ${fmt1(ARCH.mult * k.R)} Level pro Woche (deine beste Woche: ${fmt1(k.R)}).${k.d2 > 0 ? " Einholen kannst du ihn nur mit einer neuen Bestwoche." : ""}`;
+  return `<section><div class="sechead"><h3>⚔ Erzrivalen</h3><span class="small muted">folgen deinem Wachstum</span></div><div class="rlist">${row(k.r1, k.d1, `${esc(k.n1)} ${t1}`)}${row(k.r2, k.d2, `${esc(k.n2)} ${t2}`)}</div></section>`;
+}
+function archLineHtml(L) {
+  const k = archInfo(L); if (!k) return "";
+  const f = (n, d) => `<span><b>${esc(n.split(" ").pop())}</b> <span class="num" style="color:${d > 0 ? "var(--warn)" : "var(--ok)"}">${d > 0 ? "+" : "−"}${fmt1(Math.abs(d))}</span></span>`;
+  return `<button class="lgarch small" data-act="rankopen" data-id="liga" aria-label="Erzrivalen in der Rangliste öffnen"><span class="muted">⚔ Erzrivalen</span>${f(k.n1, k.d1)}${f(k.n2, k.d2)}</button>`;
+}
