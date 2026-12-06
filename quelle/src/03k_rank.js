@@ -129,6 +129,14 @@ const initials = n => n.split(/\s+/).map(w => w[0]).join("").slice(0, 2);
   ["rv99", "Kanji Moriya", "Der Schlafwandler", 12.0]
 ].forEach(([id, n, k, b]) => { const h = hashStr(id + ":t"); RIVALS.push([id, n, k, b, b >= 65 ? (h - 0.35) * 0.06 : (h - 0.4) * 0.15, 0.5 + hashStr(id + ":a") * 0.9]); });
 
+/* ---------- Trends ausgleichen (ab 1.96, Pauls Wunsch) ----------
+   Wer sich nicht verbessert, soll im Rang kaum fallen: Trends zufällig nach oben oder unten (fest je ID),
+   danach je Level-Band (15 Level) auf Mittelwert 0 gebracht. Die Gruppe bleibt im Schnitt gleich, einzelne steigen oder fallen. */
+(() => {
+  const band = r => Math.floor(r[3] / 15), sum = {}, cnt = {};
+  for (const r of RIVALS) { r[4] = (hashStr(r[0] + ":t2") - 0.5) * (r[3] >= 65 ? 0.06 : 0.16); sum[band(r)] = (sum[band(r)] || 0) + r[4]; cnt[band(r)] = (cnt[band(r)] || 0) + 1; }
+  for (const r of RIVALS) r[4] -= sum[band(r)] / cnt[band(r)];
+})();
 /* ---------- Ligen (ab 1.95, nach Level) ---------- */
 const LEAGUES = [["D", "Liga D", 0, 35, "#95A1AF"], ["C", "Liga C", 35, 50, "#C8874A"], ["B", "Liga B", 50, 65, "#5DBE8B"], ["A", "Liga A", 65, 80, "#4DA8FF"], ["S", "Liga S", 80, 90, "#A98BFF"], ["L", "Legenden", 90, 101, "#E3AE4A"]];
 const leagueIdx = L => Math.max(0, LEAGUES.findIndex(g => L >= g[2] && L < g[3]));
