@@ -7,7 +7,7 @@
 const RIVAL_T0 = new Date(2026, 11, 1).getTime();
 /* [ID, Name, Beiname, Grundlevel, Trend/Woche, Schwankung] */
 const RIVALS = [
-  ["rv01", "Ryūji Kurogane", "Der Unbesiegte", 97.2, 0.01, 0.3],
+  ["rv01", "Ryūji Kurogane", "Der Unbesiegte", 95.2, 0.01, 0.3],          // 2.11: −2 (Top 3 wachsen erst noch hinein)
   ["rv02", "Takeru Hoshino", "Sternenfaust", 93.1, 0.03, 0.6],
   ["rv03", "Ren Amagiri", "Der Grübler", 43.9, 0.05, 0.8],          // 2.09: von 88,4 (S) herab
   ["rv04", "Daisuke Ōmori", "Der Bremser", 33.6, 0.04, 0.7],          // 2.09: von 82,3 (S) herab
@@ -118,7 +118,7 @@ const initials = n => n.split(/\s+/).map(w => w[0]).join("").slice(0, 2);
    2.09 (Pauls Wunsch): Legenden und S-Rang nur noch bekannte Figuren (auf dem Gerät umbenannt) – die 7 erfundenen dort
    (rv03, rv04, rv54, rv55, rv56, rv58, rv69) stehen jetzt in B, C und D. Danach 6 Legenden, 10 im S-Rang. */
 [
-  ["rv52", "Kazuma Hidaka", "Der Ewige", 98.4], ["rv53", "Seiji Amano", "Himmelsrichter", 96.0], ["rv54", "Tenma Kuze", "Der Ehrgeizige", 61.5], ["rv55", "Hyōga Saeki", "Kalter Kopf", 57.8],
+  ["rv52", "Kazuma Hidaka", "Der Ewige", 96.4], ["rv53", "Seiji Amano", "Himmelsrichter", 94.0], ["rv54", "Tenma Kuze", "Der Ehrgeizige", 61.5], ["rv55", "Hyōga Saeki", "Kalter Kopf", 57.8],
   ["rv56", "Rintarō Oki", "Der Weise", 52.3], ["rv57", "Gen Tsurugi", "Klingenmeister", 91.7], ["rv58", "Daigo Kanzaki", "Der Grobe", 46.7], ["rv59", "Toshirō Ebina", "Der stille Riese", 90.3],
   ["rv60", "Kenshin Ōtori", "Phönixflügel", 89.2], ["rv61", "Jūzō Akagi", "Roter Berg", 87.8], ["rv62", "Sōma Hirose", "Klarer Blick", 86.6], ["rv63", "Akihiko Sone", "Der Unbeugsame", 84.9],
   ["rv64", "Raiku Tōyama", "Donnerhall", 84.0], ["rv65", "Mamoru Ise", "Der Beschützer", 83.1], ["rv66", "Kyōsuke Nanba", "Nordlicht", 81.9], ["rv67", "Tadashi Hōjō", "Eiserne Regel", 81.2],
@@ -142,6 +142,8 @@ const initials = n => n.split(/\s+/).map(w => w[0]).join("").slice(0, 2);
   const band = r => Math.floor(r[3] / 15), sum = {}, cnt = {};
   for (const r of RIVALS) { r[4] = (hashStr(r[0] + ":t2") - 0.5) * (r[3] >= 65 ? 0.06 : 0.16); sum[band(r)] = (sum[band(r)] || 0) + r[4]; cnt[band(r)] = (cnt[band(r)] || 0) + 1; }
   for (const r of RIVALS) r[4] -= sum[band(r)] / cnt[band(r)];
+  /* 2.11 (Pauls Wunsch): Die Top 3 starten 2 Level tiefer und wachsen in etwa einem Jahr wieder hinein (+2 Level / 52 Wochen) */
+  for (const r of RIVALS) if (["rv52", "rv01", "rv53"].includes(r[0])) r[4] = 2 / 52;
 })();
 
 /* ---------- Erzrivalen (ab 2.02, Pauls Wunsch) ----------
