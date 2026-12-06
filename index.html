@@ -416,7 +416,7 @@ input[type=datetime-local].input,input[type=time].input,input[type=date].input{-
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "2.07";
+const APP_VERSION = "2.08";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -2631,7 +2631,9 @@ const xpOf = e => e.xl || 0;
    - XP kommen wie überall aus dem Level-Einfluss (Status). Gold: 1 + 10 × Wichtigkeit × gewonnener Zustand.
    - „Von anderen erledigt“: Zustand wird wieder voll, aber ohne XP, Gold und Serie (Eintrag historisch, e.by).
    - Schönes Haus (früher Vorzeigehaus): Hauszustand ≥ 95 % nach einem eigenen Eintrag → seltene Truhe, einmal pro Woche.
-   - 15-Minuten-Blitz: die 3 Aufgaben mit dem größten Gewinn; alle 3 in 15 (+5) Minuten → gewöhnliche Truhe. */
+   - 15-Minuten-Blitz: die 3 Aufgaben mit dem größten Gewinn; alle 3 in 15 (+5) Minuten → gewöhnliche Truhe.
+     Ab 2.08 (Pauls Rückmeldung „Saugen und Wischen der ganzen Etage schafft man nicht noch dazu“): nur noch 1–2 kleine Aufgaben,
+     deren geschätzte Dauer (ordMin, im Bearbeiten-Blatt änderbar) zusammen in die Blitz-Zeit passt. */
 const ORD = { full: 0.9, floor: 0, malus: 20, show: 0.95, gold: 10, blitzMin: 15, grace: 5, c0: 0.45 };
 /* Skala (ab 1.77): was die Prozente bedeuten. [ab, Name, Beschreibung] */
 const ORD_BANDS = [[0.9, "Schön", "alles im Rhythmus erledigt"], [0.7, "Ordentlich", "einzelnes ist fällig"], [0.4, "Unordentlich", "vieles ist überfällig"], [0, "Verwahrlost", "lange nichts gemacht"]];
@@ -2672,6 +2674,17 @@ const ORD_TASKS = [
   ["orGOr1", "ozGOrd", "Terrasse und Wege fegen", 14, 2], ["orGOr2", "ozGOrd", "Werkzeug und Gartenmöbel wegräumen", 14, 1, [3, 10]], ["orGOr3", "ozGOrd", "Laub rechen", 14, 2, [10, 11]]
 ];
 const ordZone = zid => ORD_ZONES.find(z => z[0] === zid);
+/* Geschätzte Dauer in Minuten (2.08): eigene Angabe (ord.min) > Standard je Aufgabe > Schätzung aus dem Namen */
+const ORD_MIN = { orGBad1: 8, orGBad2: 5, orGBad3: 2, orKue1: 10, orKue2: 8, orKue3: 15, orKue4: 20, orWoh1: 10, orWoh2: 10, orWoh3: 10, orEss1: 3, orEss2: 5, orHwr1: 15, orHwr2: 15,
+  orFlu1: 3, orFlu2: 8, orBad1: 15, orBad2: 5, orBad3: 2, orBad4: 20, orKin1: 10, orKin2: 10, orKin3: 8, orSch1: 10, orSch2: 10, orSch3: 8, orFit1: 5, orFit2: 8, orBue1: 5, orBue2: 10, orBue3: 8,
+  orLag1: 30, orLag2: 60, orKi21: 10, orKi22: 8, orTre1: 10, orTre2: 15, orTre3: 5, orMue1: 3, orMue2: 5, orMue3: 10, orAll1: 60, orAll2: 10, orBodE1: 25, orBodE2: 30, orBodO1: 20, orBodO2: 25,
+  orBodD1: 15, orBodD2: 20, orRas1: 40, orRas2: 20, orUnk1: 30, orGOr1: 15, orGOr2: 10, orGOr3: 30 };
+function ordMinDefault(t) {
+  if (ORD_MIN[t.id]) return ORD_MIN[t.id];
+  const n = (t.name || "").toLowerCase();
+  return /fenster/.test(n) ? 45 : /mähen|ausmisten|laub/.test(n) ? 40 : /(saugen|wischen).*\b(eg|og|dg|etage|boden|böden|haus)\b/.test(n) ? 25 : /handtüch|müll|wegräumen|abwischen/.test(n) ? 5 : 10;
+}
+const ordMin = t => +(t.ord && t.ord.min) > 0 ? +t.ord.min : ordMinDefault(t);
 const ordTasks = () => S ? Object.values(S.tasks).filter(t => t.ord && ordZone(t.ord.z)) : [];
 
 /* Einmalig (rulesV 35): Bereiche und Aufgaben anlegen. Gelöschte Standard-Aufgaben (S.ord.del) kommen nicht wieder. */
@@ -2852,8 +2865,10 @@ const ordScore = (t, c) => (+t.ord.w || 1) * (1 - c);
 const ordSortFn = (x, y) => ordFirst(x.t, x.c) - ordFirst(y.t, y.c) || ordScore(y.t, y.c) - ordScore(x.t, x.c) || x.c - y.c;
 /* ---------- 15-Minuten-Blitz ---------- */
 function ordBlitzPick(now = Date.now()) {
-  return ordTasks().map(t => ({ t, c: ordCond(t, now) })).filter(x => x.c != null)
-    .sort(ordSortFn).slice(0, 3).map(x => x.t.id);
+  const list = ordTasks().map(t => ({ t, c: ordCond(t, now) })).filter(x => x.c != null && x.c < 1).sort(ordSortFn), budget = blitzMin(), out = [];
+  let used = 0;
+  for (const x of list) { const m = ordMin(x.t); if (used + m > budget) continue; out.push(x.t.id); used += m; if (out.length >= 2) break; }   // 1–2 kleine Aufgaben, die zusammen passen (2.08)
+  return out;
 }
 function ordBlitzState(now = Date.now()) {
   const b = S.ord && S.ord.blitz; if (!b) return null;
@@ -2867,13 +2882,13 @@ function ordRow(t, extra) {
   const c = ordCond(t), du = ordDue(t), z = ordZone(t.ord.z), done = extra && extra.done;
   const btns = done ? `<span class="small" style="color:${ordColor(1)};flex:none">✓ erledigt</span>`
     : `<button class="btn" style="width:auto;padding:8px 12px;font-size:14px;flex:none" data-act="ordq" data-id="${esc(t.id)}" aria-label="${esc(t.name)} erledigt">✓</button><button class="btn" style="width:auto;padding:8px 10px;font-size:13px;flex:none" data-act="ordother" data-id="${esc(t.id)}" aria-label="${esc(t.name)} von jemand anderem erledigt">Andere</button>`;
-  const sub = `${extra && extra.zone && z ? esc(z[2]) + " · " : ""}${esc(du.txt)} · ${esc(ordRhythm(t.ord))}<br>${esc(du.lastTxt)}`;
+  const sub = `${extra && extra.zone && z ? esc(z[2]) + " · " : ""}${extra && extra.min ? `≈ ${ordMin(t)} min · ` : ""}${esc(du.txt)} · ${esc(ordRhythm(t.ord))}<br>${esc(du.lastTxt)}`;
   return `<div style="display:grid;gap:6px"><div style="display:flex;align-items:center;gap:8px"><button class="main" style="flex:1;min-width:0;background:none;border:0;padding:0;text-align:left;color:inherit" data-act="ordedit" data-id="${esc(t.id)}"><div style="font-weight:600;overflow-wrap:anywhere">${esc(t.name)} <span class="num" style="color:${ordColor(c)}">${ordPct(c)}</span></div><div class="small muted num">${sub}</div></button>${btns}</div>${c == null ? "" : bar(c, "thin")}</div>`;
 }
 function ordBlitzHtml() {
   const b = ordBlitzState(), now = Date.now();
-  if (!b) return `<div style="display:flex;gap:10px;align-items:center"><div class="small muted" style="flex:1">15-Minuten-Blitz: die 3 Aufgaben, die gerade am meisten bringen, Erdgeschoss unter 80 % zuerst. Alle 3 in ${blitzMin()} Minuten = Truhe.</div><button class="btn primary" style="width:auto;flex:none;padding:9px 14px" data-act="ordblitz">Blitz starten</button></div>`;
-  const rows = b.ids.map(id => S.tasks[id]).filter(Boolean).map(t => ordRow(t, { zone: true, done: b.done.some(x => x[0] === t.id) })).join("");
+  if (!b) return `<div style="display:flex;gap:10px;align-items:center"><div class="small muted" style="flex:1">${blitzMin()}-Minuten-Blitz: 1–2 kleine Aufgaben, die gerade am meisten bringen und zusammen in ${blitzMin()} Minuten passen (Erdgeschoss unter 80 % zuerst). Geschafft = Truhe.</div><button class="btn primary" style="width:auto;flex:none;padding:9px 14px" data-act="ordblitz">Blitz starten</button></div>`;
+  const rows = b.ids.map(id => S.tasks[id]).filter(Boolean).map(t => ordRow(t, { zone: true, min: true, done: b.done.some(x => x[0] === t.id) })).join("");
   const n = b.done.length;
   const head = b.phase === "won" ? `<b style="color:${ordColor(1)}">⚡ Blitz geschafft! Truhe gefunden.</b>`
     : b.phase === "over" ? `<b>Zeit um · ${n} / ${b.ids.length} geschafft</b>`
@@ -2945,6 +2960,8 @@ function openOrdTask(tid, zid) {
       <div class="field"><label for="ot-zone">Bereich</label><select class="input" id="ot-zone">${ORD_FLOORS.map(([f, fn]) => `<optgroup label="${esc(fn)}">${ORD_ZONES.filter(z => z[1] === f).map(z => `<option value="${z[0]}"${z[0] === o.z ? " selected" : ""}>${esc(z[2])}</option>`).join("")}</optgroup>`).join("")}</select></div>
       <div class="grid2"><div class="field"><label for="ot-days">Zeitraum: … Tage</label><input class="input num" id="ot-days" inputmode="decimal" value="${esc(fmtAmt(o.d))}"></div><div class="field"><label for="ot-n">Ziel: … Mal</label><input class="input num" id="ot-n" inputmode="numeric" value="${ordGoal(o)}"></div></div>
       <div class="small muted" style="margin-top:-6px">1 Mal = klassischer Rhythmus (alle … Tage einmal). Mehr als 1 = Ziel im Zeitraum, z. B. 5 Mal in 14 Tagen: jedes Mal bringt ein Fünftel.</div>
+      <div class="field"><label for="ot-min">Dauer ca. … Minuten</label><input class="input num" id="ot-min" inputmode="numeric" value="${t ? ordMin(t) : 10}"></div>
+      <div class="small muted" style="margin-top:-6px">Für den Blitz: Er wählt nur Aufgaben, die zusammen in die Blitz-Zeit passen.</div>
       <div class="field"><span class="lbl">Wichtigkeit</span><div class="chiprow" role="group">${[[1, "Wenig"], [2, "Normal"], [3, "Hoch"]].map(([v, l]) => `<button type="button" data-act="ordw" data-v="${v}" aria-pressed="${v === (+o.w || 1)}">${l}</button>`).join("")}</div><input type="hidden" id="ot-w" value="${+o.w || 1}"></div>
       <label class="switch"><span><b>Nur in einer Saison</b><br><span class="small muted">Außerhalb der Saison zählt die Aufgabe nicht (z. B. Rasen im Winter).</span></span><input type="checkbox" id="ot-season" ${o.m ? "checked" : ""}></label>
       <div class="grid2"><div class="field"><label for="ot-from">Von</label>${mo("ot-from", o.m ? o.m[0] : 3)}</div><div class="field"><label for="ot-to">Bis</label>${mo("ot-to", o.m ? o.m[1] : 10)}</div></div>
@@ -2956,7 +2973,8 @@ function saveOrdTask() {
   if (!name) { toast("Bitte gib einen Namen ein."); return; }
   if (!(d > 0)) { toast("Bitte gib einen Rhythmus in Tagen ein."); return; }
   const n = Math.max(1, Math.round(parseNum($("#ot-n").value) || 1));
-  const o = { z, d, w }; if (n > 1) o.n = n; if ($("#ot-season").checked) o.m = [+$("#ot-from").value, +$("#ot-to").value];
+  const o = { z, d, w }; if (n > 1) o.n = n;
+  const mi = Math.round(parseNum($("#ot-min").value) || 0); if (mi > 0 && (!ctx.id || !S.tasks[ctx.id] || mi !== ordMinDefault(S.tasks[ctx.id]))) o.min = mi; if ($("#ot-season").checked) o.m = [+$("#ot-from").value, +$("#ot-to").value];
   if (ctx.id && S.tasks[ctx.id]) { if (S.tasks[ctx.id].ord?.s) o.s = S.tasks[ctx.id].ord.s; Object.assign(S.tasks[ctx.id], { name, ord: o }); }
   else { const id = "or" + uid(); o.s = Date.now(); S.tasks[id] = { id, order: Object.keys(S.tasks).length, name, tag: "ordnung", unit: "Mal", step: 1, limit: null, count: 0, prio: false, desc: "", links: [], synced: true, ord: o }; }
   saveState(); render(); openOrdZone(z); toast("Gespeichert");
@@ -2978,7 +2996,7 @@ document.addEventListener("click", ev => {
     case "ordnew": openOrdTask(null, id); break;
     case "ordw": { $("#ot-w").value = b.dataset.v; b.parentElement.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); break; }
     case "orddel": { if (!armed(b, "Wirklich löschen?")) return; const z = S.tasks[id]?.ord?.z; if (ORD_TASKS.some(x => x[0] === id)) S.ord.del.push(id); deleteTask(id); saveState(); render(); if (z) openOrdZone(z); else closeSheet(); toast("Aufgabe gelöscht"); break; }
-    case "ordblitz": { const ids = ordBlitzPick(); if (!ids.length) { toast("Gerade ist nichts zu tun."); break; } S.ord.blitz = { t: Date.now(), ids, done: [], won: false }; saveState(); render(); toast("⚡ Blitz gestartet: ${blitzMin()} Minuten, 3 Aufgaben."); break; }
+    case "ordblitz": { const ids = ordBlitzPick(); if (!ids.length) { toast("Gerade ist nichts zu tun."); break; } S.ord.blitz = { t: Date.now(), ids, done: [], won: false }; saveState(); render(); toast(`⚡ Blitz gestartet: ${blitzMin()} Minuten, ${ids.length === 1 ? "1 Aufgabe" : ids.length + " Aufgaben"}.`); break; }
   }
 });
 document.addEventListener("submit", ev => { const f = ev.target.closest('form[data-form="ordtask"]'); if (!f) return; ev.preventDefault(); saveOrdTask(); });
