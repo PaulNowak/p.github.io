@@ -9,8 +9,8 @@ const RIVAL_T0 = new Date(2026, 11, 1).getTime();
 const RIVALS = [
   ["rv01", "Ryūji Kurogane", "Der Unbesiegte", 97.2, 0.01, 0.3],
   ["rv02", "Takeru Hoshino", "Sternenfaust", 93.1, 0.03, 0.6],
-  ["rv03", "Ren Amagiri", "Schattenklinge", 88.4, 0.05, 0.8],
-  ["rv04", "Daisuke Ōmori", "Eiserner Wall", 82.3, 0.04, 0.7],
+  ["rv03", "Ren Amagiri", "Der Grübler", 43.9, 0.05, 0.8],          // 2.09: von 88,4 (S) herab
+  ["rv04", "Daisuke Ōmori", "Der Bremser", 33.6, 0.04, 0.7],          // 2.09: von 82,3 (S) herab
   ["rv05", "Haruto Sakaki", "Sturmläufer", 76.5, 0.08, 1.0],
   ["rv06", "Kenji Arashi", "Donnerfaust", 71.2, 0.06, 1.1],
   ["rv07", "Shō Mikazuki", "Mondjäger", 66.4, 0.10, 1.0],
@@ -114,13 +114,15 @@ const tierOf = L => L >= 90 ? ["Legende", "#E3AE4A"] : L >= 80 ? ["S-Rang", "#A9
 const initials = n => n.split(/\s+/).map(w => w[0]).join("").slice(0, 2);
 
 /* ---------- Erweiterung 1.95 auf 99 Rivalen + Du = 100 (Pauls Wunsch) ----------
-   Zusätzliche Figuren [ID, Name, Beiname, Grundlevel]; Trend und Schwankung werden aus der ID abgeleitet. */
+   Zusätzliche Figuren [ID, Name, Beiname, Grundlevel]; Trend und Schwankung werden aus der ID abgeleitet.
+   2.09 (Pauls Wunsch): Legenden und S-Rang nur noch bekannte Figuren (auf dem Gerät umbenannt) – die 7 erfundenen dort
+   (rv03, rv04, rv54, rv55, rv56, rv58, rv69) stehen jetzt in B, C und D. Danach 6 Legenden, 10 im S-Rang. */
 [
-  ["rv52", "Kazuma Hidaka", "Der Ewige", 98.4], ["rv53", "Seiji Amano", "Himmelsrichter", 96.0], ["rv54", "Tenma Kuze", "Flammenkaiser", 95.1], ["rv55", "Hyōga Saeki", "Eisgipfel", 94.2],
-  ["rv56", "Rintarō Oki", "Der Weise", 92.4], ["rv57", "Gen Tsurugi", "Klingenmeister", 91.7], ["rv58", "Daigo Kanzaki", "Erdbeben", 90.9], ["rv59", "Toshirō Ebina", "Der stille Riese", 90.3],
+  ["rv52", "Kazuma Hidaka", "Der Ewige", 98.4], ["rv53", "Seiji Amano", "Himmelsrichter", 96.0], ["rv54", "Tenma Kuze", "Der Ehrgeizige", 61.5], ["rv55", "Hyōga Saeki", "Kalter Kopf", 57.8],
+  ["rv56", "Rintarō Oki", "Der Weise", 52.3], ["rv57", "Gen Tsurugi", "Klingenmeister", 91.7], ["rv58", "Daigo Kanzaki", "Der Grobe", 46.7], ["rv59", "Toshirō Ebina", "Der stille Riese", 90.3],
   ["rv60", "Kenshin Ōtori", "Phönixflügel", 89.2], ["rv61", "Jūzō Akagi", "Roter Berg", 87.8], ["rv62", "Sōma Hirose", "Klarer Blick", 86.6], ["rv63", "Akihiko Sone", "Der Unbeugsame", 84.9],
   ["rv64", "Raiku Tōyama", "Donnerhall", 84.0], ["rv65", "Mamoru Ise", "Der Beschützer", 83.1], ["rv66", "Kyōsuke Nanba", "Nordlicht", 81.9], ["rv67", "Tadashi Hōjō", "Eiserne Regel", 81.2],
-  ["rv68", "Shinsuke Kōda", "Wellenbrecher", 80.6], ["rv69", "Takao Unno", "Wolkenspringer", 80.2],
+  ["rv68", "Shinsuke Kōda", "Wellenbrecher", 80.6], ["rv69", "Takao Unno", "Tagträumer", 27.4],
   ["rv70", "Isao Kamata", "Der Stratege", 78.4], ["rv71", "Kōsei Arita", "Der Taktgeber", 77.6], ["rv72", "Michio Sano", "Felsenfaust", 76.0], ["rv73", "Haruki Chiba", "Der Ausdauernde", 75.2],
   ["rv74", "Yasuhiro Kōno", "Grauer Wolf", 73.3], ["rv75", "Tōru Ebihara", "Morgenstern", 72.4], ["rv76", "Kenichi Tsuda", "Der Schmied", 71.0], ["rv77", "Ryūnosuke Hata", "Drachenatem", 70.1],
   ["rv78", "Kōhei Sugawara", "Windbrecher", 68.6], ["rv79", "Eita Itami", "Schmerzlos", 67.7], ["rv80", "Shigeru Wada", "Bergführer", 66.8], ["rv81", "Kōki Mutō", "Stahlseele", 65.5],
@@ -191,8 +193,15 @@ function archLevel(id, t) {
 /* 2.06 (Pauls Wunsch „Level 10 ist der niedrigste Rang, Level 50 noch kein B“): E-Liga unter 20, D 20–40 (Ø Mann ≈ 38), C 40–55, B 55–65;
    A, S und Legenden unverändert. Alte Liga-Indizes werden einmalig umgerechnet (lgMigrate), damit kein falscher Aufstieg gemeldet wird. */
 const LEAGUES = [["E", "Liga E", 0, 20, "#6E7681"], ["D", "Liga D", 20, 40, "#95A1AF"], ["C", "Liga C", 40, 55, "#C8874A"], ["B", "Liga B", 55, 65, "#5DBE8B"], ["A", "Liga A", 65, 80, "#4DA8FF"], ["S", "Liga S", 80, 90, "#A98BFF"], ["L", "Legenden", 90, 101, "#E3AE4A"]];
+const RV_MOVED_209 = ["rv03", "rv04", "rv54", "rv55", "rv56", "rv58", "rv69"];
 function lgMigrate() {
-  const R = S && S.rivals; if (!R || R.lgV === 2) return;
+  const R = S && S.rivals; if (!R) return;
+  if (R.init && R.rvV !== 3) {   // 2.09: herabgesetzte Rivalen, die jetzt unter dir stehen, still als überholt merken (keine Truhenflut)
+    const L = model().level, now = Date.now(); R.passed = R.passed || {};
+    for (const id of RV_MOVED_209) { const r = RIVALS.find(x => x[0] === id); if (r && !R.passed[id] && L > rivalLevel(r, now)) R.passed[id] = R.init; }
+    R.rvV = 3; saveState();
+  }
+  if (R.lgV === 2) return;
   if (R.league != null) R.league = leagueIdx(model().level);   // still neu einordnen
   if (R.wk && R.wk.li != null) R.wk.li = Math.min(LEAGUES.length - 1, R.wk.li + 1);
   for (const w of R.weeks || []) if (w.li != null) w.li = Math.min(LEAGUES.length - 1, w.li + 1);
@@ -252,7 +261,7 @@ function weekTick(now = Date.now()) {
 function rankTick() {
   if (!S || !S.createdAt || !S.rulesV) return null;   // erst nach den Migrationen (sonst falsches Startlevel)
   const L = model().level, now = Date.now(); S.rivals = S.rivals || { passed: {} };
-  if (!S.rivals.init) S.rivals.lgV = 2; lgMigrate();
+  if (!S.rivals.init) { S.rivals.lgV = 2; S.rivals.rvV = 3; } lgMigrate();
   const fresh = !S.rivals.init, got = [], out = { got, msgs: [] };
   /* Neu hinzugekommene Rivalen (Erweiterungen) werden wie beim ersten Öffnen still eingeordnet */
   if (!S.rivals.known) S.rivals.known = fresh ? [] : RIVALS.filter(r => +r[0].slice(2) <= 22).map(r => r[0]);
