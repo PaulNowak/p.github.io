@@ -416,7 +416,7 @@ input[type=datetime-local].input,input[type=time].input,input[type=date].input{-
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "2.13";
+const APP_VERSION = "2.14";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -3520,6 +3520,12 @@ function archBest() {
   for (let i = 0; i < ks.length; i++) for (let j = i + 1; j < ks.length; j++) { const a = H[ks[i]], c = H[ks[j]]; if (c.t - a.t > 7.5 * DAY) break; b = Math.max(b, c.c - a.c); }
   A.best = clamp(Math.max(A.best || 0, b), 0, ARCH.cap); return A.best;
 }
+/* 2.14 (Pauls Wunsch): Für den Spiegel zählt nur die beste Woche der letzten 4 Wochen – wächst du langsamer, wird er wieder langsamer */
+function archRecent(now = Date.now()) {
+  const H = S.hist || {}, ks = Object.keys(H).sort().filter(k => H[k].t >= now - 28 * DAY); let b = 0;
+  for (let i = 0; i < ks.length; i++) for (let j = i + 1; j < ks.length; j++) { const a = H[ks[i]], c = H[ks[j]]; if (c.t - a.t > 7.5 * DAY) break; b = Math.max(b, c.c - a.c); }
+  return S.rivals.arch.r4 = clamp(b, 0, ARCH.cap);
+}
 function archTick(P, now = Date.now()) {
   S.rivals = S.rivals || { passed: {} };
   let A = S.rivals.arch;
@@ -3528,7 +3534,7 @@ function archTick(P, now = Date.now()) {
   if (A.bk <= A.P) A.chase = true;                                         // du bist vorbei: er jagt dich
   if (A.chase) { A.bk += Math.min(R * dw, Math.max(0, P + ARCH.gap - A.bk)); if (A.bk >= P + ARCH.gap - 0.01) A.chase = false; }   // höchstens so schnell wie deine beste Woche, bis 1,5 Level vor dir
   else A.bk += ARCH.slow * dM;                                              // vorn: wächst nur mit deinen neuen Höchstständen, halb so viel
-  A.jw += Math.min(Math.max(ARCH.base, ARCH.mult * R), archJwCap(A.jw, now)) * dw;
+  A.jw += Math.min(Math.max(ARCH.base, ARCH.mult * archRecent(now)), archJwCap(A.jw, now)) * dw;
   A.bk = clamp(A.bk, 1, 99.5); A.jw = clamp(A.jw, 1, 99.5); A.M = Math.max(A.M, P); A.P = P; A.t = now;
   A.h[dayKey(now)] = [Math.round(A.bk * 100) / 100, Math.round(A.jw * 100) / 100];
   const ks = Object.keys(A.h).sort(); while (ks.length > 1100) delete A.h[ks.shift()];   // ab 2.04 ~3 Jahre (Verlauf in der Historie)
@@ -3723,7 +3729,7 @@ function openRivalEdit(id) {
         <div style="display:grid;gap:8px"><label class="btn" style="width:auto;padding:9px 14px">Bild wählen<input type="file" accept="image/*" id="rv-file" style="display:none"></label>${img ? `<button type="button" class="link small" data-act="rivalimgdel" data-id="${id}">Bild entfernen</button>` : ""}</div></div>
       <div class="field"><label for="rv-name">Name</label><input class="input" id="rv-name" value="${esc(rivalName(r))}"></div>
       <div class="field"><label for="rv-nick">Beiname</label><input class="input" id="rv-nick" value="${esc(rivalNick(r))}"></div>
-      <div class="small muted">${isArch(r) ? `Erzrivale: Sein Level folgt deinem Wachstum. ${id === "rvA1" ? "Er bleibt knapp vor dir und holt höchstens so schnell auf wie deine beste Woche." : "Er wächst mit dem 1,05-Fachen deiner besten Woche (mindestens 0,2 Level pro Woche), aber höchstens so, dass er Ende 2027 Level 90 erreicht."}` : `Level und Entwicklung bleiben wie sie sind (Grundlevel ${fmt1(r[3])}).`} Name und Bild speichert nur dein Handy, im Backup sind sie enthalten.</div>
+      <div class="small muted">${isArch(r) ? `Erzrivale: Sein Level folgt deinem Wachstum. ${id === "rvA1" ? "Er bleibt knapp vor dir und holt höchstens so schnell auf wie deine beste Woche." : "Er wächst mit dem 1,05-Fachen deiner besten Woche der letzten 4 Wochen (mindestens 0,2 Level pro Woche), aber höchstens so, dass er Ende 2027 Level 90 erreicht."}` : `Level und Entwicklung bleiben wie sie sind (Grundlevel ${fmt1(r[3])}).`} Name und Bild speichert nur dein Handy, im Backup sind sie enthalten.</div>
       <div class="btnrow"><button class="btn primary" type="submit" style="flex:1">Speichern</button>${ed.name || ed.nick || ed.img ? `<button class="btn" type="button" data-act="rivalreset" data-id="${id}">Original</button>` : ""}</div>
     </form>`, { kind: "rival", id });
 }
@@ -3796,14 +3802,15 @@ document.addEventListener("click", ev => { const b = ev.target.closest("[data-ac
 /* ---------- Erzrivalen in der Ansicht (2.02) ---------- */
 function archInfo(L) {
   const A = S.rivals && S.rivals.arch; if (!A) return null;
-  const r1 = RIVALS.find(x => x[0] === "rvA1"), r2 = RIVALS.find(x => x[0] === "rvA2"), R = A.best || 0;
-  return { A, R, r1, r2, n1: rivalName(r1), n2: rivalName(r2), d1: A.bk - L, d2: A.jw - L };
+  const r1 = RIVALS.find(x => x[0] === "rvA1"), r2 = RIVALS.find(x => x[0] === "rvA2"), R = A.best || 0, R4 = A.r4 || 0;
+  return { A, R, R4, r1, r2, n1: rivalName(r1), n2: rivalName(r2), d1: A.bk - L, d2: A.jw - L };
 }
 function archCardHtml(list, L) {
   const k = archInfo(L); if (!k) return "";
   const row = (r, d, txt) => { const x = list.find(y => y.id === r[0]); return rrowHtml(x, `<span class="rlv"><b class="num">${fmt1(x.L)}</b><span class="small num" style="color:${d > 0 ? "var(--warn)" : "var(--ok)"}">${d > 0 ? "+" : "−"}${fmt1(Math.abs(d))}</span></span>`, Date.now()) + `<div class="small muted" style="margin:-2px 0 8px 4px">${txt}</div>`; };
-  const t1 = k.d1 > 0 ? `liegt ${fmt1(k.d1)} Level vor dir. Er wächst nur mit deinen neuen Höchstständen – und nur halb so viel wie du.` : `Du liegst ${fmt1(-k.d1)} Level vorn. Er holt auf, höchstens ${fmt1(k.R)} Level pro Woche – so schnell wie deine beste Woche.`;
-  const jr = Math.min(Math.max(ARCH.base, ARCH.mult * k.R), archJwCap(k.A.jw, Date.now())), t2 = `wächst ${fmt1(jr)} Level pro Woche (${ARCH.mult * k.R < ARCH.base ? `Grundtempo; deine beste Woche: ${fmt1(k.R)}` : `deine beste Woche: ${fmt1(k.R)}`}${jr < ARCH.mult * k.R - 0.05 ? "; gebremst: Level 90 erst Ende 2027" : ""}).${k.d2 > 0 ? " Einholen kannst du ihn nur mit einer neuen Bestwoche." : ""}`;
+  const t1 = Math.abs(k.d1) < 0.05 ? `liegt gleichauf mit dir. Ein neuer Höchststand bringt dich vorbei.` : k.d1 > 0 ? `liegt ${fmt1(k.d1)} Level vor dir. Er wächst nur mit deinen neuen Höchstständen – und nur halb so viel wie du.` : `Du liegst ${fmt1(-k.d1)} Level vorn. Er holt auf, höchstens ${fmt1(k.R)} Level pro Woche – so schnell wie deine beste Woche.`;
+  const want = ARCH.mult * k.R4, jr = Math.min(Math.max(ARCH.base, want), archJwCap(k.A.jw, Date.now()));
+  const t2 = `wächst ${fmt1(jr)} Level pro Woche (${want < ARCH.base ? `Grundtempo; deine beste Woche der letzten 4 Wochen: ${fmt1(k.R4)}` : `deine beste Woche der letzten 4 Wochen: ${fmt1(k.R4)}`}${jr < want - 0.05 ? "; gebremst: Level 90 erst Ende 2027" : ""}).${k.d2 > 0 ? " Einholen kannst du ihn nur mit einer neuen Bestwoche." : ""}`;
   return `<section><div class="sechead"><h3>⚔ Erzrivalen</h3><span class="small muted">folgen deinem Wachstum</span></div><div class="rlist">${row(k.r1, k.d1, `${esc(k.n1)} ${t1}`)}${row(k.r2, k.d2, `${esc(k.n2)} ${t2}`)}</div></section>`;
 }
 function archLineHtml(L) {
