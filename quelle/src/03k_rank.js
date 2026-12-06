@@ -27,8 +27,69 @@ const RIVALS = [
   ["rv19", "Taro Suzuki", "Durchschnittsmann", 33.0, 0.00, 0.5],
   ["rv20", "Hiro Satō", "Der Bequeme", 29.5, -0.03, 0.7],
   ["rv21", "Gorō Matsuda", "Sofa-Ritter", 24.0, -0.02, 0.6],
-  ["rv22", "Yasuo Kondō", "Der Schläfer", 17.5, 0.00, 0.5]
+  ["rv22", "Yasuo Kondō", "Der Schläfer", 17.5, 0.00, 0.5],
+  /* Erweiterung 1.93: mehr Rivalen rund um Pauls Bereich (35–65) und einige A/S-Ränge zum Selbst-Umbenennen */
+  ["rv51", "Kōjirō Yamakaze", "Bergwind", 85.5, 0.02, 0.6],
+  ["rv50", "Tatsuya Hagane", "Stahldrache", 79.0, 0.03, 0.8],
+  ["rv48", "Raiden Kuroki", "Blitzschwert", 74.0, 0.05, 1.0],
+  ["rv49", "Shinobu Asakura", "Lautloser Schatten", 69.3, 0.07, 1.1],
+  ["rv23", "Akira Hondō", "Der Frühaufsteher", 64.2, 0.06, 1.0],
+  ["rv24", "Masaru Kitagawa", "Bergbrecher", 63.1, 0.04, 1.1],
+  ["rv25", "Ryō Sakurai", "Kirschblütenklinge", 61.0, 0.08, 1.2],
+  ["rv26", "Jun Hayashi", "Der Wanderer", 60.1, 0.05, 0.9],
+  ["rv27", "Kaito Minami", "Südwind", 59.3, 0.07, 1.3],
+  ["rv28", "Shinji Okabe", "Eisenfaust", 57.5, 0.03, 1.0],
+  ["rv29", "Takumi Aoyama", "Blauer Berg", 55.4, 0.11, 1.2],
+  ["rv30", "Yuki Hanazawa", "Schneefeder", 53.8, 0.06, 1.1],
+  ["rv31", "Satoshi Kudō", "Der Rechner", 52.0, 0.04, 0.9],
+  ["rv32", "Isamu Nakano", "Mutiges Herz", 50.6, 0.09, 1.3],
+  ["rv33", "Tetsuya Mori", "Waldwächter", 49.0, 0.05, 1.0],
+  ["rv34", "Hikaru Ueda", "Lichtläufer", 48.3, 0.12, 1.4],
+  ["rv35", "Makoto Ikeda", "Der Ehrliche", 46.9, 0.03, 0.8],
+  ["rv36", "Ryōta Kaneko", "Goldjunge", 46.2, 0.07, 1.2],
+  ["rv37", "Genki Ōta", "Energiebündel", 44.8, 0.10, 1.5],
+  ["rv38", "Noboru Fukuda", "Aufsteiger", 44.0, 0.13, 1.0],
+  ["rv39", "Yoshirō Ishii", "Steinherz", 42.0, 0.01, 0.9],
+  ["rv40", "Keita Murata", "Dorfheld", 41.1, 0.04, 1.1],
+  ["rv41", "Tomoya Sasaki", "Der Pünktliche", 38.6, 0.02, 0.8],
+  ["rv42", "Akio Hirano", "Feierabendkrieger", 37.4, 0.00, 1.0],
+  ["rv43", "Yūsuke Maeda", "Der Vertröster", 36.2, -0.02, 0.9],
+  ["rv44", "Kenta Nishida", "Wochenendheld", 35.0, 0.03, 1.4],
+  ["rv45", "Hideo Kawai", "Der Gemütliche", 31.8, -0.01, 0.7],
+  ["rv46", "Shōta Iwasaki", "Bildschirmmönch", 27.5, -0.03, 0.8],
+  ["rv47", "Minoru Takeda", "Der Abgehängte", 21.5, -0.02, 0.6]
 ];
+/* Gezeichnete Avatare (ab 1.93): aus der ID erzeugt – Hautton, Frisur (6 Formen), Haar- und Augenfarbe, Extras (Stirnband, Narbe, Brille, Bart).
+   Eigene Bilder (Umbenennen) haben Vorrang. */
+const AV_SKIN = ["#F1C7A5", "#E2AE87", "#C98E66", "#9C6B4A"], AV_HAIR = ["#1B1B22", "#3B2A20", "#7A4A2A", "#E8C66A", "#C8CDD8", "#B23A3A", "#2F5DA8", "#2E7D5B", "#F4F1EA", "#6B3FA0"], AV_EYE = ["#2B2B2B", "#3A6FD8", "#2E9E6B", "#B8862B", "#C0392B", "#7B4FC9"];
+function rivalSvg(id, ring) {
+  const h = k => hashStr(id + ":" + k), pick = (a, k) => a[Math.floor(h(k) * a.length) % a.length];
+  const skin = pick(AV_SKIN, "s"), hair = pick(AV_HAIR, "h"), eye = pick(AV_EYE, "e"), style = Math.floor(h("st") * 6) % 6, extra = Math.floor(h("x") * 7) % 7;
+  const HAIR = [
+    `<path d="M14 30 L18 12 L24 22 L28 8 L33 21 L38 9 L42 22 L48 13 L50 30 Q32 18 14 30Z" fill="${hair}"/>`,
+    `<path d="M14 31 Q14 12 32 11 Q50 12 50 31 Q46 20 32 19 Q19 20 14 31Z" fill="${hair}"/>`,
+    `<path d="M12 46 Q10 14 32 11 Q54 14 52 46 L46 46 Q48 24 32 21 Q17 24 18 46Z" fill="${hair}"/>`,
+    `<path d="M27 6 L37 6 L38 24 L26 24Z" fill="${hair}"/><path d="M15 31 Q16 22 26 20 L26 24 Q19 26 15 31Z M49 31 Q48 22 38 20 L38 24 Q45 26 49 31Z" fill="${hair}" opacity=".6"/>`,
+    `<path d="M14 30 Q15 11 34 11 Q52 13 50 30 Q40 15 22 26 Q18 27 14 30Z" fill="${hair}"/><path d="M33 12 Q46 6 54 14 Q46 12 40 17Z" fill="${hair}"/>`,
+    `<path d="M15 30 Q15 13 32 12 Q49 13 49 30 L45 26 L41 31 L37 25 L32 31 L27 25 L23 31 L19 26Z" fill="${hair}"/>`
+  ];
+  const EX = [
+    "", "", "",
+    `<rect x="14" y="22" width="36" height="5" rx="2" fill="${pick(["#C0392B", "#2F5DA8", "#F4F1EA"], "b")}"/>`,
+    `<path d="M40 30 L45 39" stroke="#8B3A3A" stroke-width="1.6" stroke-linecap="round"/>`,
+    `<g fill="none" stroke="#1B1B22" stroke-width="1.4"><circle cx="25.5" cy="33" r="4.2"/><circle cx="38.5" cy="33" r="4.2"/><path d="M29.7 33h4.6"/></g>`,
+    `<path d="M22 44 Q32 49 42 44" stroke="${hair}" stroke-width="3" fill="none" stroke-linecap="round"/>`
+  ];
+  return `<svg viewBox="0 0 64 64" aria-hidden="true" style="width:100%;height:100%;display:block"><rect width="64" height="64" fill="${ring}" opacity=".18"/>
+    <path d="M16 64 Q18 50 32 50 Q46 50 48 64Z" fill="${pick(["#2A323D", "#3B4757", "#5A3B2A", "#2E4A3A", "#3D2E57"], "c")}"/>
+    <ellipse cx="32" cy="33" rx="15" ry="17" fill="${skin}"/>
+    <path d="M23 30.5 L28 29.6 M36 29.6 L41 30.5" stroke="#2B2B2B" stroke-width="1.6" stroke-linecap="round"/>
+    <ellipse cx="25.5" cy="33.5" rx="2.4" ry="2.8" fill="${eye}"/><ellipse cx="38.5" cy="33.5" rx="2.4" ry="2.8" fill="${eye}"/>
+    <circle cx="26.3" cy="32.6" r=".8" fill="#fff"/><circle cx="39.3" cy="32.6" r=".8" fill="#fff"/>
+    <path d="M28 42 Q32 ${h("m") > 0.5 ? 44.5 : 41.5} 36 42" stroke="#7A3B2E" stroke-width="1.4" fill="none" stroke-linecap="round"/>
+    ${HAIR[style]}${EX[extra]}</svg>`;
+}
+
 /* Geschätzter Anteil der Männer unter einem Level (Level 30 = Median nach Aufbau der Referenzen) */
 const MEN_PCT = [[0, 0], [15, 10], [25, 33], [30, 50], [35, 62], [40, 72], [50, 86], [60, 94], [70, 98], [80, 99.5], [90, 99.9], [100, 99.99]];
 function menPct(L) { for (let i = 1; i < MEN_PCT.length; i++) { const [a, pa] = MEN_PCT[i - 1], [b, pb] = MEN_PCT[i]; if (L <= b) return pa + (pb - pa) * (L - a) / (b - a); } return 99.99; }
@@ -60,8 +121,13 @@ function rankTick() {
   if (!S || !S.createdAt) return null;
   const L = model().level, now = Date.now(); S.rivals = S.rivals || { passed: {} };
   const fresh = !S.rivals.init, got = [];
-  for (const r of RIVALS) { if (S.rivals.passed[r[0]]) continue; if (L > rivalLevel(r, now)) { S.rivals.passed[r[0]] = now; if (!fresh) got.push(r); } }
+  /* Neu hinzugekommene Rivalen (z. B. Erweiterung 1.93) werden wie beim ersten Öffnen still eingeordnet */
+  if (!S.rivals.known) S.rivals.known = fresh ? [] : RIVALS.filter(r => +r[0].slice(2) <= 22).map(r => r[0]);
+  let changed = false;
+  for (const r of RIVALS) { const isNew = !S.rivals.known.includes(r[0]); if (isNew) { S.rivals.known.push(r[0]); changed = true; }
+    if (S.rivals.passed[r[0]]) continue; if (L > rivalLevel(r, now)) { S.rivals.passed[r[0]] = isNew && !fresh ? (S.rivals.init || now) : now; changed = true; if (!fresh && !isNew) got.push(r); } }
   if (fresh) { S.rivals.init = now; saveState(); return null; }
+  if (changed && !got.length) saveState();
   if (!got.length) return null;
   const top = got.sort((a, b) => b[3] - a[3])[0], tL = rivalLevel(top, now), tier = tL >= 80 ? 3 : tL >= 55 ? 2 : 1;
   if (goldCfg().on) addChest(S, tier, `Rivale überholt: ${rivalName(top)}`);
@@ -89,7 +155,7 @@ function viewRank() {
     if (!medianShown && x.L < 32.5) { medianShown = true; h += `<div class="rmedian"><span>Ø Mann (Median) ≈ Level 30–35</span></div>`; }
     const tr = tierOf(x.L), d7 = x.me ? (L7 == null ? null : L - L7) : x.L - rivalLevel(x.r, now - 7 * DAY);
     const img = x.me ? null : rivalImg(x.r), tag = x.me ? "div" : "button";
-    h += `<${tag} class="rrow${x.me ? " me" : ""}"${x.me ? "" : ` data-act="rivaledit" data-id="${x.id}" aria-label="${esc(x.name)} bearbeiten"`} style="--tc:${tr[1]}"><span class="rpos num">${x.pos}</span><span class="ravatar" aria-hidden="true">${x.me ? avatarHtml() : img ? `<img src="${img}" alt="">` : esc(initials(x.name))}</span>
+    h += `<${tag} class="rrow${x.me ? " me" : ""}"${x.me ? "" : ` data-act="rivaledit" data-id="${x.id}" aria-label="${esc(x.name)} bearbeiten"`} style="--tc:${tr[1]}"><span class="rpos num">${x.pos}</span><span class="ravatar" aria-hidden="true">${x.me ? avatarHtml() : img ? `<img src="${img}" alt="">` : rivalSvg(x.id, tr[1])}</span>
       <span class="rmain"><b>${esc(x.name)}${x.me ? " (Du)" : ""}</b><span class="small muted">${esc(x.nick)} · <span style="color:${tr[1]}">${tr[0]}</span></span></span>
       <span class="rlv"><b class="num">${fmt1(x.L)}</b>${d7 == null || Math.abs(d7) < 0.05 ? `<span class="small muted num">±0</span>` : `<span class="small num" style="color:${d7 > 0 ? "var(--ok)" : "var(--warn)"}">${d7 > 0 ? "▲" : "▼"}${fmt1(Math.abs(d7))}</span>`}</span></${tag}>`;
   }
@@ -104,7 +170,7 @@ function openRivalEdit(id) {
   const ed = rivalEditLoad()[id] || {}, img = ed.img;
   openSheet(`${sheetHead(rivalName(r), "Rivale bearbeiten")}
     <form data-form="rival" style="display:grid;gap:14px">
-      <div style="display:flex;align-items:center;gap:14px"><span class="ravatar" style="width:72px;height:72px;font-size:22px;--tc:${tierOf(rivalLevel(r))[1]}">${img ? `<img src="${img}" alt="">` : esc(initials(rivalName(r)))}</span>
+      <div style="display:flex;align-items:center;gap:14px"><span class="ravatar" style="width:72px;height:72px;font-size:22px;--tc:${tierOf(rivalLevel(r))[1]}">${img ? `<img src="${img}" alt="">` : rivalSvg(id, tierOf(rivalLevel(r))[1])}</span>
         <div style="display:grid;gap:8px"><label class="btn" style="width:auto;padding:9px 14px">Bild wählen<input type="file" accept="image/*" id="rv-file" style="display:none"></label>${img ? `<button type="button" class="link small" data-act="rivalimgdel" data-id="${id}">Bild entfernen</button>` : ""}</div></div>
       <div class="field"><label for="rv-name">Name</label><input class="input" id="rv-name" value="${esc(rivalName(r))}"></div>
       <div class="field"><label for="rv-nick">Beiname</label><input class="input" id="rv-nick" value="${esc(rivalNick(r))}"></div>
