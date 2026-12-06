@@ -241,7 +241,7 @@ function viewRank() {
   const mates = list.filter(x => leagueIdx(x.L) === li), myPos = mates.findIndex(x => x.me) + 1, above = mates[myPos - 2] || list[me.pos - 2], below = mates[myPos] || list[me.pos];
   const up = li < LEAGUES.length - 1 ? lg[3] - L : null;
   h += `<div class="sheetcard" style="gap:12px;border-color:color-mix(in srgb,${lg[4]} 50%,var(--line))">
-    <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:10px"><div><div class="eyebrow" style="color:${lg[4]}">${esc(lg[1])}</div><div class="bignum num" style="font-size:44px;white-space:nowrap">#${myPos}<small style="font-size:18px"> von ${mates.length}</small></div></div>
+    <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:10px"><div><div class="eyebrow" style="color:${lg[4]}">${esc(lg[1])} · nach Level</div><div class="bignum num" style="font-size:44px;white-space:nowrap">#${myPos}<small style="font-size:18px"> von ${mates.length}</small></div></div>
       <div style="text-align:right"><div class="num" style="font-size:18px;font-weight:800">#${me.pos} von ${list.length}</div><div class="small muted">gesamt · Top ${fmt1(100 - menPct(L))} % der Männer</div></div></div>
     ${up != null ? `<div class="rivalnext"><span class="small muted">Aufstieg in die ${esc(LEAGUES[li + 1][1])} ab Level ${lg[3]}</span><b class="num">noch ${fmt1(up)} Level ≈ ${fmt(Math.ceil(up * XP_PER_LEVEL))} XP</b>${bar(clamp((L - lg[2]) / (lg[3] - lg[2]), 0, 1), "thin xp")}</div>` : `<div class="rivalnext"><b>Du bist bei den Legenden.</b><span class="small muted">Level 100 bleibt das Ziel.</span></div>`}
     ${above && !above.me ? `<div class="small muted">Nächster Gegner: <b style="color:var(--ink)">${esc(above.name)}</b>, noch ${fmt1(above.L - L)} Level${below && !below.me ? ` · hinter dir: <b style="color:var(--ink)">${esc(below.name)}</b> (${fmt1(L - below.L)})` : ""}</div>` : ""}
@@ -257,10 +257,10 @@ function viewRank() {
 function viewWeek(now) {
   const wk = S.rivals.wk, b = weekBoard(wk, now), me = b.find(x => x.me), n = b.length, end = wk.ws + 7 * DAY, left = end - now;
   const dd = Math.floor(left / DAY), hh = Math.floor((left % DAY) / 3600e3), above = b[me.pos - 2];
-  let h = `<div class="sheetcard" style="gap:12px"><div style="display:flex;justify-content:space-between;align-items:flex-end;gap:10px"><div><div class="eyebrow">Wochenrennen · ${esc(LEAGUES[wk.li][1])}</div><div class="bignum num" style="font-size:44px;white-space:nowrap">#${me.pos}<small style="font-size:18px"> von ${n}</small></div></div>
+  let h = `<div class="sheetcard" style="gap:12px"><div style="display:flex;justify-content:space-between;align-items:flex-end;gap:10px"><div><div class="eyebrow">Wochenrennen · nach XP dieser Woche</div><div class="bignum num" style="font-size:44px;white-space:nowrap">#${me.pos}<small style="font-size:18px"> von ${n}</small></div></div>
     <div style="text-align:right"><div class="num" style="font-size:18px;font-weight:800">${fmt(me.xp)} XP</div><div class="small muted">endet in ${dd ? `${dd} T ` : ""}${hh} h</div></div></div>
     ${above ? `<div class="rivalnext"><span class="small muted">Nächster Platz</span><b>${esc(above.name)}</b><span class="small">noch <b class="num">${fmt(above.xp - me.xp + 1)}</b> XP</span></div>` : `<div class="rivalnext"><b>Du führst diese Woche!</b><span class="small muted">Halte den Vorsprung bis Sonntag.</span></div>`}
-    <div class="small muted">Preise am Sonntagabend: Platz 1 epische Truhe, Platz 2–3 seltene, obere Hälfte gewöhnliche. Gezählt werden die XP dieser Woche. Montag beginnt ein neues Rennen mit den Rivalen deiner Liga.</div></div>`;
+    <div class="small muted">Nicht zu verwechseln mit deinem Liga-Platz (nach Level, Reiter „Liga“). Preise am Sonntagabend: Platz 1 epische Truhe, Platz 2–3 seltene, obere Hälfte gewöhnliche. Gezählt werden die XP dieser Woche. Montag beginnt ein neues Rennen mit den Rivalen deiner Liga.</div></div>`;
   h += `<section><div class="sechead"><h3>Diese Woche</h3><span class="small muted">Mo–So</span></div><div class="rlist">`;
   b.forEach(x => {
     if (x.pos === 4) h += `<div class="rzone up"><span>Plätze 1–3: seltene und epische Truhe</span></div>`;
@@ -337,7 +337,7 @@ function leagueNow() {
 function leagueLineHtml() {
   if (!S || !S.createdAt || !S.rulesV) return "";
   const k = leagueNow();
-  return `<button class="lgline" data-act="rankopen" data-id="liga" style="--lc:${k.lg[4]}" aria-label="${esc(k.lg[1])}, Platz ${k.pos} von ${k.mates.length}, Rangliste öffnen">${leagueEmblem(k.lg, 40)}<span class="lgline-txt"><span class="lgline-name">${esc(k.lg[1])}</span><span class="lgline-pos num">#${k.pos}<small> von ${k.mates.length}</small></span></span></button>`;
+  return `<button class="lgline" data-act="rankopen" data-id="liga" style="--lc:${k.lg[4]}" aria-label="${esc(k.lg[1])}, Platz ${k.pos} von ${k.mates.length}, Rangliste öffnen">${leagueEmblem(k.lg, 40)}<span class="lgline-txt"><span class="lgline-name">${esc(k.lg[1])}<span class="lgline-sub"> · nach Level</span></span><span class="lgline-pos num">#${k.pos}<small> von ${k.mates.length}</small></span></span></button>`;
 }
 function leagueHeroHtml() {
   if (!S || !S.createdAt || !S.rulesV) return "";

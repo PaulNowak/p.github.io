@@ -268,7 +268,7 @@ input[type=datetime-local].input,input[type=time].input,input[type=date].input{-
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .subnav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:14px 0 0}.subnav button{display:grid;justify-items:center;gap:2px;padding:12px 6px;border-radius:var(--r-m);border:1px solid var(--line);background:var(--raised);color:inherit;text-align:center;min-height:44px;min-width:0}.subnav .ti{width:22px;height:22px;color:var(--gold)}.subnav b{font-size:14px}
 .lgline{display:flex;align-items:center;gap:10px;margin-top:8px;background:none;border:0;padding:0;color:inherit;text-align:left}.lgline .lgemblem{filter:drop-shadow(0 0 8px color-mix(in srgb,var(--lc) 55%,transparent))}
-.lgline-txt{display:grid;line-height:1.05}.lgline-name{font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--lc)}.lgline-pos{font-family:var(--f-display);font-size:30px;font-weight:800;white-space:nowrap}.lgline-pos small{font-size:15px;color:var(--muted);font-weight:700}
+.lgline-txt{display:grid;line-height:1.05}.lgline-sub{font-weight:600;letter-spacing:.04em;text-transform:none;color:var(--muted)}.lgline-name{font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--lc)}.lgline-pos{font-family:var(--f-display);font-size:30px;font-weight:800;white-space:nowrap}.lgline-pos small{font-size:15px;color:var(--muted);font-weight:700}
 .lghero2{display:grid;gap:12px;margin-top:14px}.lghero2 .lgweek-main{display:block;flex:1 1 0;min-width:0}.lghero2 .lgweek-main>*{display:block;white-space:normal}.lghero2 .lgweek-prize{max-width:38%;overflow-wrap:anywhere}
 @media (max-width:380px){.lgline-pos{font-size:25px}.lgline-pos small{font-size:13px}.lgline .lgemblem{width:34px;height:38px}}
 .lghero{display:grid;gap:10px;padding:12px;border-radius:var(--r-m);background:linear-gradient(150deg,color-mix(in srgb,var(--lc) 18%,var(--surface)),var(--surface) 65%);border:1px solid color-mix(in srgb,var(--lc) 45%,var(--line))}
@@ -415,7 +415,7 @@ input[type=datetime-local].input,input[type=time].input,input[type=date].input{-
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "1.99";
+const APP_VERSION = "2.00";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -3552,7 +3552,7 @@ function viewRank() {
   const mates = list.filter(x => leagueIdx(x.L) === li), myPos = mates.findIndex(x => x.me) + 1, above = mates[myPos - 2] || list[me.pos - 2], below = mates[myPos] || list[me.pos];
   const up = li < LEAGUES.length - 1 ? lg[3] - L : null;
   h += `<div class="sheetcard" style="gap:12px;border-color:color-mix(in srgb,${lg[4]} 50%,var(--line))">
-    <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:10px"><div><div class="eyebrow" style="color:${lg[4]}">${esc(lg[1])}</div><div class="bignum num" style="font-size:44px;white-space:nowrap">#${myPos}<small style="font-size:18px"> von ${mates.length}</small></div></div>
+    <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:10px"><div><div class="eyebrow" style="color:${lg[4]}">${esc(lg[1])} · nach Level</div><div class="bignum num" style="font-size:44px;white-space:nowrap">#${myPos}<small style="font-size:18px"> von ${mates.length}</small></div></div>
       <div style="text-align:right"><div class="num" style="font-size:18px;font-weight:800">#${me.pos} von ${list.length}</div><div class="small muted">gesamt · Top ${fmt1(100 - menPct(L))} % der Männer</div></div></div>
     ${up != null ? `<div class="rivalnext"><span class="small muted">Aufstieg in die ${esc(LEAGUES[li + 1][1])} ab Level ${lg[3]}</span><b class="num">noch ${fmt1(up)} Level ≈ ${fmt(Math.ceil(up * XP_PER_LEVEL))} XP</b>${bar(clamp((L - lg[2]) / (lg[3] - lg[2]), 0, 1), "thin xp")}</div>` : `<div class="rivalnext"><b>Du bist bei den Legenden.</b><span class="small muted">Level 100 bleibt das Ziel.</span></div>`}
     ${above && !above.me ? `<div class="small muted">Nächster Gegner: <b style="color:var(--ink)">${esc(above.name)}</b>, noch ${fmt1(above.L - L)} Level${below && !below.me ? ` · hinter dir: <b style="color:var(--ink)">${esc(below.name)}</b> (${fmt1(L - below.L)})` : ""}</div>` : ""}
@@ -3568,10 +3568,10 @@ function viewRank() {
 function viewWeek(now) {
   const wk = S.rivals.wk, b = weekBoard(wk, now), me = b.find(x => x.me), n = b.length, end = wk.ws + 7 * DAY, left = end - now;
   const dd = Math.floor(left / DAY), hh = Math.floor((left % DAY) / 3600e3), above = b[me.pos - 2];
-  let h = `<div class="sheetcard" style="gap:12px"><div style="display:flex;justify-content:space-between;align-items:flex-end;gap:10px"><div><div class="eyebrow">Wochenrennen · ${esc(LEAGUES[wk.li][1])}</div><div class="bignum num" style="font-size:44px;white-space:nowrap">#${me.pos}<small style="font-size:18px"> von ${n}</small></div></div>
+  let h = `<div class="sheetcard" style="gap:12px"><div style="display:flex;justify-content:space-between;align-items:flex-end;gap:10px"><div><div class="eyebrow">Wochenrennen · nach XP dieser Woche</div><div class="bignum num" style="font-size:44px;white-space:nowrap">#${me.pos}<small style="font-size:18px"> von ${n}</small></div></div>
     <div style="text-align:right"><div class="num" style="font-size:18px;font-weight:800">${fmt(me.xp)} XP</div><div class="small muted">endet in ${dd ? `${dd} T ` : ""}${hh} h</div></div></div>
     ${above ? `<div class="rivalnext"><span class="small muted">Nächster Platz</span><b>${esc(above.name)}</b><span class="small">noch <b class="num">${fmt(above.xp - me.xp + 1)}</b> XP</span></div>` : `<div class="rivalnext"><b>Du führst diese Woche!</b><span class="small muted">Halte den Vorsprung bis Sonntag.</span></div>`}
-    <div class="small muted">Preise am Sonntagabend: Platz 1 epische Truhe, Platz 2–3 seltene, obere Hälfte gewöhnliche. Gezählt werden die XP dieser Woche. Montag beginnt ein neues Rennen mit den Rivalen deiner Liga.</div></div>`;
+    <div class="small muted">Nicht zu verwechseln mit deinem Liga-Platz (nach Level, Reiter „Liga“). Preise am Sonntagabend: Platz 1 epische Truhe, Platz 2–3 seltene, obere Hälfte gewöhnliche. Gezählt werden die XP dieser Woche. Montag beginnt ein neues Rennen mit den Rivalen deiner Liga.</div></div>`;
   h += `<section><div class="sechead"><h3>Diese Woche</h3><span class="small muted">Mo–So</span></div><div class="rlist">`;
   b.forEach(x => {
     if (x.pos === 4) h += `<div class="rzone up"><span>Plätze 1–3: seltene und epische Truhe</span></div>`;
@@ -3648,7 +3648,7 @@ function leagueNow() {
 function leagueLineHtml() {
   if (!S || !S.createdAt || !S.rulesV) return "";
   const k = leagueNow();
-  return `<button class="lgline" data-act="rankopen" data-id="liga" style="--lc:${k.lg[4]}" aria-label="${esc(k.lg[1])}, Platz ${k.pos} von ${k.mates.length}, Rangliste öffnen">${leagueEmblem(k.lg, 40)}<span class="lgline-txt"><span class="lgline-name">${esc(k.lg[1])}</span><span class="lgline-pos num">#${k.pos}<small> von ${k.mates.length}</small></span></span></button>`;
+  return `<button class="lgline" data-act="rankopen" data-id="liga" style="--lc:${k.lg[4]}" aria-label="${esc(k.lg[1])}, Platz ${k.pos} von ${k.mates.length}, Rangliste öffnen">${leagueEmblem(k.lg, 40)}<span class="lgline-txt"><span class="lgline-name">${esc(k.lg[1])}<span class="lgline-sub"> · nach Level</span></span><span class="lgline-pos num">#${k.pos}<small> von ${k.mates.length}</small></span></span></button>`;
 }
 function leagueHeroHtml() {
   if (!S || !S.createdAt || !S.rulesV) return "";
