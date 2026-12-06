@@ -416,7 +416,7 @@ input[type=datetime-local].input,input[type=time].input,input[type=date].input{-
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "2.11";
+const APP_VERSION = "2.12";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -3449,7 +3449,7 @@ function hashStr(s) { let h = 2166136261; for (const ch of s) { h ^= ch.charCode
 function rivalLevel(r, t = Date.now()) {
   if (r[6] === "arch") return archLevel(r[0], t);   // Erzrivalen (2.02)
   const [id, , , base, trend, amp] = r, wk = (t - RIVAL_T0) / (7 * DAY), ph = hashStr(id) * 2 * Math.PI;
-  return clamp(base + trend * wk + amp * (0.6 * Math.sin(wk * 0.9 + ph) + 0.4 * Math.sin(wk * 2.3 + ph * 1.7)), 1, 99.6);
+  return clamp(Math.min(r[7] || 99.6, base + trend * wk) + amp * (0.6 * Math.sin(wk * 0.9 + ph) + 0.4 * Math.sin(wk * 2.3 + ph * 1.7)), 1, 99.6);
 }
 /* Eigene Namen, Beinamen und Bilder der Rivalen (ab 1.92, Pauls Wunsch): nur auf dem Gerät und im Backup,
    nie im öffentlichen Code. Eigener Speicher-Schlüssel, damit die Bilder nicht bei jedem Speichern mitgeschrieben werden. */
@@ -3494,7 +3494,7 @@ const initials = n => n.split(/\s+/).map(w => w[0]).join("").slice(0, 2);
   for (const r of RIVALS) { r[4] = (hashStr(r[0] + ":t2") - 0.5) * (r[3] >= 65 ? 0.06 : 0.16); sum[band(r)] = (sum[band(r)] || 0) + r[4]; cnt[band(r)] = (cnt[band(r)] || 0) + 1; }
   for (const r of RIVALS) r[4] -= sum[band(r)] / cnt[band(r)];
   /* 2.11 (Pauls Wunsch): Die Top 3 starten 2 Level tiefer und wachsen in etwa einem Jahr wieder hinein (+2 Level / 52 Wochen) */
-  for (const r of RIVALS) if (["rv52", "rv01", "rv53"].includes(r[0])) r[4] = 2 / 52;
+  for (const r of RIVALS) if (["rv52", "rv01", "rv53"].includes(r[0])) { r[4] = 2 / 52; r[7] = r[3] + 2; }   // 2.12: Deckel = alter Wert, nicht darüber hinaus
 })();
 
 /* ---------- Erzrivalen (ab 2.02, Pauls Wunsch) ----------
