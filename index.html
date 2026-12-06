@@ -416,7 +416,7 @@ input[type=datetime-local].input,input[type=time].input,input[type=date].input{-
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "2.04";
+const APP_VERSION = "2.05";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -3461,8 +3461,9 @@ const initials = n => n.split(/\s+/).map(w => w[0]).join("").slice(0, 2);
   ["rv86", "Junpei Kase", "Der Lernende", 54.6], ["rv87", "Masato Sekine", "Feste Burg", 51.4],
   ["rv88", "Kōji Uchida", "Der Aufschieber", 47.2], ["rv89", "Takeshi Noda", "Gutes Herz", 43.4], ["rv90", "Shūhei Ōishi", "Spätzünder", 39.8],
   ["rv91", "Nobu Ōkubo", "Der Müde", 34.0], ["rv92", "Teruo Hamada", "Snack-König", 32.4], ["rv93", "Masaki Inoue", "Ausreden-Meister", 30.6], ["rv94", "Ichirō Kuroda", "Couchpilot", 28.8],
-  ["rv95", "Hisashi Taguchi", "Der Vergessliche", 26.0], ["rv96", "Kazuo Ōno", "Graue Maus", 23.2], ["rv97", "Futoshi Ōsawa", "Der Gemächliche", 19.8], ["rv98", "Tatsuo Iida", "Nachteule", 15.5],
-  ["rv99", "Kanji Moriya", "Der Schlafwandler", 12.0]
+  ["rv95", "Hisashi Taguchi", "Der Vergessliche", 26.0], ["rv96", "Kazuo Ōno", "Graue Maus", 23.2], ["rv98", "Tatsuo Iida", "Nachteule", 15.5]
+  /* 2.05: rv97 „Der Gemächliche“ (doppelt zu „Der Gemütliche“) und rv99 „Der Schlafwandler“ (doppelt zu „Der Schläfer“) entfernt,
+     damit es mit den beiden Erzrivalen wieder 100 sind */
 ].forEach(([id, n, k, b]) => { const h = hashStr(id + ":t"); RIVALS.push([id, n, k, b, b >= 65 ? (h - 0.35) * 0.06 : (h - 0.4) * 0.15, 0.5 + hashStr(id + ":a") * 0.9]); });
 
 /* ---------- Trends ausgleichen (ab 1.96, Pauls Wunsch) ----------
