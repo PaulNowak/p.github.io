@@ -416,7 +416,7 @@ input[type=datetime-local].input,input[type=time].input,input[type=date].input{-
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "2.03";
+const APP_VERSION = "2.04";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -3032,12 +3032,13 @@ const signed = v => (v > 0.005 ? "+" : v < -0.005 ? "−" : "±") + fmt1(Math.ab
 function lineChart(pts, opt) {
   const W = 340, H = opt.h || 150, P = { l: 30, r: 10, t: 12, b: 22 };
   if (!pts.length) return "";
-  let lo = Math.min(...pts.map(p => p.v)), hi = Math.max(...pts.map(p => p.v));
+  const ext = opt.ext || [], ev = ext.flatMap(e => e.vals.filter(v => v != null));   // weitere Linien (Erzrivalen, 2.04)
+  let lo = Math.min(...pts.map(p => p.v), ...ev), hi = Math.max(...pts.map(p => p.v), ...ev);
   for (const g of opt.guides || []) if (g.v <= hi + 6 && g.v >= lo - 6) { lo = Math.min(lo, g.v); hi = Math.max(hi, g.v); }
   const span = Math.max(opt.minSpan || 4, hi - lo); lo = Math.max(0, (lo + hi) / 2 - span / 2 - span * 0.08); hi = Math.min(100, lo + span * 1.16);
   const x = i => P.l + (pts.length < 2 ? (W - P.l - P.r) / 2 : i * (W - P.l - P.r) / (pts.length - 1)), y = v => P.t + (1 - (v - lo) / (hi - lo || 1)) * (H - P.t - P.b);
   const ticks = []; const step = span > 30 ? 10 : span > 12 ? 5 : span > 5 ? 2 : 1; for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) ticks.push(v);
-  let s = `<svg class="hchart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(opt.label)}" data-pts='${esc(JSON.stringify(pts.map(p => [p.t, Math.round(p.v * 10) / 10, p.rec ? 1 : 0])))}' data-x0="${P.l}" data-x1="${W - P.r}" data-unit="${esc(opt.unit || "Level")}">`;
+  let s = `<svg class="hchart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(opt.label)}" data-pts='${esc(JSON.stringify(pts.map(p => [p.t, Math.round(p.v * 10) / 10, p.rec ? 1 : 0])))}' data-x0="${P.l}" data-x1="${W - P.r}" data-unit="${esc(opt.unit || "Level")}"${ext.length ? ` data-ext='${esc(JSON.stringify(ext.map(e => [e.name, e.vals.map(v => v == null ? null : Math.round(v * 10) / 10)])))}'` : ""}>`;
   for (const v of ticks) s += `<line x1="${P.l}" x2="${W - P.r}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" class="hgrid"/><text x="${P.l - 6}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end" class="haxis">${v}</text>`;
   for (const g of opt.guides || []) if (g.v >= lo && g.v <= hi) s += `<line x1="${P.l}" x2="${W - P.r}" y1="${y(g.v).toFixed(1)}" y2="${y(g.v).toFixed(1)}" class="hguide"/><text x="${W - P.r}" y="${(y(g.v) - 4).toFixed(1)}" text-anchor="end" class="hguidet">${esc(g.label)}</text>`;
   const recEnd = pts.reduce((k, p, i) => p.rec ? i : k, -1);
@@ -3046,6 +3047,8 @@ function lineChart(pts, opt) {
   if (opt.area && pts.length > 1) s += `<path d="${path(0, pts.length - 1)}L${x(pts.length - 1).toFixed(1)},${H - P.b}L${x(0).toFixed(1)},${H - P.b}Z" fill="${col}" opacity=".12"/>`;
   if (recEnd >= 0) s += `<path d="${path(0, Math.min(recEnd + 1, pts.length - 1))}" fill="none" stroke="${col}" stroke-width="2" stroke-dasharray="4 4" stroke-linecap="round"/>`;
   if (recEnd < pts.length - 1) s += `<path d="${path(Math.max(0, recEnd), pts.length - 1)}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+  for (const e of ext) { let d = "", pen = "M"; e.vals.forEach((v, i) => { if (v == null) { pen = "M"; return; } d += `${pen}${x(i).toFixed(1)},${y(v).toFixed(1)}`; pen = "L"; });
+    const li = e.vals.length - 1; if (d) s += `<path d="${d}" fill="none" stroke="${e.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>` + (e.vals[li] != null ? `<circle cx="${x(li).toFixed(1)}" cy="${y(e.vals[li]).toFixed(1)}" r="3.5" fill="${e.color}" stroke="var(--raised)" stroke-width="2"/>` : ""); }
   const L = pts[pts.length - 1]; s += `<circle cx="${x(pts.length - 1).toFixed(1)}" cy="${y(L.v).toFixed(1)}" r="4.5" fill="${col}" stroke="var(--raised)" stroke-width="2"/>`;
   const labs = pts.length > 1 ? [0, pts.length - 1] : [0]; for (const i of labs) s += `<text x="${x(i).toFixed(1)}" y="${H - 6}" text-anchor="${i === 0 && pts.length > 1 ? "start" : "end"}" class="haxis">${esc(i === pts.length - 1 ? "Heute" : fmtShort(pts[i].t))}</text>`;
   s += `<line class="hcross" x1="0" x2="0" y1="${P.t}" y2="${H - P.b}" style="display:none"/>`;
@@ -3103,6 +3106,7 @@ function viewHistory() {
     <div class="htip small muted num" aria-live="polite">Antippen zeigt den Stand eines Tages.</div>
     ${lineChart(list.map(p => ({ t: p.t, v: p.c, rec: p.rec })), { label: `Charakter-Level von ${fmt1(first.c)} auf ${fmt1(last.c)}`, area: true, color: "var(--gold)", guides: nr ? [{ v: nr[0], label: `${nr[1]} ${nr[0]}` }] : [], h: 170 })}
     <div class="small muted">${esc(rankFor(L)[1])} · Klasse ${esc(cls[1])}${nr ? ` · nächster Rang ${esc(nr[1])} ab ${nr[0]}` : ""}${rec ? `<br><span style="letter-spacing:2px">- -</span> gestrichelt: aus Einträgen rekonstruiert (vor dem ersten gespeicherten Tagesstand)` : ""}</div></div>`;
+  h += archHistHtml(list, L);
   /* Attribute */
   const roots = m.roots.filter(r => (m.info[r.id].share || 0) > 0);
   h += `<section><div class="sechead"><h3>Attribute</h3><span class="small muted">${R[0] === "all" ? "seit Beginn" : R[1]}</span></div><div class="hgrid2">`;
@@ -3132,11 +3136,28 @@ function histPoint(ev) {
   const r = svg.getBoundingClientRect(), vb = svg.viewBox.baseVal, x = (ev.clientX - r.left) / r.width * vb.width, x0 = +svg.dataset.x0, x1 = +svg.dataset.x1;
   const i = clamp(Math.round((x - x0) / ((x1 - x0) / Math.max(1, pts.length - 1))), 0, pts.length - 1), px = pts.length < 2 ? (x0 + x1) / 2 : x0 + i * (x1 - x0) / (pts.length - 1);
   const cr = svg.querySelector(".hcross"); if (cr) { cr.setAttribute("x1", px); cr.setAttribute("x2", px); cr.style.display = ""; }
-  const tip = svg.parentElement.querySelector(".htip"); if (tip) tip.innerHTML = `<b style="color:var(--ink)">${esc(fmtDay(pts[i][0]))}</b> · ${svg.dataset.unit} ${fmt1(pts[i][1])}${pts[i][2] ? " (rekonstruiert)" : ""}`;
+  const ext = JSON.parse(svg.dataset.ext || "[]").filter(e => e[1][i] != null).map(e => ` · ${esc(e[0])} ${fmt1(e[1][i])}`).join("");
+  const tip = svg.parentElement.querySelector(".htip"); if (tip) tip.innerHTML = `<b style="color:var(--ink)">${esc(fmtDay(pts[i][0]))}</b> · ${ext ? "Du" : svg.dataset.unit} ${fmt1(pts[i][1])}${pts[i][2] ? " (rekonstruiert)" : ""}${ext}`;
 }
 document.addEventListener("pointermove", ev => { if (ev.pointerType !== "mouse" && !ev.buttons) return; histPoint(ev); });
 document.addEventListener("pointerdown", histPoint);
 document.addEventListener("click", ev => { const b = ev.target.closest("[data-act='histrange']"); if (!b) return; UI.histRange = b.dataset.id; render(); });
+
+/* Du und deine Erzrivalen (2.04, Pauls Wunsch): Tagesstände aus S.rivals.arch.h (seit 2.02) neben deiner Kurve */
+function archHistHtml(list, L) {
+  const A = S.rivals && S.rivals.arch; if (!A || !A.h) return "";
+  const r1 = RIVALS.find(x => x[0] === "rvA1"), r2 = RIVALS.find(x => x[0] === "rvA2"), C1 = "#E8743B", C2 = "#8E7CFF";
+  const val = (p, i) => (A.h[dayKey(p.t)] || [])[i] ?? null, v1 = list.map(p => val(p, 0)), v2 = list.map(p => val(p, 1));
+  v1[v1.length - 1] = A.bk; v2[v2.length - 1] = A.jw;
+  const keys = Object.keys(A.h).sort(), n1 = rivalName(r1), n2 = rivalName(r2), since = keys.length ? new Date(keys[0] + "T12:00").getTime() : Date.now();
+  const first = v => v.find(x => x != null), d1 = A.bk - first(v1), d2 = A.jw - first(v2);
+  const leg = (c, n, v, d) => `<span style="display:inline-flex;align-items:center;gap:6px"><span style="width:12px;height:3px;border-radius:2px;background:${c}"></span><b>${esc(n)}</b> <span class="num">${fmt1(v)}</span> <span class="num" style="color:${d > 0.05 ? "var(--ok)" : d < -0.05 ? "var(--warn)" : "var(--muted)"}">${signed(d)}</span></span>`;
+  return `<section><div class="sechead"><h3>⚔ Erzrivalen</h3><span class="small muted">aufgezeichnet seit ${esc(fmtShort(since))}</span></div><div class="sheetcard" style="gap:10px">
+    <div class="small" style="display:flex;flex-wrap:wrap;gap:6px 16px">${leg("var(--gold)", "Du", L, L - list[0].c)}${leg(C1, n1, A.bk, d1)}${leg(C2, n2, A.jw, d2)}</div>
+    <div class="htip small muted num" aria-live="polite">Antippen zeigt die Stände eines Tages.</div>
+    ${lineChart(list.map(p => ({ t: p.t, v: p.c, rec: p.rec })), { label: "Dein Level und das deiner Erzrivalen", color: "var(--gold)", ext: [{ name: n1, color: C1, vals: v1 }, { name: n2, color: C2, vals: v2 }], h: 170, minSpan: 6 })}
+    <div class="small muted">Ihre Tagesstände werden seit Version 2.02 aufgezeichnet, davor gibt es keine Linie. Die Veränderung bezieht sich auf den gewählten Zeitraum.</div></div></section>`;
+}
 
 /* ========== Idle-Mechaniken (ab 1.83, Pauls Wunsch): Talentbaum für Gold, Artefakte, „Während du weg warst“ ==========
    Grundsatz: nichts davon ändert Level oder XP. Alles wirkt nur auf Gold, Truhen und Komfort. */
@@ -3461,7 +3482,7 @@ const initials = n => n.split(/\s+/).map(w => w[0]).join("").slice(0, 2);
      schnell wie deine beste Woche, bis er wieder 1,5 Level vor dir liegt.
    - Spiegel (rvA2): startet bei Level 10 und wächst stetig mit dem 1,05-Fachen deiner besten Woche (ab 2.03 gebremst, siehe archJwCap).
    Beste Woche = größter Level-Zuwachs innerhalb von 7 Tagen in den Tages-Schnappschüssen (S.hist), höchstens 5 Level;
-   der Höchstwert bleibt gemerkt. Zustand in S.rivals.arch = {t, P, M, bk, jw, chase, best, h: {Tag: [bk, jw]}, msg: {}, chest: {}}. */
+   der Höchstwert bleibt gemerkt. Zustand in S.rivals.arch = {t, P, M, bk, jw, chase, best, h: {Tag: [bk, jw]} (bis ~3 Jahre), msg: {}, chest: {}}. */
 const ARCH = { gap: 1.5, slow: 0.5, start: 10, mult: 1.05, cap: 5, goals: [[new Date(2027, 11, 31, 23, 59).getTime(), 90], [new Date(2029, 11, 31, 23, 59).getTime(), 99]] };
 /* Spiegel-Bremse (2.03, Pauls Wunsch): höchstens so schnell, dass er Ende 2027 Level 90 erreicht (danach Ende 2029 Level 99) –
    er wächst schnell, braucht aber eine ganze Weile, bis er mit den ganz Großen kämpfen kann. */
@@ -3486,7 +3507,7 @@ function archTick(P, now = Date.now()) {
   A.jw += Math.min(ARCH.mult * R, archJwCap(A.jw, now)) * dw;
   A.bk = clamp(A.bk, 1, 99.5); A.jw = clamp(A.jw, 1, 99.5); A.M = Math.max(A.M, P); A.P = P; A.t = now;
   A.h[dayKey(now)] = [Math.round(A.bk * 100) / 100, Math.round(A.jw * 100) / 100];
-  const ks = Object.keys(A.h).sort(); while (ks.length > 60) delete A.h[ks.shift()];
+  const ks = Object.keys(A.h).sort(); while (ks.length > 1100) delete A.h[ks.shift()];   // ab 2.04 ~3 Jahre (Verlauf in der Historie)
   return A;
 }
 function archLevel(id, t) {

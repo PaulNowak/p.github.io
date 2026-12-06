@@ -149,7 +149,7 @@ const initials = n => n.split(/\s+/).map(w => w[0]).join("").slice(0, 2);
      schnell wie deine beste Woche, bis er wieder 1,5 Level vor dir liegt.
    - Spiegel (rvA2): startet bei Level 10 und wächst stetig mit dem 1,05-Fachen deiner besten Woche (ab 2.03 gebremst, siehe archJwCap).
    Beste Woche = größter Level-Zuwachs innerhalb von 7 Tagen in den Tages-Schnappschüssen (S.hist), höchstens 5 Level;
-   der Höchstwert bleibt gemerkt. Zustand in S.rivals.arch = {t, P, M, bk, jw, chase, best, h: {Tag: [bk, jw]}, msg: {}, chest: {}}. */
+   der Höchstwert bleibt gemerkt. Zustand in S.rivals.arch = {t, P, M, bk, jw, chase, best, h: {Tag: [bk, jw]} (bis ~3 Jahre), msg: {}, chest: {}}. */
 const ARCH = { gap: 1.5, slow: 0.5, start: 10, mult: 1.05, cap: 5, goals: [[new Date(2027, 11, 31, 23, 59).getTime(), 90], [new Date(2029, 11, 31, 23, 59).getTime(), 99]] };
 /* Spiegel-Bremse (2.03, Pauls Wunsch): höchstens so schnell, dass er Ende 2027 Level 90 erreicht (danach Ende 2029 Level 99) –
    er wächst schnell, braucht aber eine ganze Weile, bis er mit den ganz Großen kämpfen kann. */
@@ -174,7 +174,7 @@ function archTick(P, now = Date.now()) {
   A.jw += Math.min(ARCH.mult * R, archJwCap(A.jw, now)) * dw;
   A.bk = clamp(A.bk, 1, 99.5); A.jw = clamp(A.jw, 1, 99.5); A.M = Math.max(A.M, P); A.P = P; A.t = now;
   A.h[dayKey(now)] = [Math.round(A.bk * 100) / 100, Math.round(A.jw * 100) / 100];
-  const ks = Object.keys(A.h).sort(); while (ks.length > 60) delete A.h[ks.shift()];
+  const ks = Object.keys(A.h).sort(); while (ks.length > 1100) delete A.h[ks.shift()];   // ab 2.04 ~3 Jahre (Verlauf in der Historie)
   return A;
 }
 function archLevel(id, t) {
