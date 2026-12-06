@@ -110,60 +110,162 @@ const rivalImg = r => (rivalEditLoad()[r[0]] || {}).img || null;
 const tierOf = L => L >= 90 ? ["Legende", "#E3AE4A"] : L >= 80 ? ["S-Rang", "#A98BFF"] : L >= 65 ? ["A-Rang", "#4DA8FF"] : L >= 50 ? ["B-Rang", "#5DBE8B"] : L >= 35 ? ["C-Rang", "#C8874A"] : ["D-Rang", "#95A1AF"];
 const initials = n => n.split(/\s+/).map(w => w[0]).join("").slice(0, 2);
 
+/* ---------- Erweiterung 1.95 auf 99 Rivalen + Du = 100 (Pauls Wunsch) ----------
+   Zusätzliche Figuren [ID, Name, Beiname, Grundlevel]; Trend und Schwankung werden aus der ID abgeleitet. */
+[
+  ["rv52", "Kazuma Hidaka", "Der Ewige", 98.4], ["rv53", "Seiji Amano", "Himmelsrichter", 96.0], ["rv54", "Tenma Kuze", "Flammenkaiser", 95.1], ["rv55", "Hyōga Saeki", "Eisgipfel", 94.2],
+  ["rv56", "Rintarō Oki", "Der Weise", 92.4], ["rv57", "Gen Tsurugi", "Klingenmeister", 91.7], ["rv58", "Daigo Kanzaki", "Erdbeben", 90.9], ["rv59", "Toshirō Ebina", "Der stille Riese", 90.3],
+  ["rv60", "Kenshin Ōtori", "Phönixflügel", 89.2], ["rv61", "Jūzō Akagi", "Roter Berg", 87.8], ["rv62", "Sōma Hirose", "Klarer Blick", 86.6], ["rv63", "Akihiko Sone", "Der Unbeugsame", 84.9],
+  ["rv64", "Raiku Tōyama", "Donnerhall", 84.0], ["rv65", "Mamoru Ise", "Der Beschützer", 83.1], ["rv66", "Kyōsuke Nanba", "Nordlicht", 81.9], ["rv67", "Tadashi Hōjō", "Eiserne Regel", 81.2],
+  ["rv68", "Shinsuke Kōda", "Wellenbrecher", 80.6], ["rv69", "Takao Unno", "Wolkenspringer", 80.2],
+  ["rv70", "Isao Kamata", "Der Stratege", 78.4], ["rv71", "Kōsei Arita", "Der Taktgeber", 77.6], ["rv72", "Michio Sano", "Felsenfaust", 76.0], ["rv73", "Haruki Chiba", "Der Ausdauernde", 75.2],
+  ["rv74", "Yasuhiro Kōno", "Grauer Wolf", 73.3], ["rv75", "Tōru Ebihara", "Morgenstern", 72.4], ["rv76", "Kenichi Tsuda", "Der Schmied", 71.0], ["rv77", "Ryūnosuke Hata", "Drachenatem", 70.1],
+  ["rv78", "Kōhei Sugawara", "Windbrecher", 68.6], ["rv79", "Eita Itami", "Schmerzlos", 67.7], ["rv80", "Shigeru Wada", "Bergführer", 66.8], ["rv81", "Kōki Mutō", "Stahlseele", 65.5],
+  ["rv82", "Daisaku Hino", "Funkenschlag", 63.6], ["rv83", "Hirotaka Mizuno", "Wasserläufer", 61.6], ["rv84", "Tsuyoshi Kanda", "Der Starke", 58.0], ["rv85", "Seiichi Ōba", "Pflichtbewusst", 56.6],
+  ["rv86", "Junpei Kase", "Der Lernende", 54.6], ["rv87", "Masato Sekine", "Feste Burg", 51.4],
+  ["rv88", "Kōji Uchida", "Der Aufschieber", 47.2], ["rv89", "Takeshi Noda", "Gutes Herz", 43.4], ["rv90", "Shūhei Ōishi", "Spätzünder", 39.8],
+  ["rv91", "Nobu Ōkubo", "Der Müde", 34.0], ["rv92", "Teruo Hamada", "Snack-König", 32.4], ["rv93", "Masaki Inoue", "Ausreden-Meister", 30.6], ["rv94", "Ichirō Kuroda", "Couchpilot", 28.8],
+  ["rv95", "Hisashi Taguchi", "Der Vergessliche", 26.0], ["rv96", "Kazuo Ōno", "Graue Maus", 23.2], ["rv97", "Futoshi Ōsawa", "Der Gemächliche", 19.8], ["rv98", "Tatsuo Iida", "Nachteule", 15.5],
+  ["rv99", "Kanji Moriya", "Der Schlafwandler", 12.0]
+].forEach(([id, n, k, b]) => { const h = hashStr(id + ":t"); RIVALS.push([id, n, k, b, b >= 65 ? (h - 0.35) * 0.06 : (h - 0.4) * 0.15, 0.5 + hashStr(id + ":a") * 0.9]); });
+
+/* ---------- Ligen (ab 1.95, nach Level) ---------- */
+const LEAGUES = [["D", "Liga D", 0, 35, "#95A1AF"], ["C", "Liga C", 35, 50, "#C8874A"], ["B", "Liga B", 50, 65, "#5DBE8B"], ["A", "Liga A", 65, 80, "#4DA8FF"], ["S", "Liga S", 80, 90, "#A98BFF"], ["L", "Legenden", 90, 101, "#E3AE4A"]];
+const leagueIdx = L => Math.max(0, LEAGUES.findIndex(g => L >= g[2] && L < g[3]));
+const leagueOf = L => LEAGUES[leagueIdx(L)];
+
 function rankBoard(t = Date.now()) {
   const me = { id: "me", name: S.character.name || "Du", nick: (S.character.title || rankFor(model().level)[1]), L: model().level, me: true };
   const list = RIVALS.map(r => ({ id: r[0], name: rivalName(r), nick: rivalNick(r), L: rivalLevel(r, t), r })).concat([me]).sort((a, b) => b.L - a.L);
   list.forEach((x, i) => x.pos = i + 1);
   return list;
 }
-/* Überholen: beim ersten Mal still alle Rivalen unter dir als „überholt“ merken; danach je neu überholtem Rivalen Truhe + Meldung */
+
+/* ---------- Wochenrennen (ab 1.95) ----------
+   Teilnehmer: Rivalen deiner Liga zu Wochenbeginn (höchstens 24, die nächsten am Level). Gewertet: XP dieser Woche (Mo–So).
+   Rivalen-XP: Wochenziel = deine Ø-Woche der letzten 4 Wochen (mind. 8.000, ohne Verlauf 25.000) × 0,45–1,55 (fest je Rivale und Woche),
+   über die Tage ungleich verteilt. Am Ende: Platz 1 episch, 2–3 selten, obere Hälfte gewöhnlich. */
+function myWeekXp(ws) { let s = 0; for (const mk in LOGS) for (const e of LOGS[mk]) if (!e.his && e.t >= ws && e.t < ws + 7 * DAY) s += xpOf(e); return s; }
+function weekBase(ws) { const v = [1, 2, 3, 4].map(k => myWeekXp(ws - k * 7 * DAY)).filter(x => x > 0); return v.length ? Math.max(8000, v.reduce((a, b) => a + b, 0) / v.length) : 25000; }
+function rivalWeekXp(id, ws, base, t) {
+  const W = base * (0.45 + 1.1 * hashStr(id + ":w" + ws)), sh = [0, 1, 2, 3, 4, 5, 6].map(d => 0.3 + hashStr(id + ":" + ws + ":" + d)), tot = sh.reduce((a, b) => a + b, 0);
+  const el = clamp((t - ws) / DAY, 0, 7), d0 = Math.floor(el); let s = 0; for (let d = 0; d < Math.min(d0, 7); d++) s += sh[d]; if (d0 < 7) s += sh[d0] * (el - d0);
+  return Math.round(W * s / tot);
+}
+function weekSetup(ws) {
+  const L = model().level, li = leagueIdx(L), base = weekBase(ws);
+  let ids = RIVALS.filter(r => leagueIdx(rivalLevel(r, ws)) === li).sort((a, b) => Math.abs(rivalLevel(a, ws) - L) - Math.abs(rivalLevel(b, ws) - L)).slice(0, 24).map(r => r[0]);
+  if (ids.length < 8) ids = RIVALS.slice().sort((a, b) => Math.abs(rivalLevel(a, ws) - L) - Math.abs(rivalLevel(b, ws) - L)).slice(0, 12).map(r => r[0]);
+  return { ws, li, base, ids };
+}
+function weekBoard(wk, t = Date.now()) {
+  const list = wk.ids.map(id => { const r = RIVALS.find(x => x[0] === id); return r && { id, r, name: rivalName(r), nick: rivalNick(r), xp: rivalWeekXp(id, wk.ws, wk.base, t) }; }).filter(Boolean)
+    .concat([{ id: "me", me: true, name: S.character.name || "Du", nick: "Du", xp: myWeekXp(wk.ws) }]).sort((a, b) => b.xp - a.xp);
+  list.forEach((x, i) => x.pos = i + 1); return list;
+}
+const weekPrize = (pos, n) => pos === 1 ? 3 : pos <= 3 ? 2 : pos <= Math.ceil(n / 2) ? 1 : 0;
+function weekTick(now = Date.now()) {
+  const ws = weekStart(now); S.rivals = S.rivals || { passed: {} };
+  let msg = null;
+  if (S.rivals.wk && S.rivals.wk.ws < ws) {   // Woche vorbei: werten
+    const wk = S.rivals.wk, b = weekBoard(wk, wk.ws + 7 * DAY), me = b.find(x => x.me), tier = weekPrize(me.pos, b.length);
+    (S.rivals.weeks = S.rivals.weeks || []).push({ ws: wk.ws, pos: me.pos, n: b.length, li: wk.li, xp: me.xp });
+    if (S.rivals.weeks.length > 60) S.rivals.weeks.shift();
+    if (tier && goldCfg().on) addChest(S, tier, `Wochenrennen: Platz ${me.pos} in ${LEAGUES[wk.li][1]}`);
+    msg = `🏁 Woche beendet: Platz ${me.pos} von ${b.length} in ${LEAGUES[wk.li][1]}${tier && goldCfg().on ? `<br>${["", "Truhe", "Seltene Truhe", "Epische Truhe"][tier]} gefunden.` : ""}`;
+    S.rivals.wk = null;
+  }
+  if (!S.rivals.wk) { S.rivals.wk = weekSetup(ws); saveState(); }
+  return msg;
+}
+
+/* Überholen und Ligen: beim ersten Mal still einordnen; danach je neu überholtem Rivalen Truhe + Meldung, Aufstieg in eine neue Liga = epische Truhe */
 function rankTick() {
   if (!S || !S.createdAt || !S.rulesV) return null;   // erst nach den Migrationen (sonst falsches Startlevel)
   const L = model().level, now = Date.now(); S.rivals = S.rivals || { passed: {} };
-  const fresh = !S.rivals.init, got = [];
-  /* Neu hinzugekommene Rivalen (z. B. Erweiterung 1.93) werden wie beim ersten Öffnen still eingeordnet */
+  const fresh = !S.rivals.init, got = [], out = { got, msgs: [] };
+  /* Neu hinzugekommene Rivalen (Erweiterungen) werden wie beim ersten Öffnen still eingeordnet */
   if (!S.rivals.known) S.rivals.known = fresh ? [] : RIVALS.filter(r => +r[0].slice(2) <= 22).map(r => r[0]);
   let changed = false;
   for (const r of RIVALS) { const isNew = !S.rivals.known.includes(r[0]); if (isNew) { S.rivals.known.push(r[0]); changed = true; }
     if (S.rivals.passed[r[0]]) continue; if (L > rivalLevel(r, now)) { S.rivals.passed[r[0]] = isNew && !fresh ? (S.rivals.init || now) : now; changed = true; if (!fresh && !isNew) got.push(r); } }
+  const li = leagueIdx(L);
+  if (S.rivals.league == null) { S.rivals.league = li; changed = true; }
+  else if (li > S.rivals.league) { S.rivals.league = li; changed = true; if (!fresh) { if (goldCfg().on) addChest(S, 3, `Aufstieg: ${LEAGUES[li][1]}`); out.msgs.push(`⬆ Aufstieg in die ${LEAGUES[li][1]}!${goldCfg().on ? "<br>Epische Truhe gefunden." : ""}`); } }
+  const wm = weekTick(now); if (wm && !fresh) out.msgs.push(wm);
   if (fresh) { S.rivals.init = now; saveState(); return null; }
-  if (changed && !got.length) saveState();
-  if (!got.length) return null;
-  if (got.length > 5) { saveState(); return null; }   // Sprung (z. B. Backup geladen, Umbau): still einordnen statt Truhenflut
-  const top = got.sort((a, b) => b[3] - a[3])[0], tL = rivalLevel(top, now), tier = tL >= 80 ? 3 : tL >= 55 ? 2 : 1;
-  if (goldCfg().on) addChest(S, tier, `Rivale überholt: ${rivalName(top)}`);
-  saveState();
-  return got;
+  if (got.length > 5) got.length = 0;   // Sprung (z. B. Backup geladen, Umbau): still einordnen statt Truhenflut
+  if (got.length) { const top = got.slice().sort((a, b) => b[3] - a[3])[0], tL = rivalLevel(top, now), tier = tL >= 80 ? 3 : tL >= 55 ? 2 : 1;
+    if (goldCfg().on) addChest(S, tier, `Rivale überholt: ${rivalName(top)}`);
+    out.msgs.push(`⚔ Du hast ${got.map(r => esc(rivalName(r))).join(", ")} überholt!${goldCfg().on ? "<br>Truhe gefunden." : ""}`); }
+  if (changed || out.msgs.length) saveState();
+  return out.msgs.length ? out : null;
 }
-function rankTickToast() { try { const got = rankTick(); if (got) setTimeout(() => toast(`⚔ Du hast ${got.map(r => esc(rivalName(r))).join(", ")} überholt!${goldCfg().on ? "<br>Truhe gefunden." : ""}`), 400); } catch (e) {} }
+function rankTickToast() { try { const o = rankTick(); if (o) setTimeout(() => toast(o.msgs.join("<br><br>")), 400); } catch (e) {} }
 
+/* ---------- Ansicht ---------- */
+function rrowHtml(x, extra, now) {
+  const tr = tierOf(x.tcL != null ? x.tcL : x.L != null ? x.L : model().level), img = x.me ? null : rivalImg(x.r), tag = x.me ? "div" : "button";
+  return `<${tag} class="rrow${x.me ? " me" : ""}"${x.me ? "" : ` data-act="rivaledit" data-id="${x.id}" aria-label="${esc(x.name)} bearbeiten"`} style="--tc:${tr[1]}"><span class="rpos num">${x.pos}</span><span class="ravatar" aria-hidden="true">${x.me ? avatarHtml() : img ? `<img src="${img}" alt="">` : rivalSvg(x.id, tr[1])}</span>
+    <span class="rmain"><b>${esc(x.name)}${x.me ? " (Du)" : ""}</b><span class="small muted">${esc(x.nick)}${x.L != null ? ` · <span style="color:${tr[1]}">${tr[0]}</span>` : ""}</span></span>${extra}</${tag}>`;
+}
+function lvExtra(x, now, L7) {
+  const d7 = x.me ? (L7 == null ? null : x.L - L7) : x.L - rivalLevel(x.r, now - 7 * DAY);
+  return `<span class="rlv"><b class="num">${fmt1(x.L)}</b>${d7 == null || Math.abs(d7) < 0.05 ? `<span class="small muted num">±0</span>` : `<span class="small num" style="color:${d7 > 0 ? "var(--ok)" : "var(--warn)"}">${d7 > 0 ? "▲" : "▼"}${fmt1(Math.abs(d7))}</span>`}</span>`;
+}
+const rankSeg = cur => `<div class="seg" role="group" aria-label="Rangliste" style="margin-bottom:14px">${[["liga", "Liga"], ["woche", "Woche"], ["alle", "Alle 100"]].map(([k, l]) => `<button type="button" data-act="rankview" data-id="${k}" aria-pressed="${k === cur}">${l}</button>`).join("")}</div>`;
 function viewRank() {
-  let h = topbar(subTop("rank")) + subSwitch("rank");
-  const now = Date.now(), list = rankBoard(now), me = list.find(x => x.me), L = me.L;
-  const above = list[me.pos - 2], below = list[me.pos];
-  const H = S.hist || {}, k7 = toDateInput(now - 7 * DAY), L7 = H[k7] ? H[k7].c : null;
-  const pos7 = L7 == null ? null : rankBoard(now - 7 * DAY).filter(x => !x.me).filter(x => x.L > L7).length + 1;
-  h += `<div class="sheetcard" style="gap:12px">
-    <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:10px"><div><div class="eyebrow">Dein Platz</div><div class="bignum num" style="font-size:44px;white-space:nowrap">#${me.pos}<small style="font-size:18px"> von ${list.length}</small></div></div>
-      <div style="text-align:right"><div class="num" style="font-size:20px;font-weight:800">Top ${fmt1(100 - menPct(L))} %</div><div class="small muted">aller Männer (Schätzung)</div></div></div>
-    ${pos7 != null && pos7 !== me.pos ? `<div class="small" style="color:${pos7 > me.pos ? "var(--ok)" : "var(--warn)"};font-weight:700">${pos7 > me.pos ? `▲ ${pos7 - me.pos} ${pos7 - me.pos === 1 ? "Platz" : "Plätze"}` : `▼ ${me.pos - pos7} ${me.pos - pos7 === 1 ? "Platz" : "Plätze"}`} in 7 Tagen</div>` : ""}
-    ${above ? `<div class="rivalnext"><span class="small muted">Nächster Gegner</span><b>${esc(above.name)}</b><span class="small">noch <b class="num">${fmt1(above.L - L)}</b> Level ≈ ${fmt(Math.ceil((above.L - L) * XP_PER_LEVEL))} XP</span>${bar(clamp(1 - (above.L - L) / Math.max(0.5, above.L - (below ? below.L : L - 2)), 0, 1), "thin xp")}</div>` : `<div class="rivalnext"><b>Du führst die Rangliste an.</b><span class="small muted">Level 100 bleibt das Ziel.</span></div>`}
-    ${below ? `<div class="small muted">Hinter dir: <b style="color:var(--ink)">${esc(below.name)}</b>, ${fmt1(L - below.L)} Level Abstand</div>` : ""}
-  </div>`;
-  h += `<section><div class="sechead"><h3>Rangliste</h3><span class="small muted">Level 100 = Lebensziel</span></div><div class="rlist">`;
-  let medianShown = false;
-  for (const x of list) {
-    if (!medianShown && x.L < 32.5) { medianShown = true; h += `<div class="rmedian"><span>Ø Mann (Median) ≈ Level 30–35</span></div>`; }
-    const tr = tierOf(x.L), d7 = x.me ? (L7 == null ? null : L - L7) : x.L - rivalLevel(x.r, now - 7 * DAY);
-    const img = x.me ? null : rivalImg(x.r), tag = x.me ? "div" : "button";
-    h += `<${tag} class="rrow${x.me ? " me" : ""}"${x.me ? "" : ` data-act="rivaledit" data-id="${x.id}" aria-label="${esc(x.name)} bearbeiten"`} style="--tc:${tr[1]}"><span class="rpos num">${x.pos}</span><span class="ravatar" aria-hidden="true">${x.me ? avatarHtml() : img ? `<img src="${img}" alt="">` : rivalSvg(x.id, tr[1])}</span>
-      <span class="rmain"><b>${esc(x.name)}${x.me ? " (Du)" : ""}</b><span class="small muted">${esc(x.nick)} · <span style="color:${tr[1]}">${tr[0]}</span></span></span>
-      <span class="rlv"><b class="num">${fmt1(x.L)}</b>${d7 == null || Math.abs(d7) < 0.05 ? `<span class="small muted num">±0</span>` : `<span class="small num" style="color:${d7 > 0 ? "var(--ok)" : "var(--warn)"}">${d7 > 0 ? "▲" : "▼"}${fmt1(Math.abs(d7))}</span>`}</span></${tag}>`;
+  weekTick();
+  const view = ["liga", "woche", "alle"].includes(UI.rankView) ? UI.rankView : "liga";
+  let h = topbar(subTop("rank")) + subSwitch("rank") + rankSeg(view);
+  const now = Date.now(), list = rankBoard(now), me = list.find(x => x.me), L = me.L, li = leagueIdx(L), lg = LEAGUES[li];
+  const H = S.hist || {}, L7 = H[toDateInput(now - 7 * DAY)] ? H[toDateInput(now - 7 * DAY)].c : null;
+  if (view === "woche") return h + viewWeek(now);
+  if (view === "alle") {
+    h += `<div class="small muted" style="margin-bottom:10px">Platz ${me.pos} von ${list.length} · Top ${fmt1(100 - menPct(L))} % aller Männer (Schätzung). Antippen zum Umbenennen oder für ein eigenes Bild.</div><div class="rlist">`;
+    let cur = null, median = false;
+    for (const x of list) { const g = leagueOf(x.L); if (g !== cur) { cur = g; h += `<div class="rleague" style="--lc:${g[4]}"><b>${esc(g[1])}</b><span class="small muted">Level ${g[2]}${g[3] > 100 ? "+" : "–" + g[3]}</span></div>`; }
+      if (!median && x.L < 32.5) { median = true; h += `<div class="rmedian"><span>Ø Mann (Median) ≈ Level 30–35</span></div>`; }
+      h += rrowHtml(x, lvExtra(x, now, L7), now); }
+    return h + `</div>`;
   }
-  if (!medianShown) h += `<div class="rmedian"><span>Ø Mann (Median) ≈ Level 30–35</span></div>`;
-  h += `</div><div class="small muted" style="margin-top:10px">Alle Rivalen sind frei erfunden. Antippen zum Umbenennen oder für ein eigenes Bild (bleibt nur auf deinem Handy und im Backup). Sie verbessern oder verschlechtern sich mit der Zeit, manche schwanken. Überholst du einen zum ersten Mal, gibt es eine Truhe (ab Level 55 selten, ab 80 episch). „Top x %“ schätzt nach dem Aufbau der App: Level 30 entspricht etwa dem Median.</div></section>`;
+  /* Liga */
+  const mates = list.filter(x => leagueIdx(x.L) === li), myPos = mates.findIndex(x => x.me) + 1, above = mates[myPos - 2] || list[me.pos - 2], below = mates[myPos] || list[me.pos];
+  const up = li < LEAGUES.length - 1 ? lg[3] - L : null;
+  h += `<div class="sheetcard" style="gap:12px;border-color:color-mix(in srgb,${lg[4]} 50%,var(--line))">
+    <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:10px"><div><div class="eyebrow" style="color:${lg[4]}">${esc(lg[1])}</div><div class="bignum num" style="font-size:44px;white-space:nowrap">#${myPos}<small style="font-size:18px"> von ${mates.length}</small></div></div>
+      <div style="text-align:right"><div class="num" style="font-size:18px;font-weight:800">#${me.pos} von ${list.length}</div><div class="small muted">gesamt · Top ${fmt1(100 - menPct(L))} % der Männer</div></div></div>
+    ${up != null ? `<div class="rivalnext"><span class="small muted">Aufstieg in die ${esc(LEAGUES[li + 1][1])} ab Level ${lg[3]}</span><b class="num">noch ${fmt1(up)} Level ≈ ${fmt(Math.ceil(up * XP_PER_LEVEL))} XP</b>${bar(clamp((L - lg[2]) / (lg[3] - lg[2]), 0, 1), "thin xp")}</div>` : `<div class="rivalnext"><b>Du bist bei den Legenden.</b><span class="small muted">Level 100 bleibt das Ziel.</span></div>`}
+    ${above && !above.me ? `<div class="small muted">Nächster Gegner: <b style="color:var(--ink)">${esc(above.name)}</b>, noch ${fmt1(above.L - L)} Level${below && !below.me ? ` · hinter dir: <b style="color:var(--ink)">${esc(below.name)}</b> (${fmt1(L - below.L)})` : ""}</div>` : ""}
+  </div>`;
+  const top3 = list.slice(0, 3);
+  h += `<section><div class="sechead"><h3>Die Spitze</h3><span class="small muted">Level 100 = Lebensziel</span></div><div class="rtop3">${top3.map(x => { const tr = tierOf(x.L), img = rivalImg(x.r); return `<button class="rtop" data-act="rivaledit" data-id="${x.id}" style="--tc:${tr[1]}"><span class="ravatar">${img ? `<img src="${img}" alt="">` : rivalSvg(x.id, tr[1])}</span><b>${esc(x.name)}</b><span class="small num" style="color:${tr[1]}">#${x.pos} · ${fmt1(x.L)}</span></button>`; }).join("")}</div></section>`;
+  h += `<section><div class="sechead"><h3>${esc(lg[1])}</h3><span class="small muted">Level ${lg[2]}${lg[3] > 100 ? "+" : "–" + lg[3]}</span></div><div class="rlist">`;
+  if (up != null) h += `<div class="rzone up"><span>▲ Aufstieg ab Level ${lg[3]}</span></div>`;
+  mates.forEach((x, i) => { h += rrowHtml(Object.assign({}, x, { pos: i + 1 }), lvExtra(x, now, L7), now); });
+  if (li > 0) h += `<div class="rzone down"><span>▼ darunter ${esc(LEAGUES[li - 1][1])} (unter Level ${lg[2]})</span></div>`;
+  return h + `</div><div class="small muted" style="margin-top:10px">Alle Rivalen sind frei erfunden und bewegen sich mit der Zeit. Überholst du einen zum ersten Mal, gibt es eine Truhe; der Aufstieg in eine neue Liga bringt eine epische Truhe. Antippen zum Umbenennen oder für ein eigenes Bild.</div></section>`;
+}
+function viewWeek(now) {
+  const wk = S.rivals.wk, b = weekBoard(wk, now), me = b.find(x => x.me), n = b.length, end = wk.ws + 7 * DAY, left = end - now;
+  const dd = Math.floor(left / DAY), hh = Math.floor((left % DAY) / 3600e3), above = b[me.pos - 2];
+  let h = `<div class="sheetcard" style="gap:12px"><div style="display:flex;justify-content:space-between;align-items:flex-end;gap:10px"><div><div class="eyebrow">Wochenrennen · ${esc(LEAGUES[wk.li][1])}</div><div class="bignum num" style="font-size:44px;white-space:nowrap">#${me.pos}<small style="font-size:18px"> von ${n}</small></div></div>
+    <div style="text-align:right"><div class="num" style="font-size:18px;font-weight:800">${fmt(me.xp)} XP</div><div class="small muted">endet in ${dd ? `${dd} T ` : ""}${hh} h</div></div></div>
+    ${above ? `<div class="rivalnext"><span class="small muted">Nächster Platz</span><b>${esc(above.name)}</b><span class="small">noch <b class="num">${fmt(above.xp - me.xp + 1)}</b> XP</span></div>` : `<div class="rivalnext"><b>Du führst diese Woche!</b><span class="small muted">Halte den Vorsprung bis Sonntag.</span></div>`}
+    <div class="small muted">Preise am Sonntagabend: Platz 1 epische Truhe, Platz 2–3 seltene, obere Hälfte gewöhnliche. Gezählt werden die XP dieser Woche. Montag beginnt ein neues Rennen mit den Rivalen deiner Liga.</div></div>`;
+  h += `<section><div class="sechead"><h3>Diese Woche</h3><span class="small muted">Mo–So</span></div><div class="rlist">`;
+  b.forEach(x => {
+    if (x.pos === 4) h += `<div class="rzone up"><span>Plätze 1–3: seltene und epische Truhe</span></div>`;
+    if (x.pos === Math.ceil(n / 2) + 1) h += `<div class="rzone down"><span>Bis hier: gewöhnliche Truhe</span></div>`;
+    const xr = Object.assign({}, x, { L: null, tcL: x.me ? model().level : rivalLevel(x.r, now) });
+    h += rrowHtml(xr, `<span class="rlv"><b class="num" style="font-size:17px">${fmt(x.xp)}</b><span class="small muted">XP</span></span>`, now);
+  });
+  h += `</div></section>`;
+  const past = (S.rivals.weeks || []).slice(-6).reverse();
+  if (past.length) h += `<section><div class="sechead"><h3>Letzte Wochen</h3></div><div class="sheetcard" style="gap:6px">${past.map(w => `<div style="display:flex;justify-content:space-between;gap:8px"><span>Woche ab ${esc(fmtShort(w.ws))}</span><span class="num"><b>Platz ${w.pos}</b> von ${w.n} · ${esc(LEAGUES[w.li][1])}</span></div>`).join("")}</div></section>`;
   return h;
 }
+document.addEventListener("click", ev => { const b = ev.target.closest("[data-act='rankview']"); if (!b) return; UI.rankView = b.dataset.id; render(); });
 
 /* Rivalen bearbeiten (Name, Beiname, Bild) */
 function openRivalEdit(id) {
