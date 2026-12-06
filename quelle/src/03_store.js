@@ -159,6 +159,7 @@ function migrate() {
     u("51c9f91f", "Tage ohne Gas + kg Propan × 12,87 kWh ÷ 24 kWh pro Tag (ein Raum mit Gasofen, 2 kW × 12 h). Nur mit Gasofen für Innenräume (Sauerstoffmangelsicherung) und CO-Melder.");
     S.rulesV = 38; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }
   if ((S.rulesV || 0) < 39) { if (S.ord) ensureOrd(); S.rulesV = 39; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }   // 1.87: Saugen & Wischen je Etage
+  if ((S.rulesV || 0) < 40) { const t = S.tasks.orHwr1; if (t && t.ord && !t.ord.n && +t.ord.d === 3) { t.ord.d = 14; t.ord.n = 5; } S.rulesV = 40; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }   // 1.88: Wäsche 5× in 14 Tagen
   if (S.pillarsV !== 1) {
     S.pillarsV = 1; touch();
     if (S.best) { const L = Math.floor(model().level); if (L > (S.best.__char ?? -1)) S.best.__char = L; }

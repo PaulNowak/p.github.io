@@ -395,7 +395,7 @@ input[type=datetime-local].input,input[type=time].input,input[type=date].input{-
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "1.87";
+const APP_VERSION = "1.88";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -862,6 +862,7 @@ function migrate() {
     u("51c9f91f", "Tage ohne Gas + kg Propan × 12,87 kWh ÷ 24 kWh pro Tag (ein Raum mit Gasofen, 2 kW × 12 h). Nur mit Gasofen für Innenräume (Sauerstoffmangelsicherung) und CO-Melder.");
     S.rulesV = 38; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }
   if ((S.rulesV || 0) < 39) { if (S.ord) ensureOrd(); S.rulesV = 39; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }   // 1.87: Saugen & Wischen je Etage
+  if ((S.rulesV || 0) < 40) { const t = S.tasks.orHwr1; if (t && t.ord && !t.ord.n && +t.ord.d === 3) { t.ord.d = 14; t.ord.n = 5; } S.rulesV = 40; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }   // 1.88: Wäsche 5× in 14 Tagen
   if (S.pillarsV !== 1) {
     S.pillarsV = 1; touch();
     if (S.best) { const L = Math.floor(model().level); if (L > (S.best.__char ?? -1)) S.best.__char = L; }
@@ -2625,7 +2626,7 @@ const ORD_TASKS = [
   ["orKue1", "ozKuech", "Küche klar Schiff (Flächen frei, Spüle leer)", 1, 3], ["orKue2", "ozKuech", "Herd und Fronten abwischen", 7, 2], ["orKue3", "ozKuech", "Kühlschrank auswischen", 30, 1], ["orKue4", "ozKuech", "Backofen und Mikrowelle reinigen", 30, 1],
   ["orWoh1", "ozWohn", "Aufräumen, Flächen frei", 3, 2], ["orWoh2", "ozWohn", "Staub wischen", 14, 1], ["orWoh3", "ozWohn", "Sofa und Kissen absaugen", 30, 1],
   ["orEss1", "ozEss", "Tisch frei und abwischen", 2, 2], ["orEss2", "ozEss", "Stühle abwischen", 30, 1],
-  ["orHwr1", "ozHWR", "Wäsche waschen und wegräumen", 3, 3], ["orHwr2", "ozHWR", "Regale ordnen", 30, 1],
+  ["orHwr1", "ozHWR", "Wäsche waschen und wegräumen", 14, 3, null, 5], ["orHwr2", "ozHWR", "Regale ordnen", 30, 1],
   ["orFlu1", "ozFlur", "Schuhe und Jacken wegräumen", 3, 2], ["orFlu2", "ozFlur", "Staub wischen und Spiegel", 14, 1],
   ["orBad1", "ozBad", "WC, Waschbecken und Dusche putzen", 7, 3], ["orBad2", "ozBad", "Spiegel und Armaturen", 7, 1], ["orBad3", "ozBad", "Handtücher wechseln", 7, 1], ["orBad4", "ozBad", "Fugen und Abflüsse", 30, 1],
   ["orKin1", "ozKind", "Aufräumen", 3, 2], ["orKin2", "ozKind", "Bett beziehen", 14, 1], ["orKin3", "ozKind", "Staub wischen", 14, 1],
@@ -2654,9 +2655,9 @@ function ensureOrd() {
   if (!S.tags.ordnung) S.tags.ordnung = "Haus & Garten";
   const L = S.nodes.stLebSum; if (L && /bis auf 25 %/.test(L.desc || "")) L.desc = L.desc.replace("bis auf 25 %", "bis auf 0 %");
   if (L && !/Hauszustand/.test(L.desc || "")) L.desc = (L.desc ? L.desc + " " : "") + "Das Haus zählt nach Hauszustand (Haus & Garten): ab 90 % voll, darunter bis auf 0 %.";
-  ORD_TASKS.forEach(([id, z, name, d, w, m], k) => {
+  ORD_TASKS.forEach(([id, z, name, d, w, m, n], k) => {
     if (S.tasks[id] || S.ord.del.includes(id)) return;
-    S.tasks[id] = { id, order: 900 + k, name, tag: "ordnung", unit: "Mal", step: 1, limit: null, count: 0, prio: false, desc: "", links: [], synced: true, ord: Object.assign({ z, d, w, s: Date.now() }, m ? { m } : {}) };   // s: angelegt (Startwert ab dann, 1.87)
+    S.tasks[id] = { id, order: 900 + k, name, tag: "ordnung", unit: "Mal", step: 1, limit: null, count: 0, prio: false, desc: "", links: [], synced: true, ord: Object.assign({ z, d, w, s: Date.now() }, m ? { m } : {}, n ? { n } : {}) };   // s: angelegt (Startwert ab dann, 1.87)
   });
 }
 
@@ -2699,9 +2700,25 @@ function ordDays(t, now = Date.now(), last) {
   const L = last == null ? base : Math.max(last, base);
   return { d: Math.max(0, (now - L) / DAY), I };
 }
+/* Ziel-Aufgaben (ab 1.88, Pauls Wunsch, z. B. Wäsche 5× in 14 Tagen): Zustand = erledigt in den letzten d Tagen ÷ Ziel n (höchstens 100 %).
+   Startwert: c0 × n „virtuelle“ Erledigungen, die über den Zeitraum ab Start/Saison/Anlage gleichmäßig herausfallen. */
+const ordGoal = o => Math.max(1, Math.round(+o.n || 1));
+let ordTimesCache = { ver: -1 };
+function ordTimes(tid) {
+  if (ordTimesCache.ver !== ver || ordTimesCache.S !== S) { const m = {}; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && S.tasks[e.task]?.ord && +S.tasks[e.task].ord.n > 1) (m[e.task] = m[e.task] || []).push([e.t, e.id]); ordTimesCache = { ver, S, m }; }
+  return ordTimesCache.m[tid] || [];
+}
+function ordCount(t, now = Date.now(), skip) {
+  const o = t.ord, D = Math.max(1, +o.d || 7) * DAY, from = now - D;
+  let k = 0; for (const [tt, id] of ordTimes(t.id)) if (tt > from && tt <= now && id !== skip) k++;
+  const startT = Math.max(S.ord?.start || now, ordSeasonStart(o, now), o.s || 0);
+  const virt = (S.ord?.c0 ?? 0.9) * ordGoal(o) * clamp((startT - from) / D, 0, 1);
+  return { k, virt };
+}
 /* Zustand einer Aufgabe (0–1) oder null außerhalb der Saison */
-function ordCond(t, now = Date.now(), last) {
+function ordCond(t, now = Date.now(), last, skip) {
   if (!t.ord || !ordActive(t.ord, now)) return null;
+  if (ordGoal(t.ord) > 1) { const { k, virt } = ordCount(t, now, skip); return Math.min(1, (k + virt) / ordGoal(t.ord)); }
   const { d, I } = ordDays(t, now, last);
   return d <= I ? 1 - 0.2 * d / I : Math.max(0, 0.8 - 0.8 * (d - I) / Math.max(I, 3));
 }
@@ -2731,15 +2748,16 @@ function ordDue(t, now = Date.now()) {
   const last = ordLastMap()[t.id] ?? null, I = Math.max(1, +t.ord.d || 7);
   const lastTxt = last == null ? "noch nicht eingetragen" : dayStart(last) === dayStart(now) ? "heute erledigt" : `zuletzt vor ${Math.max(1, Math.round((dayStart(now) - dayStart(last)) / DAY))} ${Math.round((dayStart(now) - dayStart(last)) / DAY) === 1 ? "Tag" : "Tagen"}`;
   if (!ordActive(t.ord, now)) return { txt: `Saison ${ordSeasonText(t.ord)}`, due: false, lastTxt };
+  if (ordGoal(t.ord) > 1) { const n = ordGoal(t.ord), { k } = ordCount(t, now), c = ordCond(t, now); return { txt: `${k} / ${n} in ${fmtAmt(+t.ord.d)} Tagen${k < n ? ` · noch ${n - k}` : " · Ziel erreicht"}`, due: c < 0.8, lastTxt }; }
   const { d } = ordDays(t, now), left = Math.ceil(I - d - 1e-9);
   return { txt: left > 0 ? `fällig in ${left} ${left === 1 ? "Tag" : "Tagen"}` : left === 0 ? "heute fällig" : `seit ${-left} ${left === -1 ? "Tag" : "Tagen"} fällig`, due: left <= 0, lastTxt };
 }
-const ordRhythm = o => +o.d === 1 ? "täglich" : `alle ${fmtAmt(+o.d)} Tage`;
+const ordRhythm = o => ordGoal(o) > 1 ? `Ziel ${ordGoal(o)}× in ${fmtAmt(+o.d)} Tagen` : +o.d === 1 ? "täglich" : `alle ${fmtAmt(+o.d)} Tage`;
 
 /* ---------- Gold, Truhen, Abzeichen ---------- */
 function ordGold(e) {
   const t = S.tasks[e.task]; if (!t || !t.ord || e.by || e.his) return 0;
-  const before = ordCond(t, e.t, ordLastBefore(t.id, e.t, e.id)); if (before == null) return 0;
+  const before = ordCond(t, e.t, ordLastBefore(t.id, e.t, e.id), e.id); if (before == null) return 0;
   return Math.round(ORD.gold * Math.max(0.1, +t.ord.w || 1) * Math.max(0, 1 - before));
 }
 function ordChests(e) {
@@ -2856,7 +2874,7 @@ function ordScaleHtml(Z) {
     <details${UI.ordScale ? " open" : ""} data-ui="ordScale"><summary class="small muted" style="cursor:pointer">Was bedeuten die Prozente?</summary>
     <div class="small" style="display:grid;gap:10px;margin-top:8px">
       <div><b>Eine Aufgabe</b><div class="preview" style="margin-top:4px"><div><span>gerade erledigt</span><b class="num">100 %</b></div><div><span>Rhythmus vorbei, jetzt fällig</span><b class="num">80 %</b></div><div><span>halben Rhythmus überfällig</span><b class="num">40 %</b></div><div><span>ganzen Rhythmus überfällig</span><b class="num">0 %</b></div></div>
-        <div class="muted" style="margin-top:4px">Beispiel Bad (alle 7 Tage): nach 7 Tagen 80 %, nach 10–11 Tagen 40 %, nach 14 Tagen 0 %. Tägliche Aufgaben brauchen 3 Tage bis 0 %.</div></div>
+        <div class="muted" style="margin-top:4px">Beispiel Bad (alle 7 Tage): nach 7 Tagen 80 %, nach 10–11 Tagen 40 %, nach 14 Tagen 0 %. Tägliche Aufgaben brauchen 3 Tage bis 0 %. Aufgaben mit Ziel (z. B. Wäsche 5× in 14 Tagen): erledigt in den letzten 14 Tagen ÷ Ziel, also 4 von 5 = 80 %.</div></div>
       <div><b>Bereich und Haus</b><div class="muted">Durchschnitt der Aufgaben, wichtige zählen mehr (Wichtigkeit 1–3). Wer alles genau im Rhythmus macht, liegt bei etwa 90 %.</div>
         <div class="preview" style="margin-top:4px">${ORD_BANDS.map((b, k) => `<div><span style="color:${ordColor(b[0] + 0.001)}">${esc(b[1])}</span><span>${k ? Math.round(b[0] * 100) + "–" + (Math.round(ORD_BANDS[k - 1][0] * 100) - 1) : Math.round(b[0] * 100) + "–100"} % · ${esc(b[2])}</span></div>`).join("")}</div></div>
       <div><b>Wirkung auf Status</b><div class="preview" style="margin-top:4px">${[0, 0.3, 0.6, 0.9].map(z => `<div><span>Hauszustand ${Math.round(z * 100)} %${z === 0.9 ? " und mehr" : ""}</span><b class="num">Malus −${fmt1(ordMalusOf(z))} · Haus ${ordPct(ordFactorOf(z))}</b></div>`).join("")}</div>
@@ -2894,7 +2912,8 @@ function openOrdTask(tid, zid) {
     <form data-form="ordtask" style="display:grid;gap:14px">
       <div class="field"><label for="ot-name">Name</label><input class="input" id="ot-name" value="${esc(t ? t.name : "")}" required></div>
       <div class="field"><label for="ot-zone">Bereich</label><select class="input" id="ot-zone">${ORD_FLOORS.map(([f, fn]) => `<optgroup label="${esc(fn)}">${ORD_ZONES.filter(z => z[1] === f).map(z => `<option value="${z[0]}"${z[0] === o.z ? " selected" : ""}>${esc(z[2])}</option>`).join("")}</optgroup>`).join("")}</select></div>
-      <div class="field"><label for="ot-days">Rhythmus: alle … Tage</label><input class="input num" id="ot-days" inputmode="decimal" value="${esc(fmtAmt(o.d))}"></div>
+      <div class="grid2"><div class="field"><label for="ot-days">Zeitraum: … Tage</label><input class="input num" id="ot-days" inputmode="decimal" value="${esc(fmtAmt(o.d))}"></div><div class="field"><label for="ot-n">Ziel: … Mal</label><input class="input num" id="ot-n" inputmode="numeric" value="${ordGoal(o)}"></div></div>
+      <div class="small muted" style="margin-top:-6px">1 Mal = klassischer Rhythmus (alle … Tage einmal). Mehr als 1 = Ziel im Zeitraum, z. B. 5 Mal in 14 Tagen: jedes Mal bringt ein Fünftel.</div>
       <div class="field"><span class="lbl">Wichtigkeit</span><div class="chiprow" role="group">${[[1, "Wenig"], [2, "Normal"], [3, "Hoch"]].map(([v, l]) => `<button type="button" data-act="ordw" data-v="${v}" aria-pressed="${v === (+o.w || 1)}">${l}</button>`).join("")}</div><input type="hidden" id="ot-w" value="${+o.w || 1}"></div>
       <label class="switch"><span><b>Nur in einer Saison</b><br><span class="small muted">Außerhalb der Saison zählt die Aufgabe nicht (z. B. Rasen im Winter).</span></span><input type="checkbox" id="ot-season" ${o.m ? "checked" : ""}></label>
       <div class="grid2"><div class="field"><label for="ot-from">Von</label>${mo("ot-from", o.m ? o.m[0] : 3)}</div><div class="field"><label for="ot-to">Bis</label>${mo("ot-to", o.m ? o.m[1] : 10)}</div></div>
@@ -2905,7 +2924,8 @@ function saveOrdTask() {
   const ctx = sheetCtx, name = $("#ot-name").value.trim(), d = parseNum($("#ot-days").value), w = +$("#ot-w").value || 1, z = $("#ot-zone").value;
   if (!name) { toast("Bitte gib einen Namen ein."); return; }
   if (!(d > 0)) { toast("Bitte gib einen Rhythmus in Tagen ein."); return; }
-  const o = { z, d, w }; if ($("#ot-season").checked) o.m = [+$("#ot-from").value, +$("#ot-to").value];
+  const n = Math.max(1, Math.round(parseNum($("#ot-n").value) || 1));
+  const o = { z, d, w }; if (n > 1) o.n = n; if ($("#ot-season").checked) o.m = [+$("#ot-from").value, +$("#ot-to").value];
   if (ctx.id && S.tasks[ctx.id]) { if (S.tasks[ctx.id].ord?.s) o.s = S.tasks[ctx.id].ord.s; Object.assign(S.tasks[ctx.id], { name, ord: o }); }
   else { const id = "or" + uid(); o.s = Date.now(); S.tasks[id] = { id, order: Object.keys(S.tasks).length, name, tag: "ordnung", unit: "Mal", step: 1, limit: null, count: 0, prio: false, desc: "", links: [], synced: true, ord: o }; }
   saveState(); render(); openOrdZone(z); toast("Gespeichert");
