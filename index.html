@@ -265,7 +265,15 @@ input[type=datetime-local].input,input[type=time].input,input[type=date].input{-
 .awayico{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--surface);border:1px solid var(--line);font-size:13px}
 .awayico.good{color:var(--ok);border-color:var(--ok)}.awayico.bad{color:var(--warn);border-color:var(--warn)}
 @media (max-width:380px){.artgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.subnav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0 0}.subnav button{display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:var(--r-m);border:1px solid var(--line);background:var(--raised);color:inherit;text-align:left;min-height:44px}.subnav .ti{width:22px;height:22px;flex:none;color:var(--gold)}.subnav b{display:block;font-size:15px}.subnav span.small{display:block}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.subnav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:14px 0 0}.subnav button{display:grid;justify-items:center;gap:2px;padding:12px 6px;border-radius:var(--r-m);border:1px solid var(--line);background:var(--raised);color:inherit;text-align:center;min-height:44px;min-width:0}.subnav .ti{width:22px;height:22px;color:var(--gold)}.subnav b{font-size:14px}
+.rlist{display:grid;gap:6px}.rrow{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:12px;background:var(--raised);border:1px solid var(--line);border-left:3px solid var(--tc)}
+.rrow.me{border-color:var(--gold);background:color-mix(in srgb,var(--gold) 12%,var(--raised));box-shadow:0 0 0 1px var(--gold)}
+.rpos{width:22px;text-align:right;font-weight:800;color:var(--muted);flex:none}.rrow.me .rpos{color:var(--gold)}
+.ravatar{width:36px;height:36px;border-radius:50%;flex:none;display:grid;place-items:center;font-weight:800;font-size:13px;color:var(--tc);border:2px solid var(--tc);background:var(--surface);overflow:hidden}.ravatar img{width:100%;height:100%;object-fit:cover}
+.rmain{flex:1;min-width:0;display:grid}.rmain b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rlv{display:grid;justify-items:end;flex:none}.rlv b{font-family:var(--f-display);font-size:20px}
+.rmedian{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:12px;margin:4px 0}.rmedian::before,.rmedian::after{content:"";flex:1;border-top:1px dashed var(--line)}
+.rivalnext{display:grid;gap:4px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--surface)}
 /* Historie (1.82) */
 .hchart{width:100%;height:auto;display:block;touch-action:pan-y;user-select:none}
 .hchart .hgrid{stroke:var(--line);stroke-width:1;opacity:.7}.hchart .haxis,.hbars .haxis{fill:var(--muted);font-size:11px;font-family:inherit}.hbars .haxis.strong{fill:var(--ink);font-weight:700}
@@ -394,7 +402,7 @@ input[type=datetime-local].input,input[type=time].input,input[type=date].input{-
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "1.90";
+const APP_VERSION = "1.91";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -3051,15 +3059,16 @@ function milestones(list) {
       const r0 = rankFor(pc), r1 = rankFor(p.c); if (r1[0] > r0[0]) out.push({ t: p.t, icon: "♛", text: `Neuer Rang: ${r1[1]}`, rec: p.rec, big: true });
       const c0 = classFor(pc), c1 = classFor(p.c); if (c1[1] !== c0[1] && S.classes.indexOf(c1) > S.classes.indexOf(c0)) out.push({ t: p.t, icon: "◆", text: `Klasse ${c1[1]} erreicht`, rec: p.rec, big: true }); }
     pc = p.c; }
+  if (S.rivals && S.rivals.passed) for (const [id, t] of Object.entries(S.rivals.passed)) { const r = RIVALS.find(x => x[0] === id); if (r && t > (S.rivals.init || 0)) out.push({ t, icon: "⚔", text: `Rivale überholt: ${r[1]}`, big: r[3] >= 55 }); }   // Rangliste (1.91)
   for (const b of BADGES) if (S.badges && S.badges[b.id] && S.badgesInit) out.push({ t: S.badges[b.id].t, icon: b.icon, text: `Abzeichen: ${b.name}` });
   return out.map((x, i) => Object.assign(x, { i })).sort((a, b) => b.t - a.t || b.i - a.i);
 }
 
 /* Kopf für Historie und Verlauf (ab 1.90 Unterseiten von „Held“): Zurück + Umschalter */
 function subTop(cur) {
-  return `<div style="display:flex;align-items:center;gap:10px;min-width:0"><button class="iconbtn" data-act="tab" data-tab="held" aria-label="Zurück zu Held">${ICON.back}</button><h2>${cur === "hist" ? "Historie" : "Verlauf"}</h2></div>`;
+  return `<div style="display:flex;align-items:center;gap:10px;min-width:0"><button class="iconbtn" data-act="tab" data-tab="held" aria-label="Zurück zu Held">${ICON.back}</button><span class="sr-only">${cur === "hist" ? "Historie" : cur === "rank" ? "Rangliste" : "Verlauf"}</span></div>`;
 }
-const subSwitch = cur => `<div class="seg" role="group" aria-label="Ansicht" style="margin-bottom:14px">${[["hist", "Historie"], ["log", "Verlauf"]].map(([k, l]) => `<button type="button" data-act="tab" data-tab="${k}" aria-pressed="${k === cur}">${l}</button>`).join("")}</div>`;
+const subSwitch = cur => `<div class="seg" role="group" aria-label="Ansicht" style="margin-bottom:14px">${[["rank", "Rangliste"], ["hist", "Historie"], ["log", "Verlauf"]].map(([k, l]) => `<button type="button" data-act="tab" data-tab="${k}" aria-pressed="${k === cur}">${l}</button>`).join("")}</div>`;
 function viewHistory() {
   let h = topbar(subTop("hist")) + subSwitch("hist");
   const all = histSeries(), R = histRange(), m = model();
@@ -3282,6 +3291,96 @@ document.addEventListener("click", ev => {
     toast(`✚ ${esc(e.name)} gelernt · ${goldTxt(e.g)}${nb.length ? `<br>🏅 Abzeichen: ${nb.map(x => esc(x.name)).join(", ")}` : ""}`, e.id); }
 });
 
+/* ========== Rangliste mit fiktiven Rivalen (ab 1.91, Pauls Wunsch) ==========
+   Eigene, frei erfundene Figuren im Stil von Anime-Heldenrängen (keine bekannten Figuren).
+   Level 100 = absolutes Lebensziel (niemand erreicht es). Nach dem Aufbau der App ist Level 30 die Referenz
+   (≈ Median, z. B. Status L30 = Ost-Median), der Durchschnittsmann liegt also bei etwa 30–35.
+   Rivalen bewegen sich: Grundlevel + Trend pro Woche + ruhige Schwankung (deterministisch, ab 01.12.2026). */
+const RIVAL_T0 = new Date(2026, 11, 1).getTime();
+/* [ID, Name, Beiname, Grundlevel, Trend/Woche, Schwankung] */
+const RIVALS = [
+  ["rv01", "Ryūji Kurogane", "Der Unbesiegte", 97.2, 0.01, 0.3],
+  ["rv02", "Takeru Hoshino", "Sternenfaust", 93.1, 0.03, 0.6],
+  ["rv03", "Ren Amagiri", "Schattenklinge", 88.4, 0.05, 0.8],
+  ["rv04", "Daisuke Ōmori", "Eiserner Wall", 82.3, 0.04, 0.7],
+  ["rv05", "Haruto Sakaki", "Sturmläufer", 76.5, 0.08, 1.0],
+  ["rv06", "Kenji Arashi", "Donnerfaust", 71.2, 0.06, 1.1],
+  ["rv07", "Shō Mikazuki", "Mondjäger", 66.4, 0.10, 1.0],
+  ["rv08", "Yūto Kagami", "Spiegelkrieger", 62.0, 0.07, 1.2],
+  ["rv09", "Riku Tanabe", "Der Unermüdliche", 58.6, 0.12, 0.9],
+  ["rv10", "Kōta Morimoto", "Eisenwille", 56.1, 0.05, 1.3],
+  ["rv11", "Sora Fujimura", "Himmelsstürmer", 54.2, 0.09, 1.1],
+  ["rv12", "Daichi Kimura", "Felsenherz", 52.6, 0.03, 0.8],
+  ["rv13", "Itsuki Nagase", "Der Stille", 51.0, 0.06, 1.0],
+  ["rv14", "Hayato Ishida", "Flinker Falke", 49.4, 0.10, 1.4],
+  ["rv15", "Tsubasa Ono", "Morgenläufer", 47.8, 0.04, 1.0],
+  ["rv16", "Kazuki Yamada", "Der Sammler", 45.5, 0.02, 0.8],
+  ["rv17", "Naoki Endō", "Halbherz", 42.6, -0.02, 1.2],
+  ["rv18", "Shun Takahashi", "Der Zögerer", 39.4, 0.00, 0.9],
+  ["rv19", "Taro Suzuki", "Durchschnittsmann", 33.0, 0.00, 0.5],
+  ["rv20", "Hiro Satō", "Der Bequeme", 29.5, -0.03, 0.7],
+  ["rv21", "Gorō Matsuda", "Sofa-Ritter", 24.0, -0.02, 0.6],
+  ["rv22", "Yasuo Kondō", "Der Schläfer", 17.5, 0.00, 0.5]
+];
+/* Geschätzter Anteil der Männer unter einem Level (Level 30 = Median nach Aufbau der Referenzen) */
+const MEN_PCT = [[0, 0], [15, 10], [25, 33], [30, 50], [35, 62], [40, 72], [50, 86], [60, 94], [70, 98], [80, 99.5], [90, 99.9], [100, 99.99]];
+function menPct(L) { for (let i = 1; i < MEN_PCT.length; i++) { const [a, pa] = MEN_PCT[i - 1], [b, pb] = MEN_PCT[i]; if (L <= b) return pa + (pb - pa) * (L - a) / (b - a); } return 99.99; }
+function hashStr(s) { let h = 2166136261; for (const ch of s) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return (h >>> 0) / 4294967296; }
+function rivalLevel(r, t = Date.now()) {
+  const [id, , , base, trend, amp] = r, wk = (t - RIVAL_T0) / (7 * DAY), ph = hashStr(id) * 2 * Math.PI;
+  return clamp(base + trend * wk + amp * (0.6 * Math.sin(wk * 0.9 + ph) + 0.4 * Math.sin(wk * 2.3 + ph * 1.7)), 1, 99.6);
+}
+const tierOf = L => L >= 90 ? ["Legende", "#E3AE4A"] : L >= 80 ? ["S-Rang", "#A98BFF"] : L >= 65 ? ["A-Rang", "#4DA8FF"] : L >= 50 ? ["B-Rang", "#5DBE8B"] : L >= 35 ? ["C-Rang", "#C8874A"] : ["D-Rang", "#95A1AF"];
+const initials = n => n.split(/\s+/).map(w => w[0]).join("").slice(0, 2);
+
+function rankBoard(t = Date.now()) {
+  const me = { id: "me", name: S.character.name || "Du", nick: (S.character.title || rankFor(model().level)[1]), L: model().level, me: true };
+  const list = RIVALS.map(r => ({ id: r[0], name: r[1], nick: r[2], L: rivalLevel(r, t), r })).concat([me]).sort((a, b) => b.L - a.L);
+  list.forEach((x, i) => x.pos = i + 1);
+  return list;
+}
+/* Überholen: beim ersten Mal still alle Rivalen unter dir als „überholt“ merken; danach je neu überholtem Rivalen Truhe + Meldung */
+function rankTick() {
+  if (!S || !S.createdAt) return null;
+  const L = model().level, now = Date.now(); S.rivals = S.rivals || { passed: {} };
+  const fresh = !S.rivals.init, got = [];
+  for (const r of RIVALS) { if (S.rivals.passed[r[0]]) continue; if (L > rivalLevel(r, now)) { S.rivals.passed[r[0]] = now; if (!fresh) got.push(r); } }
+  if (fresh) { S.rivals.init = now; saveState(); return null; }
+  if (!got.length) return null;
+  const top = got.sort((a, b) => b[3] - a[3])[0], tL = rivalLevel(top, now), tier = tL >= 80 ? 3 : tL >= 55 ? 2 : 1;
+  if (goldCfg().on) addChest(S, tier, `Rivale überholt: ${top[1]}`);
+  saveState();
+  return got;
+}
+function rankTickToast() { try { const got = rankTick(); if (got) setTimeout(() => toast(`⚔ Du hast ${got.map(r => esc(r[1])).join(", ")} überholt!${goldCfg().on ? "<br>Truhe gefunden." : ""}`), 400); } catch (e) {} }
+
+function viewRank() {
+  let h = topbar(subTop("rank")) + subSwitch("rank");
+  const now = Date.now(), list = rankBoard(now), me = list.find(x => x.me), L = me.L;
+  const above = list[me.pos - 2], below = list[me.pos];
+  const H = S.hist || {}, k7 = toDateInput(now - 7 * DAY), L7 = H[k7] ? H[k7].c : null;
+  const pos7 = L7 == null ? null : rankBoard(now - 7 * DAY).filter(x => !x.me).filter(x => x.L > L7).length + 1;
+  h += `<div class="sheetcard" style="gap:12px">
+    <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:10px"><div><div class="eyebrow">Dein Platz</div><div class="bignum num" style="font-size:44px;white-space:nowrap">#${me.pos}<small style="font-size:18px"> von ${list.length}</small></div></div>
+      <div style="text-align:right"><div class="num" style="font-size:20px;font-weight:800">Top ${fmt1(100 - menPct(L))} %</div><div class="small muted">aller Männer (Schätzung)</div></div></div>
+    ${pos7 != null && pos7 !== me.pos ? `<div class="small" style="color:${pos7 > me.pos ? "var(--ok)" : "var(--warn)"};font-weight:700">${pos7 > me.pos ? `▲ ${pos7 - me.pos} ${pos7 - me.pos === 1 ? "Platz" : "Plätze"}` : `▼ ${me.pos - pos7} ${me.pos - pos7 === 1 ? "Platz" : "Plätze"}`} in 7 Tagen</div>` : ""}
+    ${above ? `<div class="rivalnext"><span class="small muted">Nächster Gegner</span><b>${esc(above.name)}</b><span class="small">noch <b class="num">${fmt1(above.L - L)}</b> Level ≈ ${fmt(Math.ceil((above.L - L) * XP_PER_LEVEL))} XP</span>${bar(clamp(1 - (above.L - L) / Math.max(0.5, above.L - (below ? below.L : L - 2)), 0, 1), "thin xp")}</div>` : `<div class="rivalnext"><b>Du führst die Rangliste an.</b><span class="small muted">Level 100 bleibt das Ziel.</span></div>`}
+    ${below ? `<div class="small muted">Hinter dir: <b style="color:var(--ink)">${esc(below.name)}</b>, ${fmt1(L - below.L)} Level Abstand</div>` : ""}
+  </div>`;
+  h += `<section><div class="sechead"><h3>Rangliste</h3><span class="small muted">Level 100 = Lebensziel</span></div><div class="rlist">`;
+  let medianShown = false;
+  for (const x of list) {
+    if (!medianShown && x.L < 32.5) { medianShown = true; h += `<div class="rmedian"><span>Ø Mann (Median) ≈ Level 30–35</span></div>`; }
+    const tr = tierOf(x.L), d7 = x.me ? (L7 == null ? null : L - L7) : x.L - rivalLevel(x.r, now - 7 * DAY);
+    h += `<div class="rrow${x.me ? " me" : ""}" style="--tc:${tr[1]}"><span class="rpos num">${x.pos}</span><span class="ravatar" aria-hidden="true">${x.me ? avatarHtml() : esc(initials(x.name))}</span>
+      <span class="rmain"><b>${esc(x.name)}${x.me ? " (Du)" : ""}</b><span class="small muted">${esc(x.nick)} · <span style="color:${tr[1]}">${tr[0]}</span></span></span>
+      <span class="rlv"><b class="num">${fmt1(x.L)}</b>${d7 == null || Math.abs(d7) < 0.05 ? `<span class="small muted num">±0</span>` : `<span class="small num" style="color:${d7 > 0 ? "var(--ok)" : "var(--warn)"}">${d7 > 0 ? "▲" : "▼"}${fmt1(Math.abs(d7))}</span>`}</span></div>`;
+  }
+  if (!medianShown) h += `<div class="rmedian"><span>Ø Mann (Median) ≈ Level 30–35</span></div>`;
+  h += `</div><div class="small muted" style="margin-top:10px">Alle Rivalen sind frei erfunden. Sie verbessern oder verschlechtern sich mit der Zeit, manche schwanken. Überholst du einen zum ersten Mal, gibt es eine Truhe (ab Level 55 selten, ab 80 episch). „Top x %“ schätzt nach dem Aufbau der App: Level 30 entspricht etwa dem Median.</div></section>`;
+  return h;
+}
+
 /* ========== Ansichten ========== */
 const UI = { histRange: "30", sort: "group", profileOpen: false, tab: "held", stack: [], q: "", cat: "prio", showDone: false, logLimit: 60 };
 const ICON = {
@@ -3289,6 +3388,7 @@ const ICON = {
   tasks: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/></svg>',
   goals: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>',
   loot: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10a5 5 0 015-5h8a5 5 0 015 5v9H3z"/><path d="M3 12h18M10 12v3h4v-3"/></svg>',
+  rank: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3"/></svg>',
   hist: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V4M4 20h16"/><path d="M7 15l4-4 3 3 5-6"/></svg>',
   haus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg>',
   log: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>',
@@ -3310,17 +3410,19 @@ function render() {
   const hn = healthTick();   // Gesundheits-Zyklen auswerten (ab 1.35)
   if (S.cleanupNews) { const c = S.cleanupNews; delete S.cleanupNews; saveState(); setTimeout(() => toast(`Aufgeräumt: ${c.tasks} alte Aufgaben und ${c.nodes} alte Skills gelöscht. Dein Verlauf bleibt erhalten.`), 600); }
   if (hn) setTimeout(() => { const l = hn[hn.length - 1]; toast(`Gesundheit, Zyklus ${l.k}: ` + l.row.map(r => `${S.nodes[r[0]]?.name} ${r[2] >= r[1] ? "+" : "−"}${fmt1(Math.abs(r[2] - r[1]))}`).join(" · ")); }, 300);
-  try { awayTick(); seenTick(); histTick(); } catch (e) {}   // Während du weg warst, Zinsen (1.83)   // Tagesstand für die Historie (1.82)
+  try { awayTick(); seenTick(); histTick(); } catch (e) {}
+  rankTickToast();   // Rivalen überholt (1.91)   // Während du weg warst, Zinsen (1.83)   // Tagesstand für die Historie (1.82)
   let html = "";
   if (UI.tab === "held") html = UI.stack.length && S.nodes[UI.stack[UI.stack.length - 1]] ? viewNode(UI.stack[UI.stack.length - 1]) : (UI.stack = [], viewHome());
   else if (UI.tab === "tasks") html = viewTasks();
   else if (UI.tab === "haus") html = viewHouse();
-  else if (UI.tab === "hist") html = viewHistory();   // Entwicklung (1.82)   // eigener Tab ab 1.77
+  else if (UI.tab === "hist") html = viewHistory();
+  else if (UI.tab === "rank") html = viewRank();   // Rangliste (1.91)   // Entwicklung (1.82)   // eigener Tab ab 1.77
   else if (UI.tab === "goals") { UI.tab = "tasks"; html = viewTasks(); }   // Ziele-Tab entfernt (1.40)
   else if (UI.tab === "loot") html = viewLoot();
   else html = viewLog();
   v.innerHTML = html;
-  const curTab = UI.tab === "hist" || UI.tab === "log" ? "held" : UI.tab;   // Historie und Verlauf liegen ab 1.90 unter „Held“
+  const curTab = UI.tab === "hist" || UI.tab === "log" || UI.tab === "rank" ? "held" : UI.tab;   // Historie und Verlauf liegen ab 1.90 unter „Held“
   document.querySelectorAll("#tabs button").forEach(b => b.setAttribute("aria-current", b.dataset.tab === curTab ? "page" : "false"));
   const lb = document.querySelector('#tabs [data-tab="loot"]'), nc = goldCfg().on ? rewardStats().closed.length : 0;   // ungeöffnete Truhen als Zähler am Tab
   if (lb) { if (nc) lb.dataset.count = nc > 9 ? "9+" : nc; else delete lb.dataset.count; }
@@ -3357,7 +3459,7 @@ function viewHome() {
     </div>
     <div class="quote">„${esc(cls[2])}“</div>
   </div>
-  <div class="subnav"><button data-act="tab" data-tab="hist"><span class="ti" data-icon="hist" aria-hidden="true">${ICON.hist}</span><span><b>Historie</b><span class="small muted">Entwicklung</span></span></button><button data-act="tab" data-tab="log"><span class="ti" data-icon="log" aria-hidden="true">${ICON.log}</span><span><b>Verlauf</b><span class="small muted">Alle Einträge</span></span></button></div>`;
+  <div class="subnav">${(() => { const b = rankBoard(), me = b.find(x => x.me); return `<button data-act="tab" data-tab="rank"><span class="ti" aria-hidden="true">${ICON.rank}</span><b>Rangliste</b><span class="small muted num">Platz ${me.pos}</span></button>`; })()}<button data-act="tab" data-tab="hist"><span class="ti" aria-hidden="true">${ICON.hist}</span><b>Historie</b><span class="small muted">Entwicklung</span></button><button data-act="tab" data-tab="log"><span class="ti" aria-hidden="true">${ICON.log}</span><b>Verlauf</b><span class="small muted">Einträge</span></button></div>`;
   const roots = m.roots, radarRoots = roots.filter(r => (m.info[r.id].share || 0) > 0);
   if (radarRoots.length >= 3) h += `<section><div class="sechead"><h2>Profil</h2><span class="small muted">${nextRank(L) && nextRank(L)[0] <= 100 ? `Gestrichelt: Rang ${esc(nextRank(L)[1])} (Level ${nextRank(L)[0]})` : "Verhältnis deiner Attribute"}</span></div><div class="sheetcard radarcard" data-act="toggleprofile" role="button" tabindex="0" aria-expanded="${UI.profileOpen}">${radar(radarRoots, UI.profileOpen)}<div class="radar-more">${UI.profileOpen ? "Weniger anzeigen ▴" : "Tippen für Details ▾"}</div></div>${UI.profileOpen ? insights(radarRoots) + pillarBox() : ""}</section>`;
   h += `<section><div class="sechead"><h2>Attribute</h2><button class="link" data-act="addnode" data-parent="">+ Attribut</button></div><div class="list">`;

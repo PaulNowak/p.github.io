@@ -5,6 +5,7 @@ const ICON = {
   tasks: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/></svg>',
   goals: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>',
   loot: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10a5 5 0 015-5h8a5 5 0 015 5v9H3z"/><path d="M3 12h18M10 12v3h4v-3"/></svg>',
+  rank: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3"/></svg>',
   hist: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V4M4 20h16"/><path d="M7 15l4-4 3 3 5-6"/></svg>',
   haus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg>',
   log: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>',
@@ -26,17 +27,19 @@ function render() {
   const hn = healthTick();   // Gesundheits-Zyklen auswerten (ab 1.35)
   if (S.cleanupNews) { const c = S.cleanupNews; delete S.cleanupNews; saveState(); setTimeout(() => toast(`Aufgeräumt: ${c.tasks} alte Aufgaben und ${c.nodes} alte Skills gelöscht. Dein Verlauf bleibt erhalten.`), 600); }
   if (hn) setTimeout(() => { const l = hn[hn.length - 1]; toast(`Gesundheit, Zyklus ${l.k}: ` + l.row.map(r => `${S.nodes[r[0]]?.name} ${r[2] >= r[1] ? "+" : "−"}${fmt1(Math.abs(r[2] - r[1]))}`).join(" · ")); }, 300);
-  try { awayTick(); seenTick(); histTick(); } catch (e) {}   // Während du weg warst, Zinsen (1.83)   // Tagesstand für die Historie (1.82)
+  try { awayTick(); seenTick(); histTick(); } catch (e) {}
+  rankTickToast();   // Rivalen überholt (1.91)   // Während du weg warst, Zinsen (1.83)   // Tagesstand für die Historie (1.82)
   let html = "";
   if (UI.tab === "held") html = UI.stack.length && S.nodes[UI.stack[UI.stack.length - 1]] ? viewNode(UI.stack[UI.stack.length - 1]) : (UI.stack = [], viewHome());
   else if (UI.tab === "tasks") html = viewTasks();
   else if (UI.tab === "haus") html = viewHouse();
-  else if (UI.tab === "hist") html = viewHistory();   // Entwicklung (1.82)   // eigener Tab ab 1.77
+  else if (UI.tab === "hist") html = viewHistory();
+  else if (UI.tab === "rank") html = viewRank();   // Rangliste (1.91)   // Entwicklung (1.82)   // eigener Tab ab 1.77
   else if (UI.tab === "goals") { UI.tab = "tasks"; html = viewTasks(); }   // Ziele-Tab entfernt (1.40)
   else if (UI.tab === "loot") html = viewLoot();
   else html = viewLog();
   v.innerHTML = html;
-  const curTab = UI.tab === "hist" || UI.tab === "log" ? "held" : UI.tab;   // Historie und Verlauf liegen ab 1.90 unter „Held“
+  const curTab = UI.tab === "hist" || UI.tab === "log" || UI.tab === "rank" ? "held" : UI.tab;   // Historie und Verlauf liegen ab 1.90 unter „Held“
   document.querySelectorAll("#tabs button").forEach(b => b.setAttribute("aria-current", b.dataset.tab === curTab ? "page" : "false"));
   const lb = document.querySelector('#tabs [data-tab="loot"]'), nc = goldCfg().on ? rewardStats().closed.length : 0;   // ungeöffnete Truhen als Zähler am Tab
   if (lb) { if (nc) lb.dataset.count = nc > 9 ? "9+" : nc; else delete lb.dataset.count; }
@@ -73,7 +76,7 @@ function viewHome() {
     </div>
     <div class="quote">„${esc(cls[2])}“</div>
   </div>
-  <div class="subnav"><button data-act="tab" data-tab="hist"><span class="ti" data-icon="hist" aria-hidden="true">${ICON.hist}</span><span><b>Historie</b><span class="small muted">Entwicklung</span></span></button><button data-act="tab" data-tab="log"><span class="ti" data-icon="log" aria-hidden="true">${ICON.log}</span><span><b>Verlauf</b><span class="small muted">Alle Einträge</span></span></button></div>`;
+  <div class="subnav">${(() => { const b = rankBoard(), me = b.find(x => x.me); return `<button data-act="tab" data-tab="rank"><span class="ti" aria-hidden="true">${ICON.rank}</span><b>Rangliste</b><span class="small muted num">Platz ${me.pos}</span></button>`; })()}<button data-act="tab" data-tab="hist"><span class="ti" aria-hidden="true">${ICON.hist}</span><b>Historie</b><span class="small muted">Entwicklung</span></button><button data-act="tab" data-tab="log"><span class="ti" aria-hidden="true">${ICON.log}</span><b>Verlauf</b><span class="small muted">Einträge</span></button></div>`;
   const roots = m.roots, radarRoots = roots.filter(r => (m.info[r.id].share || 0) > 0);
   if (radarRoots.length >= 3) h += `<section><div class="sechead"><h2>Profil</h2><span class="small muted">${nextRank(L) && nextRank(L)[0] <= 100 ? `Gestrichelt: Rang ${esc(nextRank(L)[1])} (Level ${nextRank(L)[0]})` : "Verhältnis deiner Attribute"}</span></div><div class="sheetcard radarcard" data-act="toggleprofile" role="button" tabindex="0" aria-expanded="${UI.profileOpen}">${radar(radarRoots, UI.profileOpen)}<div class="radar-more">${UI.profileOpen ? "Weniger anzeigen ▴" : "Tippen für Details ▾"}</div></div>${UI.profileOpen ? insights(radarRoots) + pillarBox() : ""}</section>`;
   h += `<section><div class="sechead"><h2>Attribute</h2><button class="link" data-act="addnode" data-parent="">+ Attribut</button></div><div class="list">`;
