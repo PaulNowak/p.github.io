@@ -118,7 +118,7 @@ function rankBoard(t = Date.now()) {
 }
 /* Überholen: beim ersten Mal still alle Rivalen unter dir als „überholt“ merken; danach je neu überholtem Rivalen Truhe + Meldung */
 function rankTick() {
-  if (!S || !S.createdAt) return null;
+  if (!S || !S.createdAt || !S.rulesV) return null;   // erst nach den Migrationen (sonst falsches Startlevel)
   const L = model().level, now = Date.now(); S.rivals = S.rivals || { passed: {} };
   const fresh = !S.rivals.init, got = [];
   /* Neu hinzugekommene Rivalen (z. B. Erweiterung 1.93) werden wie beim ersten Öffnen still eingeordnet */
@@ -129,6 +129,7 @@ function rankTick() {
   if (fresh) { S.rivals.init = now; saveState(); return null; }
   if (changed && !got.length) saveState();
   if (!got.length) return null;
+  if (got.length > 5) { saveState(); return null; }   // Sprung (z. B. Backup geladen, Umbau): still einordnen statt Truhenflut
   const top = got.sort((a, b) => b[3] - a[3])[0], tL = rivalLevel(top, now), tier = tL >= 80 ? 3 : tL >= 55 ? 2 : 1;
   if (goldCfg().on) addChest(S, tier, `Rivale überholt: ${rivalName(top)}`);
   saveState();

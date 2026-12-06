@@ -44,12 +44,15 @@ function openSettings(panel) {
     <div style="display:grid;gap:8px"><h3>Backup</h3><p class="small muted" style="margin:0">Alle Daten liegen nur auf diesem Gerät. Sichere sie regelmäßig als Datei, z. B. vor einem Handywechsel.</p>
       <div class="btnrow"><button type="button" class="btn" data-act="export">Backup speichern</button><label class="btn" for="st-file" style="cursor:pointer">Backup laden</label><input type="file" id="st-file" accept="application/json,.json" hidden></div>
       <p class="small muted" style="margin:0" id="st-persist"></p></div>
+    <div style="display:grid;gap:4px"><h3>Automatische Sicherung</h3><p class="small muted" style="margin:0">Einmal am Tag beim Öffnen sichert die App den kompletten Stand auf diesem Handy (die letzten 7 Tage). „Laden“ stellt einen Tag wieder her, „Datei“ speichert ihn z. B. in iCloud Drive.</p>
+      <div id="autolist" class="small muted">Wird geladen …</div></div>
     <p class="small muted" style="margin:0">Grind Version ${APP_VERSION} · <button type="button" class="link" data-act="checkupdate">Nach Update suchen</button></p>
     <div style="display:grid;gap:8px"><h3>Zurücksetzen</h3><button type="button" class="btn danger" data-act="wipe">Alle Daten auf diesem Gerät löschen</button></div>
   </div>
   <button class="btn primary" type="submit">Speichern</button>
   </form>`;
   openSheet(h, { kind: "settings" });
+  fillAutoList();   // automatische Sicherungen (1.94)
   if (navigator.storage && navigator.storage.persisted) navigator.storage.persisted().then(p => { const el = $("#st-persist"); if (el) el.textContent = p ? "Der Browser hat dauerhaften Speicher zugesagt." : "Tipp: Als App zum Startbildschirm hinzugefügt, wird der Speicher seltener vom Browser aufgeräumt."; }).catch(() => {});
 }
 function refreshUiPanel() { const p = $('[data-panel="ui"]'); if (p && !p.hidden) { const y = document.querySelector(".sheet")?.scrollTop; openSettings("ui"); const s = document.querySelector(".sheet"); if (s && y) s.scrollTop = y; } }
@@ -102,10 +105,11 @@ async function exportBackup() {
   const blob = new Blob([JSON.stringify(backupData())], { type: "application/json" });
   try {
     const file = new File([blob], name, { type: "application/json" });
-    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: "Grind Backup" }); return; }
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: "Grind Backup" }); S.lastExport = Date.now(); saveState(); render(); return; }
   } catch (e) { if (e && e.name === "AbortError") return; }
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  S.lastExport = Date.now(); saveState(); render();
   toast("Backup gespeichert");
 }
 function importFile(file) {
