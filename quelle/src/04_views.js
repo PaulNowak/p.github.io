@@ -36,7 +36,8 @@ function render() {
   else if (UI.tab === "loot") html = viewLoot();
   else html = viewLog();
   v.innerHTML = html;
-  document.querySelectorAll("#tabs button").forEach(b => b.setAttribute("aria-current", b.dataset.tab === UI.tab ? "page" : "false"));
+  const curTab = UI.tab === "hist" || UI.tab === "log" ? "held" : UI.tab;   // Historie und Verlauf liegen ab 1.90 unter „Held“
+  document.querySelectorAll("#tabs button").forEach(b => b.setAttribute("aria-current", b.dataset.tab === curTab ? "page" : "false"));
   const lb = document.querySelector('#tabs [data-tab="loot"]'), nc = goldCfg().on ? rewardStats().closed.length : 0;   // ungeöffnete Truhen als Zähler am Tab
   if (lb) { if (nc) lb.dataset.count = nc > 9 ? "9+" : nc; else delete lb.dataset.count; }
   try { localStorage.setItem(KEY_UI, JSON.stringify({ tab: UI.tab, stack: UI.stack, cat: UI.cat, sort: UI.sort })); } catch (e) {}
@@ -71,7 +72,8 @@ function viewHome() {
       <div class="stat"><b class="num">${streak()}</b><span>${streak() === 1 ? "Tag" : "Tage"} in Folge</span></div>
     </div>
     <div class="quote">„${esc(cls[2])}“</div>
-  </div>`;
+  </div>
+  <div class="subnav"><button data-act="tab" data-tab="hist"><span class="ti" data-icon="hist" aria-hidden="true">${ICON.hist}</span><span><b>Historie</b><span class="small muted">Entwicklung</span></span></button><button data-act="tab" data-tab="log"><span class="ti" data-icon="log" aria-hidden="true">${ICON.log}</span><span><b>Verlauf</b><span class="small muted">Alle Einträge</span></span></button></div>`;
   const roots = m.roots, radarRoots = roots.filter(r => (m.info[r.id].share || 0) > 0);
   if (radarRoots.length >= 3) h += `<section><div class="sechead"><h2>Profil</h2><span class="small muted">${nextRank(L) && nextRank(L)[0] <= 100 ? `Gestrichelt: Rang ${esc(nextRank(L)[1])} (Level ${nextRank(L)[0]})` : "Verhältnis deiner Attribute"}</span></div><div class="sheetcard radarcard" data-act="toggleprofile" role="button" tabindex="0" aria-expanded="${UI.profileOpen}">${radar(radarRoots, UI.profileOpen)}<div class="radar-more">${UI.profileOpen ? "Weniger anzeigen ▴" : "Tippen für Details ▾"}</div></div>${UI.profileOpen ? insights(radarRoots) + pillarBox() : ""}</section>`;
   h += `<section><div class="sechead"><h2>Attribute</h2><button class="link" data-act="addnode" data-parent="">+ Attribut</button></div><div class="list">`;

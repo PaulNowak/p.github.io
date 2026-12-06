@@ -97,8 +97,13 @@ function milestones(list) {
   return out.map((x, i) => Object.assign(x, { i })).sort((a, b) => b.t - a.t || b.i - a.i);
 }
 
+/* Kopf für Historie und Verlauf (ab 1.90 Unterseiten von „Held“): Zurück + Umschalter */
+function subTop(cur) {
+  return `<div style="display:flex;align-items:center;gap:10px;min-width:0"><button class="iconbtn" data-act="tab" data-tab="held" aria-label="Zurück zu Held">${ICON.back}</button><h2>${cur === "hist" ? "Historie" : "Verlauf"}</h2></div>`;
+}
+const subSwitch = cur => `<div class="seg" role="group" aria-label="Ansicht" style="margin-bottom:14px">${[["hist", "Historie"], ["log", "Verlauf"]].map(([k, l]) => `<button type="button" data-act="tab" data-tab="${k}" aria-pressed="${k === cur}">${l}</button>`).join("")}</div>`;
 function viewHistory() {
-  let h = topbar(`<h2>Historie</h2>`);
+  let h = topbar(subTop("hist")) + subSwitch("hist");
   const all = histSeries(), R = histRange(), m = model();
   const list = all.slice(-R[2]), first = list[0], last = list[list.length - 1];
   if (!list.length) return h + `<div class="empty">Noch keine Daten.</div>`;

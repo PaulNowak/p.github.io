@@ -54,7 +54,7 @@ function viewGoals() {
 
 /* Verlauf */
 function viewLog() {
-  let h = topbar(`<h2>Verlauf</h2>`);
+  let h = topbar(subTop("log")) + subSwitch("log");
   const ws = weekStart(Date.now()), days = [];
   for (let d = 0; d < 7; d++) days.push({ t: ws + d * DAY, xp: 0 });
   for (const e of entriesSince(ws)) { const i = Math.floor((dayStart(e.t) - ws) / DAY); if (days[i]) days[i].xp += xpOf(e); }
