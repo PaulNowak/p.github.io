@@ -12,11 +12,11 @@ const RIVALS = [
   ["rv03", "Ren Amagiri", "Der Grübler", 43.9, 0.05, 0.8],          // 2.09: von 88,4 (S) herab
   ["rv04", "Daisuke Ōmori", "Der Bremser", 33.6, 0.04, 0.7],          // 2.09: von 82,3 (S) herab
   ["rv05", "Haruto Sakaki", "Sturmläufer", 76.5, 0.08, 1.0],
-  ["rv06", "Kenji Arashi", "Donnerfaust", 71.2, 0.06, 1.1],
-  ["rv07", "Shō Mikazuki", "Mondjäger", 66.4, 0.10, 1.0],
+  ["rv06", "Kenji Arashi", "Donnerfaust", 70.4, 0.06, 1.1],
+  ["rv07", "Shō Mikazuki", "Mondjäger", 67.4, 0.10, 1.0],
   ["rv08", "Yūto Kagami", "Spiegelkrieger", 62.0, 0.07, 1.2],
   ["rv09", "Riku Tanabe", "Der Unermüdliche", 58.6, 0.12, 0.9],
-  ["rv10", "Kōta Morimoto", "Eisenwille", 56.1, 0.05, 1.3],
+  ["rv10", "Kōta Morimoto", "Eisenwille", 64.0, 0.05, 1.3],
   ["rv11", "Sora Fujimura", "Himmelsstürmer", 54.2, 0.09, 1.1],
   ["rv12", "Daichi Kimura", "Felsenherz", 52.6, 0.03, 0.8],
   ["rv13", "Itsuki Nagase", "Der Stille", 51.0, 0.06, 1.0],
@@ -32,11 +32,11 @@ const RIVALS = [
   /* Erweiterung 1.93: mehr Rivalen rund um Pauls Bereich (35–65) und einige A/S-Ränge zum Selbst-Umbenennen */
   ["rv51", "Kōjirō Yamakaze", "Bergwind", 85.5, 0.02, 0.6],
   ["rv50", "Tatsuya Hagane", "Stahldrache", 79.0, 0.03, 0.8],
-  ["rv48", "Raiden Kuroki", "Blitzschwert", 74.0, 0.05, 1.0],
-  ["rv49", "Shinobu Asakura", "Lautloser Schatten", 69.3, 0.07, 1.1],
+  ["rv48", "Raiden Kuroki", "Blitzschwert", 68.8, 0.05, 1.0],
+  ["rv49", "Shinobu Asakura", "Lautloser Schatten", 62.8, 0.07, 1.1],
   ["rv23", "Akira Hondō", "Der Frühaufsteher", 64.2, 0.06, 1.0],
   ["rv24", "Masaru Kitagawa", "Bergbrecher", 63.1, 0.04, 1.1],
-  ["rv25", "Ryō Sakurai", "Kirschblütenklinge", 61.0, 0.08, 1.2],
+  ["rv25", "Ryō Sakurai", "Kirschblütenklinge", 65.6, 0.08, 1.2],
   ["rv26", "Jun Hayashi", "Der Wanderer", 60.1, 0.05, 0.9],
   ["rv27", "Kaito Minami", "Südwind", 59.3, 0.07, 1.3],
   ["rv28", "Shinji Okabe", "Eisenfaust", 57.5, 0.03, 1.0],
@@ -115,17 +115,19 @@ const initials = n => n.split(/\s+/).map(w => w[0]).join("").slice(0, 2);
 
 /* ---------- Erweiterung 1.95 auf 99 Rivalen + Du = 100 (Pauls Wunsch) ----------
    Zusätzliche Figuren [ID, Name, Beiname, Grundlevel]; Trend und Schwankung werden aus der ID abgeleitet.
+   2.18 (Pauls Wunsch, Solo-Leveling-Reihenfolge wie im Werk): Schatten-Großmarschall > Ameisenkönig > Nationale Jäger (Thomas > Liu > Reed)
+   > Kommandant der Ritter > S-Rang-Jäger (Go > Cha > Choi > Baek > Hwang) > Statue. Betroffen rv66, rv71, rv75, rv79, rv74, rv06, rv48, rv07, rv80, rv25, rv10, rv49.
    2.09 (Pauls Wunsch): Legenden und S-Rang nur noch bekannte Figuren (auf dem Gerät umbenannt) – die 7 erfundenen dort
    (rv03, rv04, rv54, rv55, rv56, rv58, rv69) stehen jetzt in B, C und D. Danach 6 Legenden, 10 im S-Rang. */
 [
   ["rv52", "Kazuma Hidaka", "Der Ewige", 96.4], ["rv53", "Seiji Amano", "Himmelsrichter", 94.0], ["rv54", "Tenma Kuze", "Der Ehrgeizige", 61.5], ["rv55", "Hyōga Saeki", "Kalter Kopf", 57.8],
   ["rv56", "Rintarō Oki", "Der Weise", 52.3], ["rv57", "Gen Tsurugi", "Klingenmeister", 91.7], ["rv58", "Daigo Kanzaki", "Der Grobe", 46.7], ["rv59", "Toshirō Ebina", "Der stille Riese", 90.3],
   ["rv60", "Kenshin Ōtori", "Phönixflügel", 89.2], ["rv61", "Jūzō Akagi", "Roter Berg", 87.8], ["rv62", "Sōma Hirose", "Klarer Blick", 86.6], ["rv63", "Akihiko Sone", "Der Unbeugsame", 84.9],
-  ["rv64", "Raiku Tōyama", "Donnerhall", 84.0], ["rv65", "Mamoru Ise", "Der Beschützer", 83.1], ["rv66", "Kyōsuke Nanba", "Nordlicht", 81.9], ["rv67", "Tadashi Hōjō", "Eiserne Regel", 81.2],
+  ["rv64", "Raiku Tōyama", "Donnerhall", 84.0], ["rv65", "Mamoru Ise", "Der Beschützer", 83.1], ["rv66", "Kyōsuke Nanba", "Nordlicht", 84.0], ["rv67", "Tadashi Hōjō", "Eiserne Regel", 81.2],
   ["rv68", "Shinsuke Kōda", "Wellenbrecher", 80.6], ["rv69", "Takao Unno", "Tagträumer", 27.4],
-  ["rv70", "Isao Kamata", "Der Stratege", 78.4], ["rv71", "Kōsei Arita", "Der Taktgeber", 77.6], ["rv72", "Michio Sano", "Felsenfaust", 76.0], ["rv73", "Haruki Chiba", "Der Ausdauernde", 75.2],
-  ["rv74", "Yasuhiro Kōno", "Grauer Wolf", 73.3], ["rv75", "Tōru Ebihara", "Morgenstern", 72.4], ["rv76", "Kenichi Tsuda", "Der Schmied", 71.0], ["rv77", "Ryūnosuke Hata", "Drachenatem", 70.1],
-  ["rv78", "Kōhei Sugawara", "Windbrecher", 68.6], ["rv79", "Eita Itami", "Schmerzlos", 67.7], ["rv80", "Shigeru Wada", "Bergführer", 66.8], ["rv81", "Kōki Mutō", "Stahlseele", 65.5],
+  ["rv70", "Isao Kamata", "Der Stratege", 78.4], ["rv71", "Kōsei Arita", "Der Taktgeber", 78.6], ["rv72", "Michio Sano", "Felsenfaust", 76.0], ["rv73", "Haruki Chiba", "Der Ausdauernde", 75.2],
+  ["rv74", "Yasuhiro Kōno", "Grauer Wolf", 72.5], ["rv75", "Tōru Ebihara", "Morgenstern", 77.8], ["rv76", "Kenichi Tsuda", "Der Schmied", 71.0], ["rv77", "Ryūnosuke Hata", "Drachenatem", 70.1],
+  ["rv78", "Kōhei Sugawara", "Windbrecher", 68.6], ["rv79", "Eita Itami", "Schmerzlos", 75.6], ["rv80", "Shigeru Wada", "Bergführer", 66.2], ["rv81", "Kōki Mutō", "Stahlseele", 65.5],
   ["rv82", "Daisaku Hino", "Funkenschlag", 63.6], ["rv83", "Hirotaka Mizuno", "Wasserläufer", 61.6], ["rv84", "Tsuyoshi Kanda", "Der Starke", 58.0], ["rv85", "Seiichi Ōba", "Pflichtbewusst", 56.6],
   ["rv86", "Junpei Kase", "Der Lernende", 54.6], ["rv87", "Masato Sekine", "Feste Burg", 51.4],
   ["rv88", "Kōji Uchida", "Der Aufschieber", 47.2], ["rv89", "Takeshi Noda", "Gutes Herz", 43.4], ["rv90", "Shūhei Ōishi", "Spätzünder", 39.8],
