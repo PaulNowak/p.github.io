@@ -595,9 +595,11 @@ function targetLevels() {
   }
   return out;
 }
-function levelXp(before, mult = 1) {
+/* ab 2.19: gainOnly – nur Gewinne zählen (Mehrarbeit: der Freizeit-Verlust gilt nur 28 Tage und kommt danach von selbst
+   zurück, das Gehalt zählt 12 Monate; das Level zeigt die fehlende Freizeit weiter, die XP des Eintrags aber nicht) */
+function levelXp(before, mult = 1, gainOnly = false) {
   touch(); const after = targetLevels(), m = model(), xa = [];
-  for (const id in after.attr) { const d = (after.attr[id] - (before.attr[id] ?? after.attr[id])) * (m.info[id]?.share || 0) * XP_PER_LEVEL * mult; if (Math.abs(d) >= 0.5) xa.push([id, Math.round(d)]); }
+  for (const id in after.attr) { const d = (after.attr[id] - (before.attr[id] ?? after.attr[id])) * (m.info[id]?.share || 0) * XP_PER_LEVEL * mult; if (d >= 0.5 || (!gainOnly && d <= -0.5)) xa.push([id, Math.round(d)]); }
   return { xa, xl: xa.reduce((a, v) => a + v[1], 0) };
 }
 const xpOf = e => e.xl || 0;

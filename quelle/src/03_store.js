@@ -160,6 +160,9 @@ function migrate() {
     S.rulesV = 38; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }
   if ((S.rulesV || 0) < 39) { if (S.ord) ensureOrd(); S.rulesV = 39; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }   // 1.87: Saugen & Wischen je Etage
   if ((S.rulesV || 0) < 40) { const t = S.tasks.orHwr1; if (t && t.ord && !t.ord.n && +t.ord.d === 3) { t.ord.d = 14; t.ord.n = 5; } S.rulesV = 40; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }   // 1.88: Wäsche 5× in 14 Tagen
+  if ((S.rulesV || 0) < 41) {   // 2.19: alte Mehrarbeit-Einträge ohne den vorübergehenden Freizeit-Verlust
+    for (const mk in LOGS) { let ch = false; for (const e of LOGS[mk]) if (e.k === "task" && e.task === WORK_TASK && e.xa && e.xa.some(v => v[1] < 0)) { e.xa = e.xa.filter(v => v[1] > 0); e.xl = e.xa.reduce((a, v) => a + v[1], 0); if (!e.xa.length) delete e.xa; ch = true; } if (ch && S.createdAt) store.set(KEY_LOG + mk, JSON.stringify(LOGS[mk])); }
+    S.rulesV = 41; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }
   if (S.pillarsV !== 1) {
     S.pillarsV = 1; touch();
     if (S.best) { const L = Math.floor(model().level); if (L > (S.best.__char ?? -1)) S.best.__char = L; }
@@ -236,7 +239,7 @@ function logTask(taskId, amount, time, his) {
   (LOGS[mk] = LOGS[mk] || []).push(e);
   const tn = (t.links || []).filter(l => l.sf > 0).map(l => l.node);
   if (tn.length) resyncTrain(tn, [time]);   // Trainingsreiz: XP dieses Satzes und der Woche neu
-  { const lx = levelXp(tb, mult); e.xl = lx.xl; if (lx.xa.length) e.xa = lx.xa; }   // XP aus Level-Einfluss (1.49)
+  { const lx = levelXp(tb, mult, taskId === WORK_TASK); e.xl = lx.xl; if (lx.xa.length) e.xa = lx.xa; }   // XP aus Level-Einfluss (1.49); Mehrarbeit nur Gewinne (2.19)
   const bonus = isDaily(t) ? syncBonuses(time) : [];
   const loot = his ? null : rewardTask(e, before);   // Gold, Truhen, Rekord-Level
   saveState(); saveLog(mk);
