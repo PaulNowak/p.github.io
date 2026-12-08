@@ -1,6 +1,6 @@
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "2.25";
+const APP_VERSION = "2.26";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -184,7 +184,7 @@ const INPUTS = {
   "05ad260a": { fields: [["ruecklagen", "Rücklagen", "€"], ["sachwerte", "Sachwerte", "€"]],
     calc: f => { const net = finExp(f) - (+f.passiv || 0); return net > 0 ? ((+f.ruecklagen || 0) + (+f.sachwerte || 0)) / net : 999; },
     how: f => `(${fmtAmt(+f.ruecklagen || 0)} € + ${fmtAmt(+f.sachwerte || 0)} €) ÷ (Ausgaben ${fmtAmt(finExp(f))} € − passiv ${fmtAmt(+f.passiv || 0)} €)` },
-  "80d926d7": { fields: [["restschuld", "Restschuld Haus", "€"]], calc: f => +f.restschuld || 0, how: () => "Restschuld laut Kreditkonto" },
+  "80d926d7": { fields: [["restschuld", "Restschuld Haus", "€"]], calc: f => +f.restschuld || 0, how: () => "Summe der Kredite, Tilgung automatisch zu jeder Abbuchung" },
   "7f675a15": { fields: [["wasser", "Trinkwasser und Getränke", "Liter"]], calc: f => (+f.wasser || 0) / WATER_PER_DAY, how: f => `${fmtAmt(+f.wasser || 0)} L ÷ ${WATER_PER_DAY} L pro Tag (2 Personen)` },
   /* ab 1.81: Benzin (Generator) und Gas (Heizofen) werden automatisch in kWh umgerechnet */
   "284c52b5": { fields: [["strom", "Speicher + Powerstation", "kWh"], ["benzin", "Benzin für Generator", "Liter"]],

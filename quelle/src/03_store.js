@@ -166,6 +166,7 @@ function migrate() {
     if (S.best) { const L = Math.floor(model().level); if (L > (S.best.__char ?? -1)) S.best.__char = L; }
     touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
+  if (typeof loanMigrate === "function") loanMigrate();   // 2.26: Hauskredite mit automatischer Tilgung
 }
 function migrateStatus() {
   S.fin = Object.assign({}, FIN_DEFAULTS, S.fin || {});
@@ -269,14 +270,16 @@ function logTask(taskId, amount, time, his) {
   return { entry: e, xp: xpOf(e), ups, bonus, loot, badges };
 }
 
-function setValue(nodeId, value, time) {
+function setValue(nodeId, value, time, pre, extra) {
   const n = S.nodes[nodeId]; if (!n || !isFinite(value)) return null;
   time = time || Date.now();
-  touch();   // 2.21: frisches Modell (siehe logTask)
-  const before = levelsSnapshot(), tb = targetLevels();
+  /* 2.26: Bei berechneten Messwerten (Finanzen, Kredite) misst der Aufrufer die Level VOR der Änderung der Angaben (pre),
+     sonst wären vorher und nachher gleich und der Eintrag bekäme 0 XP (Fehler seit 2.21). */
+  if (!pre) touch();   // 2.21: frisches Modell (siehe logTask)
+  const before = pre ? pre.before : levelsSnapshot(), tb = pre ? pre.tb : targetLevels();
   const from = n.cur;
   n.cur = value; n.hist = (n.hist || []).concat([[time, value]]).slice(-80);
-  const e = { id: uid(), t: time, k: "wert", node: nodeId, name: n.name, unit: n.unit || "", from, to: value };
+  const e = Object.assign({ id: uid(), t: time, k: "wert", node: nodeId, name: n.name, unit: n.unit || "", from, to: value }, extra || {});
   const mk = monthKey(time); (LOGS[mk] = LOGS[mk] || []).push(e);
   { const lx = levelXp(tb); e.xl = lx.xl; if (lx.xa.length) e.xa = lx.xa; }   // XP aus Level-Einfluss (1.49)
   saveState(); saveLog(mk);

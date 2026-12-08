@@ -209,6 +209,7 @@ document.addEventListener("submit", e => {
   if (k === "log") { const a = parseNum($("#log-amt").value), tv = $("#log-time").value; const t = tv ? new Date(tv).getTime() : Date.now(); if (!(a > 0)) { toast("Bitte gib eine Menge größer als 0 ein."); return; } const res = logTask(sheetCtx.id, a, Math.min(t, Date.now()), $("#log-his")?.checked); closeSheet(); afterLog(res); }
   else if (k === "fin") {
     const ids = ["49ace320", ...Object.keys(INPUTS)], old = {}; for (const x of ids) old[x] = S.nodes[x]?.cur;
+    touch(); let pre = { before: levelsSnapshot(), tb: targetLevels() };   // 2.26: Level vor der Änderung messen (sonst 0 XP)
     if (f.dataset.id === "49ace320") {
       const hv = parseNum($("#fk-hours").value), cv = parseNum($("#fk-commute").value);
       if (!(hv >= 0) || !(cv >= 0)) { toast("Bitte gib Zahlen ein."); return; }
@@ -220,12 +221,13 @@ document.addEventListener("submit", e => {
     }
     let res = null, main = null;   // kein touch(): setValue misst die Level vorher am alten Stand
     const keys = [...f.querySelectorAll("[data-fk]")].map(i => i.dataset.fk);   // ab 1.81: nur Messwerte, die diese Angaben nutzen (sonst Scheineinträge, z. B. Lebensstandard durch Hauszustand)
-    for (const x of ids) { if (!S.nodes[x]) continue; if (x !== f.dataset.id && !(INPUTS[x]?.fields || []).some(([k]) => keys.includes(k))) continue; const v = Math.round(AUTO_WERT[x]() * 10) / 10; if (v !== old[x]) { const r = setValue(x, v); if (r) r.entry.from = old[x]; if (x === f.dataset.id) main = r; else res = res || r; } }
+    for (const x of [f.dataset.id, ...ids.filter(y => y !== f.dataset.id)]) { if (!S.nodes[x]) continue; if (x !== f.dataset.id && !(INPUTS[x]?.fields || []).some(([k]) => keys.includes(k))) continue; const v = Math.round(AUTO_WERT[x]() * 10) / 10; if (v !== old[x]) { const r = setValue(x, v, undefined, pre); pre = null; if (r) r.entry.from = old[x]; if (x === f.dataset.id) main = r; else res = res || r; } }
     saveState();
     if (main || res) afterLog(main || res); else { render(); toast("Unverändert"); }
   }
   else if (k === "value") { const v = parseNum($("#val-" + f.dataset.id).value); if (!isFinite(v)) { toast("Bitte gib eine Zahl ein."); return; } afterLog(setValue(f.dataset.id, v)); }
   else if (k === "restart") saveRestartForm();
+  else if (k === "loan") saveLoanForm();   // Hauskredite (2.26)
   else if (k === "trainsetup") saveTrainSetup();
   else if (k === "entry") { const tv = $("#en-time").value, t = tv ? new Date(tv).getTime() : NaN; if (!isFinite(t)) { toast("Bitte gib ein Datum ein."); return; } const ai = $("#en-amt"); if (ai) { const a = parseNum(ai.value); if (!(a > 0)) { toast("Menge muss größer als 0 sein. Zum Löschen „Rückgängig“ nutzen."); return; } setEntryAmount(sheetCtx.id, a); } updateEntry(sheetCtx.id, t, $("#en-his")?.checked); closeSheet(); render(); toast("Eintrag geändert"); }
   else if (k === "node") saveNodeForm();

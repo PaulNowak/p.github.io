@@ -450,7 +450,7 @@ input[type=datetime-local].input,input[type=time].input,input[type=date].input{-
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "2.25";
+const APP_VERSION = "2.26";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -634,7 +634,7 @@ const INPUTS = {
   "05ad260a": { fields: [["ruecklagen", "Rücklagen", "€"], ["sachwerte", "Sachwerte", "€"]],
     calc: f => { const net = finExp(f) - (+f.passiv || 0); return net > 0 ? ((+f.ruecklagen || 0) + (+f.sachwerte || 0)) / net : 999; },
     how: f => `(${fmtAmt(+f.ruecklagen || 0)} € + ${fmtAmt(+f.sachwerte || 0)} €) ÷ (Ausgaben ${fmtAmt(finExp(f))} € − passiv ${fmtAmt(+f.passiv || 0)} €)` },
-  "80d926d7": { fields: [["restschuld", "Restschuld Haus", "€"]], calc: f => +f.restschuld || 0, how: () => "Restschuld laut Kreditkonto" },
+  "80d926d7": { fields: [["restschuld", "Restschuld Haus", "€"]], calc: f => +f.restschuld || 0, how: () => "Summe der Kredite, Tilgung automatisch zu jeder Abbuchung" },
   "7f675a15": { fields: [["wasser", "Trinkwasser und Getränke", "Liter"]], calc: f => (+f.wasser || 0) / WATER_PER_DAY, how: f => `${fmtAmt(+f.wasser || 0)} L ÷ ${WATER_PER_DAY} L pro Tag (2 Personen)` },
   /* ab 1.81: Benzin (Generator) und Gas (Heizofen) werden automatisch in kWh umgerechnet */
   "284c52b5": { fields: [["strom", "Speicher + Powerstation", "kWh"], ["benzin", "Benzin für Generator", "Liter"]],
@@ -924,6 +924,7 @@ function migrate() {
     if (S.best) { const L = Math.floor(model().level); if (L > (S.best.__char ?? -1)) S.best.__char = L; }
     touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
+  if (typeof loanMigrate === "function") loanMigrate();   // 2.26: Hauskredite mit automatischer Tilgung
 }
 function migrateStatus() {
   S.fin = Object.assign({}, FIN_DEFAULTS, S.fin || {});
@@ -1027,14 +1028,16 @@ function logTask(taskId, amount, time, his) {
   return { entry: e, xp: xpOf(e), ups, bonus, loot, badges };
 }
 
-function setValue(nodeId, value, time) {
+function setValue(nodeId, value, time, pre, extra) {
   const n = S.nodes[nodeId]; if (!n || !isFinite(value)) return null;
   time = time || Date.now();
-  touch();   // 2.21: frisches Modell (siehe logTask)
-  const before = levelsSnapshot(), tb = targetLevels();
+  /* 2.26: Bei berechneten Messwerten (Finanzen, Kredite) misst der Aufrufer die Level VOR der Änderung der Angaben (pre),
+     sonst wären vorher und nachher gleich und der Eintrag bekäme 0 XP (Fehler seit 2.21). */
+  if (!pre) touch();   // 2.21: frisches Modell (siehe logTask)
+  const before = pre ? pre.before : levelsSnapshot(), tb = pre ? pre.tb : targetLevels();
   const from = n.cur;
   n.cur = value; n.hist = (n.hist || []).concat([[time, value]]).slice(-80);
-  const e = { id: uid(), t: time, k: "wert", node: nodeId, name: n.name, unit: n.unit || "", from, to: value };
+  const e = Object.assign({ id: uid(), t: time, k: "wert", node: nodeId, name: n.name, unit: n.unit || "", from, to: value }, extra || {});
   const mk = monthKey(time); (LOGS[mk] = LOGS[mk] || []).push(e);
   { const lx = levelXp(tb); e.xl = lx.xl; if (lx.xa.length) e.xa = lx.xa; }   // XP aus Level-Einfluss (1.49)
   saveState(); saveLog(mk);
@@ -2217,7 +2220,7 @@ const junkDay = (n, d0, end) => curveAt(SWEET_CURVE, todaySumUntil(junkPart(n, 0
 function todaySumUntil(tids, d0, end = d0 + DAY - 1) { let s = 0; for (const tid of tids) { const f = unitScale(S.tasks[tid]); for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === tid && e.t >= d0 && e.t <= end) s += (+e.a || 0) * f; } return s; }
 const alcWeek = (n, k, now) => { const ws = weekStart(now) - k * 7 * DAY; return todaySumUntil(junkPart(n, 2), ws, k === 0 ? now : ws + 7 * DAY - 1); };
 function junkStats(n, now = Date.now()) {
-  const N = healthDays(now), from = healthFrom(now, N), act = new Set(); for (const mk in LOGS) for (const e of LOGS[mk]) if (!e.his) act.add(dayStart(e.t));
+  const N = healthDays(now), from = healthFrom(now, N), act = new Set(); for (const mk in LOGS) for (const e of LOGS[mk]) if (!e.his && !e.tilg) act.add(dayStart(e.t));
   let fs = 0; for (let j = 0; j < N; j++) { const d = from + j * DAY + 3 * 3600e3, d0 = dayStart(d); fs += act.has(d0) ? junkDay(n, d0, Math.min(now, d0 + DAY - 1)) : 50; }
   const food = fs / N, f = firstEntry(healthSrc()), ws = weekStart(now), wk = [0, 1, 2, 3].filter(k => k === 0 || ws - k * 7 * DAY + 7 * DAY - 1 >= f);
   const alc = wk.reduce((a, k) => a + curveAt(ALC_CURVE, alcWeek(n, k, now)), 0) / wk.length;
@@ -2263,7 +2266,7 @@ function healthValue(id, now = Date.now()) {
   if (it.agg === "train") return trainAvg(now) * 100;
   if (it.agg === "bed" || it.agg === "bedsd") { const b = bedStats(n, now); return it.agg === "bed" ? b.score : b.sd; }
   if (it.agg === "junk") return junkStats(n, now).value;
-  if (it.agg === "caf") { const N = sinceDays(firstEntry(healthSrc()), now); if (!N) return null; const act = new Set(); for (const mk in LOGS) for (const e of LOGS[mk]) if (!e.his) act.add(dayStart(e.t));
+  if (it.agg === "caf") { const N = sinceDays(firstEntry(healthSrc()), now); if (!N) return null; const act = new Set(); for (const mk in LOGS) for (const e of LOGS[mk]) if (!e.his && !e.tilg) act.add(dayStart(e.t));
     let s = 0, c = 0; for (let j = 0; j < N; j++) { const d = dayStart(now) - j * DAY; if (j === 0 && !act.has(d)) continue; s += act.has(d) ? cafScore(cafEff(n, d)) : cafScore(MISS.caf); c++; } return c ? s / c : null; }   // Tag ohne Eintrag in der App = etwas Koffein am Nachmittag
   const days = healthDays(now, it.window || 28), from = healthFrom(now, days), src = (n && n.src) || [];
   if (it.agg === "tdose") return trainDoseAvg(n, now) * 100;
@@ -4359,6 +4362,119 @@ document.addEventListener("click", ev => {
   else if (b.dataset.act === "jobwear") { jobEnsure().title = b.dataset.id; saveState(); render(); openJob(); toast(`Titel: <b>${esc(jobTitle()?.name || "")}</b>`); }
 });
 
+/* ========== Hauskredite: Restschuld mit echter Tilgung (2.26, Pauls Wunsch) ==========
+   Die Restschuld Haus wird nicht mehr eingetippt, sondern aus den Krediten berechnet. Zu jedem Abbuchungstag sinkt sie
+   um den Tilgungsanteil der Rate; die Zinsen zählen nicht. Annuität wie bei der Bank: Zinsen = Restschuld × Sollzins ÷ 12
+   (auf Cent gerundet), Tilgung = Rate − Zinsen.
+   Abgleich mit Pauls Kreditübersicht (08.12.2026): Bankdarlehen 276.000 € ab 28.02.2022, 1,49 %, 1.007,58 €, Abbuchung am 15.,
+   nach 56 Raten 237.466,49 €; KfW-Darlehen 100.000 €, 0,94 %, 387,50 €, Abbuchung am Monatsende, nach 45 Raten 85.845,03 €
+   (beides centgenau nachgerechnet). Namen sind im Gerät änderbar.
+   S.fin.loans = [{ id, name, b: Restschuld nach der letzten verbuchten Rate, last: Zeitpunkt dieser Rate, zins: % p. a., rate: € pro Monat, day: Tag 1–28 oder 0 = Monatsende }]
+   Jede Abbuchung wird ein automatischer Eintrag „Tilgung …“ am Messwert Restschuld Haus (XP aus dem Level-Einfluss auf Vermögen und Freiheit). */
+const LOAN_DEFAULTS = [
+  { id: "l1", name: "Bankdarlehen", b: 237466.49, last: new Date(2026, 10, 15, 8).getTime(), zins: 1.49, rate: 1007.58, day: 15 },
+  { id: "l2", name: "KfW-Darlehen", b: 85845.03, last: new Date(2026, 10, 30, 8).getTime(), zins: 0.94, rate: 387.5, day: 0 }
+];
+const LOAN_NODE = "80d926d7", LOAN_HOUR = 8;
+const r2 = v => Math.round(v * 100) / 100;
+const loansOn = () => !!(S && S.fin && Array.isArray(S.fin.loans) && S.fin.loans.length);
+const loanSum = () => r2((S.fin.loans || []).reduce((s, l) => s + (+l.b || 0), 0));
+function loanMigrate() {
+  if (!S.fin || S.fin.loans) return;
+  S.fin.loans = LOAN_DEFAULTS.map(l => Object.assign({}, l));
+  S.fin.restschuld = loanSum();   // 323.311,52 € statt der gerundeten 323.000 €
+  const n = S.nodes[LOAN_NODE]; if (n && n.desc) n.desc = n.desc.replace("Restschuld laut Kreditkonto.", "Restschuld der Hauskredite, sinkt automatisch mit jeder Tilgung.");
+  touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
+}
+/* nächster Abbuchungstag nach t */
+function loanDue(l, t) {
+  const d = new Date(t);
+  for (let k = 0; k < 3; k++) {
+    const y = d.getFullYear(), m = d.getMonth() + k, day = l.day > 0 ? Math.min(28, l.day) : new Date(y, m + 1, 0).getDate();
+    const due = new Date(y, m, day, LOAN_HOUR).getTime();
+    if (due > t) return due;
+  }
+  return Infinity;
+}
+/* eine Rate: Zinsen, Tilgung, neue Restschuld */
+function loanStep(l) {
+  const z = r2((+l.b || 0) * (+l.zins || 0) / 100 / 12), tg = Math.min(+l.b || 0, r2(Math.max(0, (+l.rate || 0) - z)));
+  return { z, tg, b: r2((+l.b || 0) - tg) };
+}
+/* alle fälligen Raten verbuchen, älteste zuerst */
+function loanTick(now = Date.now()) {
+  if (!loansOn() || !S.nodes[LOAN_NODE]) return [];
+  const out = [];
+  for (let g = 0; g < 400; g++) {
+    let pick = null, due = Infinity;
+    for (const l of S.fin.loans) { if (!(l.b > 0)) continue; const d = loanDue(l, l.last || now); if (d < due) { due = d; pick = l; } }
+    if (!pick || due > now) break;
+    touch(); const pre = { before: levelsSnapshot(), tb: targetLevels() };
+    const old = S.nodes[LOAN_NODE].cur, st = loanStep(pick);
+    pick.b = st.b; pick.last = due; S.fin.restschuld = loanSum();
+    const v = Math.round(AUTO_WERT[LOAN_NODE]() * 10) / 10;
+    const r = setValue(LOAN_NODE, v, due, pre, { tilg: { l: pick.id, t: st.tg, z: st.z, b: st.b, s: S.fin.restschuld } }); if (!r) break;   // e.tilg vor der XP-Messung: zählt nicht als Eintrag in der App (Koffein-Annahme)
+    Object.assign(r.entry, { from: old, name: `Tilgung ${pick.name}` });
+    const nn = S.nodes.stNetto1; if (nn && AUTO_WERT.stNetto1) { const vn = Math.round(AUTO_WERT.stNetto1() * 10) / 10; nn.hist = (nn.hist || []).concat([[due, vn]]).slice(-80); }
+    saveLog(monthKey(due));
+    out.push(r);
+  }
+  if (out.length) saveState();
+  return out;
+}
+function loanTickToast() {
+  try {
+    const rs = loanTick(); if (!rs.length) return;
+    const xp = rs.reduce((s, r) => s + xpOf(r.entry), 0), ups = rs.flatMap(r => r.ups || []);
+    const tg = rs.reduce((s, r) => s + r.entry.tilg.t, 0);
+    setTimeout(() => {
+      toast(`🏠 ${rs.length === 1 ? esc(rs[0].entry.name) : `${rs.length} Raten verbucht`}<br>Restschuld −${fmtAmt(tg)} € · jetzt ${fmtAmt(loanSum())} €${xp ? ` · <span class="num">+${fmt(xp)} XP</span>` : ""}`);
+      if (ups.length && !document.getElementById("levelup")) showLevelUp(ups);
+    }, 1200);
+  } catch (e) {}
+}
+/* Kasten am Messwert Restschuld Haus und Vermögen */
+function loanBoxHtml() {
+  if (!loansOn()) return "";
+  const now = Date.now(), ls = S.fin.loans;
+  const rows = ls.map(l => {
+    const due = loanDue(l, l.last || now), st = loanStep(l);
+    return `<button class="sheetcard" style="gap:4px;text-align:left;color:inherit;width:100%" data-act="loanedit" data-id="${esc(l.id)}">
+      <div style="display:flex;justify-content:space-between;gap:10px"><b>${esc(l.name)}</b><span class="num"><b>${fmtAmt(l.b)} €</b></span></div>
+      <div class="small muted num">${fmtAmt(l.zins)} % · Rate ${fmtAmt(l.rate)} € · ${l.day > 0 ? `am ${l.day}.` : "am Monatsende"}</div>
+      ${l.b > 0 ? `<div class="small num">Nächste Rate ${esc(fmtShort(due)).replace(/\.$/, "")}: <b>Tilgung ${fmtAmt(st.tg)} €</b> <span class="muted">· Zinsen ${fmtAmt(st.z)} €</span></div>` : `<div class="small"><b>Abbezahlt</b></div>`}</button>`;
+  }).join("");
+  const tg = ls.reduce((s, l) => s + (l.b > 0 ? loanStep(l).tg : 0), 0);
+  return `<div style="display:grid;gap:8px"><div class="small muted">Wird automatisch berechnet: Zu jeder Abbuchung sinkt die Restschuld um den Tilgungsanteil, die Zinsen zählen nicht. Zusammen gerade <b class="num">${fmtAmt(tg)} €</b> Tilgung im Monat. Antippen zum Korrigieren.</div>${rows}</div>`;
+}
+function openLoanEdit(id) {
+  const l = (S.fin.loans || []).find(x => x.id === id); if (!l) return;
+  openSheet(`${sheetHead(l.name, "Kredit")}
+    <form data-form="loan" style="display:grid;gap:14px">
+      <div class="field"><label for="ln-name">Name</label><input class="input" id="ln-name" value="${esc(l.name)}"></div>
+      <div class="field"><label for="ln-b">Restschuld heute (€)</label><input class="input num" id="ln-b" inputmode="decimal" value="${esc(fmtAmt(l.b))}"><span class="hint">Nur ändern, wenn dein Kreditkonto etwas anderes zeigt, z. B. nach einer Sondertilgung.</span></div>
+      <div class="grid2"><div class="field"><label for="ln-z">Sollzins (%)</label><input class="input num" id="ln-z" inputmode="decimal" value="${esc(fmtAmt(l.zins))}"></div>
+        <div class="field"><label for="ln-r">Rate (€ / Monat)</label><input class="input num" id="ln-r" inputmode="decimal" value="${esc(fmtAmt(l.rate))}"></div></div>
+      <div class="field"><label for="ln-d">Abbuchung</label><select class="input" id="ln-d"><option value="0" ${!(l.day > 0) ? "selected" : ""}>Monatsende</option>${Array.from({ length: 28 }, (_, k) => `<option value="${k + 1}" ${l.day === k + 1 ? "selected" : ""}>am ${k + 1}.</option>`).join("")}</select></div>
+      <button class="btn primary" type="submit">Speichern</button>
+    </form>`, { kind: "loan", id });
+}
+function saveLoanForm() {
+  const l = (S.fin.loans || []).find(x => x.id === sheetCtx.id); if (!l) return;
+  const b = parseNum($("#ln-b").value), z = parseNum($("#ln-z").value), r = parseNum($("#ln-r").value), d = +$("#ln-d").value || 0;
+  if (!(b >= 0) || !(z >= 0) || !(r >= 0)) { toast("Bitte gib Zahlen ab 0 ein."); return; }
+  l.name = $("#ln-name").value.trim() || l.name; l.zins = z; l.rate = r; l.day = clamp(d, 0, 28);
+  let res = null;
+  if (r2(b) !== r2(l.b)) {
+    touch(); const pre = { before: levelsSnapshot(), tb: targetLevels() }, old = S.nodes[LOAN_NODE]?.cur;
+    l.b = r2(b); l.last = Date.now(); S.fin.restschuld = loanSum();
+    if (S.nodes[LOAN_NODE]) { res = setValue(LOAN_NODE, Math.round(AUTO_WERT[LOAN_NODE]() * 10) / 10, Date.now(), pre); if (res) Object.assign(res.entry, { from: old, name: `Restschuld korrigiert: ${l.name}` }); }
+  }
+  saveState(); closeSheet();
+  if (res) afterLog(res); else { render(); toast("Gespeichert"); }
+}
+document.addEventListener("click", ev => { const b = ev.target.closest("[data-act]"); if (b && b.dataset.act === "loanedit") openLoanEdit(b.dataset.id); });
+
 /* ========== Ansichten ========== */
 const UI = { histRange: "30", sort: "group", profileOpen: false, tab: "held", stack: [], q: "", lq: "", cat: "prio", showDone: false, logLimit: 60 };
 const ICON = {
@@ -4392,6 +4508,7 @@ function render() {
   rankTickToast();   // Rivalen überholt (1.91)
   dqTickToast();   // Tägliche Quest (2.23)
   jobTickToast();   // Prüfungen (2.24)
+  loanTickToast();   // Tilgung der Hauskredite (2.26)
   try { const lu = lvTick(); if (lu.length) setTimeout(() => { if (!document.getElementById("levelup")) showLevelUp(lu); }, 1600); } catch (e) {}   // Level-up ohne Eintrag (2.25)
   try { autoTick(); } catch (e) {}   // tägliche Sicherung (1.94)   // Während du weg warst, Zinsen (1.83)   // Tagesstand für die Historie (1.82)
   let html = "";
@@ -4580,7 +4697,7 @@ function viewNode(id) {
     h += `<section><div class="sechead"><h3>${i.depth === 0 ? "Talente" : "Skills"}</h3></div><div class="empty">Hier ist noch nichts. Das Level ergibt sich aus den ${i.depth === 0 ? "Talenten" : "Skills"} darunter.<br><br><button class="btn primary" data-act="addnode" data-parent="${esc(id)}">${i.depth === 0 ? "Talent" : "Skill"} hinzufügen</button></div></section>`;
   } else if (n.kind === "wert") {
     h += `<section><div class="sechead"><h3>Messwert</h3></div><div class="sheetcard" style="gap:12px">
-      <div class="kv"><div class="stat"><b class="num">${fmtAmt(n.cur)}</b><span>Aktuell ${esc(n.unit || "")}</span></div><div class="stat"><b class="num">${fmtAmt(refOf(n))}</b><span>${healthItem(id) ? "Form 0" : "Referenz = Lvl 30"}</span></div><div class="stat"><b class="num">${fmtAmt(goalOf(n))}</b><span>${healthItem(id) ? "Form 100" : "Ziel = Lvl 100"}</span></div></div>
+      <div class="kv"><div class="stat"><b class="num">${statAmt(n.cur)}</b><span>Aktuell ${esc(n.unit || "")}</span></div><div class="stat"><b class="num">${statAmt(refOf(n))}</b><span>${healthItem(id) ? "Form 0" : "Referenz = Lvl 30"}</span></div><div class="stat"><b class="num">${statAmt(goalOf(n))}</b><span>${healthItem(id) ? "Form 100" : "Ziel = Lvl 100"}</span></div></div>
       ${sparkline(n.hist || [])}
       ${inputForm(id) || `<form class="stepper" data-form="value" data-id="${esc(id)}"><input class="input num" id="val-${esc(id)}" inputmode="decimal" placeholder="Neuer Wert" aria-label="Neuer Messwert"><button class="btn primary" style="width:auto;font-size:15px" type="submit">Eintragen</button></form>`}
       <div class="small muted">${healthItem(id)?.curve === "sleep" ? "" : n.goal < n.ref ? "Niedriger ist besser (z. B. Zeit)." : "Höher ist besser."} ${healthItem(id) ? ({ concave: "Kurve mit abnehmendem Zuwachs: Form = 100 × (1 − (1 − Anteil)²). Halbes Ziel = Form 75, die ersten Schritte bringen am meisten.", linear: "Jeder Tag bzw. Prozentpunkt zählt gleich viel.", sleep: "Schlaf-Kurve: unter 5 h = 0, 6 h = 40, 7 h = 70, 7,5 h = 85, 9 h = 100 (Ideal), darüber fallend. Nacht ohne Eintrag zählt wie 6,3 h (Form 50), gezählt ab deinem ersten Schlafeintrag." }[healthItem(id).curve] || "") : n.scale === "log" ? "Log-Skala: Level = 30 + 70 × ln(Wert ÷ Referenz) ÷ ln(Ziel ÷ Referenz), jede Verdopplung zählt gleich viel." : "Level = 30 + 70 × Fortschritt von Referenz zu Ziel."}${grows(n) ? ` Referenz und Ziel steigen um ${fmt1(GROWTH.rate * 100)} % pro Jahr (Lohnwachstum), angepasst am Monatsersten.` : ""}${n.decay && n.decay.rate > 0 && S.settings.decay !== false ? ` Verfall: ${fmt1(n.decay.rate * 100)} % ${n.decay.mode === "rel" ? "des erreichten Fortschritts" : "der Spanne Referenz → Ziel"} pro Monat.${underAttr(id, KRAFT_ATTR) ? ` Er pausiert, solange du trainierst: ab ${KEEP_SETS} harten Sätzen in ${KEEP_DAYS} Tagen kein Verfall, darunter anteilig. Gerade: ${fmtAmt(keepSetsAt(keepSetList(), Date.now()))} Sätze${keepShare(keepSetList(), Date.now()) === 0 ? " · geschützt" : ""}.` : ""}` : ""}</div></div></section>`;
@@ -4597,6 +4714,8 @@ function viewNode(id) {
   return h;
 }
 
+/* Große Zahlen in den drei Kacheln (2.26): ab 10.000 ohne Nachkommastellen, ab 7 Zeichen kleiner, damit nichts abgeschnitten wird */
+const statAmt = v => { const t = v != null && Math.abs(+v) >= 10000 ? fmt(+v) : fmtAmt(v); return t.length > 6 ? `<span style="font-size:${t.length > 8 ? 15 : 18}px">${t}</span>` : t; };
 /* Eingabe aus echten Angaben (Freiheit): Felder in €, Liter, kWh bzw. Arbeitsvertrag */
 function inputForm(id) {
   if (id === "49ace320") {
@@ -4609,9 +4728,10 @@ function inputForm(id) {
   }
   if (healthItem(id)) return healthSourceHtml(id);
   const d = INPUTS[id]; if (!d) return "";
-  const f = finCfg();
+  const f = finCfg(), auto = k => k === "restschuld" && typeof loansOn === "function" && loansOn();   // 2.26: Restschuld aus den Krediten
+  if (d.fields.every(([k]) => auto(k))) return `<div class="small muted" style="margin-bottom:8px">Berechnung: ${esc(d.how(f))} = <b>${fmtAmt(+f.restschuld || 0)} €</b></div>${loanBoxHtml()}`;
   return `<form data-form="fin" data-id="${esc(id)}" style="display:grid;gap:12px">
-    <div class="grid2">${d.fields.map(([k, label, unit]) => `<div class="field"><label for="fk-${k}">${esc(label)} (${esc(unit)})</label><input class="input num" id="fk-${k}" data-fk="${k}" inputmode="decimal" value="${esc(fmtAmt(f[k]))}"></div>`).join("")}</div>
+    <div class="grid2">${d.fields.map(([k, label, unit]) => auto(k) ? `<div class="field"><label for="fk-${k}">${esc(label)} (${esc(unit)})</label><input class="input num" id="fk-${k}" value="${esc(fmtAmt(f[k]))}" readonly aria-readonly="true" style="opacity:.75"><span class="hint">automatisch aus den Krediten</span></div>` : `<div class="field"><label for="fk-${k}">${esc(label)} (${esc(unit)})</label><input class="input num" id="fk-${k}" data-fk="${k}" inputmode="decimal" value="${esc(fmtAmt(f[k]))}"></div>`).join("")}</div>
     <div class="small muted">Berechnung: ${esc(d.how(f))} = <b>${fmtAmt(Math.round(d.calc(f) * 10) / 10)}</b></div>
     <button class="btn primary" type="submit">Eintragen</button></form>`;
 }
@@ -4716,6 +4836,7 @@ function viewLog() {
     if (e.k === "bonus") { h += `<div class="entry bonus"><div class="main"><div style="font-weight:700;overflow-wrap:anywhere">${e.kind === "perfect" ? "🔥 Perfekter Tag" : "Tagesziel: " + esc(e.name)}</div><div class="small muted">Bonus +${fmt1(e.pct)} % · <span class="xpchip">+${fmt(xp)} XP</span>${extra}</div></div><time class="num">${fmtTime(e.t)}</time><span class="small muted" style="width:86px;text-align:center">automatisch</span></div>`; continue; }
     if (e.k === "perk" || e.k === "zins") { h += `<div class="entry buy"><div class="main"><div style="font-weight:700;overflow-wrap:anywhere">${e.k === "perk" ? "✚ Talent: " : "◉ "}${esc(e.name)}</div><div class="small muted">${e.k === "perk" ? "Talentbaum" : `Zinsen${e.days > 1 ? ` für ${e.days} Tage` : ""}`} · ${goldTxt(e.g, true)}</div></div><time class="num">${fmtTime(e.t)}</time>${e.k === "perk" ? `<button class="btn" style="padding:7px 10px;font-size:13px" data-act="undo" data-id="${esc(e.id)}">Rückgängig</button>` : `<span class="small muted" style="width:86px;text-align:center">automatisch</span>`}</div>`; continue; }
     if (e.k === "buy") { h += `<div class="entry buy"><div class="main"><div style="font-weight:700;overflow-wrap:anywhere">♥ ${esc(e.name)}</div><div class="small muted">Belohnung · ${e.v ? "Gutschein eingelöst" : goldTxt(e.g)}</div></div><time class="num">${fmtTime(e.t)}</time><button class="btn" style="padding:7px 10px;font-size:13px" data-act="undo" data-id="${esc(e.id)}">Rückgängig</button></div>`; continue; }
+    if (e.k === "wert" && e.tilg) { h += `<div class="entry bonus"><div class="main"><div style="font-weight:700;overflow-wrap:anywhere">🏠 ${esc(e.name)}</div><div class="small muted">Tilgung <b>${fmtAmt(e.tilg.t)} €</b> · Zinsen ${fmtAmt(e.tilg.z)} € · Restschuld gesamt ${fmtAmt(e.tilg.s ?? e.to)} €${xp ? ` · <span class="xpchip">${xp > 0 ? "+" : "−"}${fmt(Math.abs(xp))} XP</span>` : ""}</div></div><time class="num">${fmtTime(e.t)}</time><span class="small muted" style="width:86px;text-align:center">automatisch</span></div>`; continue; }   // Hauskredite (2.26)
     const what = e.k === "wert" ? `Messwert: ${fmtAmt(e.from)} → <b>${fmtAmt(e.to)}</b> ${esc(e.unit || "")}${xp ? ` · <span class="xpchip">${xp > 0 ? "+" : "−"}${fmt(Math.abs(xp))} XP</span>` : ""}` : `${fmtAmt(e.a)} ${esc(e.unit || "")}${xp ? ` · <span class="xpchip">${xp > 0 ? "+" : "−"}${fmt(Math.abs(xp))} XP</span>` : ""}${e.r ? " " + luckTag(e) : ""}${extra}`;
     h += `<div class="entry"><div class="main"><div style="font-weight:700;overflow-wrap:anywhere">${esc(e.name)}</div><div class="small muted">${what}${e.by ? ' · <span class="tag">von anderen erledigt</span>' : e.his ? ' · <span class="tag">Historisch</span>' : ""}</div></div><time class="num">${fmtTime(e.t)}</time><div style="display:grid;gap:6px"><button class="btn" style="padding:7px 10px;font-size:13px" data-act="editentry" data-id="${esc(e.id)}">Ändern</button><button class="btn" style="padding:7px 10px;font-size:13px" data-act="undo" data-id="${esc(e.id)}">Rückgängig</button></div></div>`;
   }
@@ -5198,6 +5319,7 @@ document.addEventListener("submit", e => {
   if (k === "log") { const a = parseNum($("#log-amt").value), tv = $("#log-time").value; const t = tv ? new Date(tv).getTime() : Date.now(); if (!(a > 0)) { toast("Bitte gib eine Menge größer als 0 ein."); return; } const res = logTask(sheetCtx.id, a, Math.min(t, Date.now()), $("#log-his")?.checked); closeSheet(); afterLog(res); }
   else if (k === "fin") {
     const ids = ["49ace320", ...Object.keys(INPUTS)], old = {}; for (const x of ids) old[x] = S.nodes[x]?.cur;
+    touch(); let pre = { before: levelsSnapshot(), tb: targetLevels() };   // 2.26: Level vor der Änderung messen (sonst 0 XP)
     if (f.dataset.id === "49ace320") {
       const hv = parseNum($("#fk-hours").value), cv = parseNum($("#fk-commute").value);
       if (!(hv >= 0) || !(cv >= 0)) { toast("Bitte gib Zahlen ein."); return; }
@@ -5209,12 +5331,13 @@ document.addEventListener("submit", e => {
     }
     let res = null, main = null;   // kein touch(): setValue misst die Level vorher am alten Stand
     const keys = [...f.querySelectorAll("[data-fk]")].map(i => i.dataset.fk);   // ab 1.81: nur Messwerte, die diese Angaben nutzen (sonst Scheineinträge, z. B. Lebensstandard durch Hauszustand)
-    for (const x of ids) { if (!S.nodes[x]) continue; if (x !== f.dataset.id && !(INPUTS[x]?.fields || []).some(([k]) => keys.includes(k))) continue; const v = Math.round(AUTO_WERT[x]() * 10) / 10; if (v !== old[x]) { const r = setValue(x, v); if (r) r.entry.from = old[x]; if (x === f.dataset.id) main = r; else res = res || r; } }
+    for (const x of [f.dataset.id, ...ids.filter(y => y !== f.dataset.id)]) { if (!S.nodes[x]) continue; if (x !== f.dataset.id && !(INPUTS[x]?.fields || []).some(([k]) => keys.includes(k))) continue; const v = Math.round(AUTO_WERT[x]() * 10) / 10; if (v !== old[x]) { const r = setValue(x, v, undefined, pre); pre = null; if (r) r.entry.from = old[x]; if (x === f.dataset.id) main = r; else res = res || r; } }
     saveState();
     if (main || res) afterLog(main || res); else { render(); toast("Unverändert"); }
   }
   else if (k === "value") { const v = parseNum($("#val-" + f.dataset.id).value); if (!isFinite(v)) { toast("Bitte gib eine Zahl ein."); return; } afterLog(setValue(f.dataset.id, v)); }
   else if (k === "restart") saveRestartForm();
+  else if (k === "loan") saveLoanForm();   // Hauskredite (2.26)
   else if (k === "trainsetup") saveTrainSetup();
   else if (k === "entry") { const tv = $("#en-time").value, t = tv ? new Date(tv).getTime() : NaN; if (!isFinite(t)) { toast("Bitte gib ein Datum ein."); return; } const ai = $("#en-amt"); if (ai) { const a = parseNum(ai.value); if (!(a > 0)) { toast("Menge muss größer als 0 sein. Zum Löschen „Rückgängig“ nutzen."); return; } setEntryAmount(sheetCtx.id, a); } updateEntry(sheetCtx.id, t, $("#en-his")?.checked); closeSheet(); render(); toast("Eintrag geändert"); }
   else if (k === "node") saveNodeForm();
