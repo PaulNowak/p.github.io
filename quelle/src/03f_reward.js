@@ -37,7 +37,12 @@ const CHEST_TIERS = {
   1: { name: "Gewöhnliche Truhe", short: "Gewöhnlich", color: "#C8874A", loot: [0.15, 0.4, 0] },
   2: { name: "Seltene Truhe", short: "Selten", color: "#4DA8FF", loot: [0.4, 1, 0.15] },
   3: { name: "Epische Truhe", short: "Episch", color: "#A98BFF", loot: [1.2, 2.5, 0.4] },
+  4: { name: "Legendäre Truhe", short: "Legendär", color: "#F2A93B", loot: [2.5, 4.5, 0.6] },   // 2.25: für schwere Quests
+  5: { name: "Mythische Truhe", short: "Mythisch", color: "#FF4F7B", loot: [5, 8, 1] }
 };
+/* Wert einer Truhe (2.25, Pauls Wunsch „je anspruchsvoller die Quest, desto mehr soll sich die Truhe lohnen“):
+   c.m = Faktor auf das Gold, z. B. ×2,5 für eine Prüfung mit 2,5-fachem Wochenziel. Anzeige „Epische Truhe ×2,5“. */
+const chestName = c => `${(CHEST_TIERS[c.tier] || CHEST_TIERS[1]).name}${c.m > 1.001 ? ` ×${fmtAmt(Math.round(c.m * 10) / 10)}` : ""}`;
 const chestSvg = (tier, open) => { const c = CHEST_TIERS[tier] || CHEST_TIERS[1];
   return `<svg class="chest${open ? " open" : ""}" viewBox="0 0 48 42" aria-hidden="true" style="--cc:${c.color}"><path class="lid" d="M5 17c0-8 7-13 19-13s19 5 19 13z"/><rect class="box" x="5" y="18" width="38" height="20" rx="3"/><path class="band" d="M5 24h38"/><rect class="lock" x="20" y="20" width="8" height="9" rx="2"/></svg>`; };
 
@@ -47,8 +52,9 @@ function migrateRewards() {
   S.best = S.best || {};
   S.ch = Array.isArray(S.ch) ? S.ch : [];
 }
-function addChest(holder, tier, why) {
-  const c = { id: uid(), tier: clamp(tier, 1, 3), why, t: Date.now() };
+function addChest(holder, tier, why, mult) {
+  const c = { id: uid(), tier: clamp(tier, 1, 5), why, t: Date.now() };
+  if (mult > 1.001) c.m = Math.round(mult * 10) / 10;
   (holder.ch = holder.ch || []).push(c);
   return c;
 }
@@ -131,7 +137,7 @@ function findChest(cid) {
 function openChest(cid) {
   const f = findChest(cid); if (!f || f.c.open) return null;
   const c = f.c, D = Math.max(10, rewardStats().avgDay), [lo, hi, vp] = (CHEST_TIERS[c.tier] || CHEST_TIERS[1]).loot;
-  let g = D * (lo + rng() * (hi - lo));
+  let g = D * (lo + rng() * (hi - lo)) * (c.m > 1 ? c.m : 1);
   if (vp && S.shop.length && rng() < vp) {
     const pool = S.shop.filter(r => c.tier >= 3 || r.price <= D * 3);
     if (pool.length) {
@@ -242,9 +248,9 @@ function viewLoot() {
     <div class="small muted">Gold gibt es für jedes erreichte Tagesziel (10, anteilig), 1 je Eintrag und in Truhen. Es verändert keine Level.${lc ? ` Zufalls-XP: <b>${esc(lc.label)}</b> (${luckRangeText(lc)}, im Schnitt ×1).` : ""}</div></div>`;
   // Truhen
   h += `<section><div class="sechead"><h3>Truhen</h3>${st.closed.length > 1 ? `<button class="link" data-act="openall">Alle öffnen</button>` : ""}</div>`;
-  if (st.closed.length) h += `<div class="list">${st.closed.map(({ c }) => `<div class="chestrow t${c.tier}">${chestSvg(c.tier)}<span class="main"><b>${esc(CHEST_TIERS[c.tier].name)}</b><span class="small muted">${esc(c.why || "")} · ${esc(fmtDay(c.t))}</span></span><button class="btn gold" data-act="openchest" data-id="${esc(c.id)}">Öffnen</button></div>`).join("")}</div>`;
+  if (st.closed.length) h += `<div class="list">${st.closed.map(({ c }) => `<div class="chestrow t${c.tier}">${chestSvg(c.tier)}<span class="main"><b>${esc(chestName(c))}</b><span class="small muted">${esc(c.why || "")} · ${esc(fmtDay(c.t))}</span></span><button class="btn gold" data-act="openchest" data-id="${esc(c.id)}">Öffnen</button></div>`).join("")}</div>`;
   else h += `<div class="empty">Keine Truhe offen. Truhen gibt es für neue Rekord-Level, perfekte Tage, Abzeichen und manchmal einfach so (${fmtAmt(g.drop)} % je Eintrag).</div>`;
-  if (st.opened.length) h += `<div class="eyebrow" style="margin:14px 0 6px">Zuletzt gefunden</div><div class="small muted" style="display:grid;gap:3px">${st.opened.slice(0, 4).map(c => `<div class="lootline"><span>${esc(CHEST_TIERS[c.tier].short)} · ${esc(c.why || "")}</span><span>${goldTxt(c.g, true)}${c.v ? ` · Gutschein` : ""}</span></div>`).join("")}</div>`;
+  if (st.opened.length) h += `<div class="eyebrow" style="margin:14px 0 6px">Zuletzt gefunden</div><div class="small muted" style="display:grid;gap:3px">${st.opened.slice(0, 4).map(c => `<div class="lootline"><span>${esc(CHEST_TIERS[c.tier].short)}${c.m > 1.001 ? ` ×${fmtAmt(c.m)}` : ""} · ${esc(c.why || "")}</span><span>${goldTxt(c.g, true)}${c.v ? ` · Gutschein` : ""}</span></div>`).join("")}</div>`;
   h += `</section>`;
   // Belohnungen
   h += `<section><div class="sechead"><h3>Belohnungen</h3><button class="link" data-act="newreward">+ Belohnung</button></div>`;
@@ -266,7 +272,7 @@ function showChest(cs) {
   if (!cs.length) return;
   const g = cs.reduce((s, c) => s + c.g, 0), vs = cs.filter(c => c.v), top = cs.reduce((a, c) => c.tier > a.tier ? c : a, cs[0]);
   const el = document.createElement("div"); el.className = "levelup"; el.id = "levelup";
-  el.innerHTML = `<div class="card chestcard" style="--cc:${CHEST_TIERS[top.tier].color}">${chestSvg(top.tier, true)}<div class="eyebrow">${cs.length > 1 ? `${cs.length} Truhen geöffnet` : esc(CHEST_TIERS[top.tier].name)}</div><div class="bignum num">+${fmt(g)}</div><div class="small muted">Gold</div>${vs.map(c => `<p class="voucher">Gutschein: <b>${esc(c.vn || S.shop.find(r => r.id === c.v)?.name || "Belohnung")}</b></p>`).join("")}<button class="btn gold block" style="margin-top:16px" data-act="closelevel">Weiter</button></div>`;
+  el.innerHTML = `<div class="card chestcard" style="--cc:${CHEST_TIERS[top.tier].color}">${chestSvg(top.tier, true)}<div class="eyebrow">${cs.length > 1 ? `${cs.length} Truhen geöffnet` : esc(chestName(top))}</div><div class="bignum num">+${fmt(g)}</div><div class="small muted">Gold</div>${vs.map(c => `<p class="voucher">Gutschein: <b>${esc(c.vn || S.shop.find(r => r.id === c.v)?.name || "Belohnung")}</b></p>`).join("")}<button class="btn gold block" style="margin-top:16px" data-act="closelevel">Weiter</button></div>`;
   el.addEventListener("click", e => { if (e.target === el) el.remove(); });
   const arts = cs.filter(c => c.art); if (arts.length) el.querySelector(".card .small")?.insertAdjacentHTML("afterend", arts.map(c => { const a = ARTS.find(x => x.id === c.art); return a ? `<p class="voucher">${c.artL > 1 ? "Artefakt verstärkt" : "Neues Artefakt"}: <b>${esc(a.icon)} ${esc(a.name)}</b>${c.artL > 1 ? ` · Stufe ${c.artL}` : ""}</p>` : ""; }).join(""));
   $("#levelup")?.remove(); document.body.appendChild(el);

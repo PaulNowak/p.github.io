@@ -48,7 +48,7 @@ const ARTS = [
   { id: "aKompass", attr: "S2", icon: "✧", name: "Kompass der Freiheit" }, { id: "aKiste", attr: "S2", icon: "▣", name: "Vorratskiste" },
   { id: "aBesen", attr: "haus", icon: "⌂", name: "Besen der Ordnung" }, { id: "aSchl", attr: "haus", icon: "⚿", name: "Hausschlüssel" }
 ];
-const ART_MAX = 5, ART_CHANCE = { 1: 0.04, 2: 0.12, 3: 0.35 };
+const ART_MAX = 5, ART_CHANCE = { 1: 0.04, 2: 0.12, 3: 0.35, 4: 0.6, 5: 1 };   // legendär und mythisch ab 2.25
 const artL = id => (S && S.arts && S.arts[id]) || 0;
 const artAttrName = a => a.attr === "haus" ? "Haus & Garten" : (S.nodes[a.attr]?.name || "Attribut");
 function artBonus(attr) { return ARTS.filter(a => a.attr === attr).reduce((s, a) => s + 0.05 * artL(a.id), 0); }
@@ -139,7 +139,7 @@ function viewPerks() {
 }
 function viewArts() {
   const n = ARTS.filter(a => artL(a.id)).length;
-  let h = `<div class="small muted" style="margin-bottom:12px">Artefakte findest du selten beim Öffnen von Truhen (gewöhnlich ${ART_CHANCE[1] * 100 + perkV("spuersinn")} %, selten ${ART_CHANCE[2] * 100 + perkV("spuersinn")} %, episch ${ART_CHANCE[3] * 100 + perkV("spuersinn")} %). Jedes gibt +5 % Gold je Stufe auf Einträge, die sein Attribut voranbringen. Doppelte Funde heben die Stufe (bis ${ART_MAX}).</div>
+  let h = `<div class="small muted" style="margin-bottom:12px">Artefakte findest du selten beim Öffnen von Truhen (gewöhnlich ${ART_CHANCE[1] * 100 + perkV("spuersinn")} %, selten ${ART_CHANCE[2] * 100 + perkV("spuersinn")} %, episch ${ART_CHANCE[3] * 100 + perkV("spuersinn")} %, legendär ${Math.min(100, ART_CHANCE[4] * 100 + perkV("spuersinn"))} %, mythisch immer). Jedes gibt +5 % Gold je Stufe auf Einträge, die sein Attribut voranbringen. Doppelte Funde heben die Stufe (bis ${ART_MAX}).</div>
     <div class="sheetcard" style="gap:6px;margin-bottom:14px"><div style="display:flex;justify-content:space-between"><b>Sammlung</b><span class="num">${n} / ${ARTS.length}</span></div>${bar(n / ARTS.length, "thin xp")}</div>`;
   const groups = [...new Set(ARTS.map(a => a.attr))];
   h += `<div class="artgrid">`;

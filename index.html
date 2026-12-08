@@ -371,7 +371,7 @@ input[type=datetime-local].input,input[type=time].input,input[type=date].input{-
 .goldcard .goldhead{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap}
 .goldbig{font-family:var(--f-display);font-weight:800;font-size:48px;line-height:1;display:flex;align-items:center}
 .chestrow{display:flex;align-items:center;gap:12px;padding:10px 12px;background:linear-gradient(160deg,color-mix(in srgb,var(--cc) 14%,var(--raised)),var(--raised) 60%);box-shadow:inset 0 0 0 1px var(--line),inset 3px 0 0 var(--cc);clip-path:polygon(0 0,calc(100% - 10px) 0,100% 10px,100% 100%,10px 100%,0 calc(100% - 10px))}
-.chestrow.t1{--cc:#C8874A}.chestrow.t2{--cc:#4DA8FF}.chestrow.t3{--cc:#A98BFF}
+.chestrow.t1{--cc:#C8874A}.chestrow.t2{--cc:#4DA8FF}.chestrow.t3{--cc:#A98BFF}.chestrow.t4{--cc:#F2A93B}.chestrow.t5{--cc:#FF4F7B;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--cc) 55%,transparent),inset 3px 0 0 var(--cc),0 0 18px -6px var(--cc)}
 .chestrow .main{flex:1;min-width:0;display:grid;gap:1px;overflow-wrap:anywhere}
 .chestrow .btn{flex:none;padding:9px 14px}
 .chest{flex:none;width:44px;height:38px;overflow:visible}
@@ -450,7 +450,7 @@ input[type=datetime-local].input,input[type=time].input,input[type=date].input{-
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "2.24";
+const APP_VERSION = "2.25";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -652,7 +652,7 @@ const INPUTS = {
     how: f => `${fmtAmt(+f.ruecklagen || 0)} € + ${fmtAmt(+f.sachwerte || 0)} € + ${fmtAmt(+f.hauswert || 0)} € − ${fmtAmt(+f.restschuld || 0)} €` },
   "stLebSum": { fields: [["hauswert", "Haus (Kauf + Ausbau)", "€"], ["auto", "Auto (Marktwert)", "€"], ["ausstattung", "Ausstattung (Kaufpreise)", "€"]],
     calc: f => (+f.hauswert || 0) * houseFactor() + (+f.auto || 0) + (+f.ausstattung || 0),   // ab 1.76: Haus zählt nach Hauszustand (25–100 %, Ordnung)
-    how: f => `Haus ${fmtAmt(+f.hauswert || 0)} € × ${fmt(houseFactor() * 100)} % (Hauszustand) + Auto ${fmtAmt(+f.auto || 0)} € + Ausstattung ${fmtAmt(+f.ausstattung || 0)} €` }
+    how: f => `Haus ${fmtAmt(+f.hauswert || 0)} € × ${fmt(houseFactor() * 100)} % (Hauszustand, Schnitt 7 Tage) + Auto ${fmtAmt(+f.auto || 0)} € + Ausstattung ${fmtAmt(+f.ausstattung || 0)} €` }
 };
 const AUTO_WERT = { "49ace320": autoWorkWeek };
 for (const id in INPUTS) AUTO_WERT[id] = () => INPUTS[id].calc(finCfg());
@@ -962,9 +962,31 @@ function flagSave() { const d = $("#savedot"), l = $("#savelbl"); if (!d) return
 function levelsSnapshot() { const m = model(); const o = { __char: m.level }; for (const id in m.info) o[id] = m.info[id].level; return o; }
 function detectLevelUps(before) {
   const m = model(), ups = [];
-  if (Math.floor(m.level) > Math.floor(before.__char)) ups.push({ name: S.character.name, level: Math.floor(m.level), char: true });
-  for (const id in m.info) if (before[id] != null && Math.floor(m.info[id].level) > Math.floor(before[id])) ups.push({ name: S.nodes[id].name, level: Math.floor(m.info[id].level), depth: m.info[id].depth });
-  return ups.sort((a, b) => (b.char ? 1 : 0) - (a.char ? 1 : 0) || (a.depth ?? 9) - (b.depth ?? 9));
+  if (Math.floor(m.level) > Math.floor(before.__char)) ups.push({ id: "__char", name: S.character.name, level: Math.floor(m.level), char: true });
+  for (const id in m.info) if (before[id] != null && Math.floor(m.info[id].level) > Math.floor(before[id])) ups.push({ id, name: S.nodes[id].name, level: Math.floor(m.info[id].level), depth: m.info[id].depth });
+  return lvNew(ups).sort((a, b) => (b.char ? 1 : 0) - (a.char ? 1 : 0) || (a.depth ?? 9) - (b.depth ?? 9));
+}
+/* Level-ups nur bei neuen Höchstständen (2.25, Pauls Wunsch „konstanter“): pendelt ein Level um eine Stufe, wird sie nicht
+   jedes Mal neu gefeiert. S.lvMax = { id: höchste gefeierte Stufe }. */
+function lvNew(ups) {
+  const M = S.lvMax = S.lvMax || {};
+  const out = ups.filter(u => { const prev = M[u.id] ?? u.level - 1; if (u.level > prev) { M[u.id] = u.level; return true; } return false; });
+  if (ups.length) saveState();
+  return out;
+}
+/* Zieht ein geglättetes Level ohne Eintrag über eine neue Stufe (Haus im 7-Tage-Schnitt, Gesundheits-Zyklen), kommt die Meldung beim Öffnen */
+function lvTick() {
+  if (!S) return [];
+  const M = S.lvMax = S.lvMax || {}, m = model(), ups = [];
+  const list = [["__char", m.level, S.character.name, true]].concat(m.roots.map(r => [r.id, m.info[r.id].level, r.name, false]));
+  let ch = false;
+  for (const [id, L, name, isChar] of list) {
+    const f = Math.floor(L || 0);
+    if (M[id] == null) { M[id] = f; ch = true; continue; }   // Start: ab dem aktuellen Stand (S.best stammt teils von vor dem Neustart)
+    if (f > M[id]) { M[id] = f; ch = true; ups.push(isChar ? { id, name, level: f, char: true } : { id, name, level: f, depth: 0 }); }
+  }
+  if (ch) saveState();
+  return ups;
 }
 
 function logTask(taskId, amount, time, his) {
@@ -1085,6 +1107,18 @@ function undoEntry(id) {
   return false;
 }
 
+/* Erhaltung (2.25, Pauls Wunsch „glätten statt drei Schritte vor, einen zurück“): Kraft-Messwerte verfallen nicht, solange du trainierst.
+   Effektive harte Sätze der letzten 7 Tage (Verbundübungen ×1, andere ×0,5): ab 6 kein Verfall, darunter anteilig, ohne Training voll.
+   Hintergrund: Kraft lässt sich mit wenig Training lange halten (etwa eine Einheit mit wenigen schweren Sätzen pro Woche). */
+const KEEP_SETS = 6, KEEP_DAYS = 7, KRAFT_ATTR = "8ade31d0";
+const underAttr = (id, aid) => { let n = S.nodes[id], g = 0; while (n && g++ < 50) { if (n.id === aid) return true; n = S.nodes[n.parent]; } return false; };
+function keepSetList() {
+  const out = [];
+  for (const mk in LOGS) for (const e of LOGS[mk]) { if (e.k !== "task" || !(+e.a > 0)) continue; const t = S.tasks[e.task]; if (!t || !(SET_UNIT_RX.test(t.unit || "") || /^harte s(ä|ae)tze/i.test(t.name || ""))) continue; out.push([e.t, +e.a * (typeof setFactor === "function" ? setFactor(t) : 1)]); }
+  return out;
+}
+const keepSetsAt = (list, t) => list.reduce((s, [tt, v]) => tt > t - KEEP_DAYS * DAY && tt <= t ? s + v : s, 0);
+const keepShare = (list, t) => 1 - Math.min(1, keepSetsAt(list, t) / KEEP_SETS);   // Anteil Verfall an diesem Tag (0 = geschützt)
 /* Verfall: einmal pro Tag beim Öffnen, anteilig nach vergangenen Tagen */
 function applyDecay() {
   const now = Date.now();
@@ -1093,12 +1127,14 @@ function applyDecay() {
   if (days < 1) return 0;
   let lost = 0;
   if (S.settings.decay !== false) {
-    const m = model();
+    const m = model(), sets = keepSetList();
+    let kraftDays = 0; for (let k = 1; k <= days; k++) kraftDays += keepShare(sets, S.decayAt + k * DAY);
     for (const n of Object.values(S.nodes)) {
       if (n.kind === "wert" && n.decay && n.decay.rate > 0 && n.cur != null && n.cur !== "" && n.ref != null && n.goal != null && n.goal !== n.ref) {
         const c0 = Number(n.cur), span = n.goal - n.ref, prog = (c0 - n.ref) / span;   // 0 = Referenz, 1 = Ziel
         if (!(prog > 0)) continue;
-        const prog1 = n.decay.mode === "rel" ? prog * Math.pow(1 - n.decay.rate, days / MONTH_DAYS) : Math.max(0, prog - n.decay.rate * days / MONTH_DAYS);
+        const dd = underAttr(n.id, KRAFT_ATTR) ? kraftDays : days; if (!(dd > 0)) continue;
+        const prog1 = n.decay.mode === "rel" ? prog * Math.pow(1 - n.decay.rate, dd / MONTH_DAYS) : Math.max(0, prog - n.decay.rate * dd / MONTH_DAYS);
         const l0 = levelForValue(n); n.cur = Math.round((n.ref + prog1 * span) * 1e6) / 1e6;
         lost += Math.max(0, xpForLevel(l0) - xpForLevel(levelForValue(n)));
         continue;
@@ -1801,7 +1837,12 @@ const CHEST_TIERS = {
   1: { name: "Gewöhnliche Truhe", short: "Gewöhnlich", color: "#C8874A", loot: [0.15, 0.4, 0] },
   2: { name: "Seltene Truhe", short: "Selten", color: "#4DA8FF", loot: [0.4, 1, 0.15] },
   3: { name: "Epische Truhe", short: "Episch", color: "#A98BFF", loot: [1.2, 2.5, 0.4] },
+  4: { name: "Legendäre Truhe", short: "Legendär", color: "#F2A93B", loot: [2.5, 4.5, 0.6] },   // 2.25: für schwere Quests
+  5: { name: "Mythische Truhe", short: "Mythisch", color: "#FF4F7B", loot: [5, 8, 1] }
 };
+/* Wert einer Truhe (2.25, Pauls Wunsch „je anspruchsvoller die Quest, desto mehr soll sich die Truhe lohnen“):
+   c.m = Faktor auf das Gold, z. B. ×2,5 für eine Prüfung mit 2,5-fachem Wochenziel. Anzeige „Epische Truhe ×2,5“. */
+const chestName = c => `${(CHEST_TIERS[c.tier] || CHEST_TIERS[1]).name}${c.m > 1.001 ? ` ×${fmtAmt(Math.round(c.m * 10) / 10)}` : ""}`;
 const chestSvg = (tier, open) => { const c = CHEST_TIERS[tier] || CHEST_TIERS[1];
   return `<svg class="chest${open ? " open" : ""}" viewBox="0 0 48 42" aria-hidden="true" style="--cc:${c.color}"><path class="lid" d="M5 17c0-8 7-13 19-13s19 5 19 13z"/><rect class="box" x="5" y="18" width="38" height="20" rx="3"/><path class="band" d="M5 24h38"/><rect class="lock" x="20" y="20" width="8" height="9" rx="2"/></svg>`; };
 
@@ -1811,8 +1852,9 @@ function migrateRewards() {
   S.best = S.best || {};
   S.ch = Array.isArray(S.ch) ? S.ch : [];
 }
-function addChest(holder, tier, why) {
-  const c = { id: uid(), tier: clamp(tier, 1, 3), why, t: Date.now() };
+function addChest(holder, tier, why, mult) {
+  const c = { id: uid(), tier: clamp(tier, 1, 5), why, t: Date.now() };
+  if (mult > 1.001) c.m = Math.round(mult * 10) / 10;
   (holder.ch = holder.ch || []).push(c);
   return c;
 }
@@ -1895,7 +1937,7 @@ function findChest(cid) {
 function openChest(cid) {
   const f = findChest(cid); if (!f || f.c.open) return null;
   const c = f.c, D = Math.max(10, rewardStats().avgDay), [lo, hi, vp] = (CHEST_TIERS[c.tier] || CHEST_TIERS[1]).loot;
-  let g = D * (lo + rng() * (hi - lo));
+  let g = D * (lo + rng() * (hi - lo)) * (c.m > 1 ? c.m : 1);
   if (vp && S.shop.length && rng() < vp) {
     const pool = S.shop.filter(r => c.tier >= 3 || r.price <= D * 3);
     if (pool.length) {
@@ -2006,9 +2048,9 @@ function viewLoot() {
     <div class="small muted">Gold gibt es für jedes erreichte Tagesziel (10, anteilig), 1 je Eintrag und in Truhen. Es verändert keine Level.${lc ? ` Zufalls-XP: <b>${esc(lc.label)}</b> (${luckRangeText(lc)}, im Schnitt ×1).` : ""}</div></div>`;
   // Truhen
   h += `<section><div class="sechead"><h3>Truhen</h3>${st.closed.length > 1 ? `<button class="link" data-act="openall">Alle öffnen</button>` : ""}</div>`;
-  if (st.closed.length) h += `<div class="list">${st.closed.map(({ c }) => `<div class="chestrow t${c.tier}">${chestSvg(c.tier)}<span class="main"><b>${esc(CHEST_TIERS[c.tier].name)}</b><span class="small muted">${esc(c.why || "")} · ${esc(fmtDay(c.t))}</span></span><button class="btn gold" data-act="openchest" data-id="${esc(c.id)}">Öffnen</button></div>`).join("")}</div>`;
+  if (st.closed.length) h += `<div class="list">${st.closed.map(({ c }) => `<div class="chestrow t${c.tier}">${chestSvg(c.tier)}<span class="main"><b>${esc(chestName(c))}</b><span class="small muted">${esc(c.why || "")} · ${esc(fmtDay(c.t))}</span></span><button class="btn gold" data-act="openchest" data-id="${esc(c.id)}">Öffnen</button></div>`).join("")}</div>`;
   else h += `<div class="empty">Keine Truhe offen. Truhen gibt es für neue Rekord-Level, perfekte Tage, Abzeichen und manchmal einfach so (${fmtAmt(g.drop)} % je Eintrag).</div>`;
-  if (st.opened.length) h += `<div class="eyebrow" style="margin:14px 0 6px">Zuletzt gefunden</div><div class="small muted" style="display:grid;gap:3px">${st.opened.slice(0, 4).map(c => `<div class="lootline"><span>${esc(CHEST_TIERS[c.tier].short)} · ${esc(c.why || "")}</span><span>${goldTxt(c.g, true)}${c.v ? ` · Gutschein` : ""}</span></div>`).join("")}</div>`;
+  if (st.opened.length) h += `<div class="eyebrow" style="margin:14px 0 6px">Zuletzt gefunden</div><div class="small muted" style="display:grid;gap:3px">${st.opened.slice(0, 4).map(c => `<div class="lootline"><span>${esc(CHEST_TIERS[c.tier].short)}${c.m > 1.001 ? ` ×${fmtAmt(c.m)}` : ""} · ${esc(c.why || "")}</span><span>${goldTxt(c.g, true)}${c.v ? ` · Gutschein` : ""}</span></div>`).join("")}</div>`;
   h += `</section>`;
   // Belohnungen
   h += `<section><div class="sechead"><h3>Belohnungen</h3><button class="link" data-act="newreward">+ Belohnung</button></div>`;
@@ -2030,7 +2072,7 @@ function showChest(cs) {
   if (!cs.length) return;
   const g = cs.reduce((s, c) => s + c.g, 0), vs = cs.filter(c => c.v), top = cs.reduce((a, c) => c.tier > a.tier ? c : a, cs[0]);
   const el = document.createElement("div"); el.className = "levelup"; el.id = "levelup";
-  el.innerHTML = `<div class="card chestcard" style="--cc:${CHEST_TIERS[top.tier].color}">${chestSvg(top.tier, true)}<div class="eyebrow">${cs.length > 1 ? `${cs.length} Truhen geöffnet` : esc(CHEST_TIERS[top.tier].name)}</div><div class="bignum num">+${fmt(g)}</div><div class="small muted">Gold</div>${vs.map(c => `<p class="voucher">Gutschein: <b>${esc(c.vn || S.shop.find(r => r.id === c.v)?.name || "Belohnung")}</b></p>`).join("")}<button class="btn gold block" style="margin-top:16px" data-act="closelevel">Weiter</button></div>`;
+  el.innerHTML = `<div class="card chestcard" style="--cc:${CHEST_TIERS[top.tier].color}">${chestSvg(top.tier, true)}<div class="eyebrow">${cs.length > 1 ? `${cs.length} Truhen geöffnet` : esc(chestName(top))}</div><div class="bignum num">+${fmt(g)}</div><div class="small muted">Gold</div>${vs.map(c => `<p class="voucher">Gutschein: <b>${esc(c.vn || S.shop.find(r => r.id === c.v)?.name || "Belohnung")}</b></p>`).join("")}<button class="btn gold block" style="margin-top:16px" data-act="closelevel">Weiter</button></div>`;
   el.addEventListener("click", e => { if (e.target === el) el.remove(); });
   const arts = cs.filter(c => c.art); if (arts.length) el.querySelector(".card .small")?.insertAdjacentHTML("afterend", arts.map(c => { const a = ARTS.find(x => x.id === c.art); return a ? `<p class="voucher">${c.artL > 1 ? "Artefakt verstärkt" : "Neues Artefakt"}: <b>${esc(a.icon)} ${esc(a.name)}</b>${c.artL > 1 ? ` · Stufe ${c.artL}` : ""}</p>` : ""; }).join(""));
   $("#levelup")?.remove(); document.body.appendChild(el);
@@ -2668,6 +2710,7 @@ function targetLevels() {
   for (const r of m.roots) {
     const i = m.info[r.id]; let L = i.level;
     if (r.id === HEALTH_ATTR && S.hprog) { const kids = m.kids[r.id] || [], tw = kids.reduce((a, c) => a + (m.info[c.id].share || 0), 0); L = tw ? kids.reduce((a, c) => a + (m.info[c.id].form ?? m.info[c.id].level) * (m.info[c.id].share || 0), 0) / tw : L; }
+    if (r.id === "fdd59cf2" && typeof ordTargetDelta === "function") L = Math.max(0, L + ordTargetDelta(m));   // 2.25: Haus zählt im Ziel sofort, im Level als 7-Tage-Schnitt
     out.attr[r.id] = L; out.char += L * (i.share || 0);
   }
   return out;
@@ -2826,19 +2869,53 @@ function ordZ(list, now = Date.now()) {
   return w ? s / w : null;
 }
 const ordHouseZ = (now = Date.now()) => ordZ(ordTasks(), now);
+/* Geglättet (2.25, Pauls Wunsch „langsamer, aber konstanter steigen statt drei vor, einen zurück“):
+   Für Status zählt der Hauszustand im Schnitt der letzten 7 Tage (stündlich gemessen, frühestens ab Start der Ordnung).
+   Eine erledigte Aufgabe hebt den Schnitt über die folgenden Tage gleichmäßig, Unordnung senkt ihn ebenso langsam.
+   Die XP eines Eintrags bleiben sofort und voll (Ziel-Level mit dem aktuellen Zustand, siehe ordTargetDelta). */
+const ORD_AVG_DAYS = 7;
+let ordAvgCache = { key: "" };
+function ordHouseZAvg(now = Date.now()) {
+  if (!S || !S.ord) return null;
+  const tasks = ordTasks(), H = 3600e3, times = {};
+  let sig = 0, cnt = 0;
+  for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && S.tasks[e.task]?.ord && e.t <= now + 60000) { (times[e.task] = times[e.task] || []).push(e.t); sig = (sig + e.t % 9973 * (cnt + 1)) % 1e9; cnt++; }
+  const key = [Math.floor(now / H), cnt, sig, S.ord.start, S.ord.c0, tasks.map(t => t.id + JSON.stringify(t.ord)).join()].join("|");
+  if (ordAvgCache.key === key && ordAvgCache.S === S) return ordAvgCache.v;
+  for (const k in times) times[k].sort((a, b) => a - b);
+  const lastBefore = (tid, t) => { const a = times[tid]; if (!a) return null; let lo = 0, hi = a.length - 1, r = null; while (lo <= hi) { const mi = (lo + hi) >> 1; if (a[mi] <= t) { r = a[mi]; lo = mi + 1; } else hi = mi - 1; } return r; };
+  const zAt = t => { let s = 0, w = 0; for (const tk of tasks) { const c = ordCond(tk, t, lastBefore(tk.id, t)); if (c == null) continue; const wt = Math.max(0.1, +tk.ord.w || 1); s += wt * c; w += wt; } return w ? s / w : null; };
+  const from = Math.max(now - ORD_AVG_DAYS * DAY, S.ord.start || now);
+  let s = 0, n = 0;
+  for (let t = Math.floor(now / H) * H; t >= from; t -= H) { const z = zAt(t); if (z != null) { s += z; n++; } }
+  const z1 = zAt(now); if (z1 != null) { s += z1; n++; }
+  const v = n ? s / n : null;
+  ordAvgCache = { key, S, v };
+  return v;
+}
 /* Unordnung tut weh (ab 1.80, Pauls Wunsch): Status verliert direkt bis zu 20 Level, linear bis 90 % Hauszustand.
-   Dazu zählt das Haus im Lebensstandard nur noch 0–100 % (vorher mindestens 25 %). */
+   Dazu zählt das Haus im Lebensstandard nur noch 0–100 % (vorher mindestens 25 %). Ab 2.25 mit dem 7-Tage-Schnitt. */
 const ordMalusOf = Z => Z == null ? 0 : ORD.malus * (1 - Math.min(1, Z / ORD.full));
-function ordMalus() { return S && S.ord ? ordMalusOf(ordHouseZ()) : 0; }
+function ordMalus() { return S && S.ord ? ordMalusOf(ordHouseZAvg()) : 0; }
+/* Ziel-Level für XP (2.25): wie viel höher Status wäre, wenn schon der aktuelle Hauszustand zählte statt des Schnitts */
+function ordTargetDelta(m) {
+  if (!S || !S.ord) return 0;
+  const Z = ordHouseZ(), A = ordHouseZAvg(); if (Z == null || A == null) return 0;
+  let d = ordMalusOf(A) - ordMalusOf(Z);
+  const n = S.nodes.stLebSum, li = m.info.stLebSum;
+  if (n && li && n.kind === "wert") { const f = finCfg(), rest = (+f.auto || 0) + (+f.ausstattung || 0), hv = +f.hauswert || 0, lv = F => levelForValue(Object.assign({}, n, { cur: hv * F + rest }));
+    d += (lv(ordFactorOf(Z)) - lv(ordFactorOf(A))) * (li.share || 0); }
+  return d;
+}
 /* Was Unordnung Status gerade kostet: direkter Malus + Verlust über den Lebensstandard */
 function ordStatusLoss() {
   const m = model(), n = S.nodes.stLebSum, li = m.info.stLebSum, malus = m.info.fdd59cf2?.malus || 0;
   let ls = 0; if (n && li) { const f = finCfg(), full = (+f.hauswert || 0) + (+f.auto || 0) + (+f.ausstattung || 0); ls = Math.max(0, (levelForValue(Object.assign({}, n, { cur: full })) - li.level) * (li.share || 0)); }
   return { malus, ls, total: malus + ls };
 }
-const ordLossHtml = () => { const l = ordStatusLoss(); return l.total < 0.05 ? `<b style="color:${ordColor(1)}">Status bekommt den vollen Wert.</b>` : `<b style="color:${ordColor(0)}">Unordnung kostet Status −${fmt1(l.total)} Level</b> <span class="muted">(Malus −${fmt1(l.malus)}, Lebensstandard −${fmt1(l.ls)})</span>`; };
+const ordLossHtml = () => { const l = ordStatusLoss(); return l.total < 0.05 ? `<b style="color:${ordColor(1)}">Status bekommt den vollen Wert.</b>` : `<b style="color:${ordColor(0)}">Unordnung kostet Status −${fmt1(l.total)} Level</b> <span class="muted">(Schnitt 7 Tage: Malus −${fmt1(l.malus)}, Lebensstandard −${fmt1(l.ls)})</span>`; };
 const ordFactorOf = Z => Z == null ? 1 : ORD.floor + (1 - ORD.floor) * Math.min(1, Z / ORD.full);
-function houseFactor(now = Date.now()) { if (!S || !S.ord) return 1; return ordFactorOf(ordHouseZ(now)); }
+function houseFactor(now = Date.now()) { if (!S || !S.ord) return 1; return ordFactorOf(ordHouseZAvg(now)); }   // 2.25: 7-Tage-Schnitt
 const ordPct = v => v == null ? "–" : Math.round(v * 100) + " %";
 const ordColor = c => c == null ? "var(--muted)" : classColor(c >= 0.9 ? "B" : c >= 0.7 ? "C" : c >= 0.4 ? "D" : "E");
 function ordDue(t, now = Date.now()) {
@@ -2905,14 +2982,14 @@ function logOrdOther(tid, time = Date.now()) {
 function ordPreview(t, tv) {
   if (!t || !t.ord) return "";
   const time = tv ? Math.min(new Date(tv).getTime(), Date.now()) : Date.now(), z = ordZone(t.ord.z);
-  const c0 = ordCond(t), Z0 = ordHouseZ(), F0 = ordFactorOf(Z0), mk = monthKey(time), e = { id: "preview", t: time, k: "task", task: t.id, a: 1 };
+  const c0 = ordCond(t), Z0 = ordHouseZ(), mk = monthKey(time), e = { id: "preview", t: time, k: "task", task: t.id, a: 1 };
   (LOGS[mk] = LOGS[mk] || []).push(e); touch();
   let c1, Z1, g = 0;
   try { c1 = ordCond(t); Z1 = ordHouseZ(); g = ordGold(e); } finally { LOGS[mk].splice(LOGS[mk].indexOf(e), 1); if (!LOGS[mk].length) delete LOGS[mk]; touch(); }
   return `<div><b>${esc(z ? z[2] : "Haus")}</b><span>${esc(ordRhythm(t.ord))}</span></div>
     <div><span>Zustand der Aufgabe</span><span class="num">${ordPct(c0)} → <b>${ordPct(c1)}</b></span></div>
     <div><span>Hauszustand</span><span class="num">${ordPct(Z0)} → <b>${ordPct(Z1)}</b></span></div>
-    <div class="muted"><span>Haus zählt im Lebensstandard</span><span class="num">${ordPct(F0)} → ${ordPct(ordFactorOf(Z1))}</span></div>
+    <div class="muted"><span>Für Status (Schnitt 7 Tage)</span><span class="num">zieht in den nächsten Tagen nach</span></div>
     ${goldCfg().on ? `<div class="muted"><span>Gold</span><span class="num">≈ ${goldTxt(1 + g, true)}</span></div>` : ""}`;
 }
 
@@ -2957,15 +3034,15 @@ setInterval(() => { const el = document.getElementById("blitz-t"); if (!el) retu
 
 /* ---------- Ansichten ---------- */
 function ordSummaryHtml() {
-  const Z = ordHouseZ(), F = ordFactorOf(Z), f = finCfg(), hv = +f.hauswert || 0;
-  return `<div style="display:flex;align-items:baseline;gap:12px"><div class="bignum num" style="font-size:52px;color:${ordColor(Z)}">${ordPct(Z).replace(" %", "")}<small>%</small></div><div class="small muted" style="flex:1"><b style="color:${ordColor(Z)};font-size:15px">${esc(ordBand(Z)?.[1] || "")}</b><br>Hauszustand · das Haus zählt mit <b style="color:${ordColor(F >= 1 ? 1 : Z)}">${ordPct(F)}</b> seines Werts im Lebensstandard (${fmt(hv * F)} € von ${fmt(hv)} €)</div></div>
+  const Z = ordHouseZ(), A = ordHouseZAvg(), F = ordFactorOf(A), f = finCfg(), hv = +f.hauswert || 0;
+  return `<div style="display:flex;align-items:baseline;gap:12px"><div class="bignum num" style="font-size:52px;color:${ordColor(Z)}">${ordPct(Z).replace(" %", "")}<small>%</small></div><div class="small muted" style="flex:1"><b style="color:${ordColor(Z)};font-size:15px">${esc(ordBand(Z)?.[1] || "")}</b><br>Hauszustand jetzt · für Status zählt der Schnitt der letzten 7 Tage: <b style="color:${ordColor(A)}">${ordPct(A)}</b>. Das Haus zählt damit mit <b style="color:${ordColor(F >= 1 ? 1 : A)}">${ordPct(F)}</b> seines Werts im Lebensstandard (${fmt(hv * F)} € von ${fmt(hv)} €)</div></div>
     <div class="small">${ordLossHtml()}</div>`;
 }
 /* Kleiner Kasten auf der Status- und Lebensstandard-Seite */
 function ordStatusBox() {
   if (!S.ord) return "";
-  const Z = ordHouseZ(), F = ordFactorOf(Z);
-  return `<button class="sheetcard" style="gap:6px;text-align:left;color:inherit;width:100%" data-act="ordopen"><div style="display:flex;justify-content:space-between;gap:10px"><b>Haus & Garten</b><span class="small muted">Tab Haus ›</span></div><div class="small muted num">Hauszustand <b style="color:${ordColor(Z)}">${ordPct(Z)} · ${esc(ordBand(Z)?.[1] || "")}</b> · Haus zählt <b>${ordPct(F)}</b> im Lebensstandard</div><div class="small">${ordLossHtml()}</div></button>`;
+  const Z = ordHouseZ(), A = ordHouseZAvg(), F = ordFactorOf(A);
+  return `<button class="sheetcard" style="gap:6px;text-align:left;color:inherit;width:100%" data-act="ordopen"><div style="display:flex;justify-content:space-between;gap:10px"><b>Haus & Garten</b><span class="small muted">Tab Haus ›</span></div><div class="small muted num">Hauszustand <b style="color:${ordColor(Z)}">${ordPct(Z)} · ${esc(ordBand(Z)?.[1] || "")}</b> · Schnitt 7 Tage <b style="color:${ordColor(A)}">${ordPct(A)}</b> · Haus zählt <b>${ordPct(F)}</b> im Lebensstandard</div><div class="small">${ordLossHtml()}</div></button>`;
 }
 /* Skala: Bänder mit Markierung des aktuellen Zustands, darunter die Erklärung (ab 1.77) */
 function ordScaleHtml(Z) {
@@ -2982,7 +3059,7 @@ function ordScaleHtml(Z) {
       <div><b>Bereich und Haus</b><div class="muted">Durchschnitt der Aufgaben, wichtige zählen mehr (Wichtigkeit 1–3). Wer alles genau im Rhythmus macht, liegt bei etwa 90 %.</div>
         <div class="preview" style="margin-top:4px">${ORD_BANDS.map((b, k) => `<div><span style="color:${ordColor(b[0] + 0.001)}">${esc(b[1])}</span><span>${k ? Math.round(b[0] * 100) + "–" + (Math.round(ORD_BANDS[k - 1][0] * 100) - 1) : Math.round(b[0] * 100) + "–100"} % · ${esc(b[2])}</span></div>`).join("")}</div></div>
       <div><b>Wirkung auf Status</b><div class="preview" style="margin-top:4px">${[0, 0.3, 0.6, 0.9].map(z => `<div><span>Hauszustand ${Math.round(z * 100)} %${z === 0.9 ? " und mehr" : ""}</span><b class="num">Malus −${fmt1(ordMalusOf(z))} · Haus ${ordPct(ordFactorOf(z))}</b></div>`).join("")}</div>
-        <div class="muted" style="margin-top:4px">Zweifach: Status verliert direkt bis zu ${ORD.malus} Level (Malus), und der Hauswert zählt im Lebensstandard nur nach Hauszustand (0–100 %). Ab ${ordPct(ORD.full)} entfällt beides. Ab ${ordPct(ORD.show)}: schönes Haus, seltene Truhe einmal pro Woche.</div></div>
+        <div class="muted" style="margin-top:4px">Zweifach: Status verliert direkt bis zu ${ORD.malus} Level (Malus), und der Hauswert zählt im Lebensstandard nur nach Hauszustand (0–100 %). Ab ${ordPct(ORD.full)} entfällt beides. Für Status zählt der Schnitt der letzten 7 Tage: Aufräumen hebt Status über die folgenden Tage gleichmäßig, Unordnung senkt ihn ebenso langsam. Die XP eines Eintrags bekommst du sofort. Ab ${ordPct(ORD.show)}: schönes Haus, seltene Truhe einmal pro Woche.</div></div>
     </div></details>`;
 }
 function viewHouse() {
@@ -3285,7 +3362,7 @@ const ARTS = [
   { id: "aKompass", attr: "S2", icon: "✧", name: "Kompass der Freiheit" }, { id: "aKiste", attr: "S2", icon: "▣", name: "Vorratskiste" },
   { id: "aBesen", attr: "haus", icon: "⌂", name: "Besen der Ordnung" }, { id: "aSchl", attr: "haus", icon: "⚿", name: "Hausschlüssel" }
 ];
-const ART_MAX = 5, ART_CHANCE = { 1: 0.04, 2: 0.12, 3: 0.35 };
+const ART_MAX = 5, ART_CHANCE = { 1: 0.04, 2: 0.12, 3: 0.35, 4: 0.6, 5: 1 };   // legendär und mythisch ab 2.25
 const artL = id => (S && S.arts && S.arts[id]) || 0;
 const artAttrName = a => a.attr === "haus" ? "Haus & Garten" : (S.nodes[a.attr]?.name || "Attribut");
 function artBonus(attr) { return ARTS.filter(a => a.attr === attr).reduce((s, a) => s + 0.05 * artL(a.id), 0); }
@@ -3376,7 +3453,7 @@ function viewPerks() {
 }
 function viewArts() {
   const n = ARTS.filter(a => artL(a.id)).length;
-  let h = `<div class="small muted" style="margin-bottom:12px">Artefakte findest du selten beim Öffnen von Truhen (gewöhnlich ${ART_CHANCE[1] * 100 + perkV("spuersinn")} %, selten ${ART_CHANCE[2] * 100 + perkV("spuersinn")} %, episch ${ART_CHANCE[3] * 100 + perkV("spuersinn")} %). Jedes gibt +5 % Gold je Stufe auf Einträge, die sein Attribut voranbringen. Doppelte Funde heben die Stufe (bis ${ART_MAX}).</div>
+  let h = `<div class="small muted" style="margin-bottom:12px">Artefakte findest du selten beim Öffnen von Truhen (gewöhnlich ${ART_CHANCE[1] * 100 + perkV("spuersinn")} %, selten ${ART_CHANCE[2] * 100 + perkV("spuersinn")} %, episch ${ART_CHANCE[3] * 100 + perkV("spuersinn")} %, legendär ${Math.min(100, ART_CHANCE[4] * 100 + perkV("spuersinn"))} %, mythisch immer). Jedes gibt +5 % Gold je Stufe auf Einträge, die sein Attribut voranbringen. Doppelte Funde heben die Stufe (bis ${ART_MAX}).</div>
     <div class="sheetcard" style="gap:6px;margin-bottom:14px"><div style="display:flex;justify-content:space-between"><b>Sammlung</b><span class="num">${n} / ${ARTS.length}</span></div>${bar(n / ARTS.length, "thin xp")}</div>`;
   const groups = [...new Set(ARTS.map(a => a.attr))];
   h += `<div class="artgrid">`;
@@ -4080,6 +4157,20 @@ function shadowLineHtml() {
 const DQ_DEF = ["ghLymph1", "ghEiweis", "ghWasser"];
 const DQ_PEN = ["20 Kniebeugen", "15 Liegestütze", "10 Minuten zügig gehen", "10 Minuten aufräumen", "3 × 30 Sekunden Unterarmstütz"];
 const dqOn = () => slOn("dq");   // 2.24: Ziele legt das System fest, keine Auswahl
+/* Belohnung nach Serie (2.25, Pauls Wunsch: je anspruchsvoller, desto mehr lohnt sich die Truhe). Die Ziele sind jeden Tag gleich,
+   anspruchsvoll ist das Durchhalten: Wert ×1 am ersten Tag, +0,1 je Tag in Folge bis ×2 (ab Tag 11);
+   jeder 7. Tag in Folge eine seltene, jeder 30. eine epische Truhe. */
+function dqStreakBefore(today) {
+  const D = S.dq || {};
+  if (D.sd != null) return D.sd === today - DAY ? D.sn || 0 : D.sd === today ? Math.max(0, (D.sn || 1) - 1) : 0;
+  let n = 0; for (let d = today - DAY; D.won && D.won[d]; d -= DAY) n++;   // vor 2.25: aus den letzten 40 Tagen
+  return n;
+}
+const dqReward = n => ({ tier: n % 30 === 0 ? 3 : n % 7 === 0 ? 2 : 1, m: 1 + 0.1 * Math.min(Math.max(0, n - 1), 10) });
+function dqRewardTxt(n) {
+  const r = dqReward(n), nx = [7, 30].map(k => Math.ceil((n + 1) / k) * k).filter(v => v > n), next = Math.min(...nx);
+  return { now: `${["", "Truhe", "Seltene Truhe", "Epische Truhe"][r.tier]}${r.m > 1.001 ? " ×" + fmtAmt(Math.round(r.m * 10) / 10) : ""}`, next: next === n ? "" : `Tag ${next}: ${next % 30 === 0 ? "epische" : "seltene"} Truhe` };
+}
 function dqIds() {
   const all = dayGoals(dayStart(Date.now())).map(g => g[0]), want = DQ_DEF.filter(id => all.includes(id));
   for (const id of all) { if (want.length >= 3) break; if (!want.includes(id) && id !== "ghClean1" && id !== "ghKoffe1") want.push(id); }
@@ -4106,8 +4197,10 @@ function dqTick(now = Date.now()) {
     saveState();
   }
   if (!S.dq.won[today] && !dqPenOpen(now) && dqState(today).done) {
-    S.dq.won[today] = 1; if (goldCfg().on) addChest(S, 1, "Tägliche Quest");
-    msgs.push(`<b>Tägliche Quest abgeschlossen</b>${goldCfg().on ? "<br>Belohnung: Truhe" : ""}`); saveState();
+    const n = dqStreakBefore(today) + 1, rw = dqReward(n);
+    S.dq.won[today] = 1; S.dq.sn = n; S.dq.sd = today;
+    const c = goldCfg().on ? addChest(S, rw.tier, `Tägliche Quest · Tag ${n} in Folge`, rw.m) : null;
+    msgs.push(`<b>Tägliche Quest abgeschlossen</b>${n > 1 ? `<br>Serie: <b class="num">${n}</b> Tage` : ""}${c ? `<br>Belohnung: ${esc(chestName(c))}` : ""}`); saveState();
   }
   return msgs.length ? msgs : null;
 }
@@ -4118,7 +4211,8 @@ function dqBodyHtml(full) {
   let h = `<div class="small muted" style="text-align:center;margin:-4px 0 10px">Training für den Aufstieg</div>`;
   if (pen) h += `<div class="syspen"><b>Strafzone</b><span class="small">Straf-Quest: <b>${esc(pen.task)}</b></span><span class="small muted">Erst danach gibt es die Truhe der heutigen Quest.</span><button class="sysbtn" style="min-height:40px" data-act="dqpen">Straf-Quest erledigt</button></div>`;
   h += `<div style="display:grid;gap:10px">${q.ids.map((id, k) => `<div><div style="display:flex;justify-content:space-between;gap:10px"><span>${esc(S.nodes[id]?.name || id)}</span><span class="num${q.f[k] >= 0.999 ? "" : " muted"}">${q.f[k] >= 0.999 ? "✓" : fmt(q.f[k] * 100) + " %"}</span></div><div class="sysbar"><i style="width:${(q.f[k] * 100).toFixed(1)}%"></i></div></div>`).join("")}</div>`;
-  h += `<div class="small" style="margin-top:12px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><span>${won ? "✓ Abgeschlossen" : `Noch <b class="num">${dqLeft(now)}</b>`}</span><span class="muted">Belohnung: Truhe</span></div>`;
+  h += `<div class="small" style="margin-top:12px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><span>${won ? "✓ Abgeschlossen" : `Noch <b class="num">${dqLeft(now)}</b>`}</span><span class="muted">Belohnung: ${esc(dqRewardTxt(won ? S.dq.sn || 1 : dqStreakBefore(dayStart(now)) + 1).now)}</span></div>`;
+  { const n = won ? S.dq.sn || 1 : dqStreakBefore(dayStart(now)) + 1, t = dqRewardTxt(n); h += `<div class="small muted" style="margin-top:4px">${won ? `Serie: <b class="num">${n}</b> ${n === 1 ? "Tag" : "Tage"}` : n > 1 ? `Serie läuft: heute Tag <b class="num">${n}</b>` : "Serie startet heute"}${t.next ? ` · ${esc(t.next)}` : ""}${full ? `<br>Jeder Tag in Folge macht die Truhe wertvoller (+10 % je Tag, bis ×2).` : ""}</div>`; }
   if (!won && full) h += `<p class="small" style="margin:10px 0 0;color:#FF9A7A">Achtung: Wird die Quest bis Mitternacht nicht abgeschlossen, folgt morgen eine Straf-Quest.</p>`;
   return h;
 }
@@ -4163,7 +4257,8 @@ function slSettingsHtml() {
    Stufe I–V ab Attribut-Level 40/55/65/80/90 (wie die Ränge C, B, A, S, Legende). Ist eine Stufe erreichbar, stellt das System
    die Prüfung (keine Wahl): Beginn am nächsten Morgen, 7 Tage. Ziel: XP in diesem Attribut (Ø-Woche der letzten 4 Wochen
    × 1,15 + 0,1 je Stufe, mindestens 3.000 + 1.500 je Stufe) an mindestens 4 aktiven Tagen. Bestanden (auch vorzeitig) =
-   Titel + Wappen + epische Truhe, der neue Titel wird getragen. Nicht bestanden = neue Prüfung frühestens nach 3 Tagen. */
+   Titel + Wappen + Truhe, der neue Titel wird getragen. Truhe ab 2.25 nach Schwierigkeit: Stufe I–II episch, III–IV legendär,
+   V mythisch; Wert ×1 bis ×3 nach Ziel ÷ übliche Woche (Ø der 4 Wochen vor der Prüfung, mindestens 1.000 XP). Nicht bestanden = neue Prüfung frühestens nach 3 Tagen. */
 const JOB_AT = [40, 55, 65, 80, 90], ROMAN = ["I", "II", "III", "IV", "V"], JOB_DAYS = 7, JOB_MINDAYS = 4;
 const JOB_LINES = {
   STR: { t: ["Krieger", "Berserker", "Klingenmeister", "Kriegsherr", "Titan"], q: "Kraft" },
@@ -4195,6 +4290,10 @@ function jobXp(aid, t0, t1) {
   return { x, days: days.size };
 }
 function jobGoal(aid, st, now) { const avg = jobXp(aid, now - 28 * DAY, now).x / 4; return Math.max(3000 + 1500 * st, Math.round(avg * (1.15 + 0.1 * st) / 500) * 500); }
+const JOB_TIER = [3, 3, 4, 4, 5];
+function jobNorm(A) { if (A.norm == null) A.norm = Math.max(0, jobXp(A.id, (A.at || A.t0) - 28 * DAY, A.at || A.t0).x / 4); return A.norm; }
+function jobReward(A) { const r = A.goal / Math.max(1000, jobNorm(A)); return { tier: JOB_TIER[A.st] || 3, m: clamp(Math.round(r * 10) / 10, 1, 3), r: A.goal / Math.max(1, jobNorm(A)) }; }
+const jobRewardName = A => { const w = jobReward(A); return chestName({ tier: w.tier, m: w.m }); };
 function jobTitle() {
   const J = S && S.job; if (!J || !J.title) return null; const [aid, st] = J.title.split(":"), a = jobAttrs().find(x => x.id === aid);
   if (!a || !(J.got[aid] > +st)) return null; return { id: aid, ab: a.ab, st: +st, name: jobLine(a.ab).t[+st] };
@@ -4207,8 +4306,8 @@ function jobTick(now = Date.now()) {
     const A = J.act, r = jobXp(A.id, A.t0, Math.min(now, A.t1)), line = jobLine(A.ab);
     if (now >= A.t0 && r.x >= A.goal && r.days >= JOB_MINDAYS) {
       J.got[A.id] = A.st + 1; J.title = `${A.id}:${A.st}`; J.act = null; J.next = dayStart(now) + DAY;
-      if (goldCfg().on) addChest(S, 3, `Prüfung bestanden: ${line.t[A.st]}`);
-      msgs.push(`<b>Prüfung bestanden</b><br>Neuer Titel: <b>${esc(line.t[A.st])}</b> (${esc(line.q)} ${ROMAN[A.st]})${goldCfg().on ? "<br>Belohnung: Epische Truhe" : ""}`);
+      const rw = jobReward(A), c = goldCfg().on ? addChest(S, rw.tier, `Prüfung bestanden: ${line.t[A.st]}`, rw.m) : null;
+      msgs.push(`<b>Prüfung bestanden</b><br>Neuer Titel: <b>${esc(line.t[A.st])}</b> (${esc(line.q)} ${ROMAN[A.st]})${c ? `<br>Belohnung: ${esc(chestName(c))}` : ""}`);
     } else if (now >= A.t1) {
       J.act = null; J.next = now + 3 * DAY;
       msgs.push(`<b>Prüfung nicht bestanden</b><br>${esc(line.t[A.st])}: ${fmt(Math.max(0, r.x))} von ${fmt(A.goal)} XP, ${r.days} von ${JOB_MINDAYS} Tagen.<br>Das System stellt frühestens in 3 Tagen eine neue Prüfung.`);
@@ -4218,8 +4317,8 @@ function jobTick(now = Date.now()) {
     const c = jobAttrs().map(a => ({ a, st: J.got[a.id] || 0 })).filter(x => x.st < 5 && x.a.L >= JOB_AT[x.st]).sort((p, q) => p.st - q.st || q.a.L - p.a.L)[0];
     if (c) {
       const t0 = dayStart(now) + DAY, line = jobLine(c.a.ab);
-      J.act = { id: c.a.id, ab: c.a.ab, st: c.st, t0, t1: t0 + JOB_DAYS * DAY, goal: jobGoal(c.a.id, c.st, now), at: now };
-      msgs.push(`<b>Prüfungsquest</b><br>Der Weg zum Titel <b>${esc(line.t[c.st])}</b> (${esc(line.q)} ${ROMAN[c.st]}).<br>Beginnt morgen · 7 Tage · ${fmt(J.act.goal)} XP in ${esc(line.q)}`);
+      J.act = { id: c.a.id, ab: c.a.ab, st: c.st, t0, t1: t0 + JOB_DAYS * DAY, goal: jobGoal(c.a.id, c.st, now), at: now, norm: Math.max(0, jobXp(c.a.id, now - 28 * DAY, now).x / 4) };
+      msgs.push(`<b>Prüfungsquest</b><br>Der Weg zum Titel <b>${esc(line.t[c.st])}</b> (${esc(line.q)} ${ROMAN[c.st]}).<br>Beginnt morgen · 7 Tage · ${fmt(J.act.goal)} XP in ${esc(line.q)}${goldCfg().on ? `<br>Belohnung: ${esc(jobRewardName(J.act))}` : ""}`);
     }
   }
   if (msgs.length) saveState();
@@ -4233,7 +4332,8 @@ function jobActHtml(full) {
   return `<div style="display:flex;align-items:center;gap:12px;margin-bottom:10px">${jobEmblem(A.ab, A.st, 44)}<div><div class="small muted">Prüfung · ${esc(line.q)} ${ROMAN[A.st]}</div><b style="font-size:18px">${esc(line.t[A.st])}</b></div></div>
     <div style="display:grid;gap:10px"><div><div style="display:flex;justify-content:space-between;gap:10px"><span>XP in ${esc(line.q)}</span><span class="num">${fmt(Math.max(0, r.x))} / ${fmt(A.goal)}</span></div><div class="sysbar"><i style="width:${(px * 100).toFixed(1)}%"></i></div></div>
       <div><div style="display:flex;justify-content:space-between;gap:10px"><span>Aktive Tage</span><span class="num">${r.days} / ${JOB_MINDAYS}</span></div><div class="sysbar"><i style="width:${(pd * 100).toFixed(1)}%"></i></div></div></div>
-    <div class="small" style="margin-top:10px">${started ? `Noch <b class="num">${Math.floor(left / DAY)} Tage ${Math.floor(left % DAY / 3600e3)} h</b>` : "Beginnt morgen um 0 Uhr"}</div>
+    <div class="small" style="margin-top:10px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><span>${started ? `Noch <b class="num">${Math.floor(left / DAY)} Tage ${Math.floor(left % DAY / 3600e3)} h</b>` : "Beginnt morgen um 0 Uhr"}</span>${goldCfg().on ? `<span class="muted">Belohnung: <b style="color:${CHEST_TIERS[jobReward(A).tier].color}">${esc(jobRewardName(A))}</b></span>` : ""}</div>
+    ${full && goldCfg().on ? `<p class="small muted" style="margin:8px 0 0">${(() => { const w = jobReward(A), nm = jobNorm(A); return `Die Stufe bestimmt die Truhe (I–II episch, III–IV legendär, V mythisch), die Härte des Ziels ihren Wert: ${nm >= 1 ? `${fmt(A.goal)} XP sind ${fmtAmt(Math.round(w.r * 10) / 10)}× deine übliche Woche (Ø ${fmt(nm)} XP)` : `In den 4 Wochen davor hattest du keine XP in ${esc(line.q)}`}, also ×${fmtAmt(w.m)} (höchstens ×3).`; })()}</p>` : ""}
     ${full ? `<p class="small" style="margin:8px 0 0;color:#FF9A7A">Wird das Ziel nicht erreicht, stellt das System frühestens nach 3 Tagen eine neue Prüfung.</p>` : ""}`;
 }
 function openJob() {
@@ -4245,7 +4345,7 @@ function openJob() {
     return `<div><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><b>${esc(a.ab)} · ${esc(a.name)}</b><span class="small muted num">Level ${Math.floor(a.L)}</span></div>
       <div class="jobrow">${line.t.map((t, k) => { const own = k < got, active = J.act && J.act.id === a.id && J.act.st === k, worn = cur && cur.id === a.id && cur.st === k;
         return `<button class="jobstep${own ? " own" : ""}${worn ? " worn" : ""}" ${own ? `data-act="jobwear" data-id="${esc(a.id)}:${k}"` : "disabled"} aria-label="${esc(t)}${own ? (worn ? ", getragen" : ", tragen") : `, ab Level ${JOB_AT[k]}`}">${jobEmblem(a.ab, k, 34, !own && !active)}<span>${esc(t)}</span><small>${own ? (worn ? "getragen" : "tragen") : active ? "Prüfung" : "ab " + JOB_AT[k]}</small></button>`; }).join("")}</div></div>`; }).join("")}</div>`;
-  h += `<p class="small muted" style="margin:12px 0 0">Bestandene Titel bleiben für immer. Tippe auf einen, um ihn zu tragen; er steht dann über deinem Namen.</p><button class="sysbtn block" style="margin-top:14px" data-act="close">Schließen</button></div>`;
+  h += `<p class="small muted" style="margin:12px 0 0">Bestandene Titel bleiben für immer. Tippe auf einen, um ihn zu tragen; er steht dann über deinem Namen.${goldCfg().on ? " Truhen: Stufe I–II episch, III–IV legendär, V mythisch, je härter das Ziel, desto wertvoller (bis ×3)." : ""}</p><button class="sysbtn block" style="margin-top:14px" data-act="close">Schließen</button></div>`;
   openSheet(h, { kind: "job" });
 }
 function jobLineHtml() {
@@ -4292,6 +4392,7 @@ function render() {
   rankTickToast();   // Rivalen überholt (1.91)
   dqTickToast();   // Tägliche Quest (2.23)
   jobTickToast();   // Prüfungen (2.24)
+  try { const lu = lvTick(); if (lu.length) setTimeout(() => { if (!document.getElementById("levelup")) showLevelUp(lu); }, 1600); } catch (e) {}   // Level-up ohne Eintrag (2.25)
   try { autoTick(); } catch (e) {}   // tägliche Sicherung (1.94)   // Während du weg warst, Zinsen (1.83)   // Tagesstand für die Historie (1.82)
   let html = "";
   if (UI.tab === "held") html = UI.stack.length && S.nodes[UI.stack[UI.stack.length - 1]] ? viewNode(UI.stack[UI.stack.length - 1]) : (UI.stack = [], viewHome());
@@ -4482,7 +4583,7 @@ function viewNode(id) {
       <div class="kv"><div class="stat"><b class="num">${fmtAmt(n.cur)}</b><span>Aktuell ${esc(n.unit || "")}</span></div><div class="stat"><b class="num">${fmtAmt(refOf(n))}</b><span>${healthItem(id) ? "Form 0" : "Referenz = Lvl 30"}</span></div><div class="stat"><b class="num">${fmtAmt(goalOf(n))}</b><span>${healthItem(id) ? "Form 100" : "Ziel = Lvl 100"}</span></div></div>
       ${sparkline(n.hist || [])}
       ${inputForm(id) || `<form class="stepper" data-form="value" data-id="${esc(id)}"><input class="input num" id="val-${esc(id)}" inputmode="decimal" placeholder="Neuer Wert" aria-label="Neuer Messwert"><button class="btn primary" style="width:auto;font-size:15px" type="submit">Eintragen</button></form>`}
-      <div class="small muted">${healthItem(id)?.curve === "sleep" ? "" : n.goal < n.ref ? "Niedriger ist besser (z. B. Zeit)." : "Höher ist besser."} ${healthItem(id) ? ({ concave: "Kurve mit abnehmendem Zuwachs: Form = 100 × (1 − (1 − Anteil)²). Halbes Ziel = Form 75, die ersten Schritte bringen am meisten.", linear: "Jeder Tag bzw. Prozentpunkt zählt gleich viel.", sleep: "Schlaf-Kurve: unter 5 h = 0, 6 h = 40, 7 h = 70, 7,5 h = 85, 9 h = 100 (Ideal), darüber fallend. Nacht ohne Eintrag zählt wie 6,3 h (Form 50), gezählt ab deinem ersten Schlafeintrag." }[healthItem(id).curve] || "") : n.scale === "log" ? "Log-Skala: Level = 30 + 70 × ln(Wert ÷ Referenz) ÷ ln(Ziel ÷ Referenz), jede Verdopplung zählt gleich viel." : "Level = 30 + 70 × Fortschritt von Referenz zu Ziel."}${grows(n) ? ` Referenz und Ziel steigen um ${fmt1(GROWTH.rate * 100)} % pro Jahr (Lohnwachstum), angepasst am Monatsersten.` : ""}${n.decay && n.decay.rate > 0 && S.settings.decay !== false ? ` Verfall: ${fmt1(n.decay.rate * 100)} % ${n.decay.mode === "rel" ? "des erreichten Fortschritts" : "der Spanne Referenz → Ziel"} pro Monat.` : ""}</div></div></section>`;
+      <div class="small muted">${healthItem(id)?.curve === "sleep" ? "" : n.goal < n.ref ? "Niedriger ist besser (z. B. Zeit)." : "Höher ist besser."} ${healthItem(id) ? ({ concave: "Kurve mit abnehmendem Zuwachs: Form = 100 × (1 − (1 − Anteil)²). Halbes Ziel = Form 75, die ersten Schritte bringen am meisten.", linear: "Jeder Tag bzw. Prozentpunkt zählt gleich viel.", sleep: "Schlaf-Kurve: unter 5 h = 0, 6 h = 40, 7 h = 70, 7,5 h = 85, 9 h = 100 (Ideal), darüber fallend. Nacht ohne Eintrag zählt wie 6,3 h (Form 50), gezählt ab deinem ersten Schlafeintrag." }[healthItem(id).curve] || "") : n.scale === "log" ? "Log-Skala: Level = 30 + 70 × ln(Wert ÷ Referenz) ÷ ln(Ziel ÷ Referenz), jede Verdopplung zählt gleich viel." : "Level = 30 + 70 × Fortschritt von Referenz zu Ziel."}${grows(n) ? ` Referenz und Ziel steigen um ${fmt1(GROWTH.rate * 100)} % pro Jahr (Lohnwachstum), angepasst am Monatsersten.` : ""}${n.decay && n.decay.rate > 0 && S.settings.decay !== false ? ` Verfall: ${fmt1(n.decay.rate * 100)} % ${n.decay.mode === "rel" ? "des erreichten Fortschritts" : "der Spanne Referenz → Ziel"} pro Monat.${underAttr(id, KRAFT_ATTR) ? ` Er pausiert, solange du trainierst: ab ${KEEP_SETS} harten Sätzen in ${KEEP_DAYS} Tagen kein Verfall, darunter anteilig. Gerade: ${fmtAmt(keepSetsAt(keepSetList(), Date.now()))} Sätze${keepShare(keepSetList(), Date.now()) === 0 ? " · geschützt" : ""}.` : ""}` : ""}</div></div></section>`;
   } else if (n.kind === "quest") {
     h += questBlock(n, true);
   } else {
@@ -4706,7 +4807,7 @@ function afterLog(res) {
   const e = res.entry, bg = (res.bonus || []).reduce((s, b) => s + (b.g || 0), 0);
   const chests = [...(res.loot?.chests || []), ...(res.bonus || []).flatMap(b => b.ch || [])], badges = res.badges || [];
   const luck = e.r === "krit" ? `<br><b class="luckline krit">⚡ Kritischer Treffer! ${fmtMult(e.m)}</b>` : e.r === "gut" ? `<br><b class="luckline">✦ Glückstreffer ${fmtMult(e.m)}</b>` : "";
-  toast(`${esc(e.name)}${e.k === "task" || e.k === "wert" ? `${e.k === "wert" ? " gespeichert" : ""}${xp ? ` · <span class="num">${xp > 0 ? "+" : "−"}${fmt(Math.abs(xp))} XP</span>` : ""}${e.g ? " · " + goldTxt(e.g + bg, true) : ""}${e.perf ? "<br>✦ Perfekter Tag!" : ""}` : " gespeichert"}${luck}${bx ? `<br>${perfect ? "🔥 Perfekter Tag! " : "Tagesziel erreicht! "}<span class="num">Bonus +${fmt(bx)} XP</span>` : ""}${chests.length ? `<br>🎁 ${chests.length === 1 ? esc(CHEST_TIERS[chests[0].tier].name) + " gefunden" : chests.length + " Truhen gefunden"}` : ""}${badges.length ? `<br>🏅 Abzeichen: ${badges.map(b => esc(b.name)).join(", ")}` : ""}`, e.id);
+  toast(`${esc(e.name)}${e.k === "task" || e.k === "wert" ? `${e.k === "wert" ? " gespeichert" : ""}${xp ? ` · <span class="num">${xp > 0 ? "+" : "−"}${fmt(Math.abs(xp))} XP</span>` : ""}${e.g ? " · " + goldTxt(e.g + bg, true) : ""}${e.perf ? "<br>✦ Perfekter Tag!" : ""}` : " gespeichert"}${luck}${bx ? `<br>${perfect ? "🔥 Perfekter Tag! " : "Tagesziel erreicht! "}<span class="num">Bonus +${fmt(bx)} XP</span>` : ""}${chests.length ? `<br>🎁 ${chests.length === 1 ? esc(chestName(chests[0])) + " gefunden" : chests.length + " Truhen gefunden"}` : ""}${badges.length ? `<br>🏅 Abzeichen: ${badges.map(b => esc(b.name)).join(", ")}` : ""}`, e.id);
   if (e.r === "krit") document.getElementById("toast")?.classList.add("krit");
   if (res.ups && res.ups.length) showLevelUp(res.ups);
 }

@@ -591,6 +591,7 @@ function targetLevels() {
   for (const r of m.roots) {
     const i = m.info[r.id]; let L = i.level;
     if (r.id === HEALTH_ATTR && S.hprog) { const kids = m.kids[r.id] || [], tw = kids.reduce((a, c) => a + (m.info[c.id].share || 0), 0); L = tw ? kids.reduce((a, c) => a + (m.info[c.id].form ?? m.info[c.id].level) * (m.info[c.id].share || 0), 0) / tw : L; }
+    if (r.id === "fdd59cf2" && typeof ordTargetDelta === "function") L = Math.max(0, L + ordTargetDelta(m));   // 2.25: Haus zählt im Ziel sofort, im Level als 7-Tage-Schnitt
     out.attr[r.id] = L; out.char += L * (i.share || 0);
   }
   return out;

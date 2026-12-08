@@ -204,9 +204,31 @@ function flagSave() { const d = $("#savedot"), l = $("#savelbl"); if (!d) return
 function levelsSnapshot() { const m = model(); const o = { __char: m.level }; for (const id in m.info) o[id] = m.info[id].level; return o; }
 function detectLevelUps(before) {
   const m = model(), ups = [];
-  if (Math.floor(m.level) > Math.floor(before.__char)) ups.push({ name: S.character.name, level: Math.floor(m.level), char: true });
-  for (const id in m.info) if (before[id] != null && Math.floor(m.info[id].level) > Math.floor(before[id])) ups.push({ name: S.nodes[id].name, level: Math.floor(m.info[id].level), depth: m.info[id].depth });
-  return ups.sort((a, b) => (b.char ? 1 : 0) - (a.char ? 1 : 0) || (a.depth ?? 9) - (b.depth ?? 9));
+  if (Math.floor(m.level) > Math.floor(before.__char)) ups.push({ id: "__char", name: S.character.name, level: Math.floor(m.level), char: true });
+  for (const id in m.info) if (before[id] != null && Math.floor(m.info[id].level) > Math.floor(before[id])) ups.push({ id, name: S.nodes[id].name, level: Math.floor(m.info[id].level), depth: m.info[id].depth });
+  return lvNew(ups).sort((a, b) => (b.char ? 1 : 0) - (a.char ? 1 : 0) || (a.depth ?? 9) - (b.depth ?? 9));
+}
+/* Level-ups nur bei neuen Höchstständen (2.25, Pauls Wunsch „konstanter“): pendelt ein Level um eine Stufe, wird sie nicht
+   jedes Mal neu gefeiert. S.lvMax = { id: höchste gefeierte Stufe }. */
+function lvNew(ups) {
+  const M = S.lvMax = S.lvMax || {};
+  const out = ups.filter(u => { const prev = M[u.id] ?? u.level - 1; if (u.level > prev) { M[u.id] = u.level; return true; } return false; });
+  if (ups.length) saveState();
+  return out;
+}
+/* Zieht ein geglättetes Level ohne Eintrag über eine neue Stufe (Haus im 7-Tage-Schnitt, Gesundheits-Zyklen), kommt die Meldung beim Öffnen */
+function lvTick() {
+  if (!S) return [];
+  const M = S.lvMax = S.lvMax || {}, m = model(), ups = [];
+  const list = [["__char", m.level, S.character.name, true]].concat(m.roots.map(r => [r.id, m.info[r.id].level, r.name, false]));
+  let ch = false;
+  for (const [id, L, name, isChar] of list) {
+    const f = Math.floor(L || 0);
+    if (M[id] == null) { M[id] = f; ch = true; continue; }   // Start: ab dem aktuellen Stand (S.best stammt teils von vor dem Neustart)
+    if (f > M[id]) { M[id] = f; ch = true; ups.push(isChar ? { id, name, level: f, char: true } : { id, name, level: f, depth: 0 }); }
+  }
+  if (ch) saveState();
+  return ups;
 }
 
 function logTask(taskId, amount, time, his) {
@@ -327,6 +349,18 @@ function undoEntry(id) {
   return false;
 }
 
+/* Erhaltung (2.25, Pauls Wunsch „glätten statt drei Schritte vor, einen zurück“): Kraft-Messwerte verfallen nicht, solange du trainierst.
+   Effektive harte Sätze der letzten 7 Tage (Verbundübungen ×1, andere ×0,5): ab 6 kein Verfall, darunter anteilig, ohne Training voll.
+   Hintergrund: Kraft lässt sich mit wenig Training lange halten (etwa eine Einheit mit wenigen schweren Sätzen pro Woche). */
+const KEEP_SETS = 6, KEEP_DAYS = 7, KRAFT_ATTR = "8ade31d0";
+const underAttr = (id, aid) => { let n = S.nodes[id], g = 0; while (n && g++ < 50) { if (n.id === aid) return true; n = S.nodes[n.parent]; } return false; };
+function keepSetList() {
+  const out = [];
+  for (const mk in LOGS) for (const e of LOGS[mk]) { if (e.k !== "task" || !(+e.a > 0)) continue; const t = S.tasks[e.task]; if (!t || !(SET_UNIT_RX.test(t.unit || "") || /^harte s(ä|ae)tze/i.test(t.name || ""))) continue; out.push([e.t, +e.a * (typeof setFactor === "function" ? setFactor(t) : 1)]); }
+  return out;
+}
+const keepSetsAt = (list, t) => list.reduce((s, [tt, v]) => tt > t - KEEP_DAYS * DAY && tt <= t ? s + v : s, 0);
+const keepShare = (list, t) => 1 - Math.min(1, keepSetsAt(list, t) / KEEP_SETS);   // Anteil Verfall an diesem Tag (0 = geschützt)
 /* Verfall: einmal pro Tag beim Öffnen, anteilig nach vergangenen Tagen */
 function applyDecay() {
   const now = Date.now();
@@ -335,12 +369,14 @@ function applyDecay() {
   if (days < 1) return 0;
   let lost = 0;
   if (S.settings.decay !== false) {
-    const m = model();
+    const m = model(), sets = keepSetList();
+    let kraftDays = 0; for (let k = 1; k <= days; k++) kraftDays += keepShare(sets, S.decayAt + k * DAY);
     for (const n of Object.values(S.nodes)) {
       if (n.kind === "wert" && n.decay && n.decay.rate > 0 && n.cur != null && n.cur !== "" && n.ref != null && n.goal != null && n.goal !== n.ref) {
         const c0 = Number(n.cur), span = n.goal - n.ref, prog = (c0 - n.ref) / span;   // 0 = Referenz, 1 = Ziel
         if (!(prog > 0)) continue;
-        const prog1 = n.decay.mode === "rel" ? prog * Math.pow(1 - n.decay.rate, days / MONTH_DAYS) : Math.max(0, prog - n.decay.rate * days / MONTH_DAYS);
+        const dd = underAttr(n.id, KRAFT_ATTR) ? kraftDays : days; if (!(dd > 0)) continue;
+        const prog1 = n.decay.mode === "rel" ? prog * Math.pow(1 - n.decay.rate, dd / MONTH_DAYS) : Math.max(0, prog - n.decay.rate * dd / MONTH_DAYS);
         const l0 = levelForValue(n); n.cur = Math.round((n.ref + prog1 * span) * 1e6) / 1e6;
         lost += Math.max(0, xpForLevel(l0) - xpForLevel(levelForValue(n)));
         continue;

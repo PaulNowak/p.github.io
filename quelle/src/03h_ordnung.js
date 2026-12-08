@@ -145,19 +145,53 @@ function ordZ(list, now = Date.now()) {
   return w ? s / w : null;
 }
 const ordHouseZ = (now = Date.now()) => ordZ(ordTasks(), now);
+/* Geglättet (2.25, Pauls Wunsch „langsamer, aber konstanter steigen statt drei vor, einen zurück“):
+   Für Status zählt der Hauszustand im Schnitt der letzten 7 Tage (stündlich gemessen, frühestens ab Start der Ordnung).
+   Eine erledigte Aufgabe hebt den Schnitt über die folgenden Tage gleichmäßig, Unordnung senkt ihn ebenso langsam.
+   Die XP eines Eintrags bleiben sofort und voll (Ziel-Level mit dem aktuellen Zustand, siehe ordTargetDelta). */
+const ORD_AVG_DAYS = 7;
+let ordAvgCache = { key: "" };
+function ordHouseZAvg(now = Date.now()) {
+  if (!S || !S.ord) return null;
+  const tasks = ordTasks(), H = 3600e3, times = {};
+  let sig = 0, cnt = 0;
+  for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && S.tasks[e.task]?.ord && e.t <= now + 60000) { (times[e.task] = times[e.task] || []).push(e.t); sig = (sig + e.t % 9973 * (cnt + 1)) % 1e9; cnt++; }
+  const key = [Math.floor(now / H), cnt, sig, S.ord.start, S.ord.c0, tasks.map(t => t.id + JSON.stringify(t.ord)).join()].join("|");
+  if (ordAvgCache.key === key && ordAvgCache.S === S) return ordAvgCache.v;
+  for (const k in times) times[k].sort((a, b) => a - b);
+  const lastBefore = (tid, t) => { const a = times[tid]; if (!a) return null; let lo = 0, hi = a.length - 1, r = null; while (lo <= hi) { const mi = (lo + hi) >> 1; if (a[mi] <= t) { r = a[mi]; lo = mi + 1; } else hi = mi - 1; } return r; };
+  const zAt = t => { let s = 0, w = 0; for (const tk of tasks) { const c = ordCond(tk, t, lastBefore(tk.id, t)); if (c == null) continue; const wt = Math.max(0.1, +tk.ord.w || 1); s += wt * c; w += wt; } return w ? s / w : null; };
+  const from = Math.max(now - ORD_AVG_DAYS * DAY, S.ord.start || now);
+  let s = 0, n = 0;
+  for (let t = Math.floor(now / H) * H; t >= from; t -= H) { const z = zAt(t); if (z != null) { s += z; n++; } }
+  const z1 = zAt(now); if (z1 != null) { s += z1; n++; }
+  const v = n ? s / n : null;
+  ordAvgCache = { key, S, v };
+  return v;
+}
 /* Unordnung tut weh (ab 1.80, Pauls Wunsch): Status verliert direkt bis zu 20 Level, linear bis 90 % Hauszustand.
-   Dazu zählt das Haus im Lebensstandard nur noch 0–100 % (vorher mindestens 25 %). */
+   Dazu zählt das Haus im Lebensstandard nur noch 0–100 % (vorher mindestens 25 %). Ab 2.25 mit dem 7-Tage-Schnitt. */
 const ordMalusOf = Z => Z == null ? 0 : ORD.malus * (1 - Math.min(1, Z / ORD.full));
-function ordMalus() { return S && S.ord ? ordMalusOf(ordHouseZ()) : 0; }
+function ordMalus() { return S && S.ord ? ordMalusOf(ordHouseZAvg()) : 0; }
+/* Ziel-Level für XP (2.25): wie viel höher Status wäre, wenn schon der aktuelle Hauszustand zählte statt des Schnitts */
+function ordTargetDelta(m) {
+  if (!S || !S.ord) return 0;
+  const Z = ordHouseZ(), A = ordHouseZAvg(); if (Z == null || A == null) return 0;
+  let d = ordMalusOf(A) - ordMalusOf(Z);
+  const n = S.nodes.stLebSum, li = m.info.stLebSum;
+  if (n && li && n.kind === "wert") { const f = finCfg(), rest = (+f.auto || 0) + (+f.ausstattung || 0), hv = +f.hauswert || 0, lv = F => levelForValue(Object.assign({}, n, { cur: hv * F + rest }));
+    d += (lv(ordFactorOf(Z)) - lv(ordFactorOf(A))) * (li.share || 0); }
+  return d;
+}
 /* Was Unordnung Status gerade kostet: direkter Malus + Verlust über den Lebensstandard */
 function ordStatusLoss() {
   const m = model(), n = S.nodes.stLebSum, li = m.info.stLebSum, malus = m.info.fdd59cf2?.malus || 0;
   let ls = 0; if (n && li) { const f = finCfg(), full = (+f.hauswert || 0) + (+f.auto || 0) + (+f.ausstattung || 0); ls = Math.max(0, (levelForValue(Object.assign({}, n, { cur: full })) - li.level) * (li.share || 0)); }
   return { malus, ls, total: malus + ls };
 }
-const ordLossHtml = () => { const l = ordStatusLoss(); return l.total < 0.05 ? `<b style="color:${ordColor(1)}">Status bekommt den vollen Wert.</b>` : `<b style="color:${ordColor(0)}">Unordnung kostet Status −${fmt1(l.total)} Level</b> <span class="muted">(Malus −${fmt1(l.malus)}, Lebensstandard −${fmt1(l.ls)})</span>`; };
+const ordLossHtml = () => { const l = ordStatusLoss(); return l.total < 0.05 ? `<b style="color:${ordColor(1)}">Status bekommt den vollen Wert.</b>` : `<b style="color:${ordColor(0)}">Unordnung kostet Status −${fmt1(l.total)} Level</b> <span class="muted">(Schnitt 7 Tage: Malus −${fmt1(l.malus)}, Lebensstandard −${fmt1(l.ls)})</span>`; };
 const ordFactorOf = Z => Z == null ? 1 : ORD.floor + (1 - ORD.floor) * Math.min(1, Z / ORD.full);
-function houseFactor(now = Date.now()) { if (!S || !S.ord) return 1; return ordFactorOf(ordHouseZ(now)); }
+function houseFactor(now = Date.now()) { if (!S || !S.ord) return 1; return ordFactorOf(ordHouseZAvg(now)); }   // 2.25: 7-Tage-Schnitt
 const ordPct = v => v == null ? "–" : Math.round(v * 100) + " %";
 const ordColor = c => c == null ? "var(--muted)" : classColor(c >= 0.9 ? "B" : c >= 0.7 ? "C" : c >= 0.4 ? "D" : "E");
 function ordDue(t, now = Date.now()) {
@@ -224,14 +258,14 @@ function logOrdOther(tid, time = Date.now()) {
 function ordPreview(t, tv) {
   if (!t || !t.ord) return "";
   const time = tv ? Math.min(new Date(tv).getTime(), Date.now()) : Date.now(), z = ordZone(t.ord.z);
-  const c0 = ordCond(t), Z0 = ordHouseZ(), F0 = ordFactorOf(Z0), mk = monthKey(time), e = { id: "preview", t: time, k: "task", task: t.id, a: 1 };
+  const c0 = ordCond(t), Z0 = ordHouseZ(), mk = monthKey(time), e = { id: "preview", t: time, k: "task", task: t.id, a: 1 };
   (LOGS[mk] = LOGS[mk] || []).push(e); touch();
   let c1, Z1, g = 0;
   try { c1 = ordCond(t); Z1 = ordHouseZ(); g = ordGold(e); } finally { LOGS[mk].splice(LOGS[mk].indexOf(e), 1); if (!LOGS[mk].length) delete LOGS[mk]; touch(); }
   return `<div><b>${esc(z ? z[2] : "Haus")}</b><span>${esc(ordRhythm(t.ord))}</span></div>
     <div><span>Zustand der Aufgabe</span><span class="num">${ordPct(c0)} → <b>${ordPct(c1)}</b></span></div>
     <div><span>Hauszustand</span><span class="num">${ordPct(Z0)} → <b>${ordPct(Z1)}</b></span></div>
-    <div class="muted"><span>Haus zählt im Lebensstandard</span><span class="num">${ordPct(F0)} → ${ordPct(ordFactorOf(Z1))}</span></div>
+    <div class="muted"><span>Für Status (Schnitt 7 Tage)</span><span class="num">zieht in den nächsten Tagen nach</span></div>
     ${goldCfg().on ? `<div class="muted"><span>Gold</span><span class="num">≈ ${goldTxt(1 + g, true)}</span></div>` : ""}`;
 }
 
@@ -276,15 +310,15 @@ setInterval(() => { const el = document.getElementById("blitz-t"); if (!el) retu
 
 /* ---------- Ansichten ---------- */
 function ordSummaryHtml() {
-  const Z = ordHouseZ(), F = ordFactorOf(Z), f = finCfg(), hv = +f.hauswert || 0;
-  return `<div style="display:flex;align-items:baseline;gap:12px"><div class="bignum num" style="font-size:52px;color:${ordColor(Z)}">${ordPct(Z).replace(" %", "")}<small>%</small></div><div class="small muted" style="flex:1"><b style="color:${ordColor(Z)};font-size:15px">${esc(ordBand(Z)?.[1] || "")}</b><br>Hauszustand · das Haus zählt mit <b style="color:${ordColor(F >= 1 ? 1 : Z)}">${ordPct(F)}</b> seines Werts im Lebensstandard (${fmt(hv * F)} € von ${fmt(hv)} €)</div></div>
+  const Z = ordHouseZ(), A = ordHouseZAvg(), F = ordFactorOf(A), f = finCfg(), hv = +f.hauswert || 0;
+  return `<div style="display:flex;align-items:baseline;gap:12px"><div class="bignum num" style="font-size:52px;color:${ordColor(Z)}">${ordPct(Z).replace(" %", "")}<small>%</small></div><div class="small muted" style="flex:1"><b style="color:${ordColor(Z)};font-size:15px">${esc(ordBand(Z)?.[1] || "")}</b><br>Hauszustand jetzt · für Status zählt der Schnitt der letzten 7 Tage: <b style="color:${ordColor(A)}">${ordPct(A)}</b>. Das Haus zählt damit mit <b style="color:${ordColor(F >= 1 ? 1 : A)}">${ordPct(F)}</b> seines Werts im Lebensstandard (${fmt(hv * F)} € von ${fmt(hv)} €)</div></div>
     <div class="small">${ordLossHtml()}</div>`;
 }
 /* Kleiner Kasten auf der Status- und Lebensstandard-Seite */
 function ordStatusBox() {
   if (!S.ord) return "";
-  const Z = ordHouseZ(), F = ordFactorOf(Z);
-  return `<button class="sheetcard" style="gap:6px;text-align:left;color:inherit;width:100%" data-act="ordopen"><div style="display:flex;justify-content:space-between;gap:10px"><b>Haus & Garten</b><span class="small muted">Tab Haus ›</span></div><div class="small muted num">Hauszustand <b style="color:${ordColor(Z)}">${ordPct(Z)} · ${esc(ordBand(Z)?.[1] || "")}</b> · Haus zählt <b>${ordPct(F)}</b> im Lebensstandard</div><div class="small">${ordLossHtml()}</div></button>`;
+  const Z = ordHouseZ(), A = ordHouseZAvg(), F = ordFactorOf(A);
+  return `<button class="sheetcard" style="gap:6px;text-align:left;color:inherit;width:100%" data-act="ordopen"><div style="display:flex;justify-content:space-between;gap:10px"><b>Haus & Garten</b><span class="small muted">Tab Haus ›</span></div><div class="small muted num">Hauszustand <b style="color:${ordColor(Z)}">${ordPct(Z)} · ${esc(ordBand(Z)?.[1] || "")}</b> · Schnitt 7 Tage <b style="color:${ordColor(A)}">${ordPct(A)}</b> · Haus zählt <b>${ordPct(F)}</b> im Lebensstandard</div><div class="small">${ordLossHtml()}</div></button>`;
 }
 /* Skala: Bänder mit Markierung des aktuellen Zustands, darunter die Erklärung (ab 1.77) */
 function ordScaleHtml(Z) {
@@ -301,7 +335,7 @@ function ordScaleHtml(Z) {
       <div><b>Bereich und Haus</b><div class="muted">Durchschnitt der Aufgaben, wichtige zählen mehr (Wichtigkeit 1–3). Wer alles genau im Rhythmus macht, liegt bei etwa 90 %.</div>
         <div class="preview" style="margin-top:4px">${ORD_BANDS.map((b, k) => `<div><span style="color:${ordColor(b[0] + 0.001)}">${esc(b[1])}</span><span>${k ? Math.round(b[0] * 100) + "–" + (Math.round(ORD_BANDS[k - 1][0] * 100) - 1) : Math.round(b[0] * 100) + "–100"} % · ${esc(b[2])}</span></div>`).join("")}</div></div>
       <div><b>Wirkung auf Status</b><div class="preview" style="margin-top:4px">${[0, 0.3, 0.6, 0.9].map(z => `<div><span>Hauszustand ${Math.round(z * 100)} %${z === 0.9 ? " und mehr" : ""}</span><b class="num">Malus −${fmt1(ordMalusOf(z))} · Haus ${ordPct(ordFactorOf(z))}</b></div>`).join("")}</div>
-        <div class="muted" style="margin-top:4px">Zweifach: Status verliert direkt bis zu ${ORD.malus} Level (Malus), und der Hauswert zählt im Lebensstandard nur nach Hauszustand (0–100 %). Ab ${ordPct(ORD.full)} entfällt beides. Ab ${ordPct(ORD.show)}: schönes Haus, seltene Truhe einmal pro Woche.</div></div>
+        <div class="muted" style="margin-top:4px">Zweifach: Status verliert direkt bis zu ${ORD.malus} Level (Malus), und der Hauswert zählt im Lebensstandard nur nach Hauszustand (0–100 %). Ab ${ordPct(ORD.full)} entfällt beides. Für Status zählt der Schnitt der letzten 7 Tage: Aufräumen hebt Status über die folgenden Tage gleichmäßig, Unordnung senkt ihn ebenso langsam. Die XP eines Eintrags bekommst du sofort. Ab ${ordPct(ORD.show)}: schönes Haus, seltene Truhe einmal pro Woche.</div></div>
     </div></details>`;
 }
 function viewHouse() {

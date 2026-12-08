@@ -118,6 +118,20 @@ function shadowLineHtml() {
 const DQ_DEF = ["ghLymph1", "ghEiweis", "ghWasser"];
 const DQ_PEN = ["20 Kniebeugen", "15 Liegestütze", "10 Minuten zügig gehen", "10 Minuten aufräumen", "3 × 30 Sekunden Unterarmstütz"];
 const dqOn = () => slOn("dq");   // 2.24: Ziele legt das System fest, keine Auswahl
+/* Belohnung nach Serie (2.25, Pauls Wunsch: je anspruchsvoller, desto mehr lohnt sich die Truhe). Die Ziele sind jeden Tag gleich,
+   anspruchsvoll ist das Durchhalten: Wert ×1 am ersten Tag, +0,1 je Tag in Folge bis ×2 (ab Tag 11);
+   jeder 7. Tag in Folge eine seltene, jeder 30. eine epische Truhe. */
+function dqStreakBefore(today) {
+  const D = S.dq || {};
+  if (D.sd != null) return D.sd === today - DAY ? D.sn || 0 : D.sd === today ? Math.max(0, (D.sn || 1) - 1) : 0;
+  let n = 0; for (let d = today - DAY; D.won && D.won[d]; d -= DAY) n++;   // vor 2.25: aus den letzten 40 Tagen
+  return n;
+}
+const dqReward = n => ({ tier: n % 30 === 0 ? 3 : n % 7 === 0 ? 2 : 1, m: 1 + 0.1 * Math.min(Math.max(0, n - 1), 10) });
+function dqRewardTxt(n) {
+  const r = dqReward(n), nx = [7, 30].map(k => Math.ceil((n + 1) / k) * k).filter(v => v > n), next = Math.min(...nx);
+  return { now: `${["", "Truhe", "Seltene Truhe", "Epische Truhe"][r.tier]}${r.m > 1.001 ? " ×" + fmtAmt(Math.round(r.m * 10) / 10) : ""}`, next: next === n ? "" : `Tag ${next}: ${next % 30 === 0 ? "epische" : "seltene"} Truhe` };
+}
 function dqIds() {
   const all = dayGoals(dayStart(Date.now())).map(g => g[0]), want = DQ_DEF.filter(id => all.includes(id));
   for (const id of all) { if (want.length >= 3) break; if (!want.includes(id) && id !== "ghClean1" && id !== "ghKoffe1") want.push(id); }
@@ -144,8 +158,10 @@ function dqTick(now = Date.now()) {
     saveState();
   }
   if (!S.dq.won[today] && !dqPenOpen(now) && dqState(today).done) {
-    S.dq.won[today] = 1; if (goldCfg().on) addChest(S, 1, "Tägliche Quest");
-    msgs.push(`<b>Tägliche Quest abgeschlossen</b>${goldCfg().on ? "<br>Belohnung: Truhe" : ""}`); saveState();
+    const n = dqStreakBefore(today) + 1, rw = dqReward(n);
+    S.dq.won[today] = 1; S.dq.sn = n; S.dq.sd = today;
+    const c = goldCfg().on ? addChest(S, rw.tier, `Tägliche Quest · Tag ${n} in Folge`, rw.m) : null;
+    msgs.push(`<b>Tägliche Quest abgeschlossen</b>${n > 1 ? `<br>Serie: <b class="num">${n}</b> Tage` : ""}${c ? `<br>Belohnung: ${esc(chestName(c))}` : ""}`); saveState();
   }
   return msgs.length ? msgs : null;
 }
@@ -156,7 +172,8 @@ function dqBodyHtml(full) {
   let h = `<div class="small muted" style="text-align:center;margin:-4px 0 10px">Training für den Aufstieg</div>`;
   if (pen) h += `<div class="syspen"><b>Strafzone</b><span class="small">Straf-Quest: <b>${esc(pen.task)}</b></span><span class="small muted">Erst danach gibt es die Truhe der heutigen Quest.</span><button class="sysbtn" style="min-height:40px" data-act="dqpen">Straf-Quest erledigt</button></div>`;
   h += `<div style="display:grid;gap:10px">${q.ids.map((id, k) => `<div><div style="display:flex;justify-content:space-between;gap:10px"><span>${esc(S.nodes[id]?.name || id)}</span><span class="num${q.f[k] >= 0.999 ? "" : " muted"}">${q.f[k] >= 0.999 ? "✓" : fmt(q.f[k] * 100) + " %"}</span></div><div class="sysbar"><i style="width:${(q.f[k] * 100).toFixed(1)}%"></i></div></div>`).join("")}</div>`;
-  h += `<div class="small" style="margin-top:12px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><span>${won ? "✓ Abgeschlossen" : `Noch <b class="num">${dqLeft(now)}</b>`}</span><span class="muted">Belohnung: Truhe</span></div>`;
+  h += `<div class="small" style="margin-top:12px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><span>${won ? "✓ Abgeschlossen" : `Noch <b class="num">${dqLeft(now)}</b>`}</span><span class="muted">Belohnung: ${esc(dqRewardTxt(won ? S.dq.sn || 1 : dqStreakBefore(dayStart(now)) + 1).now)}</span></div>`;
+  { const n = won ? S.dq.sn || 1 : dqStreakBefore(dayStart(now)) + 1, t = dqRewardTxt(n); h += `<div class="small muted" style="margin-top:4px">${won ? `Serie: <b class="num">${n}</b> ${n === 1 ? "Tag" : "Tage"}` : n > 1 ? `Serie läuft: heute Tag <b class="num">${n}</b>` : "Serie startet heute"}${t.next ? ` · ${esc(t.next)}` : ""}${full ? `<br>Jeder Tag in Folge macht die Truhe wertvoller (+10 % je Tag, bis ×2).` : ""}</div>`; }
   if (!won && full) h += `<p class="small" style="margin:10px 0 0;color:#FF9A7A">Achtung: Wird die Quest bis Mitternacht nicht abgeschlossen, folgt morgen eine Straf-Quest.</p>`;
   return h;
 }
@@ -201,7 +218,8 @@ function slSettingsHtml() {
    Stufe I–V ab Attribut-Level 40/55/65/80/90 (wie die Ränge C, B, A, S, Legende). Ist eine Stufe erreichbar, stellt das System
    die Prüfung (keine Wahl): Beginn am nächsten Morgen, 7 Tage. Ziel: XP in diesem Attribut (Ø-Woche der letzten 4 Wochen
    × 1,15 + 0,1 je Stufe, mindestens 3.000 + 1.500 je Stufe) an mindestens 4 aktiven Tagen. Bestanden (auch vorzeitig) =
-   Titel + Wappen + epische Truhe, der neue Titel wird getragen. Nicht bestanden = neue Prüfung frühestens nach 3 Tagen. */
+   Titel + Wappen + Truhe, der neue Titel wird getragen. Truhe ab 2.25 nach Schwierigkeit: Stufe I–II episch, III–IV legendär,
+   V mythisch; Wert ×1 bis ×3 nach Ziel ÷ übliche Woche (Ø der 4 Wochen vor der Prüfung, mindestens 1.000 XP). Nicht bestanden = neue Prüfung frühestens nach 3 Tagen. */
 const JOB_AT = [40, 55, 65, 80, 90], ROMAN = ["I", "II", "III", "IV", "V"], JOB_DAYS = 7, JOB_MINDAYS = 4;
 const JOB_LINES = {
   STR: { t: ["Krieger", "Berserker", "Klingenmeister", "Kriegsherr", "Titan"], q: "Kraft" },
@@ -233,6 +251,10 @@ function jobXp(aid, t0, t1) {
   return { x, days: days.size };
 }
 function jobGoal(aid, st, now) { const avg = jobXp(aid, now - 28 * DAY, now).x / 4; return Math.max(3000 + 1500 * st, Math.round(avg * (1.15 + 0.1 * st) / 500) * 500); }
+const JOB_TIER = [3, 3, 4, 4, 5];
+function jobNorm(A) { if (A.norm == null) A.norm = Math.max(0, jobXp(A.id, (A.at || A.t0) - 28 * DAY, A.at || A.t0).x / 4); return A.norm; }
+function jobReward(A) { const r = A.goal / Math.max(1000, jobNorm(A)); return { tier: JOB_TIER[A.st] || 3, m: clamp(Math.round(r * 10) / 10, 1, 3), r: A.goal / Math.max(1, jobNorm(A)) }; }
+const jobRewardName = A => { const w = jobReward(A); return chestName({ tier: w.tier, m: w.m }); };
 function jobTitle() {
   const J = S && S.job; if (!J || !J.title) return null; const [aid, st] = J.title.split(":"), a = jobAttrs().find(x => x.id === aid);
   if (!a || !(J.got[aid] > +st)) return null; return { id: aid, ab: a.ab, st: +st, name: jobLine(a.ab).t[+st] };
@@ -245,8 +267,8 @@ function jobTick(now = Date.now()) {
     const A = J.act, r = jobXp(A.id, A.t0, Math.min(now, A.t1)), line = jobLine(A.ab);
     if (now >= A.t0 && r.x >= A.goal && r.days >= JOB_MINDAYS) {
       J.got[A.id] = A.st + 1; J.title = `${A.id}:${A.st}`; J.act = null; J.next = dayStart(now) + DAY;
-      if (goldCfg().on) addChest(S, 3, `Prüfung bestanden: ${line.t[A.st]}`);
-      msgs.push(`<b>Prüfung bestanden</b><br>Neuer Titel: <b>${esc(line.t[A.st])}</b> (${esc(line.q)} ${ROMAN[A.st]})${goldCfg().on ? "<br>Belohnung: Epische Truhe" : ""}`);
+      const rw = jobReward(A), c = goldCfg().on ? addChest(S, rw.tier, `Prüfung bestanden: ${line.t[A.st]}`, rw.m) : null;
+      msgs.push(`<b>Prüfung bestanden</b><br>Neuer Titel: <b>${esc(line.t[A.st])}</b> (${esc(line.q)} ${ROMAN[A.st]})${c ? `<br>Belohnung: ${esc(chestName(c))}` : ""}`);
     } else if (now >= A.t1) {
       J.act = null; J.next = now + 3 * DAY;
       msgs.push(`<b>Prüfung nicht bestanden</b><br>${esc(line.t[A.st])}: ${fmt(Math.max(0, r.x))} von ${fmt(A.goal)} XP, ${r.days} von ${JOB_MINDAYS} Tagen.<br>Das System stellt frühestens in 3 Tagen eine neue Prüfung.`);
@@ -256,8 +278,8 @@ function jobTick(now = Date.now()) {
     const c = jobAttrs().map(a => ({ a, st: J.got[a.id] || 0 })).filter(x => x.st < 5 && x.a.L >= JOB_AT[x.st]).sort((p, q) => p.st - q.st || q.a.L - p.a.L)[0];
     if (c) {
       const t0 = dayStart(now) + DAY, line = jobLine(c.a.ab);
-      J.act = { id: c.a.id, ab: c.a.ab, st: c.st, t0, t1: t0 + JOB_DAYS * DAY, goal: jobGoal(c.a.id, c.st, now), at: now };
-      msgs.push(`<b>Prüfungsquest</b><br>Der Weg zum Titel <b>${esc(line.t[c.st])}</b> (${esc(line.q)} ${ROMAN[c.st]}).<br>Beginnt morgen · 7 Tage · ${fmt(J.act.goal)} XP in ${esc(line.q)}`);
+      J.act = { id: c.a.id, ab: c.a.ab, st: c.st, t0, t1: t0 + JOB_DAYS * DAY, goal: jobGoal(c.a.id, c.st, now), at: now, norm: Math.max(0, jobXp(c.a.id, now - 28 * DAY, now).x / 4) };
+      msgs.push(`<b>Prüfungsquest</b><br>Der Weg zum Titel <b>${esc(line.t[c.st])}</b> (${esc(line.q)} ${ROMAN[c.st]}).<br>Beginnt morgen · 7 Tage · ${fmt(J.act.goal)} XP in ${esc(line.q)}${goldCfg().on ? `<br>Belohnung: ${esc(jobRewardName(J.act))}` : ""}`);
     }
   }
   if (msgs.length) saveState();
@@ -271,7 +293,8 @@ function jobActHtml(full) {
   return `<div style="display:flex;align-items:center;gap:12px;margin-bottom:10px">${jobEmblem(A.ab, A.st, 44)}<div><div class="small muted">Prüfung · ${esc(line.q)} ${ROMAN[A.st]}</div><b style="font-size:18px">${esc(line.t[A.st])}</b></div></div>
     <div style="display:grid;gap:10px"><div><div style="display:flex;justify-content:space-between;gap:10px"><span>XP in ${esc(line.q)}</span><span class="num">${fmt(Math.max(0, r.x))} / ${fmt(A.goal)}</span></div><div class="sysbar"><i style="width:${(px * 100).toFixed(1)}%"></i></div></div>
       <div><div style="display:flex;justify-content:space-between;gap:10px"><span>Aktive Tage</span><span class="num">${r.days} / ${JOB_MINDAYS}</span></div><div class="sysbar"><i style="width:${(pd * 100).toFixed(1)}%"></i></div></div></div>
-    <div class="small" style="margin-top:10px">${started ? `Noch <b class="num">${Math.floor(left / DAY)} Tage ${Math.floor(left % DAY / 3600e3)} h</b>` : "Beginnt morgen um 0 Uhr"}</div>
+    <div class="small" style="margin-top:10px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><span>${started ? `Noch <b class="num">${Math.floor(left / DAY)} Tage ${Math.floor(left % DAY / 3600e3)} h</b>` : "Beginnt morgen um 0 Uhr"}</span>${goldCfg().on ? `<span class="muted">Belohnung: <b style="color:${CHEST_TIERS[jobReward(A).tier].color}">${esc(jobRewardName(A))}</b></span>` : ""}</div>
+    ${full && goldCfg().on ? `<p class="small muted" style="margin:8px 0 0">${(() => { const w = jobReward(A), nm = jobNorm(A); return `Die Stufe bestimmt die Truhe (I–II episch, III–IV legendär, V mythisch), die Härte des Ziels ihren Wert: ${nm >= 1 ? `${fmt(A.goal)} XP sind ${fmtAmt(Math.round(w.r * 10) / 10)}× deine übliche Woche (Ø ${fmt(nm)} XP)` : `In den 4 Wochen davor hattest du keine XP in ${esc(line.q)}`}, also ×${fmtAmt(w.m)} (höchstens ×3).`; })()}</p>` : ""}
     ${full ? `<p class="small" style="margin:8px 0 0;color:#FF9A7A">Wird das Ziel nicht erreicht, stellt das System frühestens nach 3 Tagen eine neue Prüfung.</p>` : ""}`;
 }
 function openJob() {
@@ -283,7 +306,7 @@ function openJob() {
     return `<div><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><b>${esc(a.ab)} · ${esc(a.name)}</b><span class="small muted num">Level ${Math.floor(a.L)}</span></div>
       <div class="jobrow">${line.t.map((t, k) => { const own = k < got, active = J.act && J.act.id === a.id && J.act.st === k, worn = cur && cur.id === a.id && cur.st === k;
         return `<button class="jobstep${own ? " own" : ""}${worn ? " worn" : ""}" ${own ? `data-act="jobwear" data-id="${esc(a.id)}:${k}"` : "disabled"} aria-label="${esc(t)}${own ? (worn ? ", getragen" : ", tragen") : `, ab Level ${JOB_AT[k]}`}">${jobEmblem(a.ab, k, 34, !own && !active)}<span>${esc(t)}</span><small>${own ? (worn ? "getragen" : "tragen") : active ? "Prüfung" : "ab " + JOB_AT[k]}</small></button>`; }).join("")}</div></div>`; }).join("")}</div>`;
-  h += `<p class="small muted" style="margin:12px 0 0">Bestandene Titel bleiben für immer. Tippe auf einen, um ihn zu tragen; er steht dann über deinem Namen.</p><button class="sysbtn block" style="margin-top:14px" data-act="close">Schließen</button></div>`;
+  h += `<p class="small muted" style="margin:12px 0 0">Bestandene Titel bleiben für immer. Tippe auf einen, um ihn zu tragen; er steht dann über deinem Namen.${goldCfg().on ? " Truhen: Stufe I–II episch, III–IV legendär, V mythisch, je härter das Ziel, desto wertvoller (bis ×3)." : ""}</p><button class="sysbtn block" style="margin-top:14px" data-act="close">Schließen</button></div>`;
   openSheet(h, { kind: "job" });
 }
 function jobLineHtml() {
