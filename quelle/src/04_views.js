@@ -201,6 +201,7 @@ function viewNode(id) {
     const nxt = xpForLevel(Math.floor(L) + 1), cur = xpForLevel(Math.floor(L));
     h += `<div class="small muted num">${fmt(n.xp)} XP · noch ${fmt(nxt - (n.xp || 0))} bis Level ${Math.floor(L) + 1}</div>${bar(((n.xp || 0) - cur) / (nxt - cur), "xp seg")}`;
   } else h += `<div class="small muted num">${pct(frac(L))} bis Level ${Math.floor(L) + 1}</div>${bar(frac(L), "xp seg")}`;
+  { const fl = typeof ordFullLevel === "function" ? ordFullLevel(id) : null; if (fl != null && fl - L >= 0.05) h += `<div class="small num" style="margin-top:6px">Ohne Unordnung Level <b>${fmt1(fl)}</b> <span class="muted">(jetzt ${fmt1(L)})</span></div>`; }   // 2.28
   h += `</div></div>`;
   if (isTrainNode(n)) h += trainBoxHtml(n);
   if (S.hprog && isHealthTalent(id)) h += hpBoxHtml(id);

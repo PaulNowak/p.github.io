@@ -189,6 +189,14 @@ function ordStatusLoss() {
   let ls = 0; if (n && li) { const f = finCfg(), full = (+f.hauswert || 0) + (+f.auto || 0) + (+f.ausstattung || 0); ls = Math.max(0, (levelForValue(Object.assign({}, n, { cur: full })) - li.level) * (li.share || 0)); }
   return { malus, ls, total: malus + ls };
 }
+/* Level ohne Unordnung (2.28, Pauls Wunsch): Lebensstandard mit vollem Hauswert, Status ohne Malus und mit vollem Lebensstandard */
+function ordFullLevel(id) {
+  if (!S || !S.ord) return null;
+  const m = model();
+  if (id === "stLebSum") { const n = S.nodes.stLebSum; if (!n) return null; const f = finCfg(); return levelForValue(Object.assign({}, n, { cur: (+f.hauswert || 0) + (+f.auto || 0) + (+f.ausstattung || 0) })); }
+  if (id === "fdd59cf2") { const i = m.info.fdd59cf2; if (!i || i.base == null) return null; return i.base + ordStatusLoss().ls; }
+  return null;
+}
 const ordLossHtml = () => { const l = ordStatusLoss(); return l.total < 0.05 ? `<b style="color:${ordColor(1)}">Status bekommt den vollen Wert.</b>` : `<b style="color:${ordColor(0)}">Unordnung kostet Status −${fmt1(l.total)} Level</b> <span class="muted">(Schnitt 7 Tage: Malus −${fmt1(l.malus)}, Lebensstandard −${fmt1(l.ls)})</span>`; };
 const ordFactorOf = Z => Z == null ? 1 : ORD.floor + (1 - ORD.floor) * Math.min(1, Z / ORD.full);
 function houseFactor(now = Date.now()) { if (!S || !S.ord) return 1; return ordFactorOf(ordHouseZAvg(now)); }   // 2.25: 7-Tage-Schnitt
