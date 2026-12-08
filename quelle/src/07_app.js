@@ -228,6 +228,7 @@ document.addEventListener("submit", e => {
   else if (k === "value") { const v = parseNum($("#val-" + f.dataset.id).value); if (!isFinite(v)) { toast("Bitte gib eine Zahl ein."); return; } afterLog(setValue(f.dataset.id, v)); }
   else if (k === "restart") saveRestartForm();
   else if (k === "loan") saveLoanForm();   // Hauskredite (2.26)
+  else if (k === "equip") saveEquipForm();   // Ausstattung (2.27)
   else if (k === "trainsetup") saveTrainSetup();
   else if (k === "entry") { const tv = $("#en-time").value, t = tv ? new Date(tv).getTime() : NaN; if (!isFinite(t)) { toast("Bitte gib ein Datum ein."); return; } const ai = $("#en-amt"); if (ai) { const a = parseNum(ai.value); if (!(a > 0)) { toast("Menge muss größer als 0 sein. Zum Löschen „Rückgängig“ nutzen."); return; } setEntryAmount(sheetCtx.id, a); } updateEntry(sheetCtx.id, t, $("#en-his")?.checked); closeSheet(); render(); toast("Eintrag geändert"); }
   else if (k === "node") saveNodeForm();

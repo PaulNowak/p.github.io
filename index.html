@@ -372,6 +372,11 @@ input[type=datetime-local].input,input[type=time].input,input[type=date].input{-
 .goldbig{font-family:var(--f-display);font-weight:800;font-size:48px;line-height:1;display:flex;align-items:center}
 .chestrow{display:flex;align-items:center;gap:12px;padding:10px 12px;background:linear-gradient(160deg,color-mix(in srgb,var(--cc) 14%,var(--raised)),var(--raised) 60%);box-shadow:inset 0 0 0 1px var(--line),inset 3px 0 0 var(--cc);clip-path:polygon(0 0,calc(100% - 10px) 0,100% 10px,100% 100%,10px 100%,0 calc(100% - 10px))}
 .chestrow.t1{--cc:#C8874A}.chestrow.t2{--cc:#4DA8FF}.chestrow.t3{--cc:#A98BFF}.chestrow.t4{--cc:#F2A93B}.chestrow.t5{--cc:#FF4F7B;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--cc) 55%,transparent),inset 3px 0 0 var(--cc),0 0 18px -6px var(--cc)}
+.eqrow{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--line)}
+.eqchk{flex:none;width:30px;height:30px;border-radius:8px;border:2px solid color-mix(in srgb,var(--muted) 60%,transparent);background:transparent;color:var(--bg);font-weight:900;font-size:16px;display:grid;place-items:center;cursor:pointer}
+.eqrow.on .eqchk{background:var(--ok);border-color:var(--ok)}
+.eqmain{flex:1;min-width:0;display:grid;gap:2px;text-align:left;background:none;border:0;color:inherit;padding:0;font:inherit;cursor:pointer;overflow-wrap:anywhere}
+.eqv{flex:none;text-align:right;min-width:64px}
 .chestrow .main{flex:1;min-width:0;display:grid;gap:1px;overflow-wrap:anywhere}
 .chestrow .btn{flex:none;padding:9px 14px}
 .chest{flex:none;width:44px;height:38px;overflow:visible}
@@ -450,7 +455,7 @@ input[type=datetime-local].input,input[type=time].input,input[type=date].input{-
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "2.26";
+const APP_VERSION = "2.27";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -650,7 +655,7 @@ const INPUTS = {
   "stNetto1": { fields: [["ruecklagen", "Rücklagen", "€"], ["sachwerte", "Sachwerte", "€"], ["hauswert", "Hauswert", "€"], ["restschuld", "Restschuld Haus", "€"]],
     calc: f => (+f.ruecklagen || 0) + (+f.sachwerte || 0) + (+f.hauswert || 0) - (+f.restschuld || 0),
     how: f => `${fmtAmt(+f.ruecklagen || 0)} € + ${fmtAmt(+f.sachwerte || 0)} € + ${fmtAmt(+f.hauswert || 0)} € − ${fmtAmt(+f.restschuld || 0)} €` },
-  "stLebSum": { fields: [["hauswert", "Haus (Kauf + Ausbau)", "€"], ["auto", "Auto (Marktwert)", "€"], ["ausstattung", "Ausstattung (Kaufpreise)", "€"]],
+  "stLebSum": { fields: [["hauswert", "Haus (Kauf + Ausbau)", "€"], ["auto", "Auto (Marktwert)", "€"], ["ausstattung", "Ausstattung (Kaufpreise)", "€"]],   // Ausstattung ab 2.27 aus der Checkliste (03o)
     calc: f => (+f.hauswert || 0) * houseFactor() + (+f.auto || 0) + (+f.ausstattung || 0),   // ab 1.76: Haus zählt nach Hauszustand (25–100 %, Ordnung)
     how: f => `Haus ${fmtAmt(+f.hauswert || 0)} € × ${fmt(houseFactor() * 100)} % (Hauszustand, Schnitt 7 Tage) + Auto ${fmtAmt(+f.auto || 0)} € + Ausstattung ${fmtAmt(+f.ausstattung || 0)} €` }
 };
@@ -2220,7 +2225,7 @@ const junkDay = (n, d0, end) => curveAt(SWEET_CURVE, todaySumUntil(junkPart(n, 0
 function todaySumUntil(tids, d0, end = d0 + DAY - 1) { let s = 0; for (const tid of tids) { const f = unitScale(S.tasks[tid]); for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === tid && e.t >= d0 && e.t <= end) s += (+e.a || 0) * f; } return s; }
 const alcWeek = (n, k, now) => { const ws = weekStart(now) - k * 7 * DAY; return todaySumUntil(junkPart(n, 2), ws, k === 0 ? now : ws + 7 * DAY - 1); };
 function junkStats(n, now = Date.now()) {
-  const N = healthDays(now), from = healthFrom(now, N), act = new Set(); for (const mk in LOGS) for (const e of LOGS[mk]) if (!e.his && !e.tilg) act.add(dayStart(e.t));
+  const N = healthDays(now), from = healthFrom(now, N), act = new Set(); for (const mk in LOGS) for (const e of LOGS[mk]) if (!e.his && !e.tilg && !(e.eq && e.eq.auto)) act.add(dayStart(e.t));
   let fs = 0; for (let j = 0; j < N; j++) { const d = from + j * DAY + 3 * 3600e3, d0 = dayStart(d); fs += act.has(d0) ? junkDay(n, d0, Math.min(now, d0 + DAY - 1)) : 50; }
   const food = fs / N, f = firstEntry(healthSrc()), ws = weekStart(now), wk = [0, 1, 2, 3].filter(k => k === 0 || ws - k * 7 * DAY + 7 * DAY - 1 >= f);
   const alc = wk.reduce((a, k) => a + curveAt(ALC_CURVE, alcWeek(n, k, now)), 0) / wk.length;
@@ -2266,7 +2271,7 @@ function healthValue(id, now = Date.now()) {
   if (it.agg === "train") return trainAvg(now) * 100;
   if (it.agg === "bed" || it.agg === "bedsd") { const b = bedStats(n, now); return it.agg === "bed" ? b.score : b.sd; }
   if (it.agg === "junk") return junkStats(n, now).value;
-  if (it.agg === "caf") { const N = sinceDays(firstEntry(healthSrc()), now); if (!N) return null; const act = new Set(); for (const mk in LOGS) for (const e of LOGS[mk]) if (!e.his && !e.tilg) act.add(dayStart(e.t));
+  if (it.agg === "caf") { const N = sinceDays(firstEntry(healthSrc()), now); if (!N) return null; const act = new Set(); for (const mk in LOGS) for (const e of LOGS[mk]) if (!e.his && !e.tilg && !(e.eq && e.eq.auto)) act.add(dayStart(e.t));
     let s = 0, c = 0; for (let j = 0; j < N; j++) { const d = dayStart(now) - j * DAY; if (j === 0 && !act.has(d)) continue; s += act.has(d) ? cafScore(cafEff(n, d)) : cafScore(MISS.caf); c++; } return c ? s / c : null; }   // Tag ohne Eintrag in der App = etwas Koffein am Nachmittag
   const days = healthDays(now, it.window || 28), from = healthFrom(now, days), src = (n && n.src) || [];
   if (it.agg === "tdose") return trainDoseAvg(n, now) * 100;
@@ -4475,6 +4480,112 @@ function saveLoanForm() {
 }
 document.addEventListener("click", ev => { const b = ev.target.closest("[data-act]"); if (b && b.dataset.act === "loanedit") openLoanEdit(b.dataset.id); });
 
+/* ========== Ausstattung als Checkliste (2.27, Pauls Wunsch) ==========
+   Statt eines Gesamtbetrags: Gegenstände mit Kaufpreis und kurzer Beschreibung, was sie zur Lebensqualität beitragen.
+   Abgehakt = vorhanden und zählt im Lebensstandard (Status). Ideen stehen unabgehakt darunter; wer sie anschafft, hakt sie ab.
+   Preise der vorhandenen Dinge sind Schätzungen (Marktpreise Dez. 2026) und im Gerät änderbar; Thermomix + Heißluftfritteuse
+   behalten Pauls bisherige 1.650 €. Jede Änderung ist ein Eintrag mit XP aus dem Level-Einfluss (auch negativ beim Abwählen).
+   S.fin.equip = [{ id, cat, name, v: €, on, note }], S.fin.ausstattung = Summe der abgehakten. */
+const EQ_CATS = [["kueche", "Küche"], ["wohnen", "Wohnen & Kino"], ["fit", "Fitnessraum"], ["schlaf", "Schlaf & Erholung"], ["haus", "Haus & Garten"], ["mobil", "Unterwegs"], ["eigen", "Eigene"]];
+const EQ_DEFAULTS = [
+  // vorhanden (Paul, 08.12.2026)
+  ["eqThermo", "kueche", "Thermomix", 1400, 1, "Kocht nebenbei frisch – mehr Zeit und bessere Ernährung statt Fertigessen."],
+  ["eqAirfry", "kueche", "Heißluftfritteuse", 250, 1, "Knusprig mit wenig Fett und schnell fertig."],
+  ["eqKamin", "wohnen", "E-Kamin", 500, 1, "Gemütliche Abende mit Flammen und Wärme, ohne Holz und Asche."],
+  ["eqTv75", "wohnen", "75-Zoll-Fernseher", 1000, 1, "Kinogefühl zu Hause, Filmabende mit der Familie."],
+  ["eqKino", "wohnen", "Kinosofa mit Sitzen", 2000, 1, "Bequem zurücklehnen – macht das Wohnzimmer zum Kinoraum."],
+  ["eqRack", "fit", "Power Rack", 500, 1, "Sicher schwer trainieren: Kniebeugen, Bankdrücken, Klimmzüge."],
+  ["eqKabel", "fit", "Kabelzugstation mit mehreren Zügen", 1500, 1, "Viele Übungen an einem Gerät, gelenkschonend, kein Weg ins Studio."],
+  ["eqHantel", "fit", "Kurz- und Langhanteln mit Gewichten", 600, 1, "Freie Gewichte für alle Grundübungen – Kraft wächst zu Hause."],
+  // Ideen
+  ["eqBank", "fit", "Verstellbare Hantelbank", 300, 0, "Bankdrücken, Schrägbank und Rudern im Rack."],
+  ["eqBoden", "fit", "Gummiboden im Fitnessraum", 250, 0, "Leiser, schont Boden und Gewichte, sicherer Stand."],
+  ["eqRuder", "fit", "Rudergerät oder Ergometer", 1000, 0, "Zone 2 zu Hause bei jedem Wetter – zählt aufs Training."],
+  ["eqPad", "fit", "Walking Pad", 500, 0, "Schritte nebenbei, beim Telefonieren oder Fernsehen."],
+  ["eqTramp", "fit", "Mini-Trampolin", 150, 0, "Zehn Minuten Lymph-Training am Tag."],
+  ["eqMassage", "fit", "Massagepistole", 150, 0, "Schnellere Erholung nach dem Training."],
+  ["eqMatratze", "schlaf", "Gute Matratze oder Boxspringbett", 1500, 0, "Tieferer Schlaf jede Nacht – Schlaf ist die Basis von allem."],
+  ["eqRollo", "schlaf", "Verdunkelung im Schlafzimmer", 300, 0, "Im Dunkeln schläft es sich tiefer, auch im Sommer."],
+  ["eqWecker", "schlaf", "Lichtwecker", 120, 0, "Sanft aufwachen mit Licht statt Klingeln."],
+  ["eqSauna", "schlaf", "Sauna oder Infrarotkabine", 3500, 0, "Wärme und Erholung nach dem Training, besonders im Winter."],
+  ["eqSound", "wohnen", "Soundbar oder Surround-Anlage", 800, 0, "Kinoklang für den Fernsehraum."],
+  ["eqSmart", "wohnen", "Smart Home (Licht, Heizung)", 600, 0, "Lichtstimmungen und warme Räume per Knopfdruck."],
+  ["eqLuft", "wohnen", "Luftreiniger", 300, 0, "Saubere Luft trotz Hund, weniger Staub."],
+  ["eqKaffee", "kueche", "Kaffeevollautomat", 800, 0, "Café-Kaffee zu Hause (am besten vor 13:30 Uhr)."],
+  ["eqRobo", "haus", "Saug- und Wischroboter", 800, 0, "Böden bleiben sauber, ohne dass ihr saugt."],
+  ["eqMaeh", "haus", "Mähroboter", 1200, 0, "Der Rasen mäht sich selbst – spart etwa 40 Minuten alle 10 Tage."],
+  ["eqTrockner", "haus", "Wäschetrockner mit Wärmepumpe", 800, 0, "Wäsche schneller fertig, kein Wäscheständer im Weg."],
+  ["eqGrill", "haus", "Gasgrill", 700, 0, "Sommerabende im Garten mit Familie und Freunden."],
+  ["eqLounge", "haus", "Gartenlounge", 1200, 0, "Draußen sitzen und abschalten."],
+  ["eqWhirl", "haus", "Whirlpool", 5000, 0, "Urlaubsgefühl zu Hause."],
+  ["eqEbike", "mobil", "E-Bike", 3000, 0, "Wege an der frischen Luft, Bewegung nebenbei."]
+];
+const EQ_NODE = "stLebSum";
+const equipOn = () => !!(S && S.fin && Array.isArray(S.fin.equip));
+const equipSum = () => (S.fin.equip || []).reduce((s, x) => s + (x.on ? +x.v || 0 : 0), 0);
+/* Einführung als Eintrag mit XP: die bisherigen 1.650 € werden zur Liste mit allem, was Paul genannt hat */
+function equipTick() {
+  if (!S || !S.fin || equipOn() || !S.nodes[EQ_NODE]) return null;
+  touch(); const pre = { before: levelsSnapshot(), tb: targetLevels() }, old = S.nodes[EQ_NODE].cur, a0 = +finCfg().ausstattung || 0;
+  S.fin.equip = EQ_DEFAULTS.map(([id, cat, name, v, on, note]) => ({ id, cat, name, v, on: !!on, note }));
+  S.fin.ausstattung = equipSum();
+  let res = null;
+  if (S.fin.ausstattung !== a0) { res = setValue(EQ_NODE, Math.round(AUTO_WERT[EQ_NODE]() * 10) / 10, Date.now(), pre, { eq: { d: S.fin.ausstattung - a0, s: S.fin.ausstattung, auto: 1 } }); if (res) Object.assign(res.entry, { from: old, name: "Ausstattung als Checkliste" }); }
+  saveState();
+  return res;
+}
+function equipTickToast() { try { const r = equipTick(); if (r) setTimeout(() => toast(`✚ Ausstattung als Checkliste: ${S.fin.equip.filter(x => x.on).length} Dinge, ${fmt(equipSum())} €${xpOf(r.entry) ? ` · <span class="num">+${fmt(xpOf(r.entry))} XP</span>` : ""}`), 1000); } catch (e) {} }
+/* Ändern mit XP: f(item) verändert die Liste, danach neue Summe als Eintrag */
+function equipChange(f, label) {
+  touch(); const pre = { before: levelsSnapshot(), tb: targetLevels() }, old = S.nodes[EQ_NODE]?.cur, a0 = equipSum();
+  f(); S.fin.ausstattung = equipSum();
+  let res = null;
+  if (S.fin.ausstattung !== a0 && S.nodes[EQ_NODE]) { res = setValue(EQ_NODE, Math.round(AUTO_WERT[EQ_NODE]() * 10) / 10, Date.now(), pre, { eq: { d: S.fin.ausstattung - a0, s: S.fin.ausstattung } }); if (res) Object.assign(res.entry, { from: old, name: label }); }
+  saveState();
+  return res;
+}
+function equipHtml() {
+  if (!equipOn()) return "";
+  const L = S.fin.equip, own = L.filter(x => x.on), idea = L.filter(x => !x.on);
+  const row = x => `<div class="eqrow${x.on ? " on" : ""}"><button class="eqchk" data-act="eqtoggle" data-id="${esc(x.id)}" aria-pressed="${x.on}" aria-label="${esc(x.name)} ${x.on ? "abwählen" : "abhaken"}">${x.on ? "✓" : ""}</button>
+    <button class="eqmain" data-act="eqedit" data-id="${esc(x.id)}"><b>${esc(x.name)}</b>${x.note ? `<span class="small muted">${esc(x.note)}</span>` : ""}</button><span class="num small eqv">${fmt(x.v)} €</span></div>`;
+  const group = list => EQ_CATS.map(([k, nm]) => { const xs = list.filter(x => (x.cat || "eigen") === k); return xs.length ? `<div class="eyebrow" style="margin:12px 0 2px">${esc(nm)}</div>${xs.map(row).join("")}` : ""; }).join("");
+  return `<section><div class="sechead"><h3>Ausstattung</h3><button class="link" data-act="eqnew">+ Eigenes</button></div>
+    <div class="sheetcard" style="gap:4px"><div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline"><b>Vorhanden</b><span class="num"><b>${fmt(equipSum())} €</b> <span class="small muted">· ${own.length}</span></span></div>
+      <div class="small muted">Kaufpreise, was ihr nutzt. Die Preise sind Schätzungen – antippen und auf eure echten Preise ändern.</div>${group(own) || `<div class="small muted">Noch nichts abgehakt.</div>`}</div>
+    ${idea.length ? `<div class="sheetcard" style="gap:4px;margin-top:12px"><div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline"><b>Ideen zum Abhaken</b><span class="small muted">${idea.length}</span></div>
+      <div class="small muted">Was das Leben zu Hause leichter oder schöner macht. Angeschafft? Abhaken – der Lebensstandard steigt.</div>${group(idea)}</div>` : ""}</section>`;
+}
+function openEquipEdit(id) {
+  const x = id ? (S.fin.equip || []).find(y => y.id === id) : { name: "", v: 0, on: true, note: "", cat: "eigen" }; if (!x) return;
+  openSheet(`${sheetHead(id ? x.name : "Eigenes hinzufügen", "Ausstattung")}
+    <form data-form="equip" style="display:grid;gap:14px">
+      <div class="field"><label for="eq-name">Name</label><input class="input" id="eq-name" value="${esc(x.name)}" required></div>
+      <div class="field"><label for="eq-v">Kaufpreis (€)</label><input class="input num" id="eq-v" inputmode="decimal" value="${x.v ? esc(fmtAmt(x.v)) : ""}"></div>
+      <div class="field"><label for="eq-note">Was es zur Lebensqualität beiträgt</label><textarea class="input" id="eq-note">${esc(x.note || "")}</textarea></div>
+      <div class="field"><label for="eq-cat">Bereich</label><select class="input" id="eq-cat">${EQ_CATS.map(([k, nm]) => `<option value="${k}" ${(x.cat || "eigen") === k ? "selected" : ""}>${esc(nm)}</option>`).join("")}</select></div>
+      <label class="switch"><span><b>Haben wir</b><br><span class="small muted">Abgehakt zählt der Preis im Lebensstandard.</span></span><input type="checkbox" id="eq-on" ${x.on ? "checked" : ""}></label>
+      <div class="btnrow"><button class="btn primary" type="submit" style="flex:1">${id ? "Speichern" : "Hinzufügen"}</button>${id ? `<button class="btn danger" type="button" data-act="eqdel" data-id="${esc(id)}">Löschen</button>` : ""}</div>
+    </form>`, { kind: "equip", id });
+}
+function saveEquipForm() {
+  const name = $("#eq-name").value.trim(), v = parseNum($("#eq-v").value || "0");
+  if (!name) { toast("Bitte gib einen Namen ein."); return; }
+  if (!(v >= 0)) { toast("Bitte gib einen Preis ab 0 ein."); return; }
+  const data = { name, v: Math.round(v * 100) / 100, note: $("#eq-note").value.trim(), cat: $("#eq-cat").value, on: $("#eq-on").checked }, id = sheetCtx.id;
+  const res = equipChange(() => { if (id) Object.assign(S.fin.equip.find(y => y.id === id), data); else S.fin.equip.push(Object.assign({ id: "eq" + uid() }, data)); }, `Ausstattung: ${name}`);
+  closeSheet();
+  if (res) afterLog(res); else { render(); toast("Gespeichert"); }
+}
+document.addEventListener("click", ev => {
+  const b = ev.target.closest("[data-act]"); if (!b || !equipOn()) return;
+  const a = b.dataset.act, id = b.dataset.id;
+  if (a === "eqtoggle") { const x = S.fin.equip.find(y => y.id === id); if (!x) return; const res = equipChange(() => { x.on = !x.on; }, `Ausstattung ${x.on ? "abgewählt" : "abgehakt"}: ${x.name}`); if (res) afterLog(res); else render(); }
+  else if (a === "eqedit") openEquipEdit(id);
+  else if (a === "eqnew") openEquipEdit(null);
+  else if (a === "eqdel") { if (!b.dataset.armed) { b.dataset.armed = "1"; b.textContent = "Wirklich löschen?"; return; } const x = S.fin.equip.find(y => y.id === id); const res = equipChange(() => { S.fin.equip = S.fin.equip.filter(y => y.id !== id); }, `Ausstattung gelöscht: ${x ? x.name : ""}`); closeSheet(); if (res) afterLog(res); else render(); }
+});
+
 /* ========== Ansichten ========== */
 const UI = { histRange: "30", sort: "group", profileOpen: false, tab: "held", stack: [], q: "", lq: "", cat: "prio", showDone: false, logLimit: 60 };
 const ICON = {
@@ -4509,6 +4620,7 @@ function render() {
   dqTickToast();   // Tägliche Quest (2.23)
   jobTickToast();   // Prüfungen (2.24)
   loanTickToast();   // Tilgung der Hauskredite (2.26)
+  equipTickToast();   // Ausstattung als Checkliste (2.27)
   try { const lu = lvTick(); if (lu.length) setTimeout(() => { if (!document.getElementById("levelup")) showLevelUp(lu); }, 1600); } catch (e) {}   // Level-up ohne Eintrag (2.25)
   try { autoTick(); } catch (e) {}   // tägliche Sicherung (1.94)   // Während du weg warst, Zinsen (1.83)   // Tagesstand für die Historie (1.82)
   let html = "";
@@ -4700,7 +4812,7 @@ function viewNode(id) {
       <div class="kv"><div class="stat"><b class="num">${statAmt(n.cur)}</b><span>Aktuell ${esc(n.unit || "")}</span></div><div class="stat"><b class="num">${statAmt(refOf(n))}</b><span>${healthItem(id) ? "Form 0" : "Referenz = Lvl 30"}</span></div><div class="stat"><b class="num">${statAmt(goalOf(n))}</b><span>${healthItem(id) ? "Form 100" : "Ziel = Lvl 100"}</span></div></div>
       ${sparkline(n.hist || [])}
       ${inputForm(id) || `<form class="stepper" data-form="value" data-id="${esc(id)}"><input class="input num" id="val-${esc(id)}" inputmode="decimal" placeholder="Neuer Wert" aria-label="Neuer Messwert"><button class="btn primary" style="width:auto;font-size:15px" type="submit">Eintragen</button></form>`}
-      <div class="small muted">${healthItem(id)?.curve === "sleep" ? "" : n.goal < n.ref ? "Niedriger ist besser (z. B. Zeit)." : "Höher ist besser."} ${healthItem(id) ? ({ concave: "Kurve mit abnehmendem Zuwachs: Form = 100 × (1 − (1 − Anteil)²). Halbes Ziel = Form 75, die ersten Schritte bringen am meisten.", linear: "Jeder Tag bzw. Prozentpunkt zählt gleich viel.", sleep: "Schlaf-Kurve: unter 5 h = 0, 6 h = 40, 7 h = 70, 7,5 h = 85, 9 h = 100 (Ideal), darüber fallend. Nacht ohne Eintrag zählt wie 6,3 h (Form 50), gezählt ab deinem ersten Schlafeintrag." }[healthItem(id).curve] || "") : n.scale === "log" ? "Log-Skala: Level = 30 + 70 × ln(Wert ÷ Referenz) ÷ ln(Ziel ÷ Referenz), jede Verdopplung zählt gleich viel." : "Level = 30 + 70 × Fortschritt von Referenz zu Ziel."}${grows(n) ? ` Referenz und Ziel steigen um ${fmt1(GROWTH.rate * 100)} % pro Jahr (Lohnwachstum), angepasst am Monatsersten.` : ""}${n.decay && n.decay.rate > 0 && S.settings.decay !== false ? ` Verfall: ${fmt1(n.decay.rate * 100)} % ${n.decay.mode === "rel" ? "des erreichten Fortschritts" : "der Spanne Referenz → Ziel"} pro Monat.${underAttr(id, KRAFT_ATTR) ? ` Er pausiert, solange du trainierst: ab ${KEEP_SETS} harten Sätzen in ${KEEP_DAYS} Tagen kein Verfall, darunter anteilig. Gerade: ${fmtAmt(keepSetsAt(keepSetList(), Date.now()))} Sätze${keepShare(keepSetList(), Date.now()) === 0 ? " · geschützt" : ""}.` : ""}` : ""}</div></div></section>`;
+      <div class="small muted">${healthItem(id)?.curve === "sleep" ? "" : n.goal < n.ref ? "Niedriger ist besser (z. B. Zeit)." : "Höher ist besser."} ${healthItem(id) ? ({ concave: "Kurve mit abnehmendem Zuwachs: Form = 100 × (1 − (1 − Anteil)²). Halbes Ziel = Form 75, die ersten Schritte bringen am meisten.", linear: "Jeder Tag bzw. Prozentpunkt zählt gleich viel.", sleep: "Schlaf-Kurve: unter 5 h = 0, 6 h = 40, 7 h = 70, 7,5 h = 85, 9 h = 100 (Ideal), darüber fallend. Nacht ohne Eintrag zählt wie 6,3 h (Form 50), gezählt ab deinem ersten Schlafeintrag." }[healthItem(id).curve] || "") : n.scale === "log" ? "Log-Skala: Level = 30 + 70 × ln(Wert ÷ Referenz) ÷ ln(Ziel ÷ Referenz), jede Verdopplung zählt gleich viel." : "Level = 30 + 70 × Fortschritt von Referenz zu Ziel."}${grows(n) ? ` Referenz und Ziel steigen um ${fmt1(GROWTH.rate * 100)} % pro Jahr (Lohnwachstum), angepasst am Monatsersten.` : ""}${n.decay && n.decay.rate > 0 && S.settings.decay !== false ? ` Verfall: ${fmt1(n.decay.rate * 100)} % ${n.decay.mode === "rel" ? "des erreichten Fortschritts" : "der Spanne Referenz → Ziel"} pro Monat.${underAttr(id, KRAFT_ATTR) ? ` Er pausiert, solange du trainierst: ab ${KEEP_SETS} harten Sätzen in ${KEEP_DAYS} Tagen kein Verfall, darunter anteilig. Gerade: ${fmtAmt(keepSetsAt(keepSetList(), Date.now()))} Sätze${keepShare(keepSetList(), Date.now()) === 0 ? " · geschützt" : ""}.` : ""}` : ""}</div></div></section>${id === EQ_NODE && typeof equipHtml === "function" ? equipHtml() : ""}`;
   } else if (n.kind === "quest") {
     h += questBlock(n, true);
   } else {
@@ -4728,10 +4840,10 @@ function inputForm(id) {
   }
   if (healthItem(id)) return healthSourceHtml(id);
   const d = INPUTS[id]; if (!d) return "";
-  const f = finCfg(), auto = k => k === "restschuld" && typeof loansOn === "function" && loansOn();   // 2.26: Restschuld aus den Krediten
+  const f = finCfg(), auto = k => (k === "restschuld" && typeof loansOn === "function" && loansOn()) || (k === "ausstattung" && typeof equipOn === "function" && equipOn());   // 2.26: Restschuld aus den Krediten, 2.27: Ausstattung aus der Checkliste
   if (d.fields.every(([k]) => auto(k))) return `<div class="small muted" style="margin-bottom:8px">Berechnung: ${esc(d.how(f))} = <b>${fmtAmt(+f.restschuld || 0)} €</b></div>${loanBoxHtml()}`;
   return `<form data-form="fin" data-id="${esc(id)}" style="display:grid;gap:12px">
-    <div class="grid2">${d.fields.map(([k, label, unit]) => auto(k) ? `<div class="field"><label for="fk-${k}">${esc(label)} (${esc(unit)})</label><input class="input num" id="fk-${k}" value="${esc(fmtAmt(f[k]))}" readonly aria-readonly="true" style="opacity:.75"><span class="hint">automatisch aus den Krediten</span></div>` : `<div class="field"><label for="fk-${k}">${esc(label)} (${esc(unit)})</label><input class="input num" id="fk-${k}" data-fk="${k}" inputmode="decimal" value="${esc(fmtAmt(f[k]))}"></div>`).join("")}</div>
+    <div class="grid2">${d.fields.map(([k, label, unit]) => auto(k) ? `<div class="field"><label for="fk-${k}">${esc(label)} (${esc(unit)})</label><input class="input num" id="fk-${k}" value="${esc(fmtAmt(f[k]))}" readonly aria-readonly="true" style="opacity:.75"><span class="hint">${k === "ausstattung" ? "aus der Checkliste unten" : "automatisch aus den Krediten"}</span></div>` : `<div class="field"><label for="fk-${k}">${esc(label)} (${esc(unit)})</label><input class="input num" id="fk-${k}" data-fk="${k}" inputmode="decimal" value="${esc(fmtAmt(f[k]))}"></div>`).join("")}</div>
     <div class="small muted">Berechnung: ${esc(d.how(f))} = <b>${fmtAmt(Math.round(d.calc(f) * 10) / 10)}</b></div>
     <button class="btn primary" type="submit">Eintragen</button></form>`;
 }
@@ -4837,6 +4949,7 @@ function viewLog() {
     if (e.k === "perk" || e.k === "zins") { h += `<div class="entry buy"><div class="main"><div style="font-weight:700;overflow-wrap:anywhere">${e.k === "perk" ? "✚ Talent: " : "◉ "}${esc(e.name)}</div><div class="small muted">${e.k === "perk" ? "Talentbaum" : `Zinsen${e.days > 1 ? ` für ${e.days} Tage` : ""}`} · ${goldTxt(e.g, true)}</div></div><time class="num">${fmtTime(e.t)}</time>${e.k === "perk" ? `<button class="btn" style="padding:7px 10px;font-size:13px" data-act="undo" data-id="${esc(e.id)}">Rückgängig</button>` : `<span class="small muted" style="width:86px;text-align:center">automatisch</span>`}</div>`; continue; }
     if (e.k === "buy") { h += `<div class="entry buy"><div class="main"><div style="font-weight:700;overflow-wrap:anywhere">♥ ${esc(e.name)}</div><div class="small muted">Belohnung · ${e.v ? "Gutschein eingelöst" : goldTxt(e.g)}</div></div><time class="num">${fmtTime(e.t)}</time><button class="btn" style="padding:7px 10px;font-size:13px" data-act="undo" data-id="${esc(e.id)}">Rückgängig</button></div>`; continue; }
     if (e.k === "wert" && e.tilg) { h += `<div class="entry bonus"><div class="main"><div style="font-weight:700;overflow-wrap:anywhere">🏠 ${esc(e.name)}</div><div class="small muted">Tilgung <b>${fmtAmt(e.tilg.t)} €</b> · Zinsen ${fmtAmt(e.tilg.z)} € · Restschuld gesamt ${fmtAmt(e.tilg.s ?? e.to)} €${xp ? ` · <span class="xpchip">${xp > 0 ? "+" : "−"}${fmt(Math.abs(xp))} XP</span>` : ""}</div></div><time class="num">${fmtTime(e.t)}</time><span class="small muted" style="width:86px;text-align:center">automatisch</span></div>`; continue; }   // Hauskredite (2.26)
+    if (e.k === "wert" && e.eq) { h += `<div class="entry bonus"><div class="main"><div style="font-weight:700;overflow-wrap:anywhere">✚ ${esc(e.name)}</div><div class="small muted">Ausstattung ${e.eq.d >= 0 ? "+" : "−"}${fmt(Math.abs(e.eq.d))} € · jetzt ${fmt(e.eq.s)} €${xp ? ` · <span class="xpchip">${xp > 0 ? "+" : "−"}${fmt(Math.abs(xp))} XP</span>` : ""}</div></div><time class="num">${fmtTime(e.t)}</time><span class="small muted" style="width:86px;text-align:center">Checkliste</span></div>`; continue; }   // Ausstattung (2.27)
     const what = e.k === "wert" ? `Messwert: ${fmtAmt(e.from)} → <b>${fmtAmt(e.to)}</b> ${esc(e.unit || "")}${xp ? ` · <span class="xpchip">${xp > 0 ? "+" : "−"}${fmt(Math.abs(xp))} XP</span>` : ""}` : `${fmtAmt(e.a)} ${esc(e.unit || "")}${xp ? ` · <span class="xpchip">${xp > 0 ? "+" : "−"}${fmt(Math.abs(xp))} XP</span>` : ""}${e.r ? " " + luckTag(e) : ""}${extra}`;
     h += `<div class="entry"><div class="main"><div style="font-weight:700;overflow-wrap:anywhere">${esc(e.name)}</div><div class="small muted">${what}${e.by ? ' · <span class="tag">von anderen erledigt</span>' : e.his ? ' · <span class="tag">Historisch</span>' : ""}</div></div><time class="num">${fmtTime(e.t)}</time><div style="display:grid;gap:6px"><button class="btn" style="padding:7px 10px;font-size:13px" data-act="editentry" data-id="${esc(e.id)}">Ändern</button><button class="btn" style="padding:7px 10px;font-size:13px" data-act="undo" data-id="${esc(e.id)}">Rückgängig</button></div></div>`;
   }
@@ -4928,7 +5041,7 @@ function afterLog(res) {
   const e = res.entry, bg = (res.bonus || []).reduce((s, b) => s + (b.g || 0), 0);
   const chests = [...(res.loot?.chests || []), ...(res.bonus || []).flatMap(b => b.ch || [])], badges = res.badges || [];
   const luck = e.r === "krit" ? `<br><b class="luckline krit">⚡ Kritischer Treffer! ${fmtMult(e.m)}</b>` : e.r === "gut" ? `<br><b class="luckline">✦ Glückstreffer ${fmtMult(e.m)}</b>` : "";
-  toast(`${esc(e.name)}${e.k === "task" || e.k === "wert" ? `${e.k === "wert" ? " gespeichert" : ""}${xp ? ` · <span class="num">${xp > 0 ? "+" : "−"}${fmt(Math.abs(xp))} XP</span>` : ""}${e.g ? " · " + goldTxt(e.g + bg, true) : ""}${e.perf ? "<br>✦ Perfekter Tag!" : ""}` : " gespeichert"}${luck}${bx ? `<br>${perfect ? "🔥 Perfekter Tag! " : "Tagesziel erreicht! "}<span class="num">Bonus +${fmt(bx)} XP</span>` : ""}${chests.length ? `<br>🎁 ${chests.length === 1 ? esc(chestName(chests[0])) + " gefunden" : chests.length + " Truhen gefunden"}` : ""}${badges.length ? `<br>🏅 Abzeichen: ${badges.map(b => esc(b.name)).join(", ")}` : ""}`, e.id);
+  toast(`${esc(e.name)}${e.k === "task" || e.k === "wert" ? `${e.k === "wert" && !e.eq ? " gespeichert" : ""}${xp ? ` · <span class="num">${xp > 0 ? "+" : "−"}${fmt(Math.abs(xp))} XP</span>` : ""}${e.g ? " · " + goldTxt(e.g + bg, true) : ""}${e.perf ? "<br>✦ Perfekter Tag!" : ""}` : " gespeichert"}${luck}${bx ? `<br>${perfect ? "🔥 Perfekter Tag! " : "Tagesziel erreicht! "}<span class="num">Bonus +${fmt(bx)} XP</span>` : ""}${chests.length ? `<br>🎁 ${chests.length === 1 ? esc(chestName(chests[0])) + " gefunden" : chests.length + " Truhen gefunden"}` : ""}${badges.length ? `<br>🏅 Abzeichen: ${badges.map(b => esc(b.name)).join(", ")}` : ""}`, e.eq || e.tilg ? undefined : e.id);   // Checkliste/Tilgung: kein Rückgängig im Toast (2.27)
   if (e.r === "krit") document.getElementById("toast")?.classList.add("krit");
   if (res.ups && res.ups.length) showLevelUp(res.ups);
 }
@@ -5338,6 +5451,7 @@ document.addEventListener("submit", e => {
   else if (k === "value") { const v = parseNum($("#val-" + f.dataset.id).value); if (!isFinite(v)) { toast("Bitte gib eine Zahl ein."); return; } afterLog(setValue(f.dataset.id, v)); }
   else if (k === "restart") saveRestartForm();
   else if (k === "loan") saveLoanForm();   // Hauskredite (2.26)
+  else if (k === "equip") saveEquipForm();   // Ausstattung (2.27)
   else if (k === "trainsetup") saveTrainSetup();
   else if (k === "entry") { const tv = $("#en-time").value, t = tv ? new Date(tv).getTime() : NaN; if (!isFinite(t)) { toast("Bitte gib ein Datum ein."); return; } const ai = $("#en-amt"); if (ai) { const a = parseNum(ai.value); if (!(a > 0)) { toast("Menge muss größer als 0 sein. Zum Löschen „Rückgängig“ nutzen."); return; } setEntryAmount(sheetCtx.id, a); } updateEntry(sheetCtx.id, t, $("#en-his")?.checked); closeSheet(); render(); toast("Eintrag geändert"); }
   else if (k === "node") saveNodeForm();

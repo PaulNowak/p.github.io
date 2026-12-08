@@ -98,7 +98,7 @@ const junkDay = (n, d0, end) => curveAt(SWEET_CURVE, todaySumUntil(junkPart(n, 0
 function todaySumUntil(tids, d0, end = d0 + DAY - 1) { let s = 0; for (const tid of tids) { const f = unitScale(S.tasks[tid]); for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === tid && e.t >= d0 && e.t <= end) s += (+e.a || 0) * f; } return s; }
 const alcWeek = (n, k, now) => { const ws = weekStart(now) - k * 7 * DAY; return todaySumUntil(junkPart(n, 2), ws, k === 0 ? now : ws + 7 * DAY - 1); };
 function junkStats(n, now = Date.now()) {
-  const N = healthDays(now), from = healthFrom(now, N), act = new Set(); for (const mk in LOGS) for (const e of LOGS[mk]) if (!e.his && !e.tilg) act.add(dayStart(e.t));
+  const N = healthDays(now), from = healthFrom(now, N), act = new Set(); for (const mk in LOGS) for (const e of LOGS[mk]) if (!e.his && !e.tilg && !(e.eq && e.eq.auto)) act.add(dayStart(e.t));
   let fs = 0; for (let j = 0; j < N; j++) { const d = from + j * DAY + 3 * 3600e3, d0 = dayStart(d); fs += act.has(d0) ? junkDay(n, d0, Math.min(now, d0 + DAY - 1)) : 50; }
   const food = fs / N, f = firstEntry(healthSrc()), ws = weekStart(now), wk = [0, 1, 2, 3].filter(k => k === 0 || ws - k * 7 * DAY + 7 * DAY - 1 >= f);
   const alc = wk.reduce((a, k) => a + curveAt(ALC_CURVE, alcWeek(n, k, now)), 0) / wk.length;
@@ -144,7 +144,7 @@ function healthValue(id, now = Date.now()) {
   if (it.agg === "train") return trainAvg(now) * 100;
   if (it.agg === "bed" || it.agg === "bedsd") { const b = bedStats(n, now); return it.agg === "bed" ? b.score : b.sd; }
   if (it.agg === "junk") return junkStats(n, now).value;
-  if (it.agg === "caf") { const N = sinceDays(firstEntry(healthSrc()), now); if (!N) return null; const act = new Set(); for (const mk in LOGS) for (const e of LOGS[mk]) if (!e.his && !e.tilg) act.add(dayStart(e.t));
+  if (it.agg === "caf") { const N = sinceDays(firstEntry(healthSrc()), now); if (!N) return null; const act = new Set(); for (const mk in LOGS) for (const e of LOGS[mk]) if (!e.his && !e.tilg && !(e.eq && e.eq.auto)) act.add(dayStart(e.t));
     let s = 0, c = 0; for (let j = 0; j < N; j++) { const d = dayStart(now) - j * DAY; if (j === 0 && !act.has(d)) continue; s += act.has(d) ? cafScore(cafEff(n, d)) : cafScore(MISS.caf); c++; } return c ? s / c : null; }   // Tag ohne Eintrag in der App = etwas Koffein am Nachmittag
   const days = healthDays(now, it.window || 28), from = healthFrom(now, days), src = (n && n.src) || [];
   if (it.agg === "tdose") return trainDoseAvg(n, now) * 100;

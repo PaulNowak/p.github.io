@@ -372,6 +372,11 @@ input[type=datetime-local].input,input[type=time].input,input[type=date].input{-
 .goldbig{font-family:var(--f-display);font-weight:800;font-size:48px;line-height:1;display:flex;align-items:center}
 .chestrow{display:flex;align-items:center;gap:12px;padding:10px 12px;background:linear-gradient(160deg,color-mix(in srgb,var(--cc) 14%,var(--raised)),var(--raised) 60%);box-shadow:inset 0 0 0 1px var(--line),inset 3px 0 0 var(--cc);clip-path:polygon(0 0,calc(100% - 10px) 0,100% 10px,100% 100%,10px 100%,0 calc(100% - 10px))}
 .chestrow.t1{--cc:#C8874A}.chestrow.t2{--cc:#4DA8FF}.chestrow.t3{--cc:#A98BFF}.chestrow.t4{--cc:#F2A93B}.chestrow.t5{--cc:#FF4F7B;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--cc) 55%,transparent),inset 3px 0 0 var(--cc),0 0 18px -6px var(--cc)}
+.eqrow{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--line)}
+.eqchk{flex:none;width:30px;height:30px;border-radius:8px;border:2px solid color-mix(in srgb,var(--muted) 60%,transparent);background:transparent;color:var(--bg);font-weight:900;font-size:16px;display:grid;place-items:center;cursor:pointer}
+.eqrow.on .eqchk{background:var(--ok);border-color:var(--ok)}
+.eqmain{flex:1;min-width:0;display:grid;gap:2px;text-align:left;background:none;border:0;color:inherit;padding:0;font:inherit;cursor:pointer;overflow-wrap:anywhere}
+.eqv{flex:none;text-align:right;min-width:64px}
 .chestrow .main{flex:1;min-width:0;display:grid;gap:1px;overflow-wrap:anywhere}
 .chestrow .btn{flex:none;padding:9px 14px}
 .chest{flex:none;width:44px;height:38px;overflow:visible}
