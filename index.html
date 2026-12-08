@@ -416,7 +416,7 @@ input[type=datetime-local].input,input[type=time].input,input[type=date].input{-
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "2.20";
+const APP_VERSION = "2.21";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -937,6 +937,7 @@ function logTask(taskId, amount, time, his) {
   const t = S.tasks[taskId]; if (!t || !(amount > 0)) return null;
   if (t.limit && t.count >= t.limit) { toast("Limit erreicht: " + t.name); return null; }
   time = time || Date.now();
+  touch();   // 2.21: frisches Modell – sonst stecken zeitabhängige Änderungen seit dem letzten Rechnen (z. B. über Nacht) in den XP dieses Eintrags
   const before = levelsSnapshot(), m = model(), x = [], q = [], tb = targetLevels();
   const luck = his ? null : rollLuck();   // Zufalls-XP: Faktor mit Erwartungswert 1, gilt für feste und Trainings-XP
   const mult = luck ? luck.m : 1;
@@ -973,6 +974,7 @@ function logTask(taskId, amount, time, his) {
 function setValue(nodeId, value, time) {
   const n = S.nodes[nodeId]; if (!n || !isFinite(value)) return null;
   time = time || Date.now();
+  touch();   // 2.21: frisches Modell (siehe logTask)
   const before = levelsSnapshot(), tb = targetLevels();
   const from = n.cur;
   n.cur = value; n.hist = (n.hist || []).concat([[time, value]]).slice(-80);
@@ -3899,7 +3901,7 @@ document.addEventListener("click", async ev => {
 });
 
 /* ========== Ansichten ========== */
-const UI = { histRange: "30", sort: "group", profileOpen: false, tab: "held", stack: [], q: "", cat: "prio", showDone: false, logLimit: 60 };
+const UI = { histRange: "30", sort: "group", profileOpen: false, tab: "held", stack: [], q: "", lq: "", cat: "prio", showDone: false, logLimit: 60 };
 const ICON = {
   held: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 4v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V7z"/><path d="M9 12l2 2 4-4"/></svg>',
   tasks: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/></svg>',
@@ -4233,9 +4235,16 @@ function viewLog() {
   const max = Math.max(1, ...days.map(d => Math.abs(d.xp))), total = days.reduce((s, d) => s + d.xp, 0), today = dayStart(Date.now());
   h += `<div class="hero" style="gap:6px"><div class="sechead" style="margin:0"><h3>Diese Woche</h3><b class="num xpchip">${fmt(total)} XP</b></div>
     <div class="week" role="img" aria-label="XP pro Tag in dieser Woche">${days.map(d => `<div><b class="num">${d.xp ? fmt(d.xp) : ""}</b><i class="${d.t === today ? "today" : ""}" style="height:${(Math.max(0, d.xp) / max * 80).toFixed(0)}px"></i><span>${new Date(d.t).toLocaleDateString("de-DE", { weekday: "short" }).replace(".", "")}</span></div>`).join("")}</div></div>`;
-  const all = allEntries();
-  h += `<section><div class="sechead"><h3>Einträge</h3><span class="small muted">${all.length} gesamt</span></div>`;
-  if (!all.length) return h + `<div class="empty">Noch nichts eingetragen. Erledigte Aufgaben und neue Messwerte erscheinen hier und lassen sich rückgängig machen.</div></section>`;
+  const every = allEntries(), lq = (UI.lq || "").trim().toLowerCase();
+  /* Suche (ab 2.21): nach Aufgabe bzw. Name des Eintrags; Vorschläge aus allen Namen im Verlauf */
+  const all = lq ? every.filter(e => String(e.name || "").toLowerCase().includes(lq)) : every;
+  h += `<section><div class="sechead"><h3>Einträge</h3><span class="small muted">${lq ? `${all.length} Treffer` : `${every.length} gesamt`}</span></div>`;
+  if (every.length) { const names = [...new Set(every.map(e => e.name).filter(Boolean))].sort((a, b) => a.localeCompare(b, "de")).slice(0, 300);
+    h += `<div class="searchbar" style="margin-bottom:6px"><input class="input" id="lq" type="search" placeholder="Aufgabe suchen" value="${esc(UI.lq || "")}" autocomplete="off" list="lqlist" aria-label="Verlauf nach Aufgabe durchsuchen"><datalist id="lqlist">${names.map(n => `<option value="${esc(n)}">`).join("")}</datalist></div>`;
+    if (lq && all.length) { const sx = all.reduce((a, e) => a + xpOf(e), 0), sg = all.reduce((a, e) => a + (+e.g || 0), 0), sa = all.filter(e => e.k === "task").reduce((a, e) => a + (+e.a || 0), 0), u = all.find(e => e.k === "task")?.unit || "";
+      h += `<div class="small muted" style="margin:2px 0 4px">Zusammen: ${sa ? `${fmtAmt(sa)} ${esc(u)} · ` : ""}<span class="xpchip">${sx > 0 ? "+" : sx < 0 ? "−" : ""}${fmt(Math.abs(sx))} XP</span>${sg ? " · " + goldTxt(sg, true) : ""}</div>`; } }
+  if (!every.length) return h + `<div class="empty">Noch nichts eingetragen. Erledigte Aufgaben und neue Messwerte erscheinen hier und lassen sich rückgängig machen.</div></section>`;
+  if (!all.length) return h + `<div class="empty">Kein Eintrag passt zu „${esc(UI.lq)}“.</div></section>`;
   let lastDay = null;
   for (const e of all.slice(0, UI.logLimit)) {
     const d = dayStart(e.t);
@@ -4749,6 +4758,7 @@ document.addEventListener("submit", e => {
   else if (k === "newchar") { const n = $("#ob-name").value.trim(); if (!n) return; S = emptyState(n); saveState(); render(); }
 });
 document.addEventListener("input", e => {
+  if (e.target.id === "lq") { UI.lq = e.target.value; UI.logLimit = 60; const pos = e.target.selectionStart; render(); const q = $("#lq"); if (q) { q.focus(); try { q.setSelectionRange(pos, pos); } catch (x) {} } return; }
   if (e.target.id === "q") { UI.q = e.target.value; const pos = e.target.selectionStart; render(); const q = $("#q"); q.focus(); try { q.setSelectionRange(pos, pos); } catch (x) {} }
   else if (e.target.id === "log-amt" || e.target.id === "log-time") updateLogPreview();
   else if (e.target.id === "tl-time") updateTimePreview();

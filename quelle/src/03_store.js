@@ -213,6 +213,7 @@ function logTask(taskId, amount, time, his) {
   const t = S.tasks[taskId]; if (!t || !(amount > 0)) return null;
   if (t.limit && t.count >= t.limit) { toast("Limit erreicht: " + t.name); return null; }
   time = time || Date.now();
+  touch();   // 2.21: frisches Modell – sonst stecken zeitabhängige Änderungen seit dem letzten Rechnen (z. B. über Nacht) in den XP dieses Eintrags
   const before = levelsSnapshot(), m = model(), x = [], q = [], tb = targetLevels();
   const luck = his ? null : rollLuck();   // Zufalls-XP: Faktor mit Erwartungswert 1, gilt für feste und Trainings-XP
   const mult = luck ? luck.m : 1;
@@ -249,6 +250,7 @@ function logTask(taskId, amount, time, his) {
 function setValue(nodeId, value, time) {
   const n = S.nodes[nodeId]; if (!n || !isFinite(value)) return null;
   time = time || Date.now();
+  touch();   // 2.21: frisches Modell (siehe logTask)
   const before = levelsSnapshot(), tb = targetLevels();
   const from = n.cur;
   n.cur = value; n.hist = (n.hist || []).concat([[time, value]]).slice(-80);

@@ -61,9 +61,16 @@ function viewLog() {
   const max = Math.max(1, ...days.map(d => Math.abs(d.xp))), total = days.reduce((s, d) => s + d.xp, 0), today = dayStart(Date.now());
   h += `<div class="hero" style="gap:6px"><div class="sechead" style="margin:0"><h3>Diese Woche</h3><b class="num xpchip">${fmt(total)} XP</b></div>
     <div class="week" role="img" aria-label="XP pro Tag in dieser Woche">${days.map(d => `<div><b class="num">${d.xp ? fmt(d.xp) : ""}</b><i class="${d.t === today ? "today" : ""}" style="height:${(Math.max(0, d.xp) / max * 80).toFixed(0)}px"></i><span>${new Date(d.t).toLocaleDateString("de-DE", { weekday: "short" }).replace(".", "")}</span></div>`).join("")}</div></div>`;
-  const all = allEntries();
-  h += `<section><div class="sechead"><h3>Einträge</h3><span class="small muted">${all.length} gesamt</span></div>`;
-  if (!all.length) return h + `<div class="empty">Noch nichts eingetragen. Erledigte Aufgaben und neue Messwerte erscheinen hier und lassen sich rückgängig machen.</div></section>`;
+  const every = allEntries(), lq = (UI.lq || "").trim().toLowerCase();
+  /* Suche (ab 2.21): nach Aufgabe bzw. Name des Eintrags; Vorschläge aus allen Namen im Verlauf */
+  const all = lq ? every.filter(e => String(e.name || "").toLowerCase().includes(lq)) : every;
+  h += `<section><div class="sechead"><h3>Einträge</h3><span class="small muted">${lq ? `${all.length} Treffer` : `${every.length} gesamt`}</span></div>`;
+  if (every.length) { const names = [...new Set(every.map(e => e.name).filter(Boolean))].sort((a, b) => a.localeCompare(b, "de")).slice(0, 300);
+    h += `<div class="searchbar" style="margin-bottom:6px"><input class="input" id="lq" type="search" placeholder="Aufgabe suchen" value="${esc(UI.lq || "")}" autocomplete="off" list="lqlist" aria-label="Verlauf nach Aufgabe durchsuchen"><datalist id="lqlist">${names.map(n => `<option value="${esc(n)}">`).join("")}</datalist></div>`;
+    if (lq && all.length) { const sx = all.reduce((a, e) => a + xpOf(e), 0), sg = all.reduce((a, e) => a + (+e.g || 0), 0), sa = all.filter(e => e.k === "task").reduce((a, e) => a + (+e.a || 0), 0), u = all.find(e => e.k === "task")?.unit || "";
+      h += `<div class="small muted" style="margin:2px 0 4px">Zusammen: ${sa ? `${fmtAmt(sa)} ${esc(u)} · ` : ""}<span class="xpchip">${sx > 0 ? "+" : sx < 0 ? "−" : ""}${fmt(Math.abs(sx))} XP</span>${sg ? " · " + goldTxt(sg, true) : ""}</div>`; } }
+  if (!every.length) return h + `<div class="empty">Noch nichts eingetragen. Erledigte Aufgaben und neue Messwerte erscheinen hier und lassen sich rückgängig machen.</div></section>`;
+  if (!all.length) return h + `<div class="empty">Kein Eintrag passt zu „${esc(UI.lq)}“.</div></section>`;
   let lastDay = null;
   for (const e of all.slice(0, UI.logLimit)) {
     const d = dayStart(e.t);

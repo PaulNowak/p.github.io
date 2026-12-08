@@ -233,6 +233,7 @@ document.addEventListener("submit", e => {
   else if (k === "newchar") { const n = $("#ob-name").value.trim(); if (!n) return; S = emptyState(n); saveState(); render(); }
 });
 document.addEventListener("input", e => {
+  if (e.target.id === "lq") { UI.lq = e.target.value; UI.logLimit = 60; const pos = e.target.selectionStart; render(); const q = $("#lq"); if (q) { q.focus(); try { q.setSelectionRange(pos, pos); } catch (x) {} } return; }
   if (e.target.id === "q") { UI.q = e.target.value; const pos = e.target.selectionStart; render(); const q = $("#q"); q.focus(); try { q.setSelectionRange(pos, pos); } catch (x) {} }
   else if (e.target.id === "log-amt" || e.target.id === "log-time") updateLogPreview();
   else if (e.target.id === "tl-time") updateTimePreview();
