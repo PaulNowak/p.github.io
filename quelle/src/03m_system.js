@@ -5,9 +5,15 @@
       jeder Schatten gibt etwas mehr Gold (höchstens +10 %), nie XP. S.shadow = {c: {id: t}, s: {id: {t, g, L}}, seeded}.
    4. Tägliche Quest: 3 Tagesziele bis Mitternacht. Geschafft = Truhe. Verpasst = kurze Straf-Quest am nächsten Tag;
       solange sie offen ist, gibt es keine Quest-Truhe. Nichts geht verloren. S.dq = {start, chk, won: {Tag: 1}, pen}.
+   5. (2.24) Prüfungen & Titel: je Attribut 5 Stufen (ab Level 40/55/65/80/90). Das System stellt eine 7-Tage-Prüfung,
+      bestanden = Titel + Wappen + epische Truhe. S.job = {got: {Attribut: Stufe}, act, next, title}.
+   Alle System-Funktionen lassen sich unter Einstellungen → System einzeln oder gemeinsam abschalten (S.settings.sl).
    Begriffe im Code allgemein; eigene Namen und Bilder der Rivalen bleiben auf dem Gerät. */
+const SL_FEATS = [["win", "System-Fenster", "Meldungen, Level-up und Fenster im leuchtenden System-Stil."], ["status", "Statusfenster", "Knopf STATUS auf der Charakterkarte."], ["army", "Schattenarmee", "Überholte Rivalen als Schatten erwecken. Kleiner Gold-Bonus, nie XP."], ["dq", "Tägliche Quest", "Feste Tagesziele bis Mitternacht, sonst Strafzone am nächsten Tag."], ["job", "Prüfungen & Titel", "Prüfungsquests je Attribut mit Titeln und Wappen."]];
+function slCfg() { const st = (S && S.settings) || {}, c = Object.assign({ on: true }, st.sl || {}); if (!st.sl) { if (st.sys === false) c.win = false; if (st.dq && st.dq.on === false) c.dq = false; } return c; }
+const slOn = k => { if (!S) return false; const c = slCfg(); return c.on !== false && c[k] !== false; };
 const sysNum = (v, d) => (+v || 0).toLocaleString("de-DE", { minimumFractionDigits: d, maximumFractionDigits: d });
-const sysOn = () => !S || !S.settings || S.settings.sys !== false;
+const sysOn = () => slOn("win");
 const sysHead = (txt, bang = true) => `<div class="syshead">${bang ? `<span class="sysbang" aria-hidden="true">!</span>` : ""}<span>${esc(txt)}</span></div>`;
 
 /* ---------- Werte aus den Attributen ---------- */
@@ -22,23 +28,25 @@ function sysStats(now = Date.now()) {
   }
   return out.sort((a, b) => (STAT_ORDER.indexOf(a.ab) + 1 || 9) - (STAT_ORDER.indexOf(b.ab) + 1 || 9));
 }
-const sysDelta = d => d == null || Math.abs(d) < 0.05 ? `<span class="small muted num">±0</span>` : `<span class="small num" style="color:${d > 0 ? "#6CF0B0" : "#FF9A7A"}">${d > 0 ? "▲" : "▼"}${fmt1(Math.abs(d))}</span>`;
+const sysDelta = d => d == null || Math.abs(d) < 0.1 ? "" : `<span class="small" style="color:${d > 0 ? "#6CF0B0" : "#FF9A7A"}" title="${d > 0 ? "steigt" : "sinkt"} (7 Tage)">${d > 0 ? "▲" : "▼"}</span>`;
 function sysStatsHtml() {
-  return `<div class="sysstats">${sysStats().map(s => `<div class="sysstat"><span><b>${esc(s.ab)}</b><span class="small muted" style="display:block">${esc(s.name)}</span></span><span style="text-align:right"><span class="num" style="font-size:20px;font-weight:800">${fmt1(s.L)}</span><br>${sysDelta(s.d7)}</span></div>`).join("")}</div>`;
+  return `<div class="sysstats">${sysStats().map(s => `<div class="sysstat"><span><b>${esc(s.ab)}</b><span class="small muted" style="display:block">${esc(s.name)}</span></span><span class="num" style="font-size:24px;font-weight:800;white-space:nowrap">${sysDelta(s.d7)} ${Math.floor(s.L)}</span></div>`).join("")}</div>`;
 }
 
 /* ---------- Statusfenster ---------- */
 function openStatus() {
-  const m = model(), L = m.level, cls = classFor(L), lg = leagueOf(L), mod = leagueMod(L), title = S.character.title || rankFor(L)[1];
-  const sh = shadowInfo(), q = dqState(dayStart(Date.now()));
-  const row = (k, v) => `<dt>${esc(k)}</dt><dd class="num" style="margin:0">${v}</dd>`;
+  const m = model(), L = m.level, lg = leagueOf(L), mod = leagueMod(L), title = S.character.title || rankFor(L)[1], now = Date.now();
+  const row = (k, v) => `<dt>${esc(k)}</dt><dd style="margin:0">${v}</dd>`, jt = slOn("job") ? jobTitle() : null, J = S.job && S.job.act;
+  let rows2 = "";
+  if (slOn("army")) { const sh = shadowInfo(); rows2 += row("Schatten", `${sh.n}${sh.cand ? ` · <span style="color:#7fd6ff">${sh.cand} warten</span>` : ""}`); }
+  if (slOn("dq")) { const q = dqState(dayStart(now)); if (q.ids.length) rows2 += row("Quest", dqPenOpen(now) ? `<span style="color:#FF9A7A">Strafzone</span>` : q.done ? "abgeschlossen" : `${q.n} von ${q.ids.length}`); }
+  if (slOn("job") && J) rows2 += row("Prüfung", `${esc(jobLine(J.ab).t[J.st])} · ${now < J.t0 ? "beginnt morgen" : `noch ${Math.max(1, Math.ceil((J.t1 - now) / DAY))} Tage`}`);
   const h = `<div class="syswin sysin">${sysHead("Status")}
-    <dl class="sysrow" style="margin:0">${row("Name", `<b>${esc(S.character.name)}</b>`)}${row("Level", `<b style="font-size:20px">${sysNum(L, 2)}</b>`)}${row("Klasse", `${esc(cls[1])} · <span class="muted">${esc(cls[2])}</span>`)}${row("Titel", esc(title))}${row("Rang", `<b>${esc(lg[0] === "L" ? "Legende" : lg[0] + mod)}</b> · <span class="muted">${esc(lg[1])}</span>`)}</dl>
+    <dl class="sysrow" style="margin:0">${row("Name", `<b>${esc(S.character.name)}</b>`)}${row("Level", `<b class="num" style="font-size:26px">${Math.floor(L)}</b>`)}${slOn("job") ? row("Job", jt ? `<span style="display:inline-flex;align-items:center;gap:8px">${jobEmblem(jt.ab, jt.st, 26)}<b>${esc(jt.name)}</b></span>` : `<span class="muted">Keiner</span>`) : ""}${row("Titel", esc(title))}${row("Rang", `<b>${esc(lg[0] === "L" ? "Legende" : lg[0] + mod)}</b>`)}</dl>
     <div class="sysline"></div>${sysStatsHtml()}
-    <div class="sysline"></div>
-    <dl class="sysrow" style="margin:0">${row("Schatten", `${sh.n}${sh.n ? ` · Gold +${fmt1(sh.gold)} %` : ""}${sh.cand ? ` · <span style="color:#7fd6ff">${sh.cand} warten</span>` : ""}`)}${row("Quest", q.ids.length ? `${q.done ? "✓ geschafft" : `${q.n} / ${q.ids.length}`}${S.dq && S.dq.pen && !S.dq.pen.done && S.dq.pen.day === dayStart(Date.now()) ? ` · <span style="color:#FF9A7A">Strafzone</span>` : ""}` : "–")}</dl>
-    <p class="small muted" style="margin:12px 0 0">Die Werte kommen aus deinen Attributen (▲▼ = letzte 7 Tage). Steigern kannst du sie nur durch echte Aufgaben.</p>
-    <button class="sysbtn block" style="margin-top:14px" data-act="close">Schließen</button></div>`;
+    ${rows2 ? `<div class="sysline"></div><dl class="sysrow" style="margin:0">${rows2}</dl>` : ""}
+    <p class="small muted" style="margin:12px 0 0">Die Werte wachsen nur durch echte Aufgaben.</p>
+    <div class="btnrow" style="margin-top:14px">${slOn("job") ? `<button class="sysbtn" data-act="jobopen">Prüfungen & Titel</button>` : ""}<button class="sysbtn" data-act="close">Schließen</button></div></div>`;
   openSheet(h, { kind: "status" });
 }
 
@@ -63,7 +71,7 @@ function shadowSeed(L, now = Date.now()) {
   const X = shadowEnsure(); if (X.seeded) return; X.seeded = now;
   for (const r of RIVALS) if (!isArch(r) && S.rivals && S.rivals.passed && S.rivals.passed[r[0]] && rivalLevel(r, now) < L) shadowCand(r[0], now);
 }
-function shadowGold() { const X = S && S.shadow; if (!X || !X.s) return 0; let g = 0; for (const id in X.s) g += (SHADOW_GRADES[X.s[id].g] || SHADOW_GRADES[0])[2]; return Math.min(SHADOW_CAP, g); }
+function shadowGold() { if (!slOn("army")) return 0; const X = S && S.shadow; if (!X || !X.s) return 0; let g = 0; for (const id in X.s) g += (SHADOW_GRADES[X.s[id].g] || SHADOW_GRADES[0])[2]; return Math.min(SHADOW_CAP, g); }
 function shadowInfo() { const X = S.shadow || { c: {}, s: {} }; return { n: Object.keys(X.s || {}).length, cand: Object.keys(X.c || {}).filter(id => RIVALS.some(r => r[0] === id)).length, gold: shadowGold() }; }
 function arise(ids) {
   const X = shadowEnsure(), now = Date.now(), done = [];
@@ -102,27 +110,27 @@ function viewArmy() {
   return h + `</section>`;
 }
 function shadowLineHtml() {
-  const c = S.shadow ? shadowInfo().cand : 0; if (!c) return "";
+  const c = S.shadow && slOn("army") ? shadowInfo().cand : 0; if (!c) return "";
   return `<button class="lgsys small" data-act="rankopen" data-id="armee"><span class="sysbang" aria-hidden="true">!</span><span><b>${c === 1 ? "1 Schatten wartet" : c + " Schatten warten"}</b> <span class="muted">aufs Erwecken</span></span></button>`;
 }
 
 /* ---------- Tägliche Quest ---------- */
 const DQ_DEF = ["ghLymph1", "ghEiweis", "ghWasser"];
 const DQ_PEN = ["20 Kniebeugen", "15 Liegestütze", "10 Minuten zügig gehen", "10 Minuten aufräumen", "3 × 30 Sekunden Unterarmstütz"];
-const dqCfg = () => Object.assign({ on: true, ids: DQ_DEF }, (S && S.settings.dq) || {});
+const dqOn = () => slOn("dq");   // 2.24: Ziele legt das System fest, keine Auswahl
 function dqIds() {
-  const all = dayGoals(dayStart(Date.now())).map(g => g[0]), want = dqCfg().ids.filter(id => all.includes(id));
+  const all = dayGoals(dayStart(Date.now())).map(g => g[0]), want = DQ_DEF.filter(id => all.includes(id));
   for (const id of all) { if (want.length >= 3) break; if (!want.includes(id) && id !== "ghClean1" && id !== "ghKoffe1") want.push(id); }
   return want.slice(0, 3);
 }
 function dqState(t0) {
-  if (!S || !dqCfg().on) return { ids: [], f: [], n: 0, done: false };
+  if (!S || !dqOn()) return { ids: [], f: [], n: 0, done: false };
   const g = Object.fromEntries(dayGoals(t0)), ids = dqIds().filter(id => g[id] != null), f = ids.map(id => clamp(g[id], 0, 1)), n = f.filter(v => v >= 0.999).length;
   return { ids, f, n, done: ids.length > 0 && n === ids.length };
 }
 const dqPenOpen = (now = Date.now()) => !!(S.dq && S.dq.pen && !S.dq.pen.done && S.dq.pen.day === dayStart(now));
 function dqTick(now = Date.now()) {
-  if (!S || !S.createdAt || !dqCfg().on) return null;
+  if (!S || !S.createdAt || !dqOn()) return null;
   const today = dayStart(now), msgs = [];
   if (!S.dq) { S.dq = { start: today, chk: today, won: {} }; saveState(); return null; }
   if (S.dq.chk < today) {
@@ -153,24 +161,17 @@ function dqBodyHtml(full) {
   return h;
 }
 function dqCardHtml() {
-  if (!S || !dqCfg().on || !dqState(dayStart(Date.now())).ids.length) return "";
+  if (!S || !dqOn() || !dqState(dayStart(Date.now())).ids.length) return "";
   return `<div class="syswin" style="margin-bottom:14px">${sysHead("Tägliche Quest")}${dqBodyHtml(false)}<button class="link" style="margin-top:8px;color:#7fd6ff" data-act="dqopen">Details</button></div>`;
 }
 function openDq() {
-  openSheet(`<div class="syswin sysin">${sysHead("Tägliche Quest")}${dqBodyHtml(true)}<div class="btnrow" style="margin-top:14px"><button class="sysbtn" data-act="close">Schließen</button><button class="link" style="color:#7fd6ff" data-act="dqcfg">Quest-Ziele ändern</button></div></div>`, { kind: "dq" });
+  openSheet(`<div class="syswin sysin">${sysHead("Tägliche Quest")}${dqBodyHtml(true)}<button class="sysbtn block" style="margin-top:14px" data-act="close">Schließen</button></div>`, { kind: "dq" });
 }
 function dqLineHtml() {
-  if (!S || !dqCfg().on) return "";
+  if (!S || !dqOn()) return "";
   const now = Date.now(), q = dqState(dayStart(now)); if (!q.ids.length) return "";
   const pen = dqPenOpen(now), won = S.dq && S.dq.won[dayStart(now)];
   return `<button class="lgsys small${pen ? " pen" : ""}" data-act="dqopen"><span class="sysbang" aria-hidden="true">${pen ? "!" : won ? "✓" : "!"}</span><span>${pen ? `<b>Strafzone:</b> ${esc(S.dq.pen.task)}` : won ? `<b>Tägliche Quest geschafft</b>` : `<b>Tägliche Quest</b> <span class="num">${q.n} / ${q.ids.length}</span> <span class="muted">· noch ${dqLeft(now)}</span>`}</span></button>`;
-}
-function dqSettingsHtml() {
-  const c = dqCfg(), goals = dayGoals(dayStart(Date.now())).map(g => g[0]).filter(id => S.nodes[id]), ids = dqIds();
-  const sel = k => `<select class="input" id="st-dq-${k}">${goals.map(id => `<option value="${esc(id)}"${ids[k] === id ? " selected" : ""}>${esc(S.nodes[id].name)}</option>`).join("")}</select>`;
-  return `<div style="display:grid;gap:8px"><h3>Tägliche Quest</h3>
-    <label class="switch"><span><b>Tägliche Quest</b><br><span class="small muted">3 Tagesziele bis Mitternacht = Truhe. Verpasst: am nächsten Tag eine kurze Straf-Quest, ohne Verlust.</span></span><input type="checkbox" id="st-dq-on" ${c.on ? "checked" : ""}></label>
-    ${goals.length ? `<div class="grid2" style="grid-template-columns:minmax(0,1fr)">${[0, 1, 2].map(sel).join("")}</div>` : ""}</div>`;
 }
 
 /* ---------- Ereignisse ---------- */
@@ -181,12 +182,117 @@ document.addEventListener("click", ev => {
   else if (a === "arise") arise([b.dataset.id]);
   else if (a === "ariseall") { if (b.dataset.armed) arise(Object.keys(shadowEnsure().c)); else { b.dataset.armed = "1"; b.textContent = "Wirklich alle?"; setTimeout(() => { if (b.isConnected) { delete b.dataset.armed; b.textContent = "Alle erwecken"; } }, 4000); } }
   else if (a === "dqopen") openDq();
-  else if (a === "dqcfg") { closeSheet(); openSettings("game"); setTimeout(() => document.getElementById("st-dq-on")?.scrollIntoView({ block: "center" }), 80); }
   else if (a === "dqpen") { if (S.dq && S.dq.pen) { S.dq.pen.done = Date.now(); saveState(); closeSheet(); render(); toast("<b>Strafzone verlassen</b><br>Die Straf-Quest ist erledigt."); dqTickToast(); } }
 });
 document.addEventListener("change", e => {
   const t = e.target; if (!t || !t.id || !S) return;
-  if (t.id === "st-sys") { S.settings.sys = t.checked; saveState(); render(); }
-  else if (t.id === "st-dq-on") { S.settings.dq = Object.assign({}, S.settings.dq || {}, { on: t.checked }); saveState(); render(); }
-  else if (/^st-dq-[012]$/.test(t.id)) { const ids = [0, 1, 2].map(k => document.getElementById("st-dq-" + k)?.value).filter(Boolean); S.settings.dq = Object.assign({}, S.settings.dq || {}, { ids: [...new Set(ids)] }); saveState(); render(); }
+  const mm = /^st-sl-(\w+)$/.exec(t.id); if (!mm) return;
+  const c = slCfg(); c[mm[1]] = t.checked; S.settings.sl = c; delete S.settings.sys;
+  saveState(); render(); const p = document.querySelector('[data-panel="sys"]'); if (p) p.innerHTML = slSettingsHtml();
+});
+function slSettingsHtml() {
+  const c = slCfg(), sw = (k, name, txt, dis) => `<label class="switch"><span><b>${esc(name)}</b><br><span class="small muted">${esc(txt)}</span></span><input type="checkbox" id="st-sl-${k}" ${c[k] !== false ? "checked" : ""}${dis ? " disabled" : ""}></label>`;
+  return `<p class="small muted" style="margin:0">Funktionen im Stil eines Spiel-Systems: Fenster, die mit dir sprechen, Quests, Schatten und Prüfungen. Neue System-Funktionen erscheinen ebenfalls hier.</p>
+    ${sw("on", "System aktiv", "Hauptschalter für alle Funktionen unten.")}
+    <div style="display:grid;gap:14px;${c.on === false ? "opacity:.5" : ""}">${SL_FEATS.map(f => sw(f[0], f[1], f[2], c.on === false)).join("")}</div>`;
+}
+
+/* ---------- Prüfungen & Titel (2.24, Pauls Wunsch: Jobwechsel-Prüfung; Titel und Wappen je Attribut in Stufen) ----------
+   Stufe I–V ab Attribut-Level 40/55/65/80/90 (wie die Ränge C, B, A, S, Legende). Ist eine Stufe erreichbar, stellt das System
+   die Prüfung (keine Wahl): Beginn am nächsten Morgen, 7 Tage. Ziel: XP in diesem Attribut (Ø-Woche der letzten 4 Wochen
+   × 1,15 + 0,1 je Stufe, mindestens 3.000 + 1.500 je Stufe) an mindestens 4 aktiven Tagen. Bestanden (auch vorzeitig) =
+   Titel + Wappen + epische Truhe, der neue Titel wird getragen. Nicht bestanden = neue Prüfung frühestens nach 3 Tagen. */
+const JOB_AT = [40, 55, 65, 80, 90], ROMAN = ["I", "II", "III", "IV", "V"], JOB_DAYS = 7, JOB_MINDAYS = 4;
+const JOB_LINES = {
+  STR: { t: ["Krieger", "Berserker", "Klingenmeister", "Kriegsherr", "Titan"], q: "Kraft" },
+  AGI: { t: ["Läufer", "Späher", "Assassine", "Schattenläufer", "Sturmläufer"], q: "Ausdauer" },
+  VIT: { t: ["Zäher", "Wächter", "Paladin", "Unzerstörbarer", "Unsterblicher"], q: "Gesundheit" },
+  INT: { t: ["Magier", "Stratege", "Erzmagier", "Großmeister", "Weiser"], q: "Status" },
+  PER: { t: ["Wanderer", "Fährtenleser", "Jäger", "Meisterjäger", "Herr der Freiheit"], q: "Freiheit" }
+};
+const JOB_COL = ["#C8874A", "#C9D3DE", "#E3AE4A", "#A98BFF", "#45C4FF"];
+const jobLine = ab => JOB_LINES[ab] || { t: ["Novize", "Adept", "Experte", "Meister", "Großmeister"], q: ab };
+function jobEnsure() { S.job = S.job || { got: {}, act: null, next: 0, title: null }; S.job.got = S.job.got || {}; return S.job; }
+/* Wappen: Schild mit Zeichen des Attributs, Farbe und Ziffer nach Stufe (st = 0–4) */
+function jobEmblem(ab, st, size = 40, locked) {
+  const c = locked ? "#4A5568" : JOB_COL[st] || JOB_COL[0], g = "#E6F5FF";
+  const sym = {
+    STR: `<path d="M22 46 L42 22 M38 20 L44 26 M20 40 L26 46 M19 49 l4 -4" stroke="${g}" stroke-width="3.2" stroke-linecap="round" fill="none"/>`,
+    AGI: `<path d="M19 42 C26 40 32 33 34 22 C37 30 41 36 46 38 C40 40 34 44 30 50 M24 47 C29 45 33 43 36 40" stroke="${g}" stroke-width="2.8" stroke-linecap="round" fill="none"/>`,
+    VIT: `<path d="M32 48 C22 41 18 36 18 30 C18 25 22 22 26 22 C29 22 31 24 32 26 C33 24 35 22 38 22 C42 22 46 25 46 30 C46 36 42 41 32 48 Z" fill="${g}"/>`,
+    INT: `<path d="M20 24 L32 28 L44 24 L44 44 L32 48 L20 44 Z M32 28 L32 48" stroke="${g}" stroke-width="2.6" fill="none" stroke-linejoin="round"/>`,
+    PER: `<path d="M17 35 C22 27 27 24 32 24 C37 24 42 27 47 35 C42 43 37 46 32 46 C27 46 22 43 17 35 Z" stroke="${g}" stroke-width="2.6" fill="none"/><circle cx="32" cy="35" r="5" fill="${g}"/>`
+  }[ab] || `<circle cx="32" cy="35" r="9" fill="${g}"/>`;
+  return `<svg class="jobemb${!locked && st >= 4 ? " glow" : ""}" width="${size}" height="${Math.round(size * 1.125)}" viewBox="0 0 64 72" aria-hidden="true"><path d="M32 3 L58 12 V34 C58 52 46 63 32 69 C18 63 6 52 6 34 V12 Z" fill="#0B1B36" stroke="${c}" stroke-width="4"/>${locked ? `<path d="M26 34 V29 a6 6 0 0 1 12 0 V34 M24 34 H40 V45 H24 Z" stroke="#7A8599" stroke-width="2.6" fill="none"/>` : sym}<text x="32" y="63" text-anchor="middle" font-size="10" font-weight="800" fill="${c}">${locked ? "" : ROMAN[st]}</text></svg>`;
+}
+/* Attribute mit Zuordnung (STR, AGI, VIT, INT, PER) */
+const jobAttrs = () => sysStats().filter(s => JOB_LINES[s.ab]);
+function jobXp(aid, t0, t1) {
+  let x = 0; const days = new Set();
+  for (const mk in LOGS) for (const e of LOGS[mk]) { if (e.his || e.t < t0 || e.t >= t1) continue; for (const [id, v] of e.xa || []) if (id === aid) { x += v; if (v > 0) days.add(dayStart(e.t)); } }
+  return { x, days: days.size };
+}
+function jobGoal(aid, st, now) { const avg = jobXp(aid, now - 28 * DAY, now).x / 4; return Math.max(3000 + 1500 * st, Math.round(avg * (1.15 + 0.1 * st) / 500) * 500); }
+function jobTitle() {
+  const J = S && S.job; if (!J || !J.title) return null; const [aid, st] = J.title.split(":"), a = jobAttrs().find(x => x.id === aid);
+  if (!a || !(J.got[aid] > +st)) return null; return { id: aid, ab: a.ab, st: +st, name: jobLine(a.ab).t[+st] };
+}
+const jobTitleName = () => (slOn("job") && jobTitle() ? jobTitle().name : "");
+function jobTick(now = Date.now()) {
+  if (!S || !S.createdAt || !slOn("job")) return null;
+  const J = jobEnsure(), msgs = [];
+  if (J.act) {
+    const A = J.act, r = jobXp(A.id, A.t0, Math.min(now, A.t1)), line = jobLine(A.ab);
+    if (now >= A.t0 && r.x >= A.goal && r.days >= JOB_MINDAYS) {
+      J.got[A.id] = A.st + 1; J.title = `${A.id}:${A.st}`; J.act = null; J.next = dayStart(now) + DAY;
+      if (goldCfg().on) addChest(S, 3, `Prüfung bestanden: ${line.t[A.st]}`);
+      msgs.push(`<b>Prüfung bestanden</b><br>Neuer Titel: <b>${esc(line.t[A.st])}</b> (${esc(line.q)} ${ROMAN[A.st]})${goldCfg().on ? "<br>Belohnung: Epische Truhe" : ""}`);
+    } else if (now >= A.t1) {
+      J.act = null; J.next = now + 3 * DAY;
+      msgs.push(`<b>Prüfung nicht bestanden</b><br>${esc(line.t[A.st])}: ${fmt(Math.max(0, r.x))} von ${fmt(A.goal)} XP, ${r.days} von ${JOB_MINDAYS} Tagen.<br>Das System stellt frühestens in 3 Tagen eine neue Prüfung.`);
+    }
+  }
+  if (!J.act && now >= (J.next || 0)) {
+    const c = jobAttrs().map(a => ({ a, st: J.got[a.id] || 0 })).filter(x => x.st < 5 && x.a.L >= JOB_AT[x.st]).sort((p, q) => p.st - q.st || q.a.L - p.a.L)[0];
+    if (c) {
+      const t0 = dayStart(now) + DAY, line = jobLine(c.a.ab);
+      J.act = { id: c.a.id, ab: c.a.ab, st: c.st, t0, t1: t0 + JOB_DAYS * DAY, goal: jobGoal(c.a.id, c.st, now), at: now };
+      msgs.push(`<b>Prüfungsquest</b><br>Der Weg zum Titel <b>${esc(line.t[c.st])}</b> (${esc(line.q)} ${ROMAN[c.st]}).<br>Beginnt morgen · 7 Tage · ${fmt(J.act.goal)} XP in ${esc(line.q)}`);
+    }
+  }
+  if (msgs.length) saveState();
+  return msgs.length ? msgs : null;
+}
+function jobTickToast() { try { const m = jobTick(); if (m) setTimeout(() => toast(m.join("<br><br>")), 1400); } catch (e) {} }
+function jobActHtml(full) {
+  const A = S.job && S.job.act; if (!A) return "";
+  const now = Date.now(), line = jobLine(A.ab), r = jobXp(A.id, A.t0, Math.min(now, A.t1)), started = now >= A.t0;
+  const px = clamp(r.x / A.goal, 0, 1), pd = clamp(r.days / JOB_MINDAYS, 0, 1), left = Math.max(0, A.t1 - now);
+  return `<div style="display:flex;align-items:center;gap:12px;margin-bottom:10px">${jobEmblem(A.ab, A.st, 44)}<div><div class="small muted">Prüfung · ${esc(line.q)} ${ROMAN[A.st]}</div><b style="font-size:18px">${esc(line.t[A.st])}</b></div></div>
+    <div style="display:grid;gap:10px"><div><div style="display:flex;justify-content:space-between;gap:10px"><span>XP in ${esc(line.q)}</span><span class="num">${fmt(Math.max(0, r.x))} / ${fmt(A.goal)}</span></div><div class="sysbar"><i style="width:${(px * 100).toFixed(1)}%"></i></div></div>
+      <div><div style="display:flex;justify-content:space-between;gap:10px"><span>Aktive Tage</span><span class="num">${r.days} / ${JOB_MINDAYS}</span></div><div class="sysbar"><i style="width:${(pd * 100).toFixed(1)}%"></i></div></div></div>
+    <div class="small" style="margin-top:10px">${started ? `Noch <b class="num">${Math.floor(left / DAY)} Tage ${Math.floor(left % DAY / 3600e3)} h</b>` : "Beginnt morgen um 0 Uhr"}</div>
+    ${full ? `<p class="small" style="margin:8px 0 0;color:#FF9A7A">Wird das Ziel nicht erreicht, stellt das System frühestens nach 3 Tagen eine neue Prüfung.</p>` : ""}`;
+}
+function openJob() {
+  const J = jobEnsure(), cur = jobTitle(), attrs = jobAttrs();
+  let h = `<div class="syswin sysin">${sysHead("Prüfungen & Titel")}`;
+  h += J.act ? jobActHtml(true) + `<div class="sysline"></div>` : `<p class="small muted" style="margin:0 0 12px">${J.next > Date.now() ? "Das System stellt die nächste Prüfung frühestens am " + esc(fmtShort(J.next)).replace(/\.$/, "") + "." : "Erreicht ein Attribut Level 40, 55, 65, 80 oder 90, stellt das System die nächste Prüfung."}</p>`;
+  h += `<div style="display:grid;gap:12px">${attrs.map(a => {
+    const line = jobLine(a.ab), got = J.got[a.id] || 0;
+    return `<div><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><b>${esc(a.ab)} · ${esc(a.name)}</b><span class="small muted num">Level ${Math.floor(a.L)}</span></div>
+      <div class="jobrow">${line.t.map((t, k) => { const own = k < got, active = J.act && J.act.id === a.id && J.act.st === k, worn = cur && cur.id === a.id && cur.st === k;
+        return `<button class="jobstep${own ? " own" : ""}${worn ? " worn" : ""}" ${own ? `data-act="jobwear" data-id="${esc(a.id)}:${k}"` : "disabled"} aria-label="${esc(t)}${own ? (worn ? ", getragen" : ", tragen") : `, ab Level ${JOB_AT[k]}`}">${jobEmblem(a.ab, k, 34, !own && !active)}<span>${esc(t)}</span><small>${own ? (worn ? "getragen" : "tragen") : active ? "Prüfung" : "ab " + JOB_AT[k]}</small></button>`; }).join("")}</div></div>`; }).join("")}</div>`;
+  h += `<p class="small muted" style="margin:12px 0 0">Bestandene Titel bleiben für immer. Tippe auf einen, um ihn zu tragen; er steht dann über deinem Namen.</p><button class="sysbtn block" style="margin-top:14px" data-act="close">Schließen</button></div>`;
+  openSheet(h, { kind: "job" });
+}
+function jobLineHtml() {
+  if (!S || !slOn("job")) return ""; const A = S.job && S.job.act; if (!A) return "";
+  const now = Date.now(), line = jobLine(A.ab), r = jobXp(A.id, A.t0, Math.min(now, A.t1));
+  return `<button class="lgsys small" data-act="jobopen"><span class="sysbang" aria-hidden="true">!</span><span><b>Prüfung: ${esc(line.t[A.st])}</b> <span class="muted">· ${now < A.t0 ? "beginnt morgen" : `${fmt(Math.max(0, r.x))} / ${fmt(A.goal)} XP · noch ${Math.max(1, Math.ceil((A.t1 - now) / DAY))} T.`}</span></span></button>`;
+}
+document.addEventListener("click", ev => {
+  const b = ev.target.closest("[data-act]"); if (!b) return;
+  if (b.dataset.act === "jobopen") openJob();
+  else if (b.dataset.act === "jobwear") { jobEnsure().title = b.dataset.id; saveState(); render(); openJob(); toast(`Titel: <b>${esc(jobTitle()?.name || "")}</b>`); }
 });

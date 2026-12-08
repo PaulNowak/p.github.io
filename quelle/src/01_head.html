@@ -430,6 +430,11 @@ input[type=datetime-local].input,input[type=time].input,input[type=date].input{-
 .shadowpic img,.shadowpic svg{filter:grayscale(1) brightness(.8) sepia(1) hue-rotate(175deg) saturate(3.2)}
 .shadowpic{box-shadow:0 0 0 2px #45C4FF,0 0 12px rgba(69,196,255,.5)}
 .shadowrow{display:flex;align-items:center;gap:10px}
+.jobrow{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin-top:6px}
+.jobstep{display:grid;justify-items:center;gap:2px;background:none;border:1px solid transparent;border-radius:6px;padding:6px 2px;color:#E6F5FF;text-align:center;min-height:44px}
+.jobstep span{font-size:10.5px;font-weight:700;line-height:1.15;hyphens:auto;-webkit-hyphens:auto;overflow-wrap:normal;max-width:100%}.jobstep small{font-size:10px;color:#9DC3DD}
+.jobstep:disabled{opacity:.55}.jobstep.own{cursor:pointer}.jobstep.worn{border-color:#45C4FF;background:rgba(69,196,255,.1)}
+.jobemb.glow{filter:drop-shadow(0 0 6px #45C4FF)}
 </style>
 </head>
 <body>

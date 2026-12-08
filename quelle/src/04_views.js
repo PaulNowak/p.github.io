@@ -30,6 +30,7 @@ function render() {
   try { awayTick(); seenTick(); histTick(); } catch (e) {}
   rankTickToast();   // Rivalen überholt (1.91)
   dqTickToast();   // Tägliche Quest (2.23)
+  jobTickToast();   // Prüfungen (2.24)
   try { autoTick(); } catch (e) {}   // tägliche Sicherung (1.94)   // Während du weg warst, Zinsen (1.83)   // Tagesstand für die Historie (1.82)
   let html = "";
   if (UI.tab === "held") html = UI.stack.length && S.nodes[UI.stack[UI.stack.length - 1]] ? viewNode(UI.stack[UI.stack.length - 1]) : (UI.stack = [], viewHome());
@@ -58,7 +59,7 @@ function viewHome() {
   const ws = weekStart(Date.now()), wk = entriesSince(ws);
   const wxp = wk.reduce((s, e) => s + xpOf(e), 0);   // XP aus Level-Einfluss (1.49)
   const today = entriesSince(dayStart(Date.now())).filter(e => e.k === "task").length;
-  const title = S.character.title || rank[1];
+  const title = S.character.title || jobTitleName() || rank[1];   // getragener Titel aus Prüfungen (2.24)
   const R = 52, C = 2 * Math.PI * R, f = frac(L);
   let h = topbar() + awayCardHtml() + exportCardHtml();   // 1.83, Backup-Erinnerung 1.94
   h += `<div class="sheetcard">
@@ -69,7 +70,7 @@ function viewHome() {
         <span class="lvbadge num"${lvStyle(L)}>LVL ${Math.floor(L)}</span>
       </button>
       <div class="who"><div class="eyebrow">${esc(title)}</div><h1>${esc(S.character.name)}</h1>
-        ${leagueLineHtml()}<button class="sysstatusbtn" data-act="sysstatus">Status</button></div>
+        ${leagueLineHtml()}${slOn("status") ? `<button class="sysstatusbtn" data-act="sysstatus">Status</button>` : ""}</div>
     </div>
     ${leagueHeroHtml()}
   </div>

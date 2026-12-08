@@ -308,7 +308,7 @@ function rankTick() {
   if (got.length > 5) got.length = 0;   // Sprung (z. B. Backup geladen, Umbau): still einordnen statt Truhenflut
   if (got.length) { const top = got.slice().sort((a, b) => b[3] - a[3])[0], tL = rivalLevel(top, now), tier = tL >= 80 ? 3 : tL >= 55 ? 2 : 1;
     if (goldCfg().on) addChest(S, tier, `Rivale überholt: ${rivalName(top)}`);
-    out.msgs.push(`⚔ Du hast ${got.map(r => esc(rivalName(r))).join(", ")} überholt!${goldCfg().on ? "<br>Truhe gefunden." : ""}<br>Bereit zum Erwecken: Rangliste → Armee`); }
+    out.msgs.push(`⚔ Du hast ${got.map(r => esc(rivalName(r))).join(", ")} überholt!${goldCfg().on ? "<br>Truhe gefunden." : ""}${slOn("army") ? "<br>Bereit zum Erwecken: Rangliste → Armee" : ""}`); }
   if (changed || out.msgs.length) saveState();
   return out.msgs.length ? out : null;
 }
@@ -324,10 +324,10 @@ function lvExtra(x, now, L7) {
   const d7 = x.me ? (L7 == null ? null : x.L - L7) : x.L - rivalLevel(x.r, now - 7 * DAY);
   return `<span class="rlv"><b class="num">${fmt1(x.L)}</b>${d7 == null || Math.abs(d7) < 0.05 ? `<span class="small muted num">±0</span>` : `<span class="small num" style="color:${d7 > 0 ? "var(--ok)" : "var(--warn)"}">${d7 > 0 ? "▲" : "▼"}${fmt1(Math.abs(d7))}</span>`}</span>`;
 }
-const rankSeg = cur => `<div class="seg" role="group" aria-label="Rangliste" style="margin-bottom:14px">${[["liga", "Liga"], ["woche", "Woche"], ["alle", `Alle ${RIVALS.length + 1}`], ["armee", "Armee"]].map(([k, l]) => `<button type="button" data-act="rankview" data-id="${k}" aria-pressed="${k === cur}">${l}</button>`).join("")}</div>`;
+const rankSeg = cur => `<div class="seg" role="group" aria-label="Rangliste" style="margin-bottom:14px">${[["liga", "Liga"], ["woche", "Woche"], ["alle", `Alle ${RIVALS.length + 1}`], ...(slOn("army") ? [["armee", "Armee"]] : [])].map(([k, l]) => `<button type="button" data-act="rankview" data-id="${k}" aria-pressed="${k === cur}">${l}</button>`).join("")}</div>`;
 function viewRank() {
   weekTick();
-  const view = ["liga", "woche", "alle", "armee"].includes(UI.rankView) ? UI.rankView : "liga";
+  const view = ["liga", "woche", "alle", ...(slOn("army") ? ["armee"] : [])].includes(UI.rankView) ? UI.rankView : "liga";
   let h = topbar(subTop("rank")) + subSwitch("rank") + rankSeg(view);
   const now = Date.now(), list = rankBoard(now), me = list.find(x => x.me), L = me.L, li = leagueIdx(L), lg = LEAGUES[li];
   const H = S.hist || {}, L7 = H[toDateInput(now - 7 * DAY)] ? H[toDateInput(now - 7 * DAY)].c : null;
@@ -453,6 +453,7 @@ function leagueHeroHtml() {
   const prize = !wme ? "" : wme.pos === 1 ? "Epische Truhe" : wme.pos <= 3 ? "Seltene Truhe" : wme.pos <= half ? "Truhe" : `Truhe ab #${half}`;
   return `<div class="lghero2" style="--lc:${k.lg[4]}">
     ${dqLineHtml()}
+    ${jobLineHtml()}
     ${up != null ? `<div class="lgup"><div class="small" style="display:flex;justify-content:space-between;gap:8px"><span class="muted">Aufstieg in die ${esc(LEAGUES[k.li + 1][1])}</span><b class="num">noch ${fmt1(up)} Level</b></div>${bar(prog, "thin xp")}</div>` : `<div class="small muted">Höchste Liga erreicht – Level 100 bleibt das Ziel.</div>`}
     ${wme ? `<button class="lgweek" data-act="rankopen" data-id="woche"><span class="lgweek-pos num">#${wme.pos}</span><span class="lgweek-main"><b>Wochenrennen</b><span class="small muted num">${wab ? `noch ${fmt(wab.xp - wme.xp + 1)} XP bis #${wme.pos - 1}` : "Du führst!"}</span></span><span class="lgweek-prize small${wme.pos > half ? " muted" : ""}">${prize}</span></button>` : ""}
     ${archLineHtml(k.L)}
