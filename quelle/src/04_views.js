@@ -29,6 +29,7 @@ function render() {
   if (hn) setTimeout(() => { const l = hn[hn.length - 1]; toast(`Gesundheit, Zyklus ${l.k}: ` + l.row.map(r => `${S.nodes[r[0]]?.name} ${r[2] >= r[1] ? "+" : "−"}${fmt1(Math.abs(r[2] - r[1]))}`).join(" · ")); }, 300);
   try { awayTick(); seenTick(); histTick(); } catch (e) {}
   rankTickToast();   // Rivalen überholt (1.91)
+  dqTickToast();   // Tägliche Quest (2.23)
   try { autoTick(); } catch (e) {}   // tägliche Sicherung (1.94)   // Während du weg warst, Zinsen (1.83)   // Tagesstand für die Historie (1.82)
   let html = "";
   if (UI.tab === "held") html = UI.stack.length && S.nodes[UI.stack[UI.stack.length - 1]] ? viewNode(UI.stack[UI.stack.length - 1]) : (UI.stack = [], viewHome());
@@ -68,7 +69,7 @@ function viewHome() {
         <span class="lvbadge num"${lvStyle(L)}>LVL ${Math.floor(L)}</span>
       </button>
       <div class="who"><div class="eyebrow">${esc(title)}</div><h1>${esc(S.character.name)}</h1>
-        ${leagueLineHtml()}</div>
+        ${leagueLineHtml()}<button class="sysstatusbtn" data-act="sysstatus">Status</button></div>
     </div>
     ${leagueHeroHtml()}
   </div>

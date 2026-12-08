@@ -61,7 +61,7 @@ function rollArtifact(c) {
 }
 /* Gold-Faktor eines Eintrags: Goldader + Ordnungsprämie + Artefakt des stärksten Attributs */
 function goldMult(e) {
-  let m = 1 + perkV("goldader") / 100;
+  let m = 1 + perkV("goldader") / 100 + (typeof shadowGold === "function" ? shadowGold() / 100 : 0);   // Schattenarmee (2.23)
   const t = S.tasks[e.task];
   if (t && t.ord) m += perkV("praemie") / 100 + artBonus("haus");
   else { const top = (e.xa || []).filter(p => p[1] > 0).sort((a, b) => b[1] - a[1])[0]; if (top) m += artBonus(top[0]); }

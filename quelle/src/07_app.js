@@ -24,6 +24,7 @@ function openSettings(panel) {
     <label class="switch"><span><b>Verfall aktiv</b><br><span class="small muted">Skills mit Verfall verlieren täglich anteilig XP.</span></span><input type="checkbox" id="st-decay" ${st.decay !== false ? "checked" : ""}></label>
     <p class="small muted" style="margin:0">XP: Jeder Eintrag bringt XP im Verhältnis zu seinem Einfluss auf dein Charakterlevel (1 Level = ${fmt(XP_PER_LEVEL)} XP). Bei Gesundheit zählt die Form, also sofort und nicht erst am Zyklusende.</p>
     ${rewardSettingsHtml()}
+    ${dqSettingsHtml()}
     <div style="display:grid;gap:8px"><h3>Ränge & Klassen</h3>
       <div class="small" style="display:grid;grid-template-columns:auto 1fr;gap:2px 12px">${S.ranks.map(r => `<span class="num muted">ab ${r[0]}</span><span${rankFor(L) === r ? ' style="font-weight:800;color:var(--gold)"' : ""}>${esc(r[1])}</span>`).join("")}</div>
       <h3 style="margin-top:6px">Klassen</h3><p class="small muted" style="margin:0">Bewertung für Attribute, Talente, Skills und den Charakter.</p>
@@ -37,6 +38,7 @@ function openSettings(panel) {
       <label class="colorpick"><input type="color" id="st-txt-custom" value="${txCustom}"><span>Eigene Farbe wählen</span></label></div>
     <div class="field"><span class="lbl">Erfolgsbalken</span><div class="seg" role="group">${[["gradient", "Farbverlauf"], ["accent", "Akzentfarbe"]].map(([k, v]) => `<button type="button" data-act="barstyle" data-v="${k}" aria-pressed="${bars === k}">${v}</button>`).join("")}</div>
       <div class="bar" style="margin-top:8px"><i style="width:70%;--w:70"></i></div></div>
+    <label class="switch"><span><b>System-Fenster</b><br><span class="small muted">Meldungen, Level-up, Status und tägliche Quest erscheinen als leuchtende blaue Fenster.</span></span><input type="checkbox" id="st-sys" ${st.sys !== false ? "checked" : ""}></label>
     <label class="switch"><span><b>Level-Zahlen farbig</b><br><span class="small muted">Farbe nach Klasse, von Rot (E) über Gelb und Grün bis Blau, Violett, Gold (S) und Magenta (NL).</span></span><input type="checkbox" id="st-lvc" ${st.lvcolor !== false ? "checked" : ""}></label>
     <button type="button" class="btn" data-act="resetui">Design zurücksetzen</button>
   </div>
@@ -73,7 +75,7 @@ function applyTheme() {
 let toastTimer = null;
 function toast(html, undoId) {
   let el = $("#toast"); if (el) el.remove();
-  el = document.createElement("div"); el.className = "toast"; el.id = "toast"; el.setAttribute("role", "status");
+  el = document.createElement("div"); el.className = "toast" + (sysOn() ? " sys" : ""); el.id = "toast";   // System-Fenster (2.23) el.setAttribute("role", "status");
   el.innerHTML = `<span>${html}</span>${undoId ? `<button data-act="undo" data-id="${esc(undoId)}">Rückgängig</button>` : ""}`;
   document.body.appendChild(el);
   clearTimeout(toastTimer); toastTimer = setTimeout(() => el.remove(), undoId ? 5000 : 2600);
@@ -81,7 +83,7 @@ function toast(html, undoId) {
 function showLevelUp(ups) {
   const top = ups[0], rest = ups.slice(1, 5);
   const el = document.createElement("div"); el.className = "levelup"; el.id = "levelup";
-  el.innerHTML = `<div class="card"><div class="eyebrow">Level up</div><div class="bignum num">${top.level}</div><h2>${esc(top.name)}</h2>${top.char ? `<p class="small muted" style="margin:6px 0 0">Rang: <b>${esc(rankFor(top.level)[1])}</b></p>` : ""}${rest.length ? `<p class="small muted" style="margin:10px 0 0">${rest.map(u => `${esc(u.name)} → ${u.level}`).join("<br>")}</p>` : ""}<button class="btn gold block" style="margin-top:16px" data-act="closelevel">Weiter</button></div>`;
+  if (sysOn()) el.innerHTML = sysLevelUpHtml(ups); else el.innerHTML = `<div class="card"><div class="eyebrow">Level up</div><div class="bignum num">${top.level}</div><h2>${esc(top.name)}</h2>${top.char ? `<p class="small muted" style="margin:6px 0 0">Rang: <b>${esc(rankFor(top.level)[1])}</b></p>` : ""}${rest.length ? `<p class="small muted" style="margin:10px 0 0">${rest.map(u => `${esc(u.name)} → ${u.level}`).join("<br>")}</p>` : ""}<button class="btn gold block" style="margin-top:16px" data-act="closelevel">Weiter</button></div>`;
   el.addEventListener("click", e => { if (e.target === el) el.remove(); });
   document.body.appendChild(el);
   if (navigator.vibrate) try { navigator.vibrate([30, 40, 60]); } catch (e) {}

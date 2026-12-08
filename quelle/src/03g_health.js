@@ -455,7 +455,7 @@ function goalRow(name, sub, frac, btns) {
   return `<div style="display:grid;gap:6px"><div style="display:flex;align-items:center;gap:8px"><div style="flex:1;min-width:0"><div style="font-weight:600;overflow-wrap:anywhere">${name}</div><div class="small muted num">${sub}</div></div>${btns}</div>${frac == null ? "" : bar(frac, "thin")}</div>`;
 }
 function viewTasks() {
-  let h = topbar(`<h2>Erledigen</h2>`);
+  let h = topbar(`<h2>Erledigen</h2>`) + dqCardHtml();   // Tägliche Quest (2.23)
   const t0 = dayStart(Date.now()), goals = dayGoals(t0), gmap = Object.fromEntries(goals), m = model();
   const done = goals.filter(g => g[1] >= 1 - 1e-9).length, left = Math.round(goals.filter(g => g[0] !== "ghKoffe1").reduce((s, g) => s + HEALTH_GOLD * (1 - g[1]), 0));   // Koffein gibt kein Gold
   h += `<div class="sheetcard" style="gap:8px"><div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline"><h3 style="margin:0">Heute · ${esc(WD[wdOf(Date.now())])}</h3><span class="small muted num">${done} / ${goals.length} Tagesziele</span></div>${bar(goals.length ? done / goals.length : 0)}

@@ -298,16 +298,17 @@ function rankTick() {
     } else out.msgs.push(id === "rvA1" ? `⚔ ${nm} ist wieder vor dir. Hol ihn dir zurück!` : `⚔ ${nm} hat dich überholt. Nur eine neue Bestwoche bringt dich wieder heran.`);
   }
   for (const r of RIVALS) { if (isArch(r)) continue; const isNew = !S.rivals.known.includes(r[0]); if (isNew) { S.rivals.known.push(r[0]); changed = true; }
-    if (S.rivals.passed[r[0]]) continue; if (L > rivalLevel(r, now)) { S.rivals.passed[r[0]] = isNew && !fresh ? (S.rivals.init || now) : now; changed = true; if (!fresh && !isNew) got.push(r); } }
+    if (S.rivals.passed[r[0]]) continue; if (L > rivalLevel(r, now)) { S.rivals.passed[r[0]] = isNew && !fresh ? (S.rivals.init || now) : now; changed = true; if (!fresh && !isNew) { got.push(r); shadowCand(r[0], now); } } }   // Schatten-Kandidat (2.23)
   const li = leagueIdx(L);
   if (S.rivals.league == null) { S.rivals.league = li; changed = true; }
   else if (li > S.rivals.league) { S.rivals.league = li; changed = true; if (!fresh) { if (goldCfg().on) addChest(S, 3, `Aufstieg: ${LEAGUES[li][1]}`); out.msgs.push(`⬆ Aufstieg in die ${LEAGUES[li][1]}!${goldCfg().on ? "<br>Epische Truhe gefunden." : ""}`); } }
+  try { shadowSeed(L, now); } catch (e) {}   // 2.23: bereits überholte Rivalen einmalig zum Erwecken anbieten
   const wm = weekTick(now); if (wm && !fresh) out.msgs.push(wm);
   if (fresh) { S.rivals.init = now; saveState(); return null; }
   if (got.length > 5) got.length = 0;   // Sprung (z. B. Backup geladen, Umbau): still einordnen statt Truhenflut
   if (got.length) { const top = got.slice().sort((a, b) => b[3] - a[3])[0], tL = rivalLevel(top, now), tier = tL >= 80 ? 3 : tL >= 55 ? 2 : 1;
     if (goldCfg().on) addChest(S, tier, `Rivale überholt: ${rivalName(top)}`);
-    out.msgs.push(`⚔ Du hast ${got.map(r => esc(rivalName(r))).join(", ")} überholt!${goldCfg().on ? "<br>Truhe gefunden." : ""}`); }
+    out.msgs.push(`⚔ Du hast ${got.map(r => esc(rivalName(r))).join(", ")} überholt!${goldCfg().on ? "<br>Truhe gefunden." : ""}<br>Bereit zum Erwecken: Rangliste → Armee`); }
   if (changed || out.msgs.length) saveState();
   return out.msgs.length ? out : null;
 }
@@ -323,14 +324,15 @@ function lvExtra(x, now, L7) {
   const d7 = x.me ? (L7 == null ? null : x.L - L7) : x.L - rivalLevel(x.r, now - 7 * DAY);
   return `<span class="rlv"><b class="num">${fmt1(x.L)}</b>${d7 == null || Math.abs(d7) < 0.05 ? `<span class="small muted num">±0</span>` : `<span class="small num" style="color:${d7 > 0 ? "var(--ok)" : "var(--warn)"}">${d7 > 0 ? "▲" : "▼"}${fmt1(Math.abs(d7))}</span>`}</span>`;
 }
-const rankSeg = cur => `<div class="seg" role="group" aria-label="Rangliste" style="margin-bottom:14px">${[["liga", "Liga"], ["woche", "Woche"], ["alle", `Alle ${RIVALS.length + 1}`]].map(([k, l]) => `<button type="button" data-act="rankview" data-id="${k}" aria-pressed="${k === cur}">${l}</button>`).join("")}</div>`;
+const rankSeg = cur => `<div class="seg" role="group" aria-label="Rangliste" style="margin-bottom:14px">${[["liga", "Liga"], ["woche", "Woche"], ["alle", `Alle ${RIVALS.length + 1}`], ["armee", "Armee"]].map(([k, l]) => `<button type="button" data-act="rankview" data-id="${k}" aria-pressed="${k === cur}">${l}</button>`).join("")}</div>`;
 function viewRank() {
   weekTick();
-  const view = ["liga", "woche", "alle"].includes(UI.rankView) ? UI.rankView : "liga";
+  const view = ["liga", "woche", "alle", "armee"].includes(UI.rankView) ? UI.rankView : "liga";
   let h = topbar(subTop("rank")) + subSwitch("rank") + rankSeg(view);
   const now = Date.now(), list = rankBoard(now), me = list.find(x => x.me), L = me.L, li = leagueIdx(L), lg = LEAGUES[li];
   const H = S.hist || {}, L7 = H[toDateInput(now - 7 * DAY)] ? H[toDateInput(now - 7 * DAY)].c : null;
   if (view === "woche") return h + viewWeek(now);
+  if (view === "armee") return h + viewArmy();   // Schattenarmee (2.23)
   if (view === "alle") {
     h += `<div class="small muted" style="margin-bottom:10px">Platz ${me.pos} von ${list.length} · Top ${fmt1(100 - menPct(L))} % aller Männer (Schätzung). Antippen zum Umbenennen oder für ein eigenes Bild.</div><div class="rlist">`;
     let cur = null, median = false;
@@ -450,9 +452,11 @@ function leagueHeroHtml() {
   const wk = S.rivals && S.rivals.wk, wb = wk ? weekBoard(wk, k.now) : null, wme = wb ? wb.find(x => x.me) : null, wab = wme && wb[wme.pos - 2], half = wb ? Math.ceil(wb.length / 2) : 0;
   const prize = !wme ? "" : wme.pos === 1 ? "Epische Truhe" : wme.pos <= 3 ? "Seltene Truhe" : wme.pos <= half ? "Truhe" : `Truhe ab #${half}`;
   return `<div class="lghero2" style="--lc:${k.lg[4]}">
+    ${dqLineHtml()}
     ${up != null ? `<div class="lgup"><div class="small" style="display:flex;justify-content:space-between;gap:8px"><span class="muted">Aufstieg in die ${esc(LEAGUES[k.li + 1][1])}</span><b class="num">noch ${fmt1(up)} Level</b></div>${bar(prog, "thin xp")}</div>` : `<div class="small muted">Höchste Liga erreicht – Level 100 bleibt das Ziel.</div>`}
     ${wme ? `<button class="lgweek" data-act="rankopen" data-id="woche"><span class="lgweek-pos num">#${wme.pos}</span><span class="lgweek-main"><b>Wochenrennen</b><span class="small muted num">${wab ? `noch ${fmt(wab.xp - wme.xp + 1)} XP bis #${wme.pos - 1}` : "Du führst!"}</span></span><span class="lgweek-prize small${wme.pos > half ? " muted" : ""}">${prize}</span></button>` : ""}
     ${archLineHtml(k.L)}
+    ${shadowLineHtml()}
   </div>`;
 }
 document.addEventListener("click", ev => { const b = ev.target.closest("[data-act='rankopen']"); if (!b) return; UI.rankView = b.dataset.id; UI.tab = "rank"; render(); window.scrollTo(0, 0); });
