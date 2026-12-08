@@ -281,6 +281,27 @@ function updateEntry(id, newT, his) {
   return false;
 }
 
+/* Menge eines Eintrags ändern (ab 2.22): Skill-XP und Quest-Fortschritt anteilig, Zähler, Trainingsreiz und Tagesziele neu;
+   Level-XP = alte XP + Level-Einfluss der Änderung (mit demselben Glücksfaktor). Gold und Truhen bleiben unverändert. */
+function setEntryAmount(id, a) {
+  for (const mk in LOGS) {
+    const e = LOGS[mk].find(x => x.id === id); if (!e) continue;
+    if (e.k !== "task" || !(a > 0) || a === e.a) return false;
+    touch(); const tb = targetLevels(), f = a / (e.a || 1), da = a - (e.a || 0);
+    e.x = (e.x || []).map(([nid, gain]) => { const g2 = Math.round(gain * f * 100) / 100, n = S.nodes[nid]; if (n) n.xp = Math.max(0, (n.xp || 0) + g2 - gain); return [nid, g2]; });
+    e.q = (e.q || []).map(([nid, idx, amt]) => { const r = S.nodes[nid]?.reqs?.[idx], a2 = amt * f; if (r) r.done = Math.max(0, (r.done || 0) + a2 - amt); return [nid, idx, a2]; });
+    const t = S.tasks[e.task]; if (t) t.count = Math.max(0, (t.count || 0) + da);
+    e.a = a;
+    const tn = [...(e.tx || []).map(p => p[0]), ...(t?.links || []).filter(l => l.sf > 0).map(l => l.node)]; if (tn.length) resyncTrain(tn, [e.t]);
+    const lx = levelXp(tb, e.m || 1), xa = Object.fromEntries(e.xa || []);
+    for (const [aid, v] of lx.xa) xa[aid] = (xa[aid] || 0) + v;
+    e.xa = Object.entries(xa).filter(v => v[1]); if (!e.xa.length) delete e.xa; e.xl = (e.xl || 0) + lx.xl;
+    syncBonuses(e.t); saveState(); saveLog(mk);
+    return true;
+  }
+  return false;
+}
+
 function undoEntry(id) {
   for (const mk in LOGS) {
     const i = LOGS[mk].findIndex(e => e.id === id);

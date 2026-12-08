@@ -18,10 +18,12 @@ const isXpLeaf = n => !(model().kids[n.id] || []).length && (n.kind || "xp") ===
 /* Verlaufseintrag ändern */
 function openEntrySheet(id) {
   const e = allEntries().find(x => x.id === id); if (!e || e.k === "bonus") return;
-  const what = e.k === "wert" ? `Messwert ${fmtAmt(e.from)} → ${fmtAmt(e.to)} ${esc(e.unit || "")}` : `${fmtAmt(e.a)} ${esc(e.unit || "")}`;
+  const what = e.k === "wert" ? `<div class="small muted">Messwert ${fmtAmt(e.from)} → ${fmtAmt(e.to)} ${esc(e.unit || "")}</div>`
+    : e.k === "task" ? `<div class="field"><span class="lbl">Menge in ${esc(e.unit || "Einheiten")}</span><div class="stepper"><button type="button" data-act="enstep" data-d="-1" aria-label="Weniger">−</button><input class="input num" id="en-amt" inputmode="decimal" value="${esc(fmtAmt(e.a))}" aria-label="Menge"><button type="button" data-act="enstep" data-d="1" aria-label="Mehr">+</button></div><span class="hint">XP werden für die neue Menge nachgerechnet. Gold und Truhen bleiben wie beim ursprünglichen Eintrag.</span></div>`
+    : `<div class="small muted">${fmtAmt(e.a)} ${esc(e.unit || "")}</div>`;
   openSheet(`${sheetHead(e.name, "Eintrag ändern")}
     <form data-form="entry" style="display:grid;gap:14px">
-      <div class="small muted">${what}</div>
+      ${what}
       <div class="field"><label for="en-time">Datum und Uhrzeit</label><input class="input" type="datetime-local" id="en-time" value="${toLocalInput(e.t)}" max="${toLocalInput(Date.now() + 60000)}" required></div>
       ${e.k === "task" ? `<label class="switch"><span><b>Historisch</b><br><span class="small muted">Für Nachträge: zählt für die Werte und XP, gibt aber kein Gold, keine Truhe und zählt nicht für die Serie.</span></span><input type="checkbox" id="en-his" ${e.his ? "checked" : ""}></label>` : ""}
       <div class="btnrow"><button class="btn primary" type="submit" style="flex:1">Speichern</button></div>

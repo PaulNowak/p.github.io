@@ -416,7 +416,7 @@ input[type=datetime-local].input,input[type=time].input,input[type=date].input{-
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "2.21";
+const APP_VERSION = "2.22";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -1000,6 +1000,27 @@ function updateEntry(id, newT, his) {
     if (nk !== mk) { LOGS[mk].splice(i, 1); (LOGS[nk] = LOGS[nk] || []).push(e); }
     if (e.k === "task") { const tn = [...(e.tx || []).map(p => p[0]), ...(S.tasks[e.task]?.links || []).filter(l => l.sf > 0).map(l => l.node)]; if (tn.length) resyncTrain(tn, [oldT, newT]); syncBonuses(oldT); syncBonuses(newT); }
     saveState(); saveLog(mk); saveLog(nk);
+    return true;
+  }
+  return false;
+}
+
+/* Menge eines Eintrags ändern (ab 2.22): Skill-XP und Quest-Fortschritt anteilig, Zähler, Trainingsreiz und Tagesziele neu;
+   Level-XP = alte XP + Level-Einfluss der Änderung (mit demselben Glücksfaktor). Gold und Truhen bleiben unverändert. */
+function setEntryAmount(id, a) {
+  for (const mk in LOGS) {
+    const e = LOGS[mk].find(x => x.id === id); if (!e) continue;
+    if (e.k !== "task" || !(a > 0) || a === e.a) return false;
+    touch(); const tb = targetLevels(), f = a / (e.a || 1), da = a - (e.a || 0);
+    e.x = (e.x || []).map(([nid, gain]) => { const g2 = Math.round(gain * f * 100) / 100, n = S.nodes[nid]; if (n) n.xp = Math.max(0, (n.xp || 0) + g2 - gain); return [nid, g2]; });
+    e.q = (e.q || []).map(([nid, idx, amt]) => { const r = S.nodes[nid]?.reqs?.[idx], a2 = amt * f; if (r) r.done = Math.max(0, (r.done || 0) + a2 - amt); return [nid, idx, a2]; });
+    const t = S.tasks[e.task]; if (t) t.count = Math.max(0, (t.count || 0) + da);
+    e.a = a;
+    const tn = [...(e.tx || []).map(p => p[0]), ...(t?.links || []).filter(l => l.sf > 0).map(l => l.node)]; if (tn.length) resyncTrain(tn, [e.t]);
+    const lx = levelXp(tb, e.m || 1), xa = Object.fromEntries(e.xa || []);
+    for (const [aid, v] of lx.xa) xa[aid] = (xa[aid] || 0) + v;
+    e.xa = Object.entries(xa).filter(v => v[1]); if (!e.xa.length) delete e.xa; e.xl = (e.xl || 0) + lx.xl;
+    syncBonuses(e.t); saveState(); saveLog(mk);
     return true;
   }
   return false;
@@ -4292,10 +4313,12 @@ const isXpLeaf = n => !(model().kids[n.id] || []).length && (n.kind || "xp") ===
 /* Verlaufseintrag ändern */
 function openEntrySheet(id) {
   const e = allEntries().find(x => x.id === id); if (!e || e.k === "bonus") return;
-  const what = e.k === "wert" ? `Messwert ${fmtAmt(e.from)} → ${fmtAmt(e.to)} ${esc(e.unit || "")}` : `${fmtAmt(e.a)} ${esc(e.unit || "")}`;
+  const what = e.k === "wert" ? `<div class="small muted">Messwert ${fmtAmt(e.from)} → ${fmtAmt(e.to)} ${esc(e.unit || "")}</div>`
+    : e.k === "task" ? `<div class="field"><span class="lbl">Menge in ${esc(e.unit || "Einheiten")}</span><div class="stepper"><button type="button" data-act="enstep" data-d="-1" aria-label="Weniger">−</button><input class="input num" id="en-amt" inputmode="decimal" value="${esc(fmtAmt(e.a))}" aria-label="Menge"><button type="button" data-act="enstep" data-d="1" aria-label="Mehr">+</button></div><span class="hint">XP werden für die neue Menge nachgerechnet. Gold und Truhen bleiben wie beim ursprünglichen Eintrag.</span></div>`
+    : `<div class="small muted">${fmtAmt(e.a)} ${esc(e.unit || "")}</div>`;
   openSheet(`${sheetHead(e.name, "Eintrag ändern")}
     <form data-form="entry" style="display:grid;gap:14px">
-      <div class="small muted">${what}</div>
+      ${what}
       <div class="field"><label for="en-time">Datum und Uhrzeit</label><input class="input" type="datetime-local" id="en-time" value="${toLocalInput(e.t)}" max="${toLocalInput(Date.now() + 60000)}" required></div>
       ${e.k === "task" ? `<label class="switch"><span><b>Historisch</b><br><span class="small muted">Für Nachträge: zählt für die Werte und XP, gibt aber kein Gold, keine Truhe und zählt nicht für die Serie.</span></span><input type="checkbox" id="en-his" ${e.his ? "checked" : ""}></label>` : ""}
       <div class="btnrow"><button class="btn primary" type="submit" style="flex:1">Speichern</button></div>
@@ -4692,6 +4715,7 @@ document.addEventListener("click", e => {
     case "tlamt": { $("#tl-amt").value = b.dataset.v; b.parentElement.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); updateTimePreview(); break; }
     case "tlday": { $("#tl-day").value = b.dataset.v; b.parentElement.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); updateTimePreview(); break; }
     case "step": { const t = S.tasks[sheetCtx.id], inp = $("#log-amt"); const v = Math.max(0, (parseNum(inp.value) || 0) + (+b.dataset.d) * (t.step || 1)); inp.value = fmtAmt(v); updateLogPreview(); break; }
+    case "enstep": { const e = allEntries().find(x => x.id === sheetCtx.id), t = S.tasks[e?.task] || {}, inp = $("#en-amt"); const v = Math.max(0, (parseNum(inp.value) || 0) + (+b.dataset.d) * (t.step || 1)); inp.value = fmtAmt(v); break; }
     case "undo": if (undoEntry(id)) { $("#toast")?.remove(); render(); toast("Rückgängig gemacht"); } break;
     case "editentry": openEntrySheet(id); break;
     case "more": UI.logLimit += 100; render(); break;
@@ -4750,7 +4774,7 @@ document.addEventListener("submit", e => {
   else if (k === "value") { const v = parseNum($("#val-" + f.dataset.id).value); if (!isFinite(v)) { toast("Bitte gib eine Zahl ein."); return; } afterLog(setValue(f.dataset.id, v)); }
   else if (k === "restart") saveRestartForm();
   else if (k === "trainsetup") saveTrainSetup();
-  else if (k === "entry") { const tv = $("#en-time").value, t = tv ? new Date(tv).getTime() : NaN; if (!isFinite(t)) { toast("Bitte gib ein Datum ein."); return; } updateEntry(sheetCtx.id, t, $("#en-his")?.checked); closeSheet(); render(); toast("Eintrag geändert"); }
+  else if (k === "entry") { const tv = $("#en-time").value, t = tv ? new Date(tv).getTime() : NaN; if (!isFinite(t)) { toast("Bitte gib ein Datum ein."); return; } const ai = $("#en-amt"); if (ai) { const a = parseNum(ai.value); if (!(a > 0)) { toast("Menge muss größer als 0 sein. Zum Löschen „Rückgängig“ nutzen."); return; } setEntryAmount(sheetCtx.id, a); } updateEntry(sheetCtx.id, t, $("#en-his")?.checked); closeSheet(); render(); toast("Eintrag geändert"); }
   else if (k === "node") saveNodeForm();
   else if (k === "reward") saveRewardForm();
   else if (k === "task") saveTaskForm();
