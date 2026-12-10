@@ -124,13 +124,14 @@ section{margin-top:22px}
 .rshape{fill:url(#rfill);stroke:var(--gold);stroke-width:2.5;stroke-linejoin:round;filter:drop-shadow(0 0 8px color-mix(in srgb,var(--gold) 70%,transparent))}
 .rgoal{fill:none;stroke:var(--gold);stroke-width:1.5;stroke-dasharray:5 5;opacity:.75}
 .rdot{stroke:var(--bg);stroke-width:2}
-.insights{display:grid;gap:8px;margin-top:10px}
+.insights{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin-top:10px}
 .insight{display:flex;align-items:center;gap:12px;padding:12px 14px;text-align:left;color:inherit;border:0;background:linear-gradient(160deg,color-mix(in srgb,var(--pc,var(--gold)) 12%,var(--raised)),var(--raised) 65%);box-shadow:inset 0 0 0 1px var(--line),inset 3px 0 0 var(--pc,var(--gold));clip-path:polygon(0 0,calc(100% - 10px) 0,100% 10px,100% 100%,10px 100%,0 calc(100% - 10px));width:100%}
 .insight.idle{--pc:var(--p7)}
 .ins-ico{flex:none;display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:color-mix(in srgb,var(--pc,var(--gold)) 22%,transparent);color:var(--pc,var(--gold));font-size:17px}
 .ins-main{flex:1;min-width:0;display:grid;gap:1px}
-.ins-name{font-family:var(--f-display);font-weight:800;font-size:19px;text-transform:uppercase;letter-spacing:.03em;line-height:1.1}
+.ins-name{font-family:var(--f-display);font-weight:800;font-size:19px;text-transform:uppercase;letter-spacing:.03em;line-height:1.1;overflow-wrap:break-word}
 .ins-big{flex:none;font-family:var(--f-display);font-weight:800;font-size:28px}
+@media (max-width:360px){.insight{gap:10px;padding:12px}.ins-name{font-size:17px}.ins-big{font-size:22px}}
 .rlabel{cursor:pointer}
 .rlabel text{fill:var(--ink);font-family:var(--f-display);font-weight:700;font-size:13px;text-transform:uppercase;letter-spacing:.04em}
 .rlabel .rnum{font-size:15px;font-weight:800;fill:var(--muted)}
@@ -158,10 +159,6 @@ section{margin-top:22px}
 .row .main{flex:1;min-width:0}
 .row .title{font-weight:700;overflow-wrap:anywhere}
 .row .bar{margin-top:6px}
-.rsrow{display:grid;grid-template-columns:minmax(0,1fr) 92px;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
-.rsrow .nm{min-width:0;overflow-wrap:anywhere}.rsrow .nm>span,.rsrow .nm b{display:block}.rsrow.skill{grid-template-columns:minmax(0,1fr) auto;cursor:pointer}
-.rsrow.tsrow{grid-template-columns:minmax(0,1fr) 116px}
-.rsrow input[type=checkbox]{width:20px;height:20px;flex:none;accent-color:var(--gold)}
 .wkline{display:flex;align-items:center;gap:8px;margin-top:6px;flex-wrap:wrap}
 .wkline .bar{flex:1;min-width:36px;height:3px;margin:0}
 .row .main>.title,.row .main>.sub{display:block}
@@ -189,14 +186,10 @@ section{margin-top:22px}
 .input{width:100%;min-width:0;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--raised)}
 textarea.input{min-height:72px;resize:vertical}
 /* Dailies */
-.todayhead{display:grid;gap:6px;margin-bottom:10px}
-.todayhead.perfect .small b{color:var(--gold)}
 .streak{white-space:nowrap;font-weight:700;color:var(--warn)}
 .task.daily{align-items:center}
 .task.daily.ok{border-color:color-mix(in srgb,var(--gold) 55%,var(--line));background:linear-gradient(160deg,color-mix(in srgb,var(--gold) 10%,var(--raised)),var(--raised) 60%)}
 .task.daily .bar{margin-top:6px}
-.okmark{color:var(--gold);font-weight:800}
-.wdots{display:flex;gap:4px;margin-top:6px}
 .wd{display:grid;place-items:center;width:18px;height:18px;border-radius:50%;font-size:9px;font-style:normal;font-weight:800;color:var(--muted);border:1px solid transparent}
 .wd.off{opacity:.3}
 .wd.plan{border-color:var(--line)}
@@ -209,13 +202,7 @@ textarea.input{min-height:72px;resize:vertical}
 .wdbtn[aria-pressed="true"]{background:var(--gold);color:var(--bg);border-color:var(--gold)}
 .wdin{padding:8px 0;text-align:center;font-size:16px;min-width:0}
 .wdin:disabled{opacity:.35}
-.entry.bonus .main>div:first-child{color:var(--gold)}
-.sortrow{display:flex;align-items:center;gap:10px;margin-top:6px}
-.sortrow .seg{flex:1}
-.sortrow .seg button{padding:7px 4px}
-.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;margin-top:6px;scrollbar-width:none}
-.chips button{flex:none;padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:var(--raised);font-size:13px;font-weight:600}
-.chips button[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.entry.bonus .entry-title{color:var(--gold)}
 .task{display:flex;align-items:center;gap:10px;background:var(--raised);border:1px solid var(--line);border-radius:var(--r-m);padding:10px 10px 10px 12px}
 .task .main{flex:1;min-width:0;background:none;border:0;padding:0;text-align:left;color:inherit}
 .task .title{font-weight:700;overflow-wrap:anywhere}
@@ -348,13 +335,21 @@ input[type=datetime-local].input,input[type=time].input,input[type=date].input{-
 .week i.today{background:var(--ink)}
 .week span{font-size:11px;color:var(--muted)}
 .week b{font-size:10px;font-weight:600;color:var(--muted)}
-.entry{display:flex;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
-.entry .main{flex:1;min-width:0}
-.entry time{font-size:12px;color:var(--muted)}
+.entry{border-bottom:1px solid var(--line)}
+.entry-tap{display:flex;gap:10px;align-items:center;width:100%;padding:9px 0;background:none;border:0;color:inherit;font:inherit;text-align:left}
+button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
+.entry .main{flex:1;min-width:0;display:grid;gap:1px}
+.entry-title{font-weight:700;overflow-wrap:anywhere}
+.entry time{font-size:12px;color:var(--muted);flex:none}
+.entry-more{flex:none;width:14px;text-align:center;font-size:11px;color:var(--muted)}
+.entry.open{background:color-mix(in srgb,var(--gold) 6%,transparent);border-radius:10px;margin:0 -8px;padding:0 8px}
+.entry-acts{display:flex;gap:8px;justify-content:flex-end;padding:0 0 10px}
+.entry-acts .btn{width:auto;padding:7px 14px;font-size:14px}
 .updbar{position:fixed;left:50%;transform:translateX(-50%);top:calc(10px + env(safe-area-inset-top,0px));z-index:55;width:calc(100% - 32px);max-width:568px;background:var(--gold);color:var(--raised);border-radius:14px;padding:10px 10px 10px 16px;display:flex;align-items:center;gap:12px;font-weight:700;font-size:14px;box-shadow:0 8px 24px rgba(0,0,0,.25)}
 .updbar span{flex:1;min-width:0}
 .updbar button{flex:none;border:0;border-radius:10px;padding:8px 12px;background:var(--raised);color:var(--ink);font-weight:800}
 .loading{display:grid;place-items:center;gap:10px;padding:80px 0;color:var(--muted);text-align:center}
+.confetti{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:70}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 @media (max-width:380px){.bignum{font-size:64px}.linkrow{grid-template-columns:1fr 64px 80px 34px}}
 .swatches{display:flex;flex-wrap:wrap;gap:8px}
@@ -455,7 +450,7 @@ input[type=datetime-local].input,input[type=time].input,input[type=date].input{-
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "2.28";
+const APP_VERSION = "2.29";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -463,7 +458,6 @@ const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "g
 const $ = (s, el = document) => el.querySelector(s);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const uid = () => Math.random().toString(16).slice(2, 10);
-const clone = o => JSON.parse(JSON.stringify(o));
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const nf0 = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 0 });
 const nf1 = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 1 });
@@ -493,7 +487,6 @@ const levelForValue = n => { const ref = refOf(n), goal = goalOf(n), span = (goa
 
 /* Datum */
 const monthKey = t => { const d = new Date(t); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); };
-const prevMonthKey = t => { const d = new Date(t); d.setDate(1); d.setMonth(d.getMonth() - 1); return monthKey(d); };
 const weekStart = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); const wd = (d.getDay() + 6) % 7; d.setDate(d.getDate() - wd); return d.getTime(); };
 const dayStart = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
 const fmtTime = t => new Date(t).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
@@ -924,6 +917,7 @@ function migrate() {
   if ((S.rulesV || 0) < 39) { if (S.ord) ensureOrd(); S.rulesV = 39; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }   // 1.87: Saugen & Wischen je Etage
   if ((S.rulesV || 0) < 40) { const t = S.tasks.orHwr1; if (t && t.ord && !t.ord.n && +t.ord.d === 3) { t.ord.d = 14; t.ord.n = 5; } S.rulesV = 40; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }   // 1.88: Wäsche 5× in 14 Tagen
   /* rulesV 41 (2.19, Mehrarbeit nur Gewinne) in 2.20 auf Pauls Wunsch zurückgenommen: ehrliche Bilanz, auch negativ */
+  if ((S.rulesV || 0) < 42) { ensureHealthNodes(); S.rulesV = 42; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }   // 2.29: Joggen zählt als Zone 2
   if (S.pillarsV !== 1) {
     S.pillarsV = 1; touch();
     if (S.best) { const L = Math.floor(model().level); if (L > (S.best.__char ?? -1)) S.best.__char = L; }
@@ -1194,46 +1188,6 @@ function restoreBackup(obj) {
   if (obj && obj.rivals && typeof obj.rivals === "object") rivalEditSave(obj.rivals);   // 1.92
 }
 
-/* Reparatur für den Zahlenfehler bis Version 1.10: „4.500“ wurde beim Speichern als 4,5 gelesen.
-   Vergleicht mit den Startdaten und setzt Werte zurück, die genau um den Faktor 1000 verrutscht sind.
-   Bereits verbuchte XP aus betroffenen Verknüpfungen werden im Verlauf und bei den Skills korrigiert. */
-function repairFromSeed(seed) {
-  if (!seed || !seed.tasks || !seed.nodes) return null;
-  const near = (a, b) => isFinite(a) && isFinite(b) && b !== 0 && Math.abs(a - b) <= Math.abs(b) * 0.005;
-  const r = { links: 0, xp: 0, fields: 0 }, fixes = [];
-  for (const [id, t] of Object.entries(S.tasks)) {
-    const st = seed.tasks[id]; if (!st) continue;
-    for (const l of t.links || []) {
-      const sl = (st.links || []).find(x => x.node === l.node); if (!sl) continue;
-      if (near(l.units * 1000, sl.units) && near(l.xp, sl.xp * 1000)) { fixes.push([id, l.node, l.xp, sl.xp]); l.xp = sl.xp; l.units = sl.units; r.links++; }
-    }
-    for (const k of ["limit", "step"]) if (t[k] != null && st[k] != null && near(t[k] * 1000, st[k])) { t[k] = st[k]; r.fields++; }
-    // „Bisher erledigt“: Startwert + alles, was seit dem Import eingetragen wurde
-    const logged = allEntries().filter(e => e.k === "task" && e.task === id).reduce((s, e) => s + e.a, 0);
-    if (st.count >= 1000 && near((t.count - logged) * 1000, st.count)) { t.count = st.count + logged; r.fields++; }
-  }
-  for (const [id, n] of Object.entries(S.nodes)) {
-    const sn = seed.nodes[id]; if (!sn) continue;
-    for (const k of ["week", "ref", "goal", "cur"]) if (n[k] != null && sn[k] != null && near(n[k] * 1000, sn[k])) { n[k] = sn[k]; r.fields++; }
-  }
-  if (fixes.length) for (const mk in LOGS) { let ch = false;
-    for (const e of LOGS[mk]) { if (e.k !== "task") continue;
-      for (const [tid, nid, bad, good] of fixes) { if (e.task !== tid) continue;
-        for (const pair of e.x || []) if (pair[0] === nid && near(pair[1], e.a * bad * (e.m || 1))) { const ng = Math.round(e.a * good * (e.m || 1) * 100) / 100, n = S.nodes[nid]; if (n) n.xp = Math.max(0, (n.xp || 0) - (pair[1] - ng)); r.xp += pair[1] - ng; pair[1] = ng; ch = true; } } }
-    if (ch) saveLog(mk); }
-  // (2) Rückwirkend neu bewerten: Aufgaben, die vor 1.12 geändert wurden (noch nicht „synced“)
-  r.rebased = 0; const total = {};
-  for (const [id, t] of Object.entries(S.tasks)) {
-    const st = seed.tasks[id]; if (!st || t.synced) continue;
-    const logged = taskEntries(id).reduce((s, e) => s + e.a, 0);
-    const d = rebaseDelta(id, st.links || [], (st.count || 0) + logged, t.links, t.count);
-    t.synced = true;
-    if (Object.keys(d).length) { applyRebase(id, d); r.rebased++; for (const [n, v] of Object.entries(d)) total[n] = (total[n] || 0) + v; }
-  }
-  r.rebaseText = Object.entries(total).map(([n, v]) => `${S.nodes[n].name} ${v > 0 ? "+" : "−"}${fmt(Math.abs(v))} XP`).join(", ");
-  saveState();
-  return r;
-}
 
 /* ========== Tägliche Aufgaben (Dailies) mit Bonus ==========
    Plan pro Aufgabe: t.daily = { "0": Ziel Mo, "2": Ziel Mi, … } (Wochentag Mo = 0).
@@ -1312,34 +1266,6 @@ function syncBonuses(time) {
   return added;
 }
 
-/* ---------- Ansicht: Bereich „Heute“ unter Erledigen ---------- */
-function weekDots(t, now) {
-  const ws = weekStart(now), today = dayStart(now);
-  return `<span class="wdots" aria-hidden="true">${WD.map((w, k) => {
-    const d = ws + k * DAY, g = t.daily[k];
-    const st = g == null ? "off" : d > today ? "plan" : dailyDone(t, d) ? "done" : d === today ? "today" : "miss";
-    return `<i class="wd ${st}">${w[0]}</i>`;
-  }).join("")}</span>`;
-}
-function dailyRow(t, now, pct) {
-  const g = dailyTarget(t, now), a = dayAmount(t.id, now), ok = a >= g - 1e-9;
-  const bonusXp = sumX(linkParts(t, g, pct / 100));
-  return `<div class="task daily${ok ? " ok" : ""}"><button class="main" data-act="logsheet" data-id="${esc(t.id)}">
-    <div class="title">${ok ? `<span class="okmark" aria-label="erfüllt">✓</span> ` : ""}${esc(t.name)}</div>
-    <div class="sub num">${fmtAmt(a)} / ${fmtAmt(g)} ${esc(t.unit || "")} · ${ok ? `<span class="xpchip">Bonus erhalten</span>` : bonusXp ? `<span class="xpchip">+${pct} % = +${fmt(bonusXp)} XP</span>` : `<span>ohne Skill-Verknüpfung kein Bonus</span>`}</div>
-    ${bar(a / g, "thin xp")}${weekDots(t, now)}</button>
-    <button class="plus" data-act="quick" data-id="${esc(t.id)}" aria-label="${esc(t.name)} eintragen">${ICON.plus}</button></div>`;
-}
-function todayBlock() {
-  const cfg = dailyCfg(); if (!cfg.on) return "";
-  const now = Date.now(), ds = dailiesOn(now); if (!ds.length) return "";
-  const done = ds.filter(t => dailyDone(t, now)).length, st = dailyStreak(now), extra = Math.min(cfg.streakMax, st * cfg.streakStep), perfect = done === ds.length;
-  ds.sort((a, b) => dailyDone(a, now) - dailyDone(b, now) || (b.prio - a.prio) || a.name.localeCompare(b.name));
-  return `<section class="today" style="margin-top:14px"><div class="sechead"><h3>Heute · ${WD[wdOf(now)]}</h3><span class="small muted num">${done} / ${ds.length} erledigt</span></div>
-    <div class="todayhead${perfect ? " perfect" : ""}">${bar(done / ds.length, "xp seg")}
-      <div class="small">${perfect ? `<b>Perfekter Tag!</b> Bonus +${cfg.perfect + extra} % erhalten.` : `Alle schaffen: <b>+${cfg.perfect + extra} %</b> Bonus für den perfekten Tag.`}${st ? ` <span class="streak">🔥 ${st} ${st === 1 ? "Tag" : "Tage"} in Folge${extra ? ` · +${extra} %` : ""}</span>` : ""}</div></div>
-    <div class="list">${ds.map(t => dailyRow(t, now, cfg.bonus + extra)).join("")}</div></section>`;
-}
 
 /* ---------- Editor: Wochentage und Tagesziele ---------- */
 function dailyEditor(t) {
@@ -1364,25 +1290,6 @@ function wdSet(k, on) {
   if (!on) inp.value = "";
 }
 
-/* ---------- Einstellungen ---------- */
-function dailySettingsPanel(active) {
-  const c = dailyCfg(), st = dailyStreak(Date.now());
-  const ex = 100, exStreak = Math.min(c.streakMax, 4 * c.streakStep);
-  return `<div data-panel="daily" style="display:grid;gap:14px" ${active ? "" : "hidden"}>
-    <label class="switch"><span><b>Tägliche Aufgaben & Bonus</b><br><span class="small muted">Plane Aufgaben im Aufgaben-Editor unter „Täglich planen“.</span></span><input type="checkbox" id="st-d-on" ${c.on ? "checked" : ""}></label>
-    <div class="grid2"><div class="field"><label for="st-d-bonus">Bonus je erfülltem Tagesziel</label><input class="input num" id="st-d-bonus" inputmode="decimal" value="${c.bonus}"><span class="hint">% der XP des Tagesziels</span></div>
-      <div class="field"><label for="st-d-perfect">Bonus perfekter Tag</label><input class="input num" id="st-d-perfect" inputmode="decimal" value="${c.perfect}"><span class="hint">% auf alle Tagesziele, wenn alle erfüllt sind</span></div></div>
-    <div class="grid2"><div class="field"><label for="st-d-step">Serienbonus pro Tag</label><input class="input num" id="st-d-step" inputmode="decimal" value="${c.streakStep}"><span class="hint">% je perfektem Tag in Folge</span></div>
-      <div class="field"><label for="st-d-max">Serienbonus höchstens</label><input class="input num" id="st-d-max" inputmode="decimal" value="${c.streakMax}"><span class="hint">%</span></div></div>
-    <div class="preview"><div><b>Beispiel</b><span></span></div><div><span>Tagesziel bringt ${ex} XP → Bonus</span><span class="num">+${fmt(ex * c.bonus / 100)} XP</span></div><div><span>nach 4 perfekten Tagen in Folge</span><span class="num">+${fmt(ex * (c.bonus + exStreak) / 100)} XP</span></div><div><span>Deine Serie aktuell</span><span class="num">${st} ${st === 1 ? "Tag" : "Tage"}</span></div></div>
-    <p class="small muted" style="margin:0">Boni erscheinen im Verlauf als eigene Einträge. Machst du einen Eintrag rückgängig und das Ziel ist nicht mehr erreicht, wird der Bonus automatisch zurückgenommen.</p>
-  </div>`;
-}
-function readDailySettings() {
-  if (!$("#st-d-on")) return;
-  const n = (id, def) => { const v = parseNum($(id).value); return isFinite(v) && v >= 0 ? v : def; };
-  S.settings.daily = { on: $("#st-d-on").checked, bonus: n("#st-d-bonus", 25), perfect: n("#st-d-perfect", 25), streakStep: n("#st-d-step", 5), streakMax: n("#st-d-max", 50) };
-}
 
 /* ========== Rückwirkende Neubewertung ==========
    Ändert man an einer Aufgabe die Verteilung (Anteil %, Einheiten bis voll, Skills) oder „Bisher erledigt“,
@@ -1446,161 +1353,6 @@ function updateRebaseHint() {
   const t = S.tasks[sheetCtx.id], cnt = parseNum($("#te-count")?.value);
   const d = rebaseDelta(t.id, t.links, t.count, readLinks().filter(l => l.node && l.xp > 0), cnt >= 0 ? cnt : 0);
   el.innerHTML = rebasePreviewHtml(d);
-}
-
-/* ========== Neustart-Assistent ==========
-   Alle Skill-Level und Messwerte auf einer Seite einstellen, Zähler zurücksetzen, Verfall ab heute.
-   Grundlagen-Kalibrierung: Für Skills, die von Grundlagen-Aufgaben (Schlaf, Kalorien, Eiweiß …) gespeist werden,
-   wird ein prozentualer Verfall gesetzt, sodass die Grundlagen allein den Skill bei einem Ziel-Level halten.
-   Gleichgewicht bei prozentualem Verfall siehe basisRate. */
-const BASIS_RX = /schlaf|kalorien|eiwei|protein|essen nach training/i;
-const BASIS_DEFAULTS = [[/schlaf/i, 7.5], [/kalorien/i, 2800], [/eiwei|protein/i, 120], [/essen nach training/i, 0.5]];
-const isBasisCandidate = t => t.basis === true || (t.basis !== false && BASIS_RX.test(t.name || ""));
-
-/* Typische Menge pro Tag: gespeicherte Angabe, sonst Dailies-Plan (Woche ÷ 7), sonst letzte 4 Wochen, sonst Vorschlag */
-function basisPerDay(t) {
-  if (S.basis && S.basis.perDay && S.basis.perDay[t.id] != null) return S.basis.perDay[t.id];
-  if (t.daily) { const sum = Object.values(t.daily).reduce((s, v) => s + (+v || 0), 0); if (sum > 0) return Math.round(sum / 7 * 100) / 100; }
-  const since = Date.now() - 28 * DAY; let a = 0;
-  for (const k in LOGS) for (const e of LOGS[k]) if (e.k === "task" && e.task === t.id && e.t >= since) a += e.a;
-  if (a > 0) return Math.round(a / 28 * 100) / 100;
-  for (const [rx, v] of BASIS_DEFAULTS) if (rx.test(t.name)) return v;
-  return t.step || 1;
-}
-
-/* Zufluss pro Monat je Skill aus den gewählten Grundlagen */
-function basisInflow(sel) {
-  const out = {};
-  for (const [tid, perDay] of Object.entries(sel)) {
-    const t = S.tasks[tid]; if (!t) continue;
-    for (const l of t.links || []) { const n = S.nodes[l.node]; if (!n || !isXpLeaf(n)) continue; out[l.node] = (out[l.node] || 0) + (+l.xp || 0) * perDay * MONTH_DAYS; }
-  }
-  return out;
-}
-/* Anteil der Grundlagen am Skill (Summe ihrer „Anteil %“, z. B. Schlaf 15 % + Kalorien 10 % + Eiweiß 9 %) */
-function basisShare(nid, sel) {
-  let b = 0;
-  for (const t of Object.values(S.tasks)) if (sel[t.id] != null) for (const l of t.links || []) if (l.node === nid) b += (+l.xp || 0) * (+l.units || 0) / MAX_XP;
-  return b;
-}
-/* Der Verfall läuft täglich als (1 − r)^(Tage/Monat), der Zufluss täglich gleichmäßig.
-   Gleichgewicht: XP = Zufluss ÷ (−ln(1 − r))  →  r = 1 − e^(−Zufluss ÷ XP(Ziel)) */
-const basisRate = (inflow, target) => clamp(1 - Math.exp(-inflow / Math.max(1, xpForLevel(target))), 0.005, 0.6);
-
-/* Sammelt alle einstellbaren Blätter in Baum-Reihenfolge (nach Gewicht) mit Pfad */
-function restartLeaves() {
-  const m = model(), out = [];
-  (function rec(p, path) {
-    for (const n of m.kids[p] || []) {
-      const kids = m.kids[n.id] || [];
-      if (kids.length) rec(n.id, path.concat(n.name));
-      else if (!isContainer(n) && ((n.kind || "xp") === "xp" || n.kind === "wert")) out.push({ n, path });
-    }
-  })(null, []);
-  return out;
-}
-
-function openRestart() {
-  const m = model(), leaves = restartLeaves(), target = S.basis?.target ?? 40;
-  let h = `${sheetHead("Neustart", "Daten")}
-  <form data-form="restart" style="display:grid;gap:18px">
-    <p class="small muted" style="margin:0">Stell hier einmal alle Level ein und starte ab heute neu. Speichere vorher ein Backup. Nicht veränderte Felder bleiben exakt wie sie sind.</p>
-    <button type="button" class="btn" data-act="export">Vorher Backup speichern</button>
-    <section style="display:grid;gap:4px"><h3>1. Level einstellen</h3>`;
-  let root = null;
-  for (const { n, path } of leaves) {
-    if (path[0] !== root) { root = path[0]; h += `<div class="eyebrow" style="margin-top:12px">${esc(root || "Ohne Attribut")}</div>`; }
-    const sub = path.slice(1).join(" › ");
-    if (n.kind === "wert") {
-      const v = n.cur == null || n.cur === "" ? "" : fmtAmt(n.cur);
-      h += `<div class="rsrow"><span class="nm"><b>${esc(n.name)}</b><span class="small muted">${sub ? esc(sub) + " · " : ""}Messwert, Referenz ${fmtAmt(refOf(n))} → Ziel ${fmtAmt(goalOf(n))} ${esc(n.unit || "")}</span></span>
-        <input class="input num" inputmode="decimal" data-rs="cur" data-id="${esc(n.id)}" data-orig="${esc(v)}" value="${esc(v)}" aria-label="${esc(n.name)} aktueller Wert" placeholder="${esc(n.unit || "Wert")}"></div>`;
-    } else {
-      const L = Math.round(m.info[n.id].level);
-      h += `<div class="rsrow"><span class="nm"><b>${esc(n.name)}</b>${sub ? `<span class="small muted">${esc(sub)}</span>` : ""}</span>
-        <input class="input num" inputmode="decimal" data-rs="lvl" data-id="${esc(n.id)}" data-orig="${L}" value="${L}" aria-label="${esc(n.name)} Level"></div>`;
-    }
-  }
-  h += `</section>
-    <section style="display:grid;gap:8px"><h3>2. Grundlagen</h3>
-      <p class="small muted" style="margin:0">Schlaf und Ernährung erhalten eine Grundmuskulatur, aber nicht mehr. Für jeden gewählten Skill wird ein prozentualer Verfall gesetzt, sodass deine Grundlagen allein ihn beim Ziel-Level halten. Training bringt ihn darüber, ohne Training sinkt er langsam auf dieses Level zurück.</p>
-      <div class="field"><label for="rs-target">Ziel-Level nur mit Grundlagen</label><input class="input num" id="rs-target" data-rs="target" inputmode="decimal" value="${target}"></div>
-      <div class="lbl">Grundlagen-Aufgaben und typische Menge pro Tag</div>`;
-  const cands = Object.values(S.tasks).filter(t => isBasisCandidate(t) && (t.links || []).length).sort((a, b) => a.name.localeCompare(b.name));
-  if (!cands.length) h += `<p class="small muted" style="margin:0">Keine Aufgaben wie Schlafen, Kalorien oder Eiweiß gefunden.</p>`;
-  for (const t of cands) {
-    const on = S.basis?.perDay ? S.basis.perDay[t.id] != null : true;
-    h += `<div class="rsrow basis"><label class="nm" style="display:flex;gap:10px;align-items:center"><input type="checkbox" data-rs="btask" data-id="${esc(t.id)}" ${on ? "checked" : ""}><span><b>${esc(t.name)}</b><span class="small muted">${esc(t.unit || "Einheiten")} pro Tag</span></span></label>
-      <input class="input num" inputmode="decimal" data-rs="bamt" data-id="${esc(t.id)}" value="${fmtAmt(basisPerDay(t))}" aria-label="${esc(t.name)} pro Tag"></div>`;
-  }
-  h += `<div class="lbl" style="margin-top:6px">Skills mit Grundlagen-Verfall</div><div id="rs-skills"></div></section>
-    <section style="display:grid;gap:10px"><h3>3. Neustart</h3>
-      <label class="switch"><span><b>Wiederkehrende Zähler auf 0</b><br><span class="small muted">„Bisher erledigt“ beginnt neu. Meilensteine (Aufgaben mit Limit) bleiben erledigt.</span></span><input type="checkbox" id="rs-counts" checked></label>
-      <label class="switch"><span><b>Verlauf leeren</b><br><span class="small muted">Alle bisherigen Einträge und Boni werden gelöscht. XP und Level bleiben so, wie du sie oben einstellst.</span></span><input type="checkbox" id="rs-log"></label>
-      <p class="small muted" style="margin:0">Der Verfall zählt ab heute. Lücken vor dem Neustart ziehen nichts mehr ab.</p>
-      <button class="btn primary" type="submit">Neustart durchführen</button>
-    </section>
-  </form>`;
-  openSheet(h, { kind: "restart" });
-  updateRestartPreview(true);
-}
-
-/* Liest die Grundlagen-Auswahl aus dem Formular */
-function readBasisSel() {
-  const sel = {};
-  document.querySelectorAll('[data-rs="btask"]').forEach(cb => { if (!cb.checked) return; const amt = parseNum(document.querySelector(`[data-rs="bamt"][data-id="${cb.dataset.id}"]`)?.value); if (amt > 0) sel[cb.dataset.id] = amt; });
-  return sel;
-}
-/* Skill-Liste mit neuer Verfallsrate neu zeichnen; Häkchen der Nutzerin/des Nutzers bleiben erhalten */
-function updateRestartPreview(first) {
-  const box = $("#rs-skills"); if (!box) return;
-  const prev = {}; box.querySelectorAll('[data-rs="bskill"]').forEach(cb => { prev[cb.dataset.id] = cb.checked; });
-  const sel = readBasisSel(), inflow = basisInflow(sel), target = clamp(parseNum($("#rs-target")?.value) || 0, 1, 100);
-  const ids = Object.keys(inflow).sort((a, b) => basisShare(b, sel) - basisShare(a, sel) || S.nodes[a].name.localeCompare(S.nodes[b].name));
-  if (!ids.length) { box.innerHTML = `<p class="small muted" style="margin:0">Wähle oben mindestens eine Grundlagen-Aufgabe mit Menge.</p>`; return; }
-  box.innerHTML = ids.map(id => {
-    const n = S.nodes[id], share = basisShare(id, sel), r = basisRate(inflow[id], target);
-    const saved = S.basis?.skills ? S.basis.skills.includes(id) : null;
-    const on = id in prev ? prev[id] : saved != null ? saved : share >= 0.3;
-    const old = n.decay && n.decay.rate > 0 ? `bisher ${fmt1(n.decay.rate * 100)} % ${n.decay.mode === "rel" ? "vom Stand" : "fest"}` : "bisher kein Verfall";
-    return `<label class="rsrow skill"><span class="nm" style="display:flex;gap:10px;align-items:center"><input type="checkbox" data-rs="bskill" data-id="${esc(id)}" ${on ? "checked" : ""}><span><b>${esc(n.name)}</b><span class="small muted">Grundlagen-Anteil ${pct(share)} · ${fmt(inflow[id])} XP/Monat · ${old}</span></span></span><b class="num" style="text-align:right">${fmt1(r * 100)} %</b></label>`;
-  }).join("") + `<p class="small muted" style="margin:6px 0 0">Neuer Verfall pro Monat, prozentual vom aktuellen Stand.</p>`;
-}
-
-function saveRestartForm() {
-  const now = Date.now(), m = model();
-  let lv = 0, cur = 0, dec = 0, cnt = 0;
-  // 1. Level
-  document.querySelectorAll('[data-rs="lvl"]').forEach(inp => {
-    if (inp.value.trim() === inp.dataset.orig) return;
-    const v = parseNum(inp.value), n = S.nodes[inp.dataset.id];
-    if (!n || !isFinite(v) || v < 0) return;
-    n.xp = Math.round(xpForLevel(Math.min(v, 150)) * 100) / 100; lv++;
-  });
-  document.querySelectorAll('[data-rs="cur"]').forEach(inp => {
-    if (inp.value.trim() === inp.dataset.orig) return;
-    const v = parseNum(inp.value), n = S.nodes[inp.dataset.id];
-    if (!n || !isFinite(v)) return;
-    n.cur = v; n.hist = (n.hist || []).concat([[now, v]]); cur++;
-  });
-  // 2. Grundlagen
-  const sel = readBasisSel(), inflow = basisInflow(sel), target = clamp(parseNum($("#rs-target")?.value) || 40, 1, 100), skills = [];
-  document.querySelectorAll('[data-rs="bskill"]').forEach(cb => {
-    if (!cb.checked || !inflow[cb.dataset.id]) return;
-    const n = S.nodes[cb.dataset.id]; n.decay = { rate: Math.round(basisRate(inflow[n.id], target) * 10000) / 10000, mode: "rel" }; skills.push(n.id); dec++;
-    if (n.train) resyncTrainNode(n.id);   // Trainings-XP hängen am Verfall
-  });
-  document.querySelectorAll('[data-rs="btask"]').forEach(cb => { const t = S.tasks[cb.dataset.id]; if (t) t.basis = cb.checked; });
-  S.basis = { target, perDay: sel, skills };
-  // 3. Neustart
-  for (const t of Object.values(S.tasks)) {
-    t.synced = true;   // kein späterer Abgleich mit den alten Startdaten
-    if ($("#rs-counts")?.checked && !t.limit && t.count) { t.count = 0; cnt++; }
-  }
-  if ($("#rs-log")?.checked) { carryRewards(); for (const k of Object.keys(LOGS)) { delete LOGS[k]; store.del(KEY_LOG + k); } touch(); }
-  S.decayAt = now; S.restartAt = now;
-  saveState(); closeSheet(); render();
-  toast([`Neustart erledigt.`, lv + cur ? `${lv + cur} ${lv + cur === 1 ? "Wert" : "Werte"} eingestellt.` : "", dec ? `${dec} Skills mit Grundlagen-Verfall.` : "", cnt ? `${cnt} Zähler auf 0.` : ""].filter(Boolean).join(" "));
 }
 
 /* ========== Trainingsreiz: harte Sätze mit abnehmendem Grenznutzen ==========
@@ -1733,71 +1485,8 @@ function updateTrainHint() {
   el.innerHTML = `Harte Sätze pro Woche (Einheiten × Sätze), auf Dauer: ${trainExampleHtml(pseudo)}<br>${volExplainHtml(pseudo.train.preset)}`;
 }
 
-/* ===== Einrichtungs-Assistent: Trainingsreiz für Muskel-Skills ===== */
+/* Aufgaben mit Einheit „Sätze“ erkennen (auch für Gesundheit › Training und Abzeichen) */
 const SET_UNIT_RX = /s(ä|ae)tz|satz|\bsets?\b/i;
-function trainCandidates() {
-  const bas = new Set(Object.values(S.tasks).filter(t => t.basis || (t.basis !== false && BASIS_RX.test(t.name || ""))).map(t => t.id));
-  const ids = new Set(S.basis?.skills || []);
-  for (const n of Object.values(S.nodes)) if (n.train) ids.add(n.id);
-  for (const t of Object.values(S.tasks)) if (SET_UNIT_RX.test(t.unit || "")) for (const l of t.links || []) if (isXpLeafId(l.node)) ids.add(l.node);
-  return { ids: [...ids].filter(isXpLeafId), bas };
-}
-/* Vorschlag Satzfaktor: Satz-Aufgaben zählen für ihren Haupt-Skill (größter Anteil) voll, für alle anderen halb */
-function suggestSf(t, l, skillIds) {
-  if (l.sf > 0) return String(l.sf);
-  if (!SET_UNIT_RX.test(t.unit || "")) return "fix";
-  const share = x => (+x.xp || 0) * (+x.units || 0);
-  const max = Math.max(...(t.links || []).filter(x => skillIds.includes(x.node)).map(share));
-  return share(l) >= max ? "1" : "0.5";
-}
-const suggestVol = n => /wade/i.test(n.name) ? 4 / 3 : /bizeps/i.test(n.name) ? 2 / 3 : 1;
-function openTrainSetup() {
-  const { ids, bas } = trainCandidates();
-  let h = `${sheetHead("Trainingsreiz", "Einrichten")}
-  <form data-form="trainsetup" style="display:grid;gap:16px">
-    <p class="small muted" style="margin:0">Nur harte Sätze zählen. Pro Tag bringt der erste Satz am meisten, jeder weitere weniger; pro Woche flacht der Nutzen ab. Grundlagen (Schlaf, Ernährung) bleiben feste XP und halten den Skill bei Level ${S.basis?.target ?? 40}.</p>
-    <div class="field"><label for="ts-pre">Modell für alle gewählten Skills</label><select class="input" id="ts-pre">${Object.entries(TRAIN_PRESETS).map(([k, p]) => `<option value="${k}">${k}: ${esc(p.label)}</option>`).join("")}</select></div>
-    <p class="small muted" style="margin:0" id="ts-volhint">${volExplainHtml("A")}</p>`;
-  if (!ids.length) h += `<p class="small muted">Keine passenden Skills gefunden. Aktiviere den Trainingsreiz einzeln im Skill-Editor.</p>`;
-  const pre = nid => S.nodes[nid].train ? 2 : (S.basis?.skills || []).includes(nid) ? 1 : 0;   // gewählte zuerst
-  for (const nid of ids.sort((a, b) => pre(b) - pre(a) || S.nodes[a].name.localeCompare(S.nodes[b].name))) {
-    const n = S.nodes[nid], vol = n.train?.vol || suggestVol(n), on = n.train ? true : (S.basis?.skills || []).includes(nid);
-    const rows = Object.values(S.tasks).filter(t => !bas.has(t.id)).flatMap(t => (t.links || []).filter(l => l.node === nid).map(l => [t, l]));
-    h += `<section class="tsblock" style="display:grid;gap:4px"><label class="rsrow skill" style="border-top:0"><span class="nm" style="display:flex;gap:10px;align-items:center"><input type="checkbox" data-ts="on" data-id="${esc(nid)}" ${on ? "checked" : ""}><span><b>${esc(n.name)}</b><span class="small muted">${rows.length} Übungen · ${(S.basis?.skills || []).includes(nid) ? "Grundlagen kalibriert" : "Grundlagen nicht kalibriert"}</span></span></span></label>
-      <div class="field"><label>Volumenbedarf</label><select class="input" data-ts="vol" data-id="${esc(nid)}">${volOptions(vol)}</select></div>`;
-    for (const [t, l] of rows) {
-      const v = suggestSf(t, l, ids);
-      h += `<div class="rsrow tsrow"><span class="nm"><b>${esc(t.name)}</b><span class="small muted">${esc(t.unit || "")}${l.xp ? ` · bisher ${fmtAmt(l.xp)} XP pro ${esc(t.unit || "Einheit")}` : ""}</span></span>
-        <select class="input" data-ts="sf" data-task="${esc(t.id)}" data-id="${esc(nid)}" aria-label="Satzfaktor ${esc(t.name)}"><option value="1" ${v === "1" ? "selected" : ""}>1 Satz</option><option value="0.5" ${v === "0.5" ? "selected" : ""}>½ Satz</option><option value="fix" ${v === "fix" ? "selected" : ""}>fest</option></select></div>`;
-    }
-    h += `</section>`;
-  }
-  h += `<p class="small muted" style="margin:0">„1 Satz“: Hauptübung für diesen Muskel. „½ Satz“: mitbeteiligt. „fest“: zählt wie bisher mit XP pro Einheit (z. B. Klettern in Minuten).</p>
-    <button class="btn primary" type="submit">Übernehmen</button></form>`;
-  openSheet(h, { kind: "trainsetup" });
-}
-function saveTrainSetup() {
-  const pre = $("#ts-pre").value; let on = 0; const changed = new Set(), tasks = new Set();
-  document.querySelectorAll('[data-ts="on"]').forEach(cb => {
-    const n = S.nodes[cb.dataset.id]; if (!n) return;
-    const vol = +document.querySelector(`[data-ts="vol"][data-id="${cb.dataset.id}"]`)?.value || 1;
-    if (cb.checked) { n.train = { preset: pre, vol }; on++; } else delete n.train;
-    changed.add(n.id);
-  });
-  document.querySelectorAll('[data-ts="sf"]').forEach(sel => {
-    const t = S.tasks[sel.dataset.task]; if (!t) return;
-    const skillOn = document.querySelector(`[data-ts="on"][data-id="${sel.dataset.id}"]`)?.checked;
-    for (const l of t.links) if (l.node === sel.dataset.id) {
-      // Skill ohne Trainingsreiz: Satzfaktor entfernen, die bisherigen festen XP gelten wieder
-      if (!skillOn || sel.value === "fix") { if (l.sf) { delete l.sf; tasks.add(t.id); } }
-      else { const v = +sel.value; if (l.sf !== v) { l.sf = v; tasks.add(t.id); } }
-    }
-  });
-  changed.forEach(resyncTrainNode);
-  tasks.forEach(id => resyncTrainTask(id));
-  saveState(); closeSheet(); render();
-  toast(`Trainingsreiz aktiv für ${on} ${on === 1 ? "Skill" : "Skills"}.`);
-}
 
 /* Skill-Seite: Stand der Woche */
 function trainBoxHtml(n) {
@@ -1829,7 +1518,6 @@ function rollLuck() {
   for (const [p, m, r] of c.rolls) { if (u < p) return { m, r }; u -= p; }
   const l = c.rolls[c.rolls.length - 1]; return { m: l[1], r: l[2] };
 }
-const luckEv = c => c.rolls.reduce((s, r) => s + r[0] * r[1], 0);
 const fmtMult = m => "×" + nf2.format(m);
 const luckRangeText = c => `${fmtMult(c.rolls[0][1])} bis ${fmtMult(Math.max(...c.rolls.map(r => r[1])))}`;
 const luckTag = e => e.r === "krit" ? `<span class="tag luck krit">⚡ Kritisch ${fmtMult(e.m)}</span>` : e.r === "gut" ? `<span class="tag luck">✦ Glück ${fmtMult(e.m)}</span>` : "";
@@ -2000,9 +1688,10 @@ const BADGES = [
   { id: "sets100", icon: "▲", name: "100 Sätze", desc: "100 harte Sätze", tier: 1, val: s => s.sets, goal: 100 },
   { id: "sets500", icon: "▲", name: "500 Sätze", desc: "500 harte Sätze", tier: 2, val: s => s.sets, goal: 500 },
   { id: "sets2000", icon: "▲", name: "2.000 Sätze", desc: "2.000 harte Sätze", tier: 3, val: s => s.sets, goal: 2000 },
-  { id: "lv50", icon: "◆", name: "Fortgeschritten", desc: "Ein Skill auf Level 50", tier: 1, val: s => s.maxSkill, goal: 50 },
-  { id: "lv70", icon: "◆", name: "Experte", desc: "Ein Skill auf Level 70", tier: 2, val: s => s.maxSkill, goal: 70 },
-  { id: "lv90", icon: "◆", name: "Meisterschaft", desc: "Ein Skill auf Level 90", tier: 3, val: s => s.maxSkill, goal: 90 },
+  /* 2.29: Attribut statt Skill (Skills gibt es seit dem Umbau auf Messwerte kaum noch). Gleiche IDs, Verdientes bleibt. */
+  { id: "lv50", icon: "◆", name: "Fortgeschritten", desc: "Ein Attribut auf Level 50", tier: 1, val: s => s.maxAttr, goal: 50 },
+  { id: "lv70", icon: "◆", name: "Experte", desc: "Ein Attribut auf Level 70", tier: 2, val: s => s.maxAttr, goal: 70 },
+  { id: "lv90", icon: "◆", name: "Meisterschaft", desc: "Ein Attribut auf Level 90", tier: 3, val: s => s.maxAttr, goal: 90 },
   { id: "clsC", icon: "♛", name: "Klasse C", desc: "Charakter erreicht Klasse C", tier: 1, val: s => s.cls, goal: "C" },
   { id: "clsB", icon: "♛", name: "Klasse B", desc: "Charakter erreicht Klasse B", tier: 2, val: s => s.cls, goal: "B" },
   { id: "clsA", icon: "♛", name: "Klasse A", desc: "Charakter erreicht Klasse A", tier: 3, val: s => s.cls, goal: "A" },
@@ -2017,8 +1706,8 @@ const badgeGoal = b => typeof b.goal === "string" ? classIdx(b.goal) : b.goal;
 function badgeStats() {
   const st = Object.assign({}, rewardStats()), m = model();
   st.streak = streak();
-  st.maxSkill = 0;
-  for (const n of Object.values(S.nodes)) if (isXpLeafId(n.id)) st.maxSkill = Math.max(st.maxSkill, S.best[n.id] || 0, Math.floor(m.info[n.id]?.level || 0));
+  st.maxAttr = 0;   // höchstes Attribut, das zum Level zählt (Rekord oder jetzt)
+  for (const r of m.roots) if ((m.info[r.id]?.share || 0) > 0) st.maxAttr = Math.max(st.maxAttr, (S.lvMax || {})[r.id] || 0, Math.floor(m.info[r.id]?.level || 0));   // S.lvMax (2.25), nicht S.best: das stammt teils von vor dem Umbau
   st.cls = S.classes.indexOf(classFor(Math.max(m.level, S.best.__char || 0)));
   return st;
 }
@@ -2034,14 +1723,6 @@ function checkBadges() {
   if (init) { S.badgesInit = true; if (g.on && g.chests) addChest(S, 3, "Startertruhe"); }
   if (init || out.length) saveState();
   return out;
-}
-/* Neustart mit „Verlauf leeren“: Gold, Gutscheine und ungeöffnete Truhen bleiben erhalten */
-function carryRewards() {
-  const st = rewardStats(), keepG = (S.ch || []).reduce((s, c) => s + (c.open ? c.g || 0 : 0), 0), keepV = {};
-  for (const c of S.ch || []) if (c.open && c.v) keepV[c.v] = (keepV[c.v] || 0) + 1;   // Truhen in S.ch zählen nach dem Leeren weiter
-  S.goldCarry = st.bal - keepG;
-  S.vouchCarry = Object.fromEntries(Object.entries(st.vouch).map(([k, v]) => [k, v - (keepV[k] || 0)]).filter(([, v]) => v));
-  for (const { c, e } of st.closed) if (e) S.ch.push(c);
 }
 
 /* ---------- Ansicht: Schatz ---------- */
@@ -2080,10 +1761,11 @@ function showChest(cs) {
   if (!cs.length) return;
   const g = cs.reduce((s, c) => s + c.g, 0), vs = cs.filter(c => c.v), top = cs.reduce((a, c) => c.tier > a.tier ? c : a, cs[0]);
   const el = document.createElement("div"); el.className = "levelup"; el.id = "levelup";
-  el.innerHTML = `<div class="card chestcard" style="--cc:${CHEST_TIERS[top.tier].color}">${chestSvg(top.tier, true)}<div class="eyebrow">${cs.length > 1 ? `${cs.length} Truhen geöffnet` : esc(chestName(top))}</div><div class="bignum num">+${fmt(g)}</div><div class="small muted">Gold</div>${vs.map(c => `<p class="voucher">Gutschein: <b>${esc(c.vn || S.shop.find(r => r.id === c.v)?.name || "Belohnung")}</b></p>`).join("")}<button class="btn gold block" style="margin-top:16px" data-act="closelevel">Weiter</button></div>`;
+  el.innerHTML = `<div class="card chestcard" style="--cc:${CHEST_TIERS[top.tier].color}">${chestSvg(top.tier, true)}<div class="eyebrow">${cs.length > 1 ? `${cs.length} Truhen geöffnet` : esc(chestName(top))}</div><div class="bignum num" data-cu="${g}" data-cu-pre="+">+${fmt(g)}</div><div class="small muted">Gold</div>${vs.map(c => `<p class="voucher">Gutschein: <b>${esc(c.vn || S.shop.find(r => r.id === c.v)?.name || "Belohnung")}</b></p>`).join("")}<button class="btn gold block" style="margin-top:16px" data-act="closelevel">Weiter</button></div>`;
   el.addEventListener("click", e => { if (e.target === el) el.remove(); });
   const arts = cs.filter(c => c.art); if (arts.length) el.querySelector(".card .small")?.insertAdjacentHTML("afterend", arts.map(c => { const a = ARTS.find(x => x.id === c.art); return a ? `<p class="voucher">${c.artL > 1 ? "Artefakt verstärkt" : "Neues Artefakt"}: <b>${esc(a.icon)} ${esc(a.name)}</b>${c.artL > 1 ? ` · Stufe ${c.artL}` : ""}</p>` : ""; }).join(""));
   $("#levelup")?.remove(); document.body.appendChild(el);
+  fxCount(el, 900); if (top.tier >= 3) confetti(60 + 30 * (top.tier - 2));   // Effekte (2.29): Gold zählt hoch, ab episch Konfetti
 }
 /* Belohnung bearbeiten / anlegen */
 function openRewardEditor(id) {
@@ -2136,6 +1818,8 @@ function readRewardSettings() {
      days  = Tage pro Woche, an denen eine der Aufgaben erledigt wurde (bei Dailies: Tagesziel erreicht)
      train = Trainingsreiz: Schnitt aller Muskel-Skills über 4 Wochen (laufende Woche oder, solange sie schwächer ist, die 5. Woche zurück) */
 const HEALTH_ATTR = "6bc7c5ac";
+/* Joggen (2.29): lockeres Laufen zählt als Zone 2. Für Lymphe nicht zusätzlich, die Schritte beim Laufen zählen dort schon. */
+const JOG_RX = /jogg|dauerlauf|^laufen\b|running/i;
 /* Tageslicht (ab 1.66): zählt nach Uhrzeit des Eintrags. Morgens am wirksamsten (stellt die innere Uhr), später am Tag noch hilfreich
    (Wachheit, Stimmung, abends mehr eigenes Melatonin), ab dem frühen Abend kaum noch. Ab 1.67 steiler: Die innere Uhr stellt vor allem Licht in den ersten Stunden nach dem Aufwachen,
    später zählt nur noch die allgemeine Lichtmenge. bis 9 Uhr 100 · 10 Uhr 90 · 11 Uhr 75 · 12 Uhr 60 · 14 Uhr 40 · 16 Uhr 25 · ab 18 Uhr 0 */
@@ -2186,7 +1870,7 @@ const HEALTH = [
       /* ab 1.46: allgemeine Aufgabe „Harte Sätze“ statt Trainingsreiz je Muskel. 40 harte Sätze/Woche ≈ 2–3 Ganzkörper-Einheiten.
          Alte Übungs-Aufgaben mit Einheit „Sätze“ zählen mit. */
       { name: "Harte Sätze", dose: 40, unit: "Sätze", find: /^harte s(ä|ae)tze/i, make: ["Harte Sätze", "Sätze"], alsoSets: true },
-      { name: "Zone 2", dose: 300, unit: "min", find: /zone ?2/i, make: ["Zone 2", "min"], also: /trampolin|rebound/i } ] } }   /* ab 1.51: Trampolin-Minuten zählen zusätzlich als Zone 2 */
+      { name: "Zone 2", dose: 300, unit: "min", find: /zone ?2/i, make: ["Zone 2", "min"], also: /trampolin|rebound|jogg|dauerlauf|^laufen\b|running/i, ensure: [[JOG_RX, "Joggen", "min"]] } ] } }   /* ab 1.51: Trampolin-Minuten zählen zusätzlich als Zone 2; ab 2.29 auch Joggen (eigene Aufgabe, 1 min = 1 min Zone 2) */
 ];
 /* Talente mit „dose“ sind selbst der Messwert (hängen direkt unter Gesundheit) */
 /* Form-Kurven (ab 1.37): In Gesundheit ist „ref“ der Nullpunkt (Form 0), „goal“ = Form 100.
@@ -2335,9 +2019,6 @@ function cafEff(n, d0) { let m = null; for (const e of LOGS[monthKey(d0)] || [])
 function cafScore(h) { if (h == null) return 100; const c = CAF_CURVE; if (h <= c[0][0]) return 100; for (let k = 1; k < c.length; k++) if (h <= c[k][0]) return c[k - 1][1] + (c[k][1] - c[k - 1][1]) * (h - c[k - 1][0]) / (c[k][0] - c[k - 1][0]); return 0; }
 function lastCaf(n, d0) { let last = null; for (const e of LOGS[monthKey(d0)] || []) if (e.k === "task" && (n?.src || []).includes(e.task) && e.t >= d0 && e.t < d0 + DAY && (last == null || e.t > last)) last = e.t; return last == null ? null : (last - d0) / 3600e3; }
 function partCount(tids, from, to) { let c = 0; for (const tid of tids || []) for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === tid && e.t >= from && e.t <= to) c += +e.a || 0; return c; }
-/* Training-Wochendosis (ab 1.44) */
-function trainWeekG(t) { const par = new Set(Object.values(S.nodes).map(n => n.parent)); const ns = Object.values(S.nodes).filter(n => n.train && (n.kind || "xp") === "xp" && !par.has(n.id)); return ns.length ? ns.reduce((s, n) => s + trainWeekState(n.id, t).g, 0) / ns.length : 0; }
-function zoneWeek(n, t) { const w0 = weekStart(t); let m = 0; for (const tid of ((n && n.srcParts) || [])[1] || []) for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === tid && e.t >= w0 && e.t <= t) m += (+e.a || 0) * unitScale(S.tasks[tid]); return m; }
 function partWeek(n, k, t) { const w0 = weekStart(t); let m = 0; for (const tid of ((n && n.srcParts) || [])[k] || []) for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === tid && e.t >= w0 && e.t <= t) m += (+e.a || 0) * unitScale(S.tasks[tid]); return m; }
 function trainCov(n, t) { const it = healthItem("ghTraini"), sets = partWeek(n, 0, t), zone = partWeek(n, 1, t); return { sets, zone, cov: Math.min(1, sets / it.parts[0].dose + zone / it.parts[1].dose) }; }
 function trainDoseAvg(n, now = Date.now()) {
@@ -2503,8 +2184,10 @@ function healthTick(now = Date.now()) {
         row.push([T.id, st.c0, st.L, form, st.L - st.c0 >= hpCap() - 0.05]);
         st.hist = (st.hist || []).concat([[end, form, Math.round(st.L * 10) / 10]]).slice(-40); st.c0 = st.L; }
       P.done = k; news.push({ k, row });
+      const nf = row.filter(r => r[4]).length; P.full = (P.full || 0) + nf; if (nf === HEALTH.length) P.fullAll = (P.fullAll || 0) + 1;   // Abzeichen (2.29)
     }
   }
+  if (P.full == null) { const r = (P.news && P.news.row) || []; P.full = r.filter(x => x[4]).length; P.fullAll = r.length && r.every(x => x[4]) ? 1 : 0; ch = true; }   // 2.29: Startwert aus dem letzten Zyklus
   if (ch) { touch(); store.set(KEY_STATE, JSON.stringify(S)); }
   if (!news.length) return null;
   /* Truhe für den letzten Zyklus: Aufstieg gewöhnlich, ab 3 vollen Stufen selten, alle 5 voll episch */
@@ -2514,6 +2197,62 @@ function healthTick(now = Date.now()) {
   if (S.best) { const m = model(); for (const T of HEALTH) { const L = Math.floor(m.info[T.id]?.level || 0); if (L > (S.best[T.id] ?? -1)) S.best[T.id] = L; } const C = Math.floor(m.level); if (C > (S.best.__char ?? -1)) S.best.__char = C; const G = Math.floor(m.info[HEALTH_ATTR]?.level || 0); if (G > (S.best[HEALTH_ATTR] ?? -1)) S.best[HEALTH_ATTR] = G; }
   store.set(KEY_STATE, JSON.stringify(S));
   return news;
+}
+/* ========== Abzeichen für Gesundheit (2.29) ==========
+   Nächte mit Einschlafen 22–23 Uhr, Tage mit Koffein nur bis zur Grenze (Tageswert 100, nur Tage mit Einträgen, ab dem ersten
+   Gesundheits-Eintrag, heute erst ab morgen), volle Stufen in Gesundheits-Zyklen (S.hprog.full / fullAll) und Wochen mit voller Trainingsdosis. */
+let hbCache = {};
+function healthBadgeStats() {
+  if (hbCache.ver === ver && hbCache.S === S) return hbCache;
+  const st = { ver, S, bed: 0, caf: 0, full: S.hprog?.full || 0, fullAll: S.hprog?.fullAll || 0, train: 0 }, today = dayStart(Date.now());
+  const bz = S.nodes.ghBettZt, last = {};
+  if (bz) for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && !e.his && (bz.src || []).includes(e.task)) { const k = nightKey(e.t); if (!last[k] || e.t > last[k]) last[k] = e.t; }
+  for (const k in last) { const h = bedHours(last[k]); if (h >= 22 - 1e-9 && h <= 23 + 1e-9) st.bed++; }
+  const kf = S.nodes.ghKoffe1, first = firstEntry(healthSrc());
+  if (kf && first !== Infinity) { const act = new Set(); for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && !e.his && e.t >= dayStart(first)) act.add(dayStart(e.t));
+    for (const d of act) if (d < today && cafScore(cafEff(kf, d)) >= 100 - 1e-9) st.caf++; }
+  const T = S.nodes.ghTraini;
+  if (T) { const tf = firstEntry([...new Set((T.srcParts || []).flat())]);
+    if (tf !== Infinity) for (let w = weekStart(tf); w <= Date.now(); w += 7 * DAY) { if (trainCov(T, Math.min(Date.now(), w + 7 * DAY - 1)).cov >= 1 - 1e-9) st.train++; } }
+  return hbCache = st;
+}
+BADGES.push(
+  { id: "bed7", icon: "☾", name: "Pünktlich im Bett", desc: "7 Nächte zwischen 22 und 23 Uhr eingeschlafen", tier: 1, val: () => healthBadgeStats().bed, goal: 7 },
+  { id: "bed30", icon: "☾", name: "Schlafrhythmus", desc: "30 Nächte zwischen 22 und 23 Uhr", tier: 2, val: () => healthBadgeStats().bed, goal: 30 },
+  { id: "bed100", icon: "☾", name: "Hüter der Nacht", desc: "100 Nächte zwischen 22 und 23 Uhr", tier: 3, val: () => healthBadgeStats().bed, goal: 100 },
+  { id: "caf7", icon: "☕", name: "Koffein im Griff", desc: "7 Tage, Koffein nur bis zur Grenze", tier: 1, val: () => healthBadgeStats().caf, goal: 7 },
+  { id: "caf30", icon: "☕", name: "Klarer Abend", desc: "30 Tage, Koffein nur bis zur Grenze", tier: 2, val: () => healthBadgeStats().caf, goal: 30 },
+  { id: "caf100", icon: "☕", name: "Koffein-Meister", desc: "100 Tage, Koffein nur bis zur Grenze", tier: 3, val: () => healthBadgeStats().caf, goal: 100 },
+  { id: "cyc1", icon: "◎", name: "Volle Stufe", desc: "Ein Gesundheits-Talent steigt in einem Zyklus um das Maximum", tier: 1, val: () => healthBadgeStats().full, goal: 1 },
+  { id: "cyc10", icon: "◎", name: "Stufe um Stufe", desc: "10 volle Stufen in Gesundheits-Zyklen", tier: 2, val: () => healthBadgeStats().full, goal: 10 },
+  { id: "cycall", icon: "◎", name: "Perfekter Zyklus", desc: "Alle Gesundheits-Talente steigen in einem Zyklus voll", tier: 3, val: () => healthBadgeStats().fullAll, goal: 1 },
+  { id: "tw1", icon: "⚑", name: "Volle Woche", desc: "Eine Woche mit voller Trainingsdosis", tier: 1, val: () => healthBadgeStats().train, goal: 1 },
+  { id: "tw12", icon: "⚑", name: "Trainingsroutine", desc: "12 Wochen mit voller Trainingsdosis", tier: 2, val: () => healthBadgeStats().train, goal: 12 },
+  { id: "tw52", icon: "⚑", name: "Ein Jahr eisern", desc: "52 Wochen mit voller Trainingsdosis", tier: 3, val: () => healthBadgeStats().train, goal: 52 }
+);
+
+/* Prognose für den laufenden Zyklus (2.29): jedes Talent täglich mit seiner heutigen Form weitergerechnet bis zum Zyklusende.
+   Ergebnis in Level des Attributs Gesundheit (Talente nach Anteil gewichtet) und die zu erwartende Truhe. */
+function hpForecast() {
+  if (!S.hprog || !S.nodes[HEALTH_ATTR]) return null;
+  const m = model(), P = S.hprog, k = P.done + 1, end = hpCycleEnd(k), steps = Math.max(0, Math.round((end - (P.day ?? dayStart(Date.now()))) / DAY));
+  const kids = (m.kids[HEALTH_ATTR] || []).filter(c => isHealthTalent(c.id)), tw = kids.reduce((a, c) => a + (m.info[c.id].share || 0), 0);
+  if (!tw) return null;
+  let sofar = 0, proj = 0, full = 0, up = 0;
+  for (const c of kids) {
+    const st = P.t[c.id] || {}, L = st.L ?? HPROG.start, c0 = st.c0 ?? L, form = m.info[c.id].form ?? 0, w = (m.info[c.id].share || 0) / tw;
+    let X = L; for (let d = 0; d < steps; d++) X = clamp(X + hpStep(X, form), st.floor ?? HPROG.start, 100);
+    sofar += (L - c0) * w; proj += (X - c0) * w; if (X > c0) up++; if (X - c0 >= hpCap() - 0.05) full++;
+  }
+  const tier = !up ? 0 : full === HEALTH.length ? 3 : full >= 3 ? 2 : 1;
+  return { k, end, steps, sofar, proj, full, up, n: kids.length, tier };
+}
+/* Kachel im Profil (2.29) */
+function cycleTileHtml() {
+  const f = hpForecast(); if (!f) return "";
+  const sg = v => (v >= 0 ? "+" : "−") + fmt1(Math.abs(v)), m = model();
+  const chest = f.tier ? `${CHEST_TIERS[f.tier].name}${f.full ? ` (${f.full} von ${f.n} Talenten voll)` : ""}` : "keine Truhe (kein Talent steigt)";
+  return `<button class="insight" data-act="open" data-id="${esc(HEALTH_ATTR)}" style="--pc:${colorOf(HEALTH_ATTR)}"><span class="ins-ico" aria-hidden="true">◎</span><span class="ins-main"><span class="eyebrow">Nächster Zyklus</span><span class="ins-name">${esc(S.nodes[HEALTH_ATTR].name)}</span><span class="small muted">Noch ${f.steps} ${f.steps === 1 ? "Tag" : "Tage"} bis zum Ende von Zyklus ${f.k} (${fmtDate(f.end)}). Bisher ${sg(f.sofar)} Level, bei gleicher Form ${sg(f.proj)} · ${chest}.</span></span><b class="num ins-big"${lvStyle(m.info[HEALTH_ATTR]?.level || 0)}>${sg(f.proj)}</b></button>`;
 }
 /* Kasten auf der Talent-Seite: Zyklus, Form, Prognose */
 function hpBoxHtml(tid) {
@@ -2539,7 +2278,6 @@ const stepOf = (tid, id) => (QUICK_FIX[id] && fixAmt(id, tid)) || +S.tasks[tid]?
 const stepOfTask = tid => { for (const id in QUICK_FIX) if ((S.nodes[id]?.src || []).includes(tid)) return fixAmt(id, tid); return +S.tasks[tid]?.step || 1; };   // auch Vorauswahl im Eintragen-Blatt
 const firstSrc = id => (S.nodes[id]?.src || []).find(t => S.tasks[t]) || null;
 function todaySum(tids, t0 = dayStart(Date.now())) { let s = 0; for (const tid of tids || []) { const t = S.tasks[tid], f = unitScale(t); for (const e of LOGS[monthKey(t0)] || []) if (e.k === "task" && e.task === tid && e.t >= t0 && e.t < t0 + DAY) s += (+e.a || 0) * f; } return s; }
-function weekSum(tids) { const w0 = weekStart(Date.now()); let s = 0; for (const tid of tids || []) for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === tid && e.t >= w0) s += +e.a || 0; return s; }
 /* Tagesziele: [id, Anteil erreicht 0–1] */
 function dayGoals(t0 = dayStart(Date.now())) {
   const out = [], n = id => S.nodes[id];
@@ -2601,7 +2339,8 @@ function viewTasks() {
     let b = "";
     const bz = S.nodes.ghBettZt; if (bz) { const tid = firstSrc("ghBettZt"); let last = null; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && (bz.src || []).includes(e.task) && nightKey(e.t) === nightKey(Date.now()) && (!last || e.t > last)) last = e.t;
       b += goalRow("Ins Bett", last ? `heute ${fmtClock(bedHours(last))} Uhr · Nachtwert ${fmt(bedScore(bedHours(last)))}` : "ideal 22–23 Uhr · tippe beim Hinlegen", last ? bedScore(bedHours(last)) / 100 : 0, last ? moreBtn(tid) : qBtn(tid, 1, "Jetzt") + moreBtn(tid)); }
-    const sl = S.nodes.ghSchDau; if (sl) { const tid = firstSrc("ghSchDau"), v = todaySum(sl.src, t0); b += goalRow("Schlafdauer letzte Nacht", v ? `${fmtAmt(v)} ${esc(S.tasks[tid]?.unit || "h")} · ideal 9 h` : "morgens eintragen · ideal 9 h", gmap.ghSchDau ?? 0, qBtn(tid, stepOf(tid, "ghSchDau"), `+${fmtAmt(stepOf(tid, "ghSchDau"))}`) + moreBtn(tid)); }
+    const wk = wakeCalc(Date.now()); if (wk && wk.h >= 2) b += goalRow("Aufgewacht", wk.add >= 0.25 ? `Ins Bett ${fmtClock(bedHours(wk.bed))} Uhr · jetzt ${fmtAmt(wk.h)} h Schlaf${wk.have ? ` (${fmtAmt(wk.have)} h schon eingetragen)` : ""}` : `Ins Bett ${fmtClock(bedHours(wk.bed))} Uhr · Schlafdauer eingetragen`, null, (wk.add >= 0.25 ? `<button class="btn" style="width:auto;padding:8px 12px;font-size:14px;flex:none" data-act="wake">Jetzt</button>` : "") + `<button class="iconbtn" style="flex:none" data-act="wakesheet" aria-label="Aufwachzeit wählen">…</button>`);   // 2.29: Schlafdauer automatisch
+    const sl = S.nodes.ghSchDau; if (sl) { const tid = firstSrc("ghSchDau"), v = todaySum(sl.src, t0); b += goalRow("Schlafdauer letzte Nacht", v ? `${fmtAmt(v)} ${esc(S.tasks[tid]?.unit || "h")} · ideal 9 h` : `morgens eintragen${wk && wk.h >= 2 ? " oder „Aufgewacht“" : ""} · ideal 9 h`, gmap.ghSchDau ?? 0, qBtn(tid, stepOf(tid, "ghSchDau"), `+${fmtAmt(stepOf(tid, "ghSchDau"))}`) + moreBtn(tid)); }
     const kf = S.nodes.ghKoffe1; if (kf) { const tid = firstSrc("ghKoffe1"), l = lastCaf(kf, t0), ef = cafEff(kf, t0); b += goalRow("Koffein", (l != null ? `heute zuletzt ${fmtClock(l)} Uhr · Tageswert ${fmt(cafScore(ef))}` : "heute noch keins") + "<br>Kaffee bis 13:30 · Pre-Workout bis 9:00", cafScore(ef) / 100, qBtn(tid, stepOf(tid), "Jetzt") + moreBtn(tid)); }
     for (const id of ["ghLicht1"]) if (S.nodes[id]) { const li = healthItem(id); for (const tid of S.nodes[id].src || []) { const v = todaySum([tid], t0), c = timedOf(li, tid);
       if (c) { const got = timedDays(li, tid, t0, Date.now())[t0] || 0, now = Math.round(curveAt(c, hourOf(Date.now())));
@@ -2636,7 +2375,10 @@ function viewTasks() {
     if (T && Ti) { const c = trainCov(T, Date.now()), ztid = ((T.srcParts || [])[1] || [])[0];
       b += goalRow("Wochendosis", `${fmt(c.cov * 100)} % · Sätze und Zone 2 ergänzen sich`, c.cov, "");
       const stid = ((T.srcParts || [])[0] || [])[0]; b += goalRow("Harte Sätze", `diese Woche ${fmtAmt(c.sets)} · Ziel 40, zusammen mit Zone 2 = 100 %<br>Verbundübungen ×1, andere ×0,5`, null, stid ? qBtn(stid, stepOf(stid), `+${fmtAmt(stepOf(stid))}`) + moreBtn(stid) : "");
-      if (ztid) b += goalRow("Zone 2", `diese Woche ${fmtAmt(c.zone)} min · Ziel 300, zusammen mit Sätzen = 100 %`, null, qBtn(ztid, stepOf(ztid), `+${fmtAmt(stepOf(ztid))}`) + moreBtn(ztid)); }
+      if (ztid) b += goalRow("Zone 2", `diese Woche ${fmtAmt(c.zone)} min · Ziel 300, zusammen mit Sätzen = 100 %`, null, qBtn(ztid, stepOf(ztid), `+${fmtAmt(stepOf(ztid))}`) + moreBtn(ztid));
+      const lymph = new Set((S.nodes.ghLymph1?.srcParts || []).flat());   // Trampolin steht schon bei Lymphe
+      for (const jt of ((T.srcParts || [])[1] || []).slice(1)) if (S.tasks[jt] && !lymph.has(jt)) { const w = partCount([jt], weekStart(Date.now()), Date.now());
+        b += goalRow(esc(S.tasks[jt].name), `diese Woche ${fmtAmt(w)} ${esc(S.tasks[jt].unit || "min")} · zählt als Zone 2`, null, qBtn(jt, stepOf(jt), `+${fmtAmt(stepOf(jt))}`) + moreBtn(jt)); } }
     h += card("ghTraini", b);
   }
   /* Weitere und Archiv */
@@ -2657,18 +2399,34 @@ function healthPreview(t, a, tv) {
   const where = its.map(i => { const T = HEALTH.find(x => x.id === i.talent) || HEALTH.find(x => x.id === i.id); return `${esc(i.name)}${T && T.id !== i.id ? ` <span class="muted">(${esc(T.name)})</span>` : ""}`; }).join(", ");
   return `<div><b>Zählt für</b><span>${where}</span></div><div class="muted"><span>Gold</span><span class="num">${noGold(t.id) ? "kostet Gold wie XP (1 je 1.000 XP)" : `≈ ${goldTxt(1 + g, true)}`}</span></div>`;
 }
-/* Uhrzeit-Blatt für „Ins Bett“ und „Koffein“: nur Tag + Uhrzeit, mit Bewertung */
+/* Aufgewacht (2.29): Schlafdauer = Aufwachzeit − letzter „Ins Bett“ in den 16 Stunden davor, auf ¼ Stunde gerundet.
+   Stehen für diesen Tag schon Schlaf-Einträge, wird nur der Rest eingetragen (nie doppelt). */
+function wakeCalc(t) {
+  const bz = S.nodes.ghBettZt, sl = S.nodes.ghSchDau, tid = firstSrc("ghSchDau"); if (!bz || !sl || !tid) return null;
+  let bed = null; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && (bz.src || []).includes(e.task) && e.t < t && e.t > t - 16 * 3600e3 && (!bed || e.t > bed)) bed = e.t;
+  if (!bed) return null;
+  const min = /^min/i.test(S.tasks[tid]?.unit || ""), h = Math.round((t - bed) / 3600e3 * 4) / 4, have = todaySum(sl.src, dayStart(t)) / (min ? 60 : 1);
+  return { bed, h, have, add: Math.round(Math.max(0, h - have) * 4) / 4, tid, min };
+}
+function logWake(t) {
+  const w = wakeCalc(t);
+  if (!w) { toast("Letzte Nacht fehlt „Ins Bett“. Trag die Schlafdauer bitte selbst ein."); return null; }
+  if (w.h < 2 || w.h > 14) { toast(`${fmtAmt(w.h)} h seit „Ins Bett“ – das passt nicht. Trag die Schlafdauer bitte selbst ein.`); return null; }
+  if (w.add < 0.25) { toast(`Schon eingetragen: ${fmtAmt(w.have)} h Schlaf.`); return null; }
+  return logTask(w.tid, w.min ? Math.round(w.add * 60) : w.add, t);
+}
+/* Uhrzeit-Blatt für „Ins Bett“, „Koffein“ und „Aufgewacht“ (2.29): nur Tag + Uhrzeit, mit Bewertung */
 const TIME_KIND = id => (S.nodes.ghBettZt?.src || []).includes(id) ? "bed" : (S.nodes.ghKoffe1?.src || []).includes(id) ? "caf" : null;
-function openTimeSheet(tid) {
-  const t = S.tasks[tid], kind = TIME_KIND(tid); if (!t || !kind) return openLogSheet(tid);
+function openTimeSheet(tid, force) {
+  const t = S.tasks[tid], kind = force || TIME_KIND(tid); if (!t || !kind) return openLogSheet(tid);
   const now = new Date(), hm = d => String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
   const def = kind === "bed" ? (now.getHours() >= 12 ? hm(now) : "22:30") : hm(now);
   const days = kind === "bed" ? [["0", now.getHours() >= 12 ? "Heute Nacht" : "Letzte Nacht"], ["1", now.getHours() >= 12 ? "Letzte Nacht" : "Vorletzte Nacht"]] : [["0", "Heute"], ["1", "Gestern"]];
-  openSheet(`${sheetHead(kind === "bed" ? "Ins Bett" : "Koffein", "Uhrzeit eintragen")}
+  openSheet(`${sheetHead(kind === "bed" ? "Ins Bett" : kind === "wake" ? "Aufgewacht" : "Koffein", kind === "wake" ? "Schlafdauer aus „Ins Bett“" : "Uhrzeit eintragen")}
     <form data-form="timelog" data-id="${esc(tid)}" data-kind="${kind}" style="display:grid;gap:14px">
       <div class="field"><span class="lbl">${kind === "bed" ? "Nacht" : "Tag"}</span><div class="chiprow" role="group">${days.map(([v, l], k) => `<button type="button" data-act="tlday" data-v="${v}" aria-pressed="${k === 0}">${l}</button>`).join("")}</div><input type="hidden" id="tl-day" value="0"></div>
       ${kind === "caf" ? `<div class="field"><span class="lbl">Was</span><div class="chiprow" role="group">${CAF_DOSES.map(([v, l]) => `<button type="button" data-act="tlamt" data-v="${v}" aria-pressed="${v === 1}">${l}</button>`).join("")}</div><input type="hidden" id="tl-amt" value="1"></div>` : ""}
-      <div class="field"><label for="tl-time">${kind === "bed" ? "Eingeschlafen um" : "Getrunken um"}</label><input class="input num" type="time" id="tl-time" value="${def}" step="300"></div>
+      <div class="field"><label for="tl-time">${kind === "bed" ? "Eingeschlafen um" : kind === "wake" ? "Aufgewacht um" : "Getrunken um"}</label><input class="input num" type="time" id="tl-time" value="${def}" step="300"></div>
       <div id="tl-prev" class="preview"></div>
       <button class="btn primary" type="submit">Eintragen</button>
     </form>`, { kind: "timelog", id: tid });
@@ -2686,6 +2444,7 @@ function updateTimePreview() {
   const el = $("#tl-prev"), f = document.querySelector('form[data-form="timelog"]'); if (!el || !f) return;
   const t = timeSheetTs(), kind = f.dataset.kind;
   if (t > Date.now() + 60000) { el.innerHTML = `<div class="muted">Dieser Zeitpunkt liegt in der Zukunft.</div>`; return; }
+  if (kind === "wake") { const w = wakeCalc(t); el.innerHTML = !w ? `<div class="muted">In den 16 Stunden davor fehlt „Ins Bett“.</div>` : `<div><span>Ins Bett ${fmtClock(bedHours(w.bed))} Uhr → ${fmtClock(hourOf(t))} Uhr</span><b class="num">${fmtAmt(w.h)} h</b></div><div class="muted"><span>${w.add >= 0.25 ? `wird eingetragen: ${fmtAmt(w.add)} h${w.have ? ` (${fmtAmt(w.have)} h schon da)` : ""}` : "schon eingetragen"}</span></div>`; return; }
   if (kind === "bed") { const sc = bedScore(bedHours(t)); el.innerHTML = `<div><span>${fmtDate(t)}, ${fmtClock(bedHours(t))} Uhr</span><b class="num">Nachtwert ${fmt(sc)}</b></div><div class="muted"><span>22–23 Uhr = 100</span><span class="num">≈ ${goldTxt(1 + Math.round(HEALTH_GOLD * sc / 100), true)}</span></div>`; }
   else { const h = (t - dayStart(t)) / 3600e3, sc = cafScore(h + cafShift($("#tl-amt")?.value)); el.innerHTML = `<div><span>${fmtDate(t)}, ${fmtClock(h)} Uhr</span><b class="num">Tageswert ${fmt(sc)}</b></div><div class="muted"><span>Kaffee bis 13:30 · spät kostet Gold</span></div>`; }
 }
@@ -3613,7 +3372,6 @@ const rivalNick = r => (rivalEditLoad()[r[0]] || {}).nick || rivalNickDefault(r)
 const rivalNickDefault = r => r[0] === "rvA2" ? archStage(rivalLevel(r)) : r[2];
 const rivalImg = r => (rivalEditLoad()[r[0]] || {}).img || null;
 const tierOf = L => L >= 90 ? ["Legende", "#E3AE4A"] : L >= 80 ? ["S-Rang", "#A98BFF"] : L >= 65 ? ["A-Rang", "#4DA8FF"] : L >= 55 ? ["B-Rang", "#5DBE8B"] : L >= 40 ? ["C-Rang", "#C8874A"] : L >= 20 ? ["D-Rang", "#95A1AF"] : ["E-Rang", "#6E7681"];   // 2.06: E-Rang neu, C/B später (Pauls Wunsch)
-const initials = n => n.split(/\s+/).map(w => w[0]).join("").slice(0, 2);
 
 /* ---------- Erweiterung 1.95 auf 99 Rivalen + Du = 100 (Pauls Wunsch) ----------
    Zusätzliche Figuren [ID, Name, Beiname, Grundlevel]; Trend und Schwankung werden aus der ID abgeleitet.
@@ -4742,6 +4500,7 @@ function insights(roots) {
   h += tile("★", "Deine Stärke", best.r.id, Math.floor(best.i.level), best === lever ? "Ganz vorn und noch Luft nach oben." : `Das ${best.i.level >= 60 ? "ist schon richtig stark" : "ist dein bester Bereich"}.`);
   if (lever && lever !== best || list.length > 1) { const gain = lever.i.share * 10; h += tile("▲", "Größter Hebel", lever.r.id, Math.floor(lever.i.level), `+10 Level hier bringen dir <b>+${fmt1(gain)}</b> Charakter-Level${nr && gain > 0 ? ` (Rang ${esc(nr[1])} ab ${nr[0]})` : ""}.`); }
   h += active ? tile("⚡", "Diese Woche stark", active.r.id, "+" + fmt(active.i.week), `${fmt(active.i.week)} XP gesammelt. Weiter so!`) : `<div class="insight idle"><span class="ins-ico" aria-hidden="true">⚡</span><span class="ins-main"><span class="eyebrow">Diese Woche</span><span class="ins-name">Noch kein Eintrag</span><span class="small muted">Erledige eine Aufgabe und starte deine Serie.</span></span></div>`;
+  h += cycleTileHtml();   // Nächster Zyklus (2.29)
   return h + `</div>`;
 }
 
@@ -4884,50 +4643,7 @@ function taskRow(t, subOverride, showTag) {
     <button class="plus" data-act="quick" data-id="${esc(t.id)}" ${done ? "disabled" : ""} aria-label="${esc(t.name)} eintragen">${done ? ICON.check : ICON.plus}</button></div>`;
 }
 
-function viewTasksOld() {   // bis 1.40, ersetzt durch viewTasks in 03g_health.js
-  let h = topbar(`<h2>Erledigen</h2>`);
-  const tags = Object.entries(S.tags).filter(([k]) => Object.values(S.tasks).some(t => t.tag === k));
-  h += `<div class="searchbar"><input class="input" id="q" type="search" placeholder="Aufgabe suchen" value="${esc(UI.q)}" autocomplete="off"><button class="iconbtn" data-act="newtask" aria-label="Neue Aufgabe">${ICON.plus}</button></div>`;
-  h += `<div class="chips" role="group" aria-label="Filter"><button data-act="cat" data-cat="prio" aria-pressed="${UI.cat === "prio"}">★ Priorität</button><button data-act="cat" data-cat="all" aria-pressed="${UI.cat === "all"}">Alle</button>${Object.values(S.tasks).some(isDaily) ? `<button data-act="cat" data-cat="daily" aria-pressed="${UI.cat === "daily"}">Täglich</button>` : ""}${tags.map(([k, v]) => `<button data-act="cat" data-cat="${esc(k)}" aria-pressed="${UI.cat === k}">${esc(v)}</button>`).join("")}</div>`;
-  h += `<div class="sortrow"><span class="small muted">Sortieren</span><div class="seg" role="group" aria-label="Sortierung">${[["group", "Kategorie"], ["xpdesc", "XP ↓"], ["xpasc", "XP ↑"], ["name", "A–Z"]].map(([k, v]) => `<button type="button" data-act="sort" data-sort="${k}" aria-pressed="${UI.sort === k}">${v}</button>`).join("")}</div></div>`;
-  const q = UI.q.trim().toLowerCase();
-  let list = Object.values(S.tasks).filter(t => (!q || t.name.toLowerCase().includes(q) || (t.desc || "").toLowerCase().includes(q)));
-  if (!q) list = list.filter(t => UI.cat === "all" ? true : UI.cat === "prio" ? t.prio : UI.cat === "daily" ? isDaily(t) : t.tag === UI.cat);
-  // Heute geplante Dailies stehen oben bei „Heute“ und nicht noch einmal in der Liste
-  const showToday = !q && UI.cat !== "daily" && dailyCfg().on;
-  if (showToday) { h += todayBlock(); list = list.filter(t => dailyTarget(t, Date.now()) == null); }
-  const open = list.filter(t => !(t.limit && t.count >= t.limit)), closed = list.filter(t => t.limit && t.count >= t.limit);
-  const groups = {};
-  for (const t of open) (groups[t.tag] = groups[t.tag] || []).push(t);
-  h += `<div style="display:grid;gap:18px;margin-top:10px">`;
-  if (!open.length) h += `<div class="empty">${q ? "Keine Aufgabe gefunden." : "Hier ist nichts offen."}</div>`;
-  const sortFlat = (a, b) => UI.sort === "name" ? a.name.localeCompare(b.name) : (taskXp(b, b.step || 1) - taskXp(a, a.step || 1)) * (UI.sort === "xpasc" ? -1 : 1) || a.name.localeCompare(b.name);
-  if (UI.sort !== "group" && open.length) h += `<div class="list">${[...open].sort(sortFlat).map(t => taskRow(t, null, true)).join("")}</div>`;
-  else for (const [tag, ts] of Object.entries(groups).sort((a, b) => (S.tags[a[0]] || "").localeCompare(S.tags[b[0]] || ""))) {
-    ts.sort((a, b) => (b.prio - a.prio) || (a.order ?? 0) - (b.order ?? 0));
-    h += `<div><div class="eyebrow" style="margin-bottom:8px">${esc(S.tags[tag] || "Ohne Kategorie")}</div><div class="list">${ts.map(t => taskRow(t)).join("")}</div></div>`;
-  }
-  if (closed.length) h += `<div><button class="link" data-act="toggledone">${UI.showDone ? "Abgeschlossene ausblenden" : `${closed.length} abgeschlossene anzeigen`}</button>${UI.showDone ? `<div class="list" style="margin-top:8px">${closed.map(t => taskRow(t)).join("")}</div>` : ""}</div>`;
-  return h + `</div>`;
-}
 
-/* Ziele: Quests + Meilensteine */
-function viewGoals() {
-  let h = topbar(`<h2>Ziele</h2>`);
-  const quests = Object.values(S.nodes).filter(n => n.kind === "quest" && !(model().kids[n.id] || []).length);
-  h += `<section style="margin-top:6px"><div class="sechead"><h3>Quests</h3><button class="link" data-act="newquest">+ Quest</button></div>`;
-  h += quests.length ? quests.map(n => questBlock(n, false)).join("") : `<div class="empty">Eine Quest ist ein Ziel mit Anforderungen, z. B. „200 Sätze Latzug bis 31.12.“. Ihr Erfüllungsgrad ist ihr Level und zählt in ihr Talent ein.<br><br><button class="btn primary" data-act="newquest">Quest anlegen</button></div>`;
-  h += `</section>`;
-  const ms = Object.values(S.tasks).filter(t => t.limit);
-  const reached = ms.filter(t => t.count >= t.limit), open = ms.filter(t => t.count < t.limit);
-  h += `<section><div class="sechead"><h3>Meilensteine</h3><span class="small muted">${reached.length} von ${ms.length} erreicht</span></div>`;
-  if (!ms.length) h += `<div class="empty">Aufgaben mit einem Limit (z. B. „1 Mal“) erscheinen hier als Meilensteine.</div>`;
-  else {
-    if (open.length) h += `<div class="eyebrow" style="margin:4px 0 8px">Offen</div><div class="list">${open.map(t => taskRow(t)).join("")}</div>`;
-    if (reached.length) h += `<div class="eyebrow" style="margin:16px 0 8px">Erreicht</div><div class="list">${reached.map(t => `<div class="row" style="--pc:var(--gold)"><span class="swatch"></span><span class="main"><span class="title">${esc(t.name)}</span><span class="sub">${fmtAmt(t.count)} / ${fmtAmt(t.limit)} ${esc(t.unit || "")}${t.links.length ? " · " + t.links.map(l => esc(S.nodes[l.node]?.name || "")).join(", ") : ""}</span></span><span class="lvbox" style="color:var(--gold)">${ICON.check.replace("<svg", '<svg width="26" height="26"')}</span></div>`).join("")}</div>`;
-  }
-  return h + `</section>`;
-}
 
 /* Verlauf */
 function viewLog() {
@@ -4952,18 +4668,29 @@ function viewLog() {
   for (const e of all.slice(0, UI.logLimit)) {
     const d = dayStart(e.t);
     if (d !== lastDay) { h += `<div class="eyebrow" style="margin:14px 0 2px">${esc(fmtDay(e.t))}</div>`; lastDay = d; }
-    const xp = xpOf(e);
+    const xp = xpOf(e), xpc = xp ? ` · <span class="xpchip">${xp > 0 ? "+" : "−"}${fmt(Math.abs(xp))} XP</span>` : "";
     const extra = (e.g > 0 ? " · " + goldTxt(e.g, true) : "") + (e.ch || []).map(c => ` · <span class="tag xp">${c.open ? "Truhe geöffnet" : "Truhe"}</span>`).join("");
-    if (e.k === "bonus") { h += `<div class="entry bonus"><div class="main"><div style="font-weight:700;overflow-wrap:anywhere">${e.kind === "perfect" ? "🔥 Perfekter Tag" : "Tagesziel: " + esc(e.name)}</div><div class="small muted">Bonus +${fmt1(e.pct)} % · <span class="xpchip">+${fmt(xp)} XP</span>${extra}</div></div><time class="num">${fmtTime(e.t)}</time><span class="small muted" style="width:86px;text-align:center">automatisch</span></div>`; continue; }
-    if (e.k === "perk" || e.k === "zins") { h += `<div class="entry buy"><div class="main"><div style="font-weight:700;overflow-wrap:anywhere">${e.k === "perk" ? "✚ Talent: " : "◉ "}${esc(e.name)}</div><div class="small muted">${e.k === "perk" ? "Talentbaum" : `Zinsen${e.days > 1 ? ` für ${e.days} Tage` : ""}`} · ${goldTxt(e.g, true)}</div></div><time class="num">${fmtTime(e.t)}</time>${e.k === "perk" ? `<button class="btn" style="padding:7px 10px;font-size:13px" data-act="undo" data-id="${esc(e.id)}">Rückgängig</button>` : `<span class="small muted" style="width:86px;text-align:center">automatisch</span>`}</div>`; continue; }
-    if (e.k === "buy") { h += `<div class="entry buy"><div class="main"><div style="font-weight:700;overflow-wrap:anywhere">♥ ${esc(e.name)}</div><div class="small muted">Belohnung · ${e.v ? "Gutschein eingelöst" : goldTxt(e.g)}</div></div><time class="num">${fmtTime(e.t)}</time><button class="btn" style="padding:7px 10px;font-size:13px" data-act="undo" data-id="${esc(e.id)}">Rückgängig</button></div>`; continue; }
-    if (e.k === "wert" && e.tilg) { h += `<div class="entry bonus"><div class="main"><div style="font-weight:700;overflow-wrap:anywhere">🏠 ${esc(e.name)}</div><div class="small muted">Tilgung <b>${fmtAmt(e.tilg.t)} €</b> · Zinsen ${fmtAmt(e.tilg.z)} € · Restschuld gesamt ${fmtAmt(e.tilg.s ?? e.to)} €${xp ? ` · <span class="xpchip">${xp > 0 ? "+" : "−"}${fmt(Math.abs(xp))} XP</span>` : ""}</div></div><time class="num">${fmtTime(e.t)}</time><span class="small muted" style="width:86px;text-align:center">automatisch</span></div>`; continue; }   // Hauskredite (2.26)
-    if (e.k === "wert" && e.eq) { h += `<div class="entry bonus"><div class="main"><div style="font-weight:700;overflow-wrap:anywhere">✚ ${esc(e.name)}</div><div class="small muted">Ausstattung ${e.eq.d >= 0 ? "+" : "−"}${fmt(Math.abs(e.eq.d))} € · jetzt ${fmt(e.eq.s)} €${xp ? ` · <span class="xpchip">${xp > 0 ? "+" : "−"}${fmt(Math.abs(xp))} XP</span>` : ""}</div></div><time class="num">${fmtTime(e.t)}</time><span class="small muted" style="width:86px;text-align:center">Checkliste</span></div>`; continue; }   // Ausstattung (2.27)
-    const what = e.k === "wert" ? `Messwert: ${fmtAmt(e.from)} → <b>${fmtAmt(e.to)}</b> ${esc(e.unit || "")}${xp ? ` · <span class="xpchip">${xp > 0 ? "+" : "−"}${fmt(Math.abs(xp))} XP</span>` : ""}` : `${fmtAmt(e.a)} ${esc(e.unit || "")}${xp ? ` · <span class="xpchip">${xp > 0 ? "+" : "−"}${fmt(Math.abs(xp))} XP</span>` : ""}${e.r ? " " + luckTag(e) : ""}${extra}`;
-    h += `<div class="entry"><div class="main"><div style="font-weight:700;overflow-wrap:anywhere">${esc(e.name)}</div><div class="small muted">${what}${e.by ? ' · <span class="tag">von anderen erledigt</span>' : e.his ? ' · <span class="tag">Historisch</span>' : ""}</div></div><time class="num">${fmtTime(e.t)}</time><div style="display:grid;gap:6px"><button class="btn" style="padding:7px 10px;font-size:13px" data-act="editentry" data-id="${esc(e.id)}">Ändern</button><button class="btn" style="padding:7px 10px;font-size:13px" data-act="undo" data-id="${esc(e.id)}">Rückgängig</button></div></div>`;
+    if (e.k === "bonus") { h += logRow(e, "bonus", e.kind === "perfect" ? "🔥 Perfekter Tag" : "Tagesziel: " + esc(e.name), `Bonus +${fmt1(e.pct)} % · <span class="xpchip">+${fmt(xp)} XP</span>${extra}`, [], "automatisch"); continue; }
+    if (e.k === "perk" || e.k === "zins") { h += logRow(e, "buy", `${e.k === "perk" ? "✚ Talent: " : "◉ "}${esc(e.name)}`, `${e.k === "perk" ? "Talentbaum" : `Zinsen${e.days > 1 ? ` für ${e.days} Tage` : ""}`} · ${goldTxt(e.g, true)}`, e.k === "perk" ? ["undo"] : [], e.k === "perk" ? "" : "automatisch"); continue; }
+    if (e.k === "buy") { h += logRow(e, "buy", `♥ ${esc(e.name)}`, `Belohnung · ${e.v ? "Gutschein eingelöst" : goldTxt(e.g)}`, ["undo"]); continue; }
+    if (e.k === "wert" && e.tilg) { h += logRow(e, "bonus", `🏠 ${esc(e.name)}`, `Tilgung <b>${fmtAmt(e.tilg.t)} €</b> · Zinsen ${fmtAmt(e.tilg.z)} € · Restschuld gesamt ${fmtAmt(e.tilg.s ?? e.to)} €${xpc}`, [], "automatisch"); continue; }   // Hauskredite (2.26)
+    if (e.k === "wert" && e.eq) { h += logRow(e, "bonus", `✚ ${esc(e.name)}`, `Ausstattung ${e.eq.d >= 0 ? "+" : "−"}${fmt(Math.abs(e.eq.d))} € · jetzt ${fmt(e.eq.s)} €${xpc}`, [], "Checkliste"); continue; }   // Ausstattung (2.27)
+    const what = e.k === "wert" ? `Messwert: ${fmtAmt(e.from)} → <b>${fmtAmt(e.to)}</b> ${esc(e.unit || "")}${xpc}` : `${fmtAmt(e.a)} ${esc(e.unit || "")}${xpc}${e.r ? " " + luckTag(e) : ""}${extra}`;
+    h += logRow(e, "", esc(e.name), what + (e.by ? ' · <span class="tag">von anderen erledigt</span>' : e.his ? ' · <span class="tag">Historisch</span>' : ""), ["editentry", "undo"]);
   }
   if (all.length > UI.logLimit) h += `<button class="btn block" style="margin-top:12px" data-act="more">Ältere anzeigen</button>`;
   return h + `</section>`;
+}
+
+/* Eine Zeile im Verlauf (2.29: kompakt). Ändern/Rückgängig erscheinen erst nach Antippen der Zeile.
+   acts = ["editentry", "undo"] o. Ä.; note = kurzer Hinweis für automatische Einträge (statt einer eigenen Spalte). */
+const LOG_ACTS = { editentry: "Ändern", undo: "Rückgängig" };
+function logRow(e, cls, title, sub, acts, note) {
+  const open = acts.length > 0 && UI.logOpen === e.id;
+  const inner = `<span class="main"><span class="entry-title">${title}</span><span class="small muted">${sub}${note ? ` · <span class="tag">${esc(note)}</span>` : ""}</span></span><time class="num">${fmtTime(e.t)}</time>`;
+  return `<div class="entry${cls ? " " + cls : ""}${open ? " open" : ""}">${acts.length
+    ? `<button class="entry-tap" data-act="logopen" data-id="${esc(e.id)}" aria-expanded="${open}">${inner}<span class="entry-more" aria-hidden="true">${open ? "▴" : "▾"}</span></button>`
+    : `<div class="entry-tap">${inner}</div>`}${open ? `<div class="entry-acts">${acts.map(a => `<button class="btn" data-act="${a}" data-id="${esc(e.id)}">${LOG_ACTS[a]}</button>`).join("")}</div>` : ""}</div>`;
 }
 
 /* Erster Start */
@@ -5050,8 +4777,9 @@ function afterLog(res) {
   const e = res.entry, bg = (res.bonus || []).reduce((s, b) => s + (b.g || 0), 0);
   const chests = [...(res.loot?.chests || []), ...(res.bonus || []).flatMap(b => b.ch || [])], badges = res.badges || [];
   const luck = e.r === "krit" ? `<br><b class="luckline krit">⚡ Kritischer Treffer! ${fmtMult(e.m)}</b>` : e.r === "gut" ? `<br><b class="luckline">✦ Glückstreffer ${fmtMult(e.m)}</b>` : "";
-  toast(`${esc(e.name)}${e.k === "task" || e.k === "wert" ? `${e.k === "wert" && !e.eq ? " gespeichert" : ""}${xp ? ` · <span class="num">${xp > 0 ? "+" : "−"}${fmt(Math.abs(xp))} XP</span>` : ""}${e.g ? " · " + goldTxt(e.g + bg, true) : ""}${e.perf ? "<br>✦ Perfekter Tag!" : ""}` : " gespeichert"}${luck}${bx ? `<br>${perfect ? "🔥 Perfekter Tag! " : "Tagesziel erreicht! "}<span class="num">Bonus +${fmt(bx)} XP</span>` : ""}${chests.length ? `<br>🎁 ${chests.length === 1 ? esc(chestName(chests[0])) + " gefunden" : chests.length + " Truhen gefunden"}` : ""}${badges.length ? `<br>🏅 Abzeichen: ${badges.map(b => esc(b.name)).join(", ")}` : ""}`, e.eq || e.tilg ? undefined : e.id);   // Checkliste/Tilgung: kein Rückgängig im Toast (2.27)
+  toast(`${esc(e.name)}${e.k === "task" || e.k === "wert" ? `${e.k === "wert" && !e.eq ? " gespeichert" : ""}${xp ? ` · <span class="num" data-cu="${xp}" data-cu-unit=" XP" data-cu-sign="1">${xp > 0 ? "+" : "−"}${fmt(Math.abs(xp))} XP</span>` : ""}${e.g ? " · " + goldTxt(e.g + bg, true) : ""}${e.perf ? "<br>✦ Perfekter Tag!" : ""}` : " gespeichert"}${luck}${bx ? `<br>${perfect ? "🔥 Perfekter Tag! " : "Tagesziel erreicht! "}<span class="num">Bonus +${fmt(bx)} XP</span>` : ""}${chests.length ? `<br>🎁 ${chests.length === 1 ? esc(chestName(chests[0])) + " gefunden" : chests.length + " Truhen gefunden"}` : ""}${badges.length ? `<br>🏅 Abzeichen: ${badges.map(b => esc(b.name)).join(", ")}` : ""}`, e.eq || e.tilg ? undefined : e.id);   // Checkliste/Tilgung: kein Rückgängig im Toast (2.27)
   if (e.r === "krit") document.getElementById("toast")?.classList.add("krit");
+  fxCount(document.getElementById("toast"));   // hochzählende XP (2.29)
   if (res.ups && res.ups.length) showLevelUp(res.ups);
 }
 
@@ -5270,6 +4998,7 @@ function openSettings(panel) {
       <label class="colorpick"><input type="color" id="st-txt-custom" value="${txCustom}"><span>Eigene Farbe wählen</span></label></div>
     <div class="field"><span class="lbl">Erfolgsbalken</span><div class="seg" role="group">${[["gradient", "Farbverlauf"], ["accent", "Akzentfarbe"]].map(([k, v]) => `<button type="button" data-act="barstyle" data-v="${k}" aria-pressed="${bars === k}">${v}</button>`).join("")}</div>
       <div class="bar" style="margin-top:8px"><i style="width:70%;--w:70"></i></div></div>
+    <label class="switch"><span><b>Effekte</b><br><span class="small muted">Konfetti beim Level-up und bei epischen Truhen, XP und Gold zählen hoch. Aus, wenn dein Gerät „Bewegung reduzieren“ nutzt.</span></span><input type="checkbox" id="st-fx" ${st.fx !== false ? "checked" : ""}></label>
     <label class="switch"><span><b>Level-Zahlen farbig</b><br><span class="small muted">Farbe nach Klasse, von Rot (E) über Gelb und Grün bis Blau, Violett, Gold (S) und Magenta (NL).</span></span><input type="checkbox" id="st-lvc" ${st.lvcolor !== false ? "checked" : ""}></label>
     <button type="button" class="btn" data-act="resetui">Design zurücksetzen</button>
   </div>
@@ -5317,7 +5046,42 @@ function showLevelUp(ups) {
   if (sysOn()) el.innerHTML = sysLevelUpHtml(ups); else el.innerHTML = `<div class="card"><div class="eyebrow">Level up</div><div class="bignum num">${top.level}</div><h2>${esc(top.name)}</h2>${top.char ? `<p class="small muted" style="margin:6px 0 0">Rang: <b>${esc(rankFor(top.level)[1])}</b></p>` : ""}${rest.length ? `<p class="small muted" style="margin:10px 0 0">${rest.map(u => `${esc(u.name)} → ${u.level}`).join("<br>")}</p>` : ""}<button class="btn gold block" style="margin-top:16px" data-act="closelevel">Weiter</button></div>`;
   el.addEventListener("click", e => { if (e.target === el) el.remove(); });
   document.body.appendChild(el);
+  confetti(top.char ? 160 : 90, sysOn());   // 2.29
   if (navigator.vibrate) try { navigator.vibrate([30, 40, 60]); } catch (e) {}
+}
+
+/* ========== Effekte (2.29) ==========
+   Hochzählende Zahlen (XP in der Meldung, Gold in der Truhe) und Konfetti beim Level-up und bei epischen Truhen.
+   Abschaltbar unter Einstellungen → Design; aus, wenn das Gerät „Bewegung reduzieren“ verlangt. */
+const fxOn = () => S?.settings?.fx !== false && !(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
+/* Alle Elemente mit data-cu im Bereich von 0 (bzw. data-cu-from) auf ihren Wert zählen. Der fertige Text steht schon drin (ohne Effekte bleibt er). */
+function fxCount(root, dur = 700) {
+  if (!root || !fxOn()) return;
+  for (const el of root.querySelectorAll("[data-cu]")) {
+    const to = +el.dataset.cu, from = +(el.dataset.cuFrom || 0), unit = el.dataset.cuUnit || "", sign = el.dataset.cuSign === "1", pre = el.dataset.cuPre || "";
+    if (!isFinite(to) || to === from) continue;
+    const txt = v => `${pre}${sign ? (v > 0 ? "+" : v < 0 ? "−" : "") : ""}${fmt(Math.abs(Math.round(v)))}${unit}`, t0 = performance.now();
+    const step = now => { if (!el.isConnected) return; const p = Math.min(1, (now - t0) / dur), k = 1 - Math.pow(1 - p, 3); el.textContent = txt(from + (to - from) * k); if (p < 1) requestAnimationFrame(step); };
+    el.textContent = txt(from); requestAnimationFrame(step);
+  }
+}
+/* Konfetti: eine Leinwand über allem, die Klicks durchlässt und sich nach ~2 s selbst entfernt */
+function confetti(n = 120, sys = false) {
+  if (!fxOn() || !document.body) return;
+  const cv = document.createElement("canvas"), dpr = Math.min(2, window.devicePixelRatio || 1), W = innerWidth, H = innerHeight;
+  cv.className = "confetti"; cv.width = W * dpr; cv.height = H * dpr; cv.setAttribute("aria-hidden", "true");
+  document.body.appendChild(cv);
+  const ctx = cv.getContext("2d"); if (!ctx) { cv.remove(); return; } ctx.scale(dpr, dpr);
+  const gold = getComputedStyle(document.documentElement).getPropertyValue("--gold").trim() || "#E3AE4A";
+  const cols = sys ? ["#45C4FF", "#7FD6FF", "#E6F5FF", "#2E8BFF", "#A98BFF"] : [gold, "#E07A63", "#5DBE8B", "#6E9CE8", "#E7A54C", "#4FC2CF", "#A988DD"];
+  const ps = Array.from({ length: n }, (_, i) => { const a = -Math.PI / 2 + (Math.random() - 0.5) * 1.6, v = 7 + Math.random() * 9, left = i % 2 === 0;
+    return { x: left ? W * 0.15 : W * 0.85, y: H * 0.62, vx: Math.cos(a) * v * (left ? 0.7 : -0.7) + (left ? 2.2 : -2.2), vy: Math.sin(a) * v, w: 5 + Math.random() * 5, h: 3 + Math.random() * 4, r: Math.random() * 6, vr: (Math.random() - 0.5) * 0.35, c: cols[i % cols.length] }; });
+  const t0 = performance.now(), life = 2100;
+  const frame = now => { const t = now - t0; ctx.clearRect(0, 0, W, H);
+    for (const p of ps) { p.vy += 0.32; p.vx *= 0.985; p.vy *= 0.985; p.x += p.vx; p.y += p.vy; p.r += p.vr;
+      ctx.save(); ctx.globalAlpha = Math.max(0, 1 - Math.max(0, t - life * 0.6) / (life * 0.4)); ctx.translate(p.x, p.y); ctx.rotate(p.r); ctx.fillStyle = p.c; ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h * Math.abs(Math.cos(p.r * 2))); ctx.restore(); }
+    if (t < life) requestAnimationFrame(frame); else cv.remove(); };
+  requestAnimationFrame(frame);
 }
 
 /* Profilbild verkleinern (320 px, JPEG) */
@@ -5397,12 +5161,15 @@ document.addEventListener("click", e => {
     case "hq": { const a = +b.dataset.a; if (S.tasks[id] && a > 0) afterLog(logTask(id, a)); break; }   // Schnellknopf im Tagesplan (1.41)
     case "logsheet": if (TIME_KIND(id)) openTimeSheet(id); else openLogSheet(id); break;
     case "timesheet": openTimeSheet(id); break;
+    case "wake": afterLog(logWake(Date.now())); break;   // Schlafdauer aus „Ins Bett“ (2.29)
+    case "wakesheet": { const tid = firstSrc("ghSchDau"); if (tid) openTimeSheet(tid, "wake"); break; }
     case "tlamt": { $("#tl-amt").value = b.dataset.v; b.parentElement.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); updateTimePreview(); break; }
     case "tlday": { $("#tl-day").value = b.dataset.v; b.parentElement.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); updateTimePreview(); break; }
     case "step": { const t = S.tasks[sheetCtx.id], inp = $("#log-amt"); const v = Math.max(0, (parseNum(inp.value) || 0) + (+b.dataset.d) * (t.step || 1)); inp.value = fmtAmt(v); updateLogPreview(); break; }
     case "enstep": { const e = allEntries().find(x => x.id === sheetCtx.id), t = S.tasks[e?.task] || {}, inp = $("#en-amt"); const v = Math.max(0, (parseNum(inp.value) || 0) + (+b.dataset.d) * (t.step || 1)); inp.value = fmtAmt(v); break; }
     case "undo": if (undoEntry(id)) { $("#toast")?.remove(); render(); toast("Rückgängig gemacht"); } break;
     case "editentry": openEntrySheet(id); break;
+    case "logopen": UI.logOpen = UI.logOpen === id ? null : id; render(); break;   // Verlauf kompakt (2.29)
     case "more": UI.logLimit += 100; render(); break;
     case "cat": UI.cat = b.dataset.cat; UI.q = ""; render(); break;
     case "toggledone": UI.showDone = !UI.showDone; render(); break;
@@ -5423,10 +5190,8 @@ document.addEventListener("click", e => {
     case "accent": S.settings.accent = b.dataset.v; applyTheme(); saveState(); refreshUiPanel(); break;
     case "textcolor": S.settings.textColor = b.dataset.v === "default" ? "" : b.dataset.v; applyTheme(); saveState(); refreshUiPanel(); break;
     case "barstyle": S.settings.bars = b.dataset.v; applyTheme(); saveState(); refreshUiPanel(); break;
-    case "resetui": delete S.settings.accent; delete S.settings.textColor; delete S.settings.bars; delete S.settings.lvcolor; applyTheme(); saveState(); refreshUiPanel(); break;
+    case "resetui": delete S.settings.accent; delete S.settings.textColor; delete S.settings.bars; delete S.settings.lvcolor; delete S.settings.fx; applyTheme(); saveState(); refreshUiPanel(); break;
     case "export": exportBackup(); break;
-    case "restart": openRestart(); break;
-    case "trainsetup": openTrainSetup(); break;
     case "reloadapp": location.reload(); break;
     case "checkupdate": checkUpdate(true); break;
     case "wipe": if (!armed(b, "Wirklich alles löschen? Nochmal tippen.")) return; for (const k of store.keys()) if (k.startsWith("grind.")) store.del(k); S = null; LOGS = {}; AVATAR = null; closeSheet(); render(); break;
@@ -5437,7 +5202,7 @@ document.addEventListener("submit", e => {
   const f = e.target.closest("form[data-form]"); if (!f) return;
   e.preventDefault();
   const k = f.dataset.form;
-  if (k === "timelog") { const t = timeSheetTs(); if (!(t <= Date.now() + 60000)) { toast("Dieser Zeitpunkt liegt in der Zukunft."); return; } const res = logTask(sheetCtx.id, +($("#tl-amt")?.value) || 1, Math.min(t, Date.now()), Date.now() - t > 2 * DAY); closeSheet(); afterLog(res); return; }
+  if (k === "timelog") { const t = timeSheetTs(); if (!(t <= Date.now() + 60000)) { toast("Dieser Zeitpunkt liegt in der Zukunft."); return; } if (f.dataset.kind === "wake") { const r = logWake(Math.min(t, Date.now())); if (r) { closeSheet(); afterLog(r); } return; } const res = logTask(sheetCtx.id, +($("#tl-amt")?.value) || 1, Math.min(t, Date.now()), Date.now() - t > 2 * DAY); closeSheet(); afterLog(res); return; }
   if (k === "log") { const a = parseNum($("#log-amt").value), tv = $("#log-time").value; const t = tv ? new Date(tv).getTime() : Date.now(); if (!(a > 0)) { toast("Bitte gib eine Menge größer als 0 ein."); return; } const res = logTask(sheetCtx.id, a, Math.min(t, Date.now()), $("#log-his")?.checked); closeSheet(); afterLog(res); }
   else if (k === "fin") {
     const ids = ["49ace320", ...Object.keys(INPUTS)], old = {}; for (const x of ids) old[x] = S.nodes[x]?.cur;
@@ -5458,10 +5223,8 @@ document.addEventListener("submit", e => {
     if (main || res) afterLog(main || res); else { render(); toast("Unverändert"); }
   }
   else if (k === "value") { const v = parseNum($("#val-" + f.dataset.id).value); if (!isFinite(v)) { toast("Bitte gib eine Zahl ein."); return; } afterLog(setValue(f.dataset.id, v)); }
-  else if (k === "restart") saveRestartForm();
   else if (k === "loan") saveLoanForm();   // Hauskredite (2.26)
   else if (k === "equip") saveEquipForm();   // Ausstattung (2.27)
-  else if (k === "trainsetup") saveTrainSetup();
   else if (k === "entry") { const tv = $("#en-time").value, t = tv ? new Date(tv).getTime() : NaN; if (!isFinite(t)) { toast("Bitte gib ein Datum ein."); return; } const ai = $("#en-amt"); if (ai) { const a = parseNum(ai.value); if (!(a > 0)) { toast("Menge muss größer als 0 sein. Zum Löschen „Rückgängig“ nutzen."); return; } setEntryAmount(sheetCtx.id, a); } updateEntry(sheetCtx.id, t, $("#en-his")?.checked); closeSheet(); render(); toast("Eintrag geändert"); }
   else if (k === "node") saveNodeForm();
   else if (k === "reward") saveRewardForm();
@@ -5476,15 +5239,14 @@ document.addEventListener("input", e => {
   else if (e.target.id === "tl-time") updateTimePreview();
   else if (e.target.closest && e.target.closest("#te-links") || e.target.id === "te-unit") updateLinkHint();
   else if (e.target.id === "te-count") updateRebaseHint();
-  else if (e.target.closest && e.target.closest('[data-form="restart"]') && /^(btask|bamt|target)$/.test(e.target.dataset.rs || "")) updateRestartPreview();
 });
 document.addEventListener("change", e => {
   const t = e.target;
   if (t.id === "st-lvc") { S.settings.lvcolor = t.checked; saveState(); render(); }
+  else if (t.id === "st-fx") { S.settings.fx = t.checked; saveState(); if (t.checked) confetti(60); }   // Effekte (2.29)
   else if (t.id === "st-acc-custom") { S.settings.accent = t.value; applyTheme(); saveState(); refreshUiPanel(); }
   else if (t.id === "st-txt-custom") { S.settings.textColor = t.value; applyTheme(); saveState(); refreshUiPanel(); }
   else if (t.id === "avatar-file" && t.files[0]) { readAvatar(t.files[0]); t.value = ""; }
-  else if (t.id === "st-repair" && t.files[0]) { const fr = new FileReader(); fr.onload = () => { let r = null; try { r = repairFromSeed(JSON.parse(fr.result)); } catch (x) {} closeSheet(); render(); toast(!r ? "Diese Datei passt nicht. Bitte „grind-startdaten.json“ wählen." : r.links + r.fields + r.rebased ? [r.links + r.fields ? `Repariert: ${r.links} Verknüpfungen, ${r.fields} Werte${r.xp > 0 ? `, ${fmt(r.xp)} XP korrigiert` : ""}.` : "", r.rebased ? `Neu bewertet: ${r.rebased} ${r.rebased === 1 ? "Aufgabe" : "Aufgaben"} (${r.rebaseText}).` : ""].filter(Boolean).join("<br>") : "Alles in Ordnung, nichts zu ändern."); }; fr.readAsText(t.files[0]); t.value = ""; }
   else if ((t.id === "ob-file" || t.id === "st-file") && t.files[0]) { importFile(t.files[0]); t.value = ""; }
   else if (t.closest && t.closest("#te-links")) {
     const row = t.closest("[data-link]"), sels = row ? row.querySelectorAll("select") : [];
@@ -5493,7 +5255,6 @@ document.addEventListener("change", e => {
     updateLinkHint();
   }
   else if (t.id === "ne-train" || t.id === "ne-tpre" || t.id === "ne-tvol") updateTrainHint();
-  else if (t.id === "ts-pre") { const h = $("#ts-volhint"); if (h) h.innerHTML = volExplainHtml(t.value); }
   else if (t.id === "te-tag") $("#te-newtag").closest(".field").style.opacity = t.value === "__new" ? "1" : ".6";
 });
 document.addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && e.target.matches && e.target.matches("[role=button][data-act]")) { e.preventDefault(); e.target.click(); return; } if (e.key === "Escape") { if ($("#levelup")) $("#levelup").remove(); else closeSheet(); } });

@@ -128,71 +128,8 @@ function updateTrainHint() {
   el.innerHTML = `Harte Sätze pro Woche (Einheiten × Sätze), auf Dauer: ${trainExampleHtml(pseudo)}<br>${volExplainHtml(pseudo.train.preset)}`;
 }
 
-/* ===== Einrichtungs-Assistent: Trainingsreiz für Muskel-Skills ===== */
+/* Aufgaben mit Einheit „Sätze“ erkennen (auch für Gesundheit › Training und Abzeichen) */
 const SET_UNIT_RX = /s(ä|ae)tz|satz|\bsets?\b/i;
-function trainCandidates() {
-  const bas = new Set(Object.values(S.tasks).filter(t => t.basis || (t.basis !== false && BASIS_RX.test(t.name || ""))).map(t => t.id));
-  const ids = new Set(S.basis?.skills || []);
-  for (const n of Object.values(S.nodes)) if (n.train) ids.add(n.id);
-  for (const t of Object.values(S.tasks)) if (SET_UNIT_RX.test(t.unit || "")) for (const l of t.links || []) if (isXpLeafId(l.node)) ids.add(l.node);
-  return { ids: [...ids].filter(isXpLeafId), bas };
-}
-/* Vorschlag Satzfaktor: Satz-Aufgaben zählen für ihren Haupt-Skill (größter Anteil) voll, für alle anderen halb */
-function suggestSf(t, l, skillIds) {
-  if (l.sf > 0) return String(l.sf);
-  if (!SET_UNIT_RX.test(t.unit || "")) return "fix";
-  const share = x => (+x.xp || 0) * (+x.units || 0);
-  const max = Math.max(...(t.links || []).filter(x => skillIds.includes(x.node)).map(share));
-  return share(l) >= max ? "1" : "0.5";
-}
-const suggestVol = n => /wade/i.test(n.name) ? 4 / 3 : /bizeps/i.test(n.name) ? 2 / 3 : 1;
-function openTrainSetup() {
-  const { ids, bas } = trainCandidates();
-  let h = `${sheetHead("Trainingsreiz", "Einrichten")}
-  <form data-form="trainsetup" style="display:grid;gap:16px">
-    <p class="small muted" style="margin:0">Nur harte Sätze zählen. Pro Tag bringt der erste Satz am meisten, jeder weitere weniger; pro Woche flacht der Nutzen ab. Grundlagen (Schlaf, Ernährung) bleiben feste XP und halten den Skill bei Level ${S.basis?.target ?? 40}.</p>
-    <div class="field"><label for="ts-pre">Modell für alle gewählten Skills</label><select class="input" id="ts-pre">${Object.entries(TRAIN_PRESETS).map(([k, p]) => `<option value="${k}">${k}: ${esc(p.label)}</option>`).join("")}</select></div>
-    <p class="small muted" style="margin:0" id="ts-volhint">${volExplainHtml("A")}</p>`;
-  if (!ids.length) h += `<p class="small muted">Keine passenden Skills gefunden. Aktiviere den Trainingsreiz einzeln im Skill-Editor.</p>`;
-  const pre = nid => S.nodes[nid].train ? 2 : (S.basis?.skills || []).includes(nid) ? 1 : 0;   // gewählte zuerst
-  for (const nid of ids.sort((a, b) => pre(b) - pre(a) || S.nodes[a].name.localeCompare(S.nodes[b].name))) {
-    const n = S.nodes[nid], vol = n.train?.vol || suggestVol(n), on = n.train ? true : (S.basis?.skills || []).includes(nid);
-    const rows = Object.values(S.tasks).filter(t => !bas.has(t.id)).flatMap(t => (t.links || []).filter(l => l.node === nid).map(l => [t, l]));
-    h += `<section class="tsblock" style="display:grid;gap:4px"><label class="rsrow skill" style="border-top:0"><span class="nm" style="display:flex;gap:10px;align-items:center"><input type="checkbox" data-ts="on" data-id="${esc(nid)}" ${on ? "checked" : ""}><span><b>${esc(n.name)}</b><span class="small muted">${rows.length} Übungen · ${(S.basis?.skills || []).includes(nid) ? "Grundlagen kalibriert" : "Grundlagen nicht kalibriert"}</span></span></span></label>
-      <div class="field"><label>Volumenbedarf</label><select class="input" data-ts="vol" data-id="${esc(nid)}">${volOptions(vol)}</select></div>`;
-    for (const [t, l] of rows) {
-      const v = suggestSf(t, l, ids);
-      h += `<div class="rsrow tsrow"><span class="nm"><b>${esc(t.name)}</b><span class="small muted">${esc(t.unit || "")}${l.xp ? ` · bisher ${fmtAmt(l.xp)} XP pro ${esc(t.unit || "Einheit")}` : ""}</span></span>
-        <select class="input" data-ts="sf" data-task="${esc(t.id)}" data-id="${esc(nid)}" aria-label="Satzfaktor ${esc(t.name)}"><option value="1" ${v === "1" ? "selected" : ""}>1 Satz</option><option value="0.5" ${v === "0.5" ? "selected" : ""}>½ Satz</option><option value="fix" ${v === "fix" ? "selected" : ""}>fest</option></select></div>`;
-    }
-    h += `</section>`;
-  }
-  h += `<p class="small muted" style="margin:0">„1 Satz“: Hauptübung für diesen Muskel. „½ Satz“: mitbeteiligt. „fest“: zählt wie bisher mit XP pro Einheit (z. B. Klettern in Minuten).</p>
-    <button class="btn primary" type="submit">Übernehmen</button></form>`;
-  openSheet(h, { kind: "trainsetup" });
-}
-function saveTrainSetup() {
-  const pre = $("#ts-pre").value; let on = 0; const changed = new Set(), tasks = new Set();
-  document.querySelectorAll('[data-ts="on"]').forEach(cb => {
-    const n = S.nodes[cb.dataset.id]; if (!n) return;
-    const vol = +document.querySelector(`[data-ts="vol"][data-id="${cb.dataset.id}"]`)?.value || 1;
-    if (cb.checked) { n.train = { preset: pre, vol }; on++; } else delete n.train;
-    changed.add(n.id);
-  });
-  document.querySelectorAll('[data-ts="sf"]').forEach(sel => {
-    const t = S.tasks[sel.dataset.task]; if (!t) return;
-    const skillOn = document.querySelector(`[data-ts="on"][data-id="${sel.dataset.id}"]`)?.checked;
-    for (const l of t.links) if (l.node === sel.dataset.id) {
-      // Skill ohne Trainingsreiz: Satzfaktor entfernen, die bisherigen festen XP gelten wieder
-      if (!skillOn || sel.value === "fix") { if (l.sf) { delete l.sf; tasks.add(t.id); } }
-      else { const v = +sel.value; if (l.sf !== v) { l.sf = v; tasks.add(t.id); } }
-    }
-  });
-  changed.forEach(resyncTrainNode);
-  tasks.forEach(id => resyncTrainTask(id));
-  saveState(); closeSheet(); render();
-  toast(`Trainingsreiz aktiv für ${on} ${on === 1 ? "Skill" : "Skills"}.`);
-}
 
 /* Skill-Seite: Stand der Woche */
 function trainBoxHtml(n) {

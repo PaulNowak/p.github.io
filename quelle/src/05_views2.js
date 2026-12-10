@@ -7,50 +7,7 @@ function taskRow(t, subOverride, showTag) {
     <button class="plus" data-act="quick" data-id="${esc(t.id)}" ${done ? "disabled" : ""} aria-label="${esc(t.name)} eintragen">${done ? ICON.check : ICON.plus}</button></div>`;
 }
 
-function viewTasksOld() {   // bis 1.40, ersetzt durch viewTasks in 03g_health.js
-  let h = topbar(`<h2>Erledigen</h2>`);
-  const tags = Object.entries(S.tags).filter(([k]) => Object.values(S.tasks).some(t => t.tag === k));
-  h += `<div class="searchbar"><input class="input" id="q" type="search" placeholder="Aufgabe suchen" value="${esc(UI.q)}" autocomplete="off"><button class="iconbtn" data-act="newtask" aria-label="Neue Aufgabe">${ICON.plus}</button></div>`;
-  h += `<div class="chips" role="group" aria-label="Filter"><button data-act="cat" data-cat="prio" aria-pressed="${UI.cat === "prio"}">★ Priorität</button><button data-act="cat" data-cat="all" aria-pressed="${UI.cat === "all"}">Alle</button>${Object.values(S.tasks).some(isDaily) ? `<button data-act="cat" data-cat="daily" aria-pressed="${UI.cat === "daily"}">Täglich</button>` : ""}${tags.map(([k, v]) => `<button data-act="cat" data-cat="${esc(k)}" aria-pressed="${UI.cat === k}">${esc(v)}</button>`).join("")}</div>`;
-  h += `<div class="sortrow"><span class="small muted">Sortieren</span><div class="seg" role="group" aria-label="Sortierung">${[["group", "Kategorie"], ["xpdesc", "XP ↓"], ["xpasc", "XP ↑"], ["name", "A–Z"]].map(([k, v]) => `<button type="button" data-act="sort" data-sort="${k}" aria-pressed="${UI.sort === k}">${v}</button>`).join("")}</div></div>`;
-  const q = UI.q.trim().toLowerCase();
-  let list = Object.values(S.tasks).filter(t => (!q || t.name.toLowerCase().includes(q) || (t.desc || "").toLowerCase().includes(q)));
-  if (!q) list = list.filter(t => UI.cat === "all" ? true : UI.cat === "prio" ? t.prio : UI.cat === "daily" ? isDaily(t) : t.tag === UI.cat);
-  // Heute geplante Dailies stehen oben bei „Heute“ und nicht noch einmal in der Liste
-  const showToday = !q && UI.cat !== "daily" && dailyCfg().on;
-  if (showToday) { h += todayBlock(); list = list.filter(t => dailyTarget(t, Date.now()) == null); }
-  const open = list.filter(t => !(t.limit && t.count >= t.limit)), closed = list.filter(t => t.limit && t.count >= t.limit);
-  const groups = {};
-  for (const t of open) (groups[t.tag] = groups[t.tag] || []).push(t);
-  h += `<div style="display:grid;gap:18px;margin-top:10px">`;
-  if (!open.length) h += `<div class="empty">${q ? "Keine Aufgabe gefunden." : "Hier ist nichts offen."}</div>`;
-  const sortFlat = (a, b) => UI.sort === "name" ? a.name.localeCompare(b.name) : (taskXp(b, b.step || 1) - taskXp(a, a.step || 1)) * (UI.sort === "xpasc" ? -1 : 1) || a.name.localeCompare(b.name);
-  if (UI.sort !== "group" && open.length) h += `<div class="list">${[...open].sort(sortFlat).map(t => taskRow(t, null, true)).join("")}</div>`;
-  else for (const [tag, ts] of Object.entries(groups).sort((a, b) => (S.tags[a[0]] || "").localeCompare(S.tags[b[0]] || ""))) {
-    ts.sort((a, b) => (b.prio - a.prio) || (a.order ?? 0) - (b.order ?? 0));
-    h += `<div><div class="eyebrow" style="margin-bottom:8px">${esc(S.tags[tag] || "Ohne Kategorie")}</div><div class="list">${ts.map(t => taskRow(t)).join("")}</div></div>`;
-  }
-  if (closed.length) h += `<div><button class="link" data-act="toggledone">${UI.showDone ? "Abgeschlossene ausblenden" : `${closed.length} abgeschlossene anzeigen`}</button>${UI.showDone ? `<div class="list" style="margin-top:8px">${closed.map(t => taskRow(t)).join("")}</div>` : ""}</div>`;
-  return h + `</div>`;
-}
 
-/* Ziele: Quests + Meilensteine */
-function viewGoals() {
-  let h = topbar(`<h2>Ziele</h2>`);
-  const quests = Object.values(S.nodes).filter(n => n.kind === "quest" && !(model().kids[n.id] || []).length);
-  h += `<section style="margin-top:6px"><div class="sechead"><h3>Quests</h3><button class="link" data-act="newquest">+ Quest</button></div>`;
-  h += quests.length ? quests.map(n => questBlock(n, false)).join("") : `<div class="empty">Eine Quest ist ein Ziel mit Anforderungen, z. B. „200 Sätze Latzug bis 31.12.“. Ihr Erfüllungsgrad ist ihr Level und zählt in ihr Talent ein.<br><br><button class="btn primary" data-act="newquest">Quest anlegen</button></div>`;
-  h += `</section>`;
-  const ms = Object.values(S.tasks).filter(t => t.limit);
-  const reached = ms.filter(t => t.count >= t.limit), open = ms.filter(t => t.count < t.limit);
-  h += `<section><div class="sechead"><h3>Meilensteine</h3><span class="small muted">${reached.length} von ${ms.length} erreicht</span></div>`;
-  if (!ms.length) h += `<div class="empty">Aufgaben mit einem Limit (z. B. „1 Mal“) erscheinen hier als Meilensteine.</div>`;
-  else {
-    if (open.length) h += `<div class="eyebrow" style="margin:4px 0 8px">Offen</div><div class="list">${open.map(t => taskRow(t)).join("")}</div>`;
-    if (reached.length) h += `<div class="eyebrow" style="margin:16px 0 8px">Erreicht</div><div class="list">${reached.map(t => `<div class="row" style="--pc:var(--gold)"><span class="swatch"></span><span class="main"><span class="title">${esc(t.name)}</span><span class="sub">${fmtAmt(t.count)} / ${fmtAmt(t.limit)} ${esc(t.unit || "")}${t.links.length ? " · " + t.links.map(l => esc(S.nodes[l.node]?.name || "")).join(", ") : ""}</span></span><span class="lvbox" style="color:var(--gold)">${ICON.check.replace("<svg", '<svg width="26" height="26"')}</span></div>`).join("")}</div>`;
-  }
-  return h + `</section>`;
-}
 
 /* Verlauf */
 function viewLog() {
@@ -75,18 +32,29 @@ function viewLog() {
   for (const e of all.slice(0, UI.logLimit)) {
     const d = dayStart(e.t);
     if (d !== lastDay) { h += `<div class="eyebrow" style="margin:14px 0 2px">${esc(fmtDay(e.t))}</div>`; lastDay = d; }
-    const xp = xpOf(e);
+    const xp = xpOf(e), xpc = xp ? ` · <span class="xpchip">${xp > 0 ? "+" : "−"}${fmt(Math.abs(xp))} XP</span>` : "";
     const extra = (e.g > 0 ? " · " + goldTxt(e.g, true) : "") + (e.ch || []).map(c => ` · <span class="tag xp">${c.open ? "Truhe geöffnet" : "Truhe"}</span>`).join("");
-    if (e.k === "bonus") { h += `<div class="entry bonus"><div class="main"><div style="font-weight:700;overflow-wrap:anywhere">${e.kind === "perfect" ? "🔥 Perfekter Tag" : "Tagesziel: " + esc(e.name)}</div><div class="small muted">Bonus +${fmt1(e.pct)} % · <span class="xpchip">+${fmt(xp)} XP</span>${extra}</div></div><time class="num">${fmtTime(e.t)}</time><span class="small muted" style="width:86px;text-align:center">automatisch</span></div>`; continue; }
-    if (e.k === "perk" || e.k === "zins") { h += `<div class="entry buy"><div class="main"><div style="font-weight:700;overflow-wrap:anywhere">${e.k === "perk" ? "✚ Talent: " : "◉ "}${esc(e.name)}</div><div class="small muted">${e.k === "perk" ? "Talentbaum" : `Zinsen${e.days > 1 ? ` für ${e.days} Tage` : ""}`} · ${goldTxt(e.g, true)}</div></div><time class="num">${fmtTime(e.t)}</time>${e.k === "perk" ? `<button class="btn" style="padding:7px 10px;font-size:13px" data-act="undo" data-id="${esc(e.id)}">Rückgängig</button>` : `<span class="small muted" style="width:86px;text-align:center">automatisch</span>`}</div>`; continue; }
-    if (e.k === "buy") { h += `<div class="entry buy"><div class="main"><div style="font-weight:700;overflow-wrap:anywhere">♥ ${esc(e.name)}</div><div class="small muted">Belohnung · ${e.v ? "Gutschein eingelöst" : goldTxt(e.g)}</div></div><time class="num">${fmtTime(e.t)}</time><button class="btn" style="padding:7px 10px;font-size:13px" data-act="undo" data-id="${esc(e.id)}">Rückgängig</button></div>`; continue; }
-    if (e.k === "wert" && e.tilg) { h += `<div class="entry bonus"><div class="main"><div style="font-weight:700;overflow-wrap:anywhere">🏠 ${esc(e.name)}</div><div class="small muted">Tilgung <b>${fmtAmt(e.tilg.t)} €</b> · Zinsen ${fmtAmt(e.tilg.z)} € · Restschuld gesamt ${fmtAmt(e.tilg.s ?? e.to)} €${xp ? ` · <span class="xpchip">${xp > 0 ? "+" : "−"}${fmt(Math.abs(xp))} XP</span>` : ""}</div></div><time class="num">${fmtTime(e.t)}</time><span class="small muted" style="width:86px;text-align:center">automatisch</span></div>`; continue; }   // Hauskredite (2.26)
-    if (e.k === "wert" && e.eq) { h += `<div class="entry bonus"><div class="main"><div style="font-weight:700;overflow-wrap:anywhere">✚ ${esc(e.name)}</div><div class="small muted">Ausstattung ${e.eq.d >= 0 ? "+" : "−"}${fmt(Math.abs(e.eq.d))} € · jetzt ${fmt(e.eq.s)} €${xp ? ` · <span class="xpchip">${xp > 0 ? "+" : "−"}${fmt(Math.abs(xp))} XP</span>` : ""}</div></div><time class="num">${fmtTime(e.t)}</time><span class="small muted" style="width:86px;text-align:center">Checkliste</span></div>`; continue; }   // Ausstattung (2.27)
-    const what = e.k === "wert" ? `Messwert: ${fmtAmt(e.from)} → <b>${fmtAmt(e.to)}</b> ${esc(e.unit || "")}${xp ? ` · <span class="xpchip">${xp > 0 ? "+" : "−"}${fmt(Math.abs(xp))} XP</span>` : ""}` : `${fmtAmt(e.a)} ${esc(e.unit || "")}${xp ? ` · <span class="xpchip">${xp > 0 ? "+" : "−"}${fmt(Math.abs(xp))} XP</span>` : ""}${e.r ? " " + luckTag(e) : ""}${extra}`;
-    h += `<div class="entry"><div class="main"><div style="font-weight:700;overflow-wrap:anywhere">${esc(e.name)}</div><div class="small muted">${what}${e.by ? ' · <span class="tag">von anderen erledigt</span>' : e.his ? ' · <span class="tag">Historisch</span>' : ""}</div></div><time class="num">${fmtTime(e.t)}</time><div style="display:grid;gap:6px"><button class="btn" style="padding:7px 10px;font-size:13px" data-act="editentry" data-id="${esc(e.id)}">Ändern</button><button class="btn" style="padding:7px 10px;font-size:13px" data-act="undo" data-id="${esc(e.id)}">Rückgängig</button></div></div>`;
+    if (e.k === "bonus") { h += logRow(e, "bonus", e.kind === "perfect" ? "🔥 Perfekter Tag" : "Tagesziel: " + esc(e.name), `Bonus +${fmt1(e.pct)} % · <span class="xpchip">+${fmt(xp)} XP</span>${extra}`, [], "automatisch"); continue; }
+    if (e.k === "perk" || e.k === "zins") { h += logRow(e, "buy", `${e.k === "perk" ? "✚ Talent: " : "◉ "}${esc(e.name)}`, `${e.k === "perk" ? "Talentbaum" : `Zinsen${e.days > 1 ? ` für ${e.days} Tage` : ""}`} · ${goldTxt(e.g, true)}`, e.k === "perk" ? ["undo"] : [], e.k === "perk" ? "" : "automatisch"); continue; }
+    if (e.k === "buy") { h += logRow(e, "buy", `♥ ${esc(e.name)}`, `Belohnung · ${e.v ? "Gutschein eingelöst" : goldTxt(e.g)}`, ["undo"]); continue; }
+    if (e.k === "wert" && e.tilg) { h += logRow(e, "bonus", `🏠 ${esc(e.name)}`, `Tilgung <b>${fmtAmt(e.tilg.t)} €</b> · Zinsen ${fmtAmt(e.tilg.z)} € · Restschuld gesamt ${fmtAmt(e.tilg.s ?? e.to)} €${xpc}`, [], "automatisch"); continue; }   // Hauskredite (2.26)
+    if (e.k === "wert" && e.eq) { h += logRow(e, "bonus", `✚ ${esc(e.name)}`, `Ausstattung ${e.eq.d >= 0 ? "+" : "−"}${fmt(Math.abs(e.eq.d))} € · jetzt ${fmt(e.eq.s)} €${xpc}`, [], "Checkliste"); continue; }   // Ausstattung (2.27)
+    const what = e.k === "wert" ? `Messwert: ${fmtAmt(e.from)} → <b>${fmtAmt(e.to)}</b> ${esc(e.unit || "")}${xpc}` : `${fmtAmt(e.a)} ${esc(e.unit || "")}${xpc}${e.r ? " " + luckTag(e) : ""}${extra}`;
+    h += logRow(e, "", esc(e.name), what + (e.by ? ' · <span class="tag">von anderen erledigt</span>' : e.his ? ' · <span class="tag">Historisch</span>' : ""), ["editentry", "undo"]);
   }
   if (all.length > UI.logLimit) h += `<button class="btn block" style="margin-top:12px" data-act="more">Ältere anzeigen</button>`;
   return h + `</section>`;
+}
+
+/* Eine Zeile im Verlauf (2.29: kompakt). Ändern/Rückgängig erscheinen erst nach Antippen der Zeile.
+   acts = ["editentry", "undo"] o. Ä.; note = kurzer Hinweis für automatische Einträge (statt einer eigenen Spalte). */
+const LOG_ACTS = { editentry: "Ändern", undo: "Rückgängig" };
+function logRow(e, cls, title, sub, acts, note) {
+  const open = acts.length > 0 && UI.logOpen === e.id;
+  const inner = `<span class="main"><span class="entry-title">${title}</span><span class="small muted">${sub}${note ? ` · <span class="tag">${esc(note)}</span>` : ""}</span></span><time class="num">${fmtTime(e.t)}</time>`;
+  return `<div class="entry${cls ? " " + cls : ""}${open ? " open" : ""}">${acts.length
+    ? `<button class="entry-tap" data-act="logopen" data-id="${esc(e.id)}" aria-expanded="${open}">${inner}<span class="entry-more" aria-hidden="true">${open ? "▴" : "▾"}</span></button>`
+    : `<div class="entry-tap">${inner}</div>`}${open ? `<div class="entry-acts">${acts.map(a => `<button class="btn" data-act="${a}" data-id="${esc(e.id)}">${LOG_ACTS[a]}</button>`).join("")}</div>` : ""}</div>`;
 }
 
 /* Erster Start */

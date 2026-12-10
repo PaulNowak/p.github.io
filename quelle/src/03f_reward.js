@@ -21,7 +21,6 @@ function rollLuck() {
   for (const [p, m, r] of c.rolls) { if (u < p) return { m, r }; u -= p; }
   const l = c.rolls[c.rolls.length - 1]; return { m: l[1], r: l[2] };
 }
-const luckEv = c => c.rolls.reduce((s, r) => s + r[0] * r[1], 0);
 const fmtMult = m => "×" + nf2.format(m);
 const luckRangeText = c => `${fmtMult(c.rolls[0][1])} bis ${fmtMult(Math.max(...c.rolls.map(r => r[1])))}`;
 const luckTag = e => e.r === "krit" ? `<span class="tag luck krit">⚡ Kritisch ${fmtMult(e.m)}</span>` : e.r === "gut" ? `<span class="tag luck">✦ Glück ${fmtMult(e.m)}</span>` : "";
@@ -192,9 +191,10 @@ const BADGES = [
   { id: "sets100", icon: "▲", name: "100 Sätze", desc: "100 harte Sätze", tier: 1, val: s => s.sets, goal: 100 },
   { id: "sets500", icon: "▲", name: "500 Sätze", desc: "500 harte Sätze", tier: 2, val: s => s.sets, goal: 500 },
   { id: "sets2000", icon: "▲", name: "2.000 Sätze", desc: "2.000 harte Sätze", tier: 3, val: s => s.sets, goal: 2000 },
-  { id: "lv50", icon: "◆", name: "Fortgeschritten", desc: "Ein Skill auf Level 50", tier: 1, val: s => s.maxSkill, goal: 50 },
-  { id: "lv70", icon: "◆", name: "Experte", desc: "Ein Skill auf Level 70", tier: 2, val: s => s.maxSkill, goal: 70 },
-  { id: "lv90", icon: "◆", name: "Meisterschaft", desc: "Ein Skill auf Level 90", tier: 3, val: s => s.maxSkill, goal: 90 },
+  /* 2.29: Attribut statt Skill (Skills gibt es seit dem Umbau auf Messwerte kaum noch). Gleiche IDs, Verdientes bleibt. */
+  { id: "lv50", icon: "◆", name: "Fortgeschritten", desc: "Ein Attribut auf Level 50", tier: 1, val: s => s.maxAttr, goal: 50 },
+  { id: "lv70", icon: "◆", name: "Experte", desc: "Ein Attribut auf Level 70", tier: 2, val: s => s.maxAttr, goal: 70 },
+  { id: "lv90", icon: "◆", name: "Meisterschaft", desc: "Ein Attribut auf Level 90", tier: 3, val: s => s.maxAttr, goal: 90 },
   { id: "clsC", icon: "♛", name: "Klasse C", desc: "Charakter erreicht Klasse C", tier: 1, val: s => s.cls, goal: "C" },
   { id: "clsB", icon: "♛", name: "Klasse B", desc: "Charakter erreicht Klasse B", tier: 2, val: s => s.cls, goal: "B" },
   { id: "clsA", icon: "♛", name: "Klasse A", desc: "Charakter erreicht Klasse A", tier: 3, val: s => s.cls, goal: "A" },
@@ -209,8 +209,8 @@ const badgeGoal = b => typeof b.goal === "string" ? classIdx(b.goal) : b.goal;
 function badgeStats() {
   const st = Object.assign({}, rewardStats()), m = model();
   st.streak = streak();
-  st.maxSkill = 0;
-  for (const n of Object.values(S.nodes)) if (isXpLeafId(n.id)) st.maxSkill = Math.max(st.maxSkill, S.best[n.id] || 0, Math.floor(m.info[n.id]?.level || 0));
+  st.maxAttr = 0;   // höchstes Attribut, das zum Level zählt (Rekord oder jetzt)
+  for (const r of m.roots) if ((m.info[r.id]?.share || 0) > 0) st.maxAttr = Math.max(st.maxAttr, (S.lvMax || {})[r.id] || 0, Math.floor(m.info[r.id]?.level || 0));   // S.lvMax (2.25), nicht S.best: das stammt teils von vor dem Umbau
   st.cls = S.classes.indexOf(classFor(Math.max(m.level, S.best.__char || 0)));
   return st;
 }
@@ -226,14 +226,6 @@ function checkBadges() {
   if (init) { S.badgesInit = true; if (g.on && g.chests) addChest(S, 3, "Startertruhe"); }
   if (init || out.length) saveState();
   return out;
-}
-/* Neustart mit „Verlauf leeren“: Gold, Gutscheine und ungeöffnete Truhen bleiben erhalten */
-function carryRewards() {
-  const st = rewardStats(), keepG = (S.ch || []).reduce((s, c) => s + (c.open ? c.g || 0 : 0), 0), keepV = {};
-  for (const c of S.ch || []) if (c.open && c.v) keepV[c.v] = (keepV[c.v] || 0) + 1;   // Truhen in S.ch zählen nach dem Leeren weiter
-  S.goldCarry = st.bal - keepG;
-  S.vouchCarry = Object.fromEntries(Object.entries(st.vouch).map(([k, v]) => [k, v - (keepV[k] || 0)]).filter(([, v]) => v));
-  for (const { c, e } of st.closed) if (e) S.ch.push(c);
 }
 
 /* ---------- Ansicht: Schatz ---------- */
@@ -272,10 +264,11 @@ function showChest(cs) {
   if (!cs.length) return;
   const g = cs.reduce((s, c) => s + c.g, 0), vs = cs.filter(c => c.v), top = cs.reduce((a, c) => c.tier > a.tier ? c : a, cs[0]);
   const el = document.createElement("div"); el.className = "levelup"; el.id = "levelup";
-  el.innerHTML = `<div class="card chestcard" style="--cc:${CHEST_TIERS[top.tier].color}">${chestSvg(top.tier, true)}<div class="eyebrow">${cs.length > 1 ? `${cs.length} Truhen geöffnet` : esc(chestName(top))}</div><div class="bignum num">+${fmt(g)}</div><div class="small muted">Gold</div>${vs.map(c => `<p class="voucher">Gutschein: <b>${esc(c.vn || S.shop.find(r => r.id === c.v)?.name || "Belohnung")}</b></p>`).join("")}<button class="btn gold block" style="margin-top:16px" data-act="closelevel">Weiter</button></div>`;
+  el.innerHTML = `<div class="card chestcard" style="--cc:${CHEST_TIERS[top.tier].color}">${chestSvg(top.tier, true)}<div class="eyebrow">${cs.length > 1 ? `${cs.length} Truhen geöffnet` : esc(chestName(top))}</div><div class="bignum num" data-cu="${g}" data-cu-pre="+">+${fmt(g)}</div><div class="small muted">Gold</div>${vs.map(c => `<p class="voucher">Gutschein: <b>${esc(c.vn || S.shop.find(r => r.id === c.v)?.name || "Belohnung")}</b></p>`).join("")}<button class="btn gold block" style="margin-top:16px" data-act="closelevel">Weiter</button></div>`;
   el.addEventListener("click", e => { if (e.target === el) el.remove(); });
   const arts = cs.filter(c => c.art); if (arts.length) el.querySelector(".card .small")?.insertAdjacentHTML("afterend", arts.map(c => { const a = ARTS.find(x => x.id === c.art); return a ? `<p class="voucher">${c.artL > 1 ? "Artefakt verstärkt" : "Neues Artefakt"}: <b>${esc(a.icon)} ${esc(a.name)}</b>${c.artL > 1 ? ` · Stufe ${c.artL}` : ""}</p>` : ""; }).join(""));
   $("#levelup")?.remove(); document.body.appendChild(el);
+  fxCount(el, 900); if (top.tier >= 3) confetti(60 + 30 * (top.tier - 2));   // Effekte (2.29): Gold zählt hoch, ab episch Konfetti
 }
 /* Belohnung bearbeiten / anlegen */
 function openRewardEditor(id) {

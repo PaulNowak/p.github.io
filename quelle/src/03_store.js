@@ -161,6 +161,7 @@ function migrate() {
   if ((S.rulesV || 0) < 39) { if (S.ord) ensureOrd(); S.rulesV = 39; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }   // 1.87: Saugen & Wischen je Etage
   if ((S.rulesV || 0) < 40) { const t = S.tasks.orHwr1; if (t && t.ord && !t.ord.n && +t.ord.d === 3) { t.ord.d = 14; t.ord.n = 5; } S.rulesV = 40; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }   // 1.88: Wäsche 5× in 14 Tagen
   /* rulesV 41 (2.19, Mehrarbeit nur Gewinne) in 2.20 auf Pauls Wunsch zurückgenommen: ehrliche Bilanz, auch negativ */
+  if ((S.rulesV || 0) < 42) { ensureHealthNodes(); S.rulesV = 42; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }   // 2.29: Joggen zählt als Zone 2
   if (S.pillarsV !== 1) {
     S.pillarsV = 1; touch();
     if (S.best) { const L = Math.floor(model().level); if (L > (S.best.__char ?? -1)) S.best.__char = L; }
@@ -431,43 +432,3 @@ function restoreBackup(obj) {
   if (obj && obj.rivals && typeof obj.rivals === "object") rivalEditSave(obj.rivals);   // 1.92
 }
 
-/* Reparatur für den Zahlenfehler bis Version 1.10: „4.500“ wurde beim Speichern als 4,5 gelesen.
-   Vergleicht mit den Startdaten und setzt Werte zurück, die genau um den Faktor 1000 verrutscht sind.
-   Bereits verbuchte XP aus betroffenen Verknüpfungen werden im Verlauf und bei den Skills korrigiert. */
-function repairFromSeed(seed) {
-  if (!seed || !seed.tasks || !seed.nodes) return null;
-  const near = (a, b) => isFinite(a) && isFinite(b) && b !== 0 && Math.abs(a - b) <= Math.abs(b) * 0.005;
-  const r = { links: 0, xp: 0, fields: 0 }, fixes = [];
-  for (const [id, t] of Object.entries(S.tasks)) {
-    const st = seed.tasks[id]; if (!st) continue;
-    for (const l of t.links || []) {
-      const sl = (st.links || []).find(x => x.node === l.node); if (!sl) continue;
-      if (near(l.units * 1000, sl.units) && near(l.xp, sl.xp * 1000)) { fixes.push([id, l.node, l.xp, sl.xp]); l.xp = sl.xp; l.units = sl.units; r.links++; }
-    }
-    for (const k of ["limit", "step"]) if (t[k] != null && st[k] != null && near(t[k] * 1000, st[k])) { t[k] = st[k]; r.fields++; }
-    // „Bisher erledigt“: Startwert + alles, was seit dem Import eingetragen wurde
-    const logged = allEntries().filter(e => e.k === "task" && e.task === id).reduce((s, e) => s + e.a, 0);
-    if (st.count >= 1000 && near((t.count - logged) * 1000, st.count)) { t.count = st.count + logged; r.fields++; }
-  }
-  for (const [id, n] of Object.entries(S.nodes)) {
-    const sn = seed.nodes[id]; if (!sn) continue;
-    for (const k of ["week", "ref", "goal", "cur"]) if (n[k] != null && sn[k] != null && near(n[k] * 1000, sn[k])) { n[k] = sn[k]; r.fields++; }
-  }
-  if (fixes.length) for (const mk in LOGS) { let ch = false;
-    for (const e of LOGS[mk]) { if (e.k !== "task") continue;
-      for (const [tid, nid, bad, good] of fixes) { if (e.task !== tid) continue;
-        for (const pair of e.x || []) if (pair[0] === nid && near(pair[1], e.a * bad * (e.m || 1))) { const ng = Math.round(e.a * good * (e.m || 1) * 100) / 100, n = S.nodes[nid]; if (n) n.xp = Math.max(0, (n.xp || 0) - (pair[1] - ng)); r.xp += pair[1] - ng; pair[1] = ng; ch = true; } } }
-    if (ch) saveLog(mk); }
-  // (2) Rückwirkend neu bewerten: Aufgaben, die vor 1.12 geändert wurden (noch nicht „synced“)
-  r.rebased = 0; const total = {};
-  for (const [id, t] of Object.entries(S.tasks)) {
-    const st = seed.tasks[id]; if (!st || t.synced) continue;
-    const logged = taskEntries(id).reduce((s, e) => s + e.a, 0);
-    const d = rebaseDelta(id, st.links || [], (st.count || 0) + logged, t.links, t.count);
-    t.synced = true;
-    if (Object.keys(d).length) { applyRebase(id, d); r.rebased++; for (const [n, v] of Object.entries(d)) total[n] = (total[n] || 0) + v; }
-  }
-  r.rebaseText = Object.entries(total).map(([n, v]) => `${S.nodes[n].name} ${v > 0 ? "+" : "−"}${fmt(Math.abs(v))} XP`).join(", ");
-  saveState();
-  return r;
-}

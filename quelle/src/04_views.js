@@ -146,6 +146,7 @@ function insights(roots) {
   h += tile("★", "Deine Stärke", best.r.id, Math.floor(best.i.level), best === lever ? "Ganz vorn und noch Luft nach oben." : `Das ${best.i.level >= 60 ? "ist schon richtig stark" : "ist dein bester Bereich"}.`);
   if (lever && lever !== best || list.length > 1) { const gain = lever.i.share * 10; h += tile("▲", "Größter Hebel", lever.r.id, Math.floor(lever.i.level), `+10 Level hier bringen dir <b>+${fmt1(gain)}</b> Charakter-Level${nr && gain > 0 ? ` (Rang ${esc(nr[1])} ab ${nr[0]})` : ""}.`); }
   h += active ? tile("⚡", "Diese Woche stark", active.r.id, "+" + fmt(active.i.week), `${fmt(active.i.week)} XP gesammelt. Weiter so!`) : `<div class="insight idle"><span class="ins-ico" aria-hidden="true">⚡</span><span class="ins-main"><span class="eyebrow">Diese Woche</span><span class="ins-name">Noch kein Eintrag</span><span class="small muted">Erledige eine Aufgabe und starte deine Serie.</span></span></div>`;
+  h += cycleTileHtml();   // Nächster Zyklus (2.29)
   return h + `</div>`;
 }
 

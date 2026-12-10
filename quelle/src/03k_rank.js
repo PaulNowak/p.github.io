@@ -111,7 +111,6 @@ const rivalNick = r => (rivalEditLoad()[r[0]] || {}).nick || rivalNickDefault(r)
 const rivalNickDefault = r => r[0] === "rvA2" ? archStage(rivalLevel(r)) : r[2];
 const rivalImg = r => (rivalEditLoad()[r[0]] || {}).img || null;
 const tierOf = L => L >= 90 ? ["Legende", "#E3AE4A"] : L >= 80 ? ["S-Rang", "#A98BFF"] : L >= 65 ? ["A-Rang", "#4DA8FF"] : L >= 55 ? ["B-Rang", "#5DBE8B"] : L >= 40 ? ["C-Rang", "#C8874A"] : L >= 20 ? ["D-Rang", "#95A1AF"] : ["E-Rang", "#6E7681"];   // 2.06: E-Rang neu, C/B später (Pauls Wunsch)
-const initials = n => n.split(/\s+/).map(w => w[0]).join("").slice(0, 2);
 
 /* ---------- Erweiterung 1.95 auf 99 Rivalen + Du = 100 (Pauls Wunsch) ----------
    Zusätzliche Figuren [ID, Name, Beiname, Grundlevel]; Trend und Schwankung werden aus der ID abgeleitet.

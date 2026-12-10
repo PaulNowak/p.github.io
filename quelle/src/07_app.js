@@ -38,6 +38,7 @@ function openSettings(panel) {
       <label class="colorpick"><input type="color" id="st-txt-custom" value="${txCustom}"><span>Eigene Farbe wählen</span></label></div>
     <div class="field"><span class="lbl">Erfolgsbalken</span><div class="seg" role="group">${[["gradient", "Farbverlauf"], ["accent", "Akzentfarbe"]].map(([k, v]) => `<button type="button" data-act="barstyle" data-v="${k}" aria-pressed="${bars === k}">${v}</button>`).join("")}</div>
       <div class="bar" style="margin-top:8px"><i style="width:70%;--w:70"></i></div></div>
+    <label class="switch"><span><b>Effekte</b><br><span class="small muted">Konfetti beim Level-up und bei epischen Truhen, XP und Gold zählen hoch. Aus, wenn dein Gerät „Bewegung reduzieren“ nutzt.</span></span><input type="checkbox" id="st-fx" ${st.fx !== false ? "checked" : ""}></label>
     <label class="switch"><span><b>Level-Zahlen farbig</b><br><span class="small muted">Farbe nach Klasse, von Rot (E) über Gelb und Grün bis Blau, Violett, Gold (S) und Magenta (NL).</span></span><input type="checkbox" id="st-lvc" ${st.lvcolor !== false ? "checked" : ""}></label>
     <button type="button" class="btn" data-act="resetui">Design zurücksetzen</button>
   </div>
@@ -85,7 +86,42 @@ function showLevelUp(ups) {
   if (sysOn()) el.innerHTML = sysLevelUpHtml(ups); else el.innerHTML = `<div class="card"><div class="eyebrow">Level up</div><div class="bignum num">${top.level}</div><h2>${esc(top.name)}</h2>${top.char ? `<p class="small muted" style="margin:6px 0 0">Rang: <b>${esc(rankFor(top.level)[1])}</b></p>` : ""}${rest.length ? `<p class="small muted" style="margin:10px 0 0">${rest.map(u => `${esc(u.name)} → ${u.level}`).join("<br>")}</p>` : ""}<button class="btn gold block" style="margin-top:16px" data-act="closelevel">Weiter</button></div>`;
   el.addEventListener("click", e => { if (e.target === el) el.remove(); });
   document.body.appendChild(el);
+  confetti(top.char ? 160 : 90, sysOn());   // 2.29
   if (navigator.vibrate) try { navigator.vibrate([30, 40, 60]); } catch (e) {}
+}
+
+/* ========== Effekte (2.29) ==========
+   Hochzählende Zahlen (XP in der Meldung, Gold in der Truhe) und Konfetti beim Level-up und bei epischen Truhen.
+   Abschaltbar unter Einstellungen → Design; aus, wenn das Gerät „Bewegung reduzieren“ verlangt. */
+const fxOn = () => S?.settings?.fx !== false && !(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
+/* Alle Elemente mit data-cu im Bereich von 0 (bzw. data-cu-from) auf ihren Wert zählen. Der fertige Text steht schon drin (ohne Effekte bleibt er). */
+function fxCount(root, dur = 700) {
+  if (!root || !fxOn()) return;
+  for (const el of root.querySelectorAll("[data-cu]")) {
+    const to = +el.dataset.cu, from = +(el.dataset.cuFrom || 0), unit = el.dataset.cuUnit || "", sign = el.dataset.cuSign === "1", pre = el.dataset.cuPre || "";
+    if (!isFinite(to) || to === from) continue;
+    const txt = v => `${pre}${sign ? (v > 0 ? "+" : v < 0 ? "−" : "") : ""}${fmt(Math.abs(Math.round(v)))}${unit}`, t0 = performance.now();
+    const step = now => { if (!el.isConnected) return; const p = Math.min(1, (now - t0) / dur), k = 1 - Math.pow(1 - p, 3); el.textContent = txt(from + (to - from) * k); if (p < 1) requestAnimationFrame(step); };
+    el.textContent = txt(from); requestAnimationFrame(step);
+  }
+}
+/* Konfetti: eine Leinwand über allem, die Klicks durchlässt und sich nach ~2 s selbst entfernt */
+function confetti(n = 120, sys = false) {
+  if (!fxOn() || !document.body) return;
+  const cv = document.createElement("canvas"), dpr = Math.min(2, window.devicePixelRatio || 1), W = innerWidth, H = innerHeight;
+  cv.className = "confetti"; cv.width = W * dpr; cv.height = H * dpr; cv.setAttribute("aria-hidden", "true");
+  document.body.appendChild(cv);
+  const ctx = cv.getContext("2d"); if (!ctx) { cv.remove(); return; } ctx.scale(dpr, dpr);
+  const gold = getComputedStyle(document.documentElement).getPropertyValue("--gold").trim() || "#E3AE4A";
+  const cols = sys ? ["#45C4FF", "#7FD6FF", "#E6F5FF", "#2E8BFF", "#A98BFF"] : [gold, "#E07A63", "#5DBE8B", "#6E9CE8", "#E7A54C", "#4FC2CF", "#A988DD"];
+  const ps = Array.from({ length: n }, (_, i) => { const a = -Math.PI / 2 + (Math.random() - 0.5) * 1.6, v = 7 + Math.random() * 9, left = i % 2 === 0;
+    return { x: left ? W * 0.15 : W * 0.85, y: H * 0.62, vx: Math.cos(a) * v * (left ? 0.7 : -0.7) + (left ? 2.2 : -2.2), vy: Math.sin(a) * v, w: 5 + Math.random() * 5, h: 3 + Math.random() * 4, r: Math.random() * 6, vr: (Math.random() - 0.5) * 0.35, c: cols[i % cols.length] }; });
+  const t0 = performance.now(), life = 2100;
+  const frame = now => { const t = now - t0; ctx.clearRect(0, 0, W, H);
+    for (const p of ps) { p.vy += 0.32; p.vx *= 0.985; p.vy *= 0.985; p.x += p.vx; p.y += p.vy; p.r += p.vr;
+      ctx.save(); ctx.globalAlpha = Math.max(0, 1 - Math.max(0, t - life * 0.6) / (life * 0.4)); ctx.translate(p.x, p.y); ctx.rotate(p.r); ctx.fillStyle = p.c; ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h * Math.abs(Math.cos(p.r * 2))); ctx.restore(); }
+    if (t < life) requestAnimationFrame(frame); else cv.remove(); };
+  requestAnimationFrame(frame);
 }
 
 /* Profilbild verkleinern (320 px, JPEG) */
@@ -165,12 +201,15 @@ document.addEventListener("click", e => {
     case "hq": { const a = +b.dataset.a; if (S.tasks[id] && a > 0) afterLog(logTask(id, a)); break; }   // Schnellknopf im Tagesplan (1.41)
     case "logsheet": if (TIME_KIND(id)) openTimeSheet(id); else openLogSheet(id); break;
     case "timesheet": openTimeSheet(id); break;
+    case "wake": afterLog(logWake(Date.now())); break;   // Schlafdauer aus „Ins Bett“ (2.29)
+    case "wakesheet": { const tid = firstSrc("ghSchDau"); if (tid) openTimeSheet(tid, "wake"); break; }
     case "tlamt": { $("#tl-amt").value = b.dataset.v; b.parentElement.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); updateTimePreview(); break; }
     case "tlday": { $("#tl-day").value = b.dataset.v; b.parentElement.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); updateTimePreview(); break; }
     case "step": { const t = S.tasks[sheetCtx.id], inp = $("#log-amt"); const v = Math.max(0, (parseNum(inp.value) || 0) + (+b.dataset.d) * (t.step || 1)); inp.value = fmtAmt(v); updateLogPreview(); break; }
     case "enstep": { const e = allEntries().find(x => x.id === sheetCtx.id), t = S.tasks[e?.task] || {}, inp = $("#en-amt"); const v = Math.max(0, (parseNum(inp.value) || 0) + (+b.dataset.d) * (t.step || 1)); inp.value = fmtAmt(v); break; }
     case "undo": if (undoEntry(id)) { $("#toast")?.remove(); render(); toast("Rückgängig gemacht"); } break;
     case "editentry": openEntrySheet(id); break;
+    case "logopen": UI.logOpen = UI.logOpen === id ? null : id; render(); break;   // Verlauf kompakt (2.29)
     case "more": UI.logLimit += 100; render(); break;
     case "cat": UI.cat = b.dataset.cat; UI.q = ""; render(); break;
     case "toggledone": UI.showDone = !UI.showDone; render(); break;
@@ -191,10 +230,8 @@ document.addEventListener("click", e => {
     case "accent": S.settings.accent = b.dataset.v; applyTheme(); saveState(); refreshUiPanel(); break;
     case "textcolor": S.settings.textColor = b.dataset.v === "default" ? "" : b.dataset.v; applyTheme(); saveState(); refreshUiPanel(); break;
     case "barstyle": S.settings.bars = b.dataset.v; applyTheme(); saveState(); refreshUiPanel(); break;
-    case "resetui": delete S.settings.accent; delete S.settings.textColor; delete S.settings.bars; delete S.settings.lvcolor; applyTheme(); saveState(); refreshUiPanel(); break;
+    case "resetui": delete S.settings.accent; delete S.settings.textColor; delete S.settings.bars; delete S.settings.lvcolor; delete S.settings.fx; applyTheme(); saveState(); refreshUiPanel(); break;
     case "export": exportBackup(); break;
-    case "restart": openRestart(); break;
-    case "trainsetup": openTrainSetup(); break;
     case "reloadapp": location.reload(); break;
     case "checkupdate": checkUpdate(true); break;
     case "wipe": if (!armed(b, "Wirklich alles löschen? Nochmal tippen.")) return; for (const k of store.keys()) if (k.startsWith("grind.")) store.del(k); S = null; LOGS = {}; AVATAR = null; closeSheet(); render(); break;
@@ -205,7 +242,7 @@ document.addEventListener("submit", e => {
   const f = e.target.closest("form[data-form]"); if (!f) return;
   e.preventDefault();
   const k = f.dataset.form;
-  if (k === "timelog") { const t = timeSheetTs(); if (!(t <= Date.now() + 60000)) { toast("Dieser Zeitpunkt liegt in der Zukunft."); return; } const res = logTask(sheetCtx.id, +($("#tl-amt")?.value) || 1, Math.min(t, Date.now()), Date.now() - t > 2 * DAY); closeSheet(); afterLog(res); return; }
+  if (k === "timelog") { const t = timeSheetTs(); if (!(t <= Date.now() + 60000)) { toast("Dieser Zeitpunkt liegt in der Zukunft."); return; } if (f.dataset.kind === "wake") { const r = logWake(Math.min(t, Date.now())); if (r) { closeSheet(); afterLog(r); } return; } const res = logTask(sheetCtx.id, +($("#tl-amt")?.value) || 1, Math.min(t, Date.now()), Date.now() - t > 2 * DAY); closeSheet(); afterLog(res); return; }
   if (k === "log") { const a = parseNum($("#log-amt").value), tv = $("#log-time").value; const t = tv ? new Date(tv).getTime() : Date.now(); if (!(a > 0)) { toast("Bitte gib eine Menge größer als 0 ein."); return; } const res = logTask(sheetCtx.id, a, Math.min(t, Date.now()), $("#log-his")?.checked); closeSheet(); afterLog(res); }
   else if (k === "fin") {
     const ids = ["49ace320", ...Object.keys(INPUTS)], old = {}; for (const x of ids) old[x] = S.nodes[x]?.cur;
@@ -226,10 +263,8 @@ document.addEventListener("submit", e => {
     if (main || res) afterLog(main || res); else { render(); toast("Unverändert"); }
   }
   else if (k === "value") { const v = parseNum($("#val-" + f.dataset.id).value); if (!isFinite(v)) { toast("Bitte gib eine Zahl ein."); return; } afterLog(setValue(f.dataset.id, v)); }
-  else if (k === "restart") saveRestartForm();
   else if (k === "loan") saveLoanForm();   // Hauskredite (2.26)
   else if (k === "equip") saveEquipForm();   // Ausstattung (2.27)
-  else if (k === "trainsetup") saveTrainSetup();
   else if (k === "entry") { const tv = $("#en-time").value, t = tv ? new Date(tv).getTime() : NaN; if (!isFinite(t)) { toast("Bitte gib ein Datum ein."); return; } const ai = $("#en-amt"); if (ai) { const a = parseNum(ai.value); if (!(a > 0)) { toast("Menge muss größer als 0 sein. Zum Löschen „Rückgängig“ nutzen."); return; } setEntryAmount(sheetCtx.id, a); } updateEntry(sheetCtx.id, t, $("#en-his")?.checked); closeSheet(); render(); toast("Eintrag geändert"); }
   else if (k === "node") saveNodeForm();
   else if (k === "reward") saveRewardForm();
@@ -244,15 +279,14 @@ document.addEventListener("input", e => {
   else if (e.target.id === "tl-time") updateTimePreview();
   else if (e.target.closest && e.target.closest("#te-links") || e.target.id === "te-unit") updateLinkHint();
   else if (e.target.id === "te-count") updateRebaseHint();
-  else if (e.target.closest && e.target.closest('[data-form="restart"]') && /^(btask|bamt|target)$/.test(e.target.dataset.rs || "")) updateRestartPreview();
 });
 document.addEventListener("change", e => {
   const t = e.target;
   if (t.id === "st-lvc") { S.settings.lvcolor = t.checked; saveState(); render(); }
+  else if (t.id === "st-fx") { S.settings.fx = t.checked; saveState(); if (t.checked) confetti(60); }   // Effekte (2.29)
   else if (t.id === "st-acc-custom") { S.settings.accent = t.value; applyTheme(); saveState(); refreshUiPanel(); }
   else if (t.id === "st-txt-custom") { S.settings.textColor = t.value; applyTheme(); saveState(); refreshUiPanel(); }
   else if (t.id === "avatar-file" && t.files[0]) { readAvatar(t.files[0]); t.value = ""; }
-  else if (t.id === "st-repair" && t.files[0]) { const fr = new FileReader(); fr.onload = () => { let r = null; try { r = repairFromSeed(JSON.parse(fr.result)); } catch (x) {} closeSheet(); render(); toast(!r ? "Diese Datei passt nicht. Bitte „grind-startdaten.json“ wählen." : r.links + r.fields + r.rebased ? [r.links + r.fields ? `Repariert: ${r.links} Verknüpfungen, ${r.fields} Werte${r.xp > 0 ? `, ${fmt(r.xp)} XP korrigiert` : ""}.` : "", r.rebased ? `Neu bewertet: ${r.rebased} ${r.rebased === 1 ? "Aufgabe" : "Aufgaben"} (${r.rebaseText}).` : ""].filter(Boolean).join("<br>") : "Alles in Ordnung, nichts zu ändern."); }; fr.readAsText(t.files[0]); t.value = ""; }
   else if ((t.id === "ob-file" || t.id === "st-file") && t.files[0]) { importFile(t.files[0]); t.value = ""; }
   else if (t.closest && t.closest("#te-links")) {
     const row = t.closest("[data-link]"), sels = row ? row.querySelectorAll("select") : [];
@@ -261,7 +295,6 @@ document.addEventListener("change", e => {
     updateLinkHint();
   }
   else if (t.id === "ne-train" || t.id === "ne-tpre" || t.id === "ne-tvol") updateTrainHint();
-  else if (t.id === "ts-pre") { const h = $("#ts-volhint"); if (h) h.innerHTML = volExplainHtml(t.value); }
   else if (t.id === "te-tag") $("#te-newtag").closest(".field").style.opacity = t.value === "__new" ? "1" : ".6";
 });
 document.addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && e.target.matches && e.target.matches("[role=button][data-act]")) { e.preventDefault(); e.target.click(); return; } if (e.key === "Escape") { if ($("#levelup")) $("#levelup").remove(); else closeSheet(); } });

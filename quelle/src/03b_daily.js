@@ -75,34 +75,6 @@ function syncBonuses(time) {
   return added;
 }
 
-/* ---------- Ansicht: Bereich „Heute“ unter Erledigen ---------- */
-function weekDots(t, now) {
-  const ws = weekStart(now), today = dayStart(now);
-  return `<span class="wdots" aria-hidden="true">${WD.map((w, k) => {
-    const d = ws + k * DAY, g = t.daily[k];
-    const st = g == null ? "off" : d > today ? "plan" : dailyDone(t, d) ? "done" : d === today ? "today" : "miss";
-    return `<i class="wd ${st}">${w[0]}</i>`;
-  }).join("")}</span>`;
-}
-function dailyRow(t, now, pct) {
-  const g = dailyTarget(t, now), a = dayAmount(t.id, now), ok = a >= g - 1e-9;
-  const bonusXp = sumX(linkParts(t, g, pct / 100));
-  return `<div class="task daily${ok ? " ok" : ""}"><button class="main" data-act="logsheet" data-id="${esc(t.id)}">
-    <div class="title">${ok ? `<span class="okmark" aria-label="erfüllt">✓</span> ` : ""}${esc(t.name)}</div>
-    <div class="sub num">${fmtAmt(a)} / ${fmtAmt(g)} ${esc(t.unit || "")} · ${ok ? `<span class="xpchip">Bonus erhalten</span>` : bonusXp ? `<span class="xpchip">+${pct} % = +${fmt(bonusXp)} XP</span>` : `<span>ohne Skill-Verknüpfung kein Bonus</span>`}</div>
-    ${bar(a / g, "thin xp")}${weekDots(t, now)}</button>
-    <button class="plus" data-act="quick" data-id="${esc(t.id)}" aria-label="${esc(t.name)} eintragen">${ICON.plus}</button></div>`;
-}
-function todayBlock() {
-  const cfg = dailyCfg(); if (!cfg.on) return "";
-  const now = Date.now(), ds = dailiesOn(now); if (!ds.length) return "";
-  const done = ds.filter(t => dailyDone(t, now)).length, st = dailyStreak(now), extra = Math.min(cfg.streakMax, st * cfg.streakStep), perfect = done === ds.length;
-  ds.sort((a, b) => dailyDone(a, now) - dailyDone(b, now) || (b.prio - a.prio) || a.name.localeCompare(b.name));
-  return `<section class="today" style="margin-top:14px"><div class="sechead"><h3>Heute · ${WD[wdOf(now)]}</h3><span class="small muted num">${done} / ${ds.length} erledigt</span></div>
-    <div class="todayhead${perfect ? " perfect" : ""}">${bar(done / ds.length, "xp seg")}
-      <div class="small">${perfect ? `<b>Perfekter Tag!</b> Bonus +${cfg.perfect + extra} % erhalten.` : `Alle schaffen: <b>+${cfg.perfect + extra} %</b> Bonus für den perfekten Tag.`}${st ? ` <span class="streak">🔥 ${st} ${st === 1 ? "Tag" : "Tage"} in Folge${extra ? ` · +${extra} %` : ""}</span>` : ""}</div></div>
-    <div class="list">${ds.map(t => dailyRow(t, now, cfg.bonus + extra)).join("")}</div></section>`;
-}
 
 /* ---------- Editor: Wochentage und Tagesziele ---------- */
 function dailyEditor(t) {
@@ -127,22 +99,3 @@ function wdSet(k, on) {
   if (!on) inp.value = "";
 }
 
-/* ---------- Einstellungen ---------- */
-function dailySettingsPanel(active) {
-  const c = dailyCfg(), st = dailyStreak(Date.now());
-  const ex = 100, exStreak = Math.min(c.streakMax, 4 * c.streakStep);
-  return `<div data-panel="daily" style="display:grid;gap:14px" ${active ? "" : "hidden"}>
-    <label class="switch"><span><b>Tägliche Aufgaben & Bonus</b><br><span class="small muted">Plane Aufgaben im Aufgaben-Editor unter „Täglich planen“.</span></span><input type="checkbox" id="st-d-on" ${c.on ? "checked" : ""}></label>
-    <div class="grid2"><div class="field"><label for="st-d-bonus">Bonus je erfülltem Tagesziel</label><input class="input num" id="st-d-bonus" inputmode="decimal" value="${c.bonus}"><span class="hint">% der XP des Tagesziels</span></div>
-      <div class="field"><label for="st-d-perfect">Bonus perfekter Tag</label><input class="input num" id="st-d-perfect" inputmode="decimal" value="${c.perfect}"><span class="hint">% auf alle Tagesziele, wenn alle erfüllt sind</span></div></div>
-    <div class="grid2"><div class="field"><label for="st-d-step">Serienbonus pro Tag</label><input class="input num" id="st-d-step" inputmode="decimal" value="${c.streakStep}"><span class="hint">% je perfektem Tag in Folge</span></div>
-      <div class="field"><label for="st-d-max">Serienbonus höchstens</label><input class="input num" id="st-d-max" inputmode="decimal" value="${c.streakMax}"><span class="hint">%</span></div></div>
-    <div class="preview"><div><b>Beispiel</b><span></span></div><div><span>Tagesziel bringt ${ex} XP → Bonus</span><span class="num">+${fmt(ex * c.bonus / 100)} XP</span></div><div><span>nach 4 perfekten Tagen in Folge</span><span class="num">+${fmt(ex * (c.bonus + exStreak) / 100)} XP</span></div><div><span>Deine Serie aktuell</span><span class="num">${st} ${st === 1 ? "Tag" : "Tage"}</span></div></div>
-    <p class="small muted" style="margin:0">Boni erscheinen im Verlauf als eigene Einträge. Machst du einen Eintrag rückgängig und das Ziel ist nicht mehr erreicht, wird der Bonus automatisch zurückgenommen.</p>
-  </div>`;
-}
-function readDailySettings() {
-  if (!$("#st-d-on")) return;
-  const n = (id, def) => { const v = parseNum($(id).value); return isFinite(v) && v >= 0 ? v : def; };
-  S.settings.daily = { on: $("#st-d-on").checked, bonus: n("#st-d-bonus", 25), perfect: n("#st-d-perfect", 25), streakStep: n("#st-d-step", 5), streakMax: n("#st-d-max", 50) };
-}

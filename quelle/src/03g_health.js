@@ -9,6 +9,8 @@
      days  = Tage pro Woche, an denen eine der Aufgaben erledigt wurde (bei Dailies: Tagesziel erreicht)
      train = Trainingsreiz: Schnitt aller Muskel-Skills über 4 Wochen (laufende Woche oder, solange sie schwächer ist, die 5. Woche zurück) */
 const HEALTH_ATTR = "6bc7c5ac";
+/* Joggen (2.29): lockeres Laufen zählt als Zone 2. Für Lymphe nicht zusätzlich, die Schritte beim Laufen zählen dort schon. */
+const JOG_RX = /jogg|dauerlauf|^laufen\b|running/i;
 /* Tageslicht (ab 1.66): zählt nach Uhrzeit des Eintrags. Morgens am wirksamsten (stellt die innere Uhr), später am Tag noch hilfreich
    (Wachheit, Stimmung, abends mehr eigenes Melatonin), ab dem frühen Abend kaum noch. Ab 1.67 steiler: Die innere Uhr stellt vor allem Licht in den ersten Stunden nach dem Aufwachen,
    später zählt nur noch die allgemeine Lichtmenge. bis 9 Uhr 100 · 10 Uhr 90 · 11 Uhr 75 · 12 Uhr 60 · 14 Uhr 40 · 16 Uhr 25 · ab 18 Uhr 0 */
@@ -59,7 +61,7 @@ const HEALTH = [
       /* ab 1.46: allgemeine Aufgabe „Harte Sätze“ statt Trainingsreiz je Muskel. 40 harte Sätze/Woche ≈ 2–3 Ganzkörper-Einheiten.
          Alte Übungs-Aufgaben mit Einheit „Sätze“ zählen mit. */
       { name: "Harte Sätze", dose: 40, unit: "Sätze", find: /^harte s(ä|ae)tze/i, make: ["Harte Sätze", "Sätze"], alsoSets: true },
-      { name: "Zone 2", dose: 300, unit: "min", find: /zone ?2/i, make: ["Zone 2", "min"], also: /trampolin|rebound/i } ] } }   /* ab 1.51: Trampolin-Minuten zählen zusätzlich als Zone 2 */
+      { name: "Zone 2", dose: 300, unit: "min", find: /zone ?2/i, make: ["Zone 2", "min"], also: /trampolin|rebound|jogg|dauerlauf|^laufen\b|running/i, ensure: [[JOG_RX, "Joggen", "min"]] } ] } }   /* ab 1.51: Trampolin-Minuten zählen zusätzlich als Zone 2; ab 2.29 auch Joggen (eigene Aufgabe, 1 min = 1 min Zone 2) */
 ];
 /* Talente mit „dose“ sind selbst der Messwert (hängen direkt unter Gesundheit) */
 /* Form-Kurven (ab 1.37): In Gesundheit ist „ref“ der Nullpunkt (Form 0), „goal“ = Form 100.
@@ -208,9 +210,6 @@ function cafEff(n, d0) { let m = null; for (const e of LOGS[monthKey(d0)] || [])
 function cafScore(h) { if (h == null) return 100; const c = CAF_CURVE; if (h <= c[0][0]) return 100; for (let k = 1; k < c.length; k++) if (h <= c[k][0]) return c[k - 1][1] + (c[k][1] - c[k - 1][1]) * (h - c[k - 1][0]) / (c[k][0] - c[k - 1][0]); return 0; }
 function lastCaf(n, d0) { let last = null; for (const e of LOGS[monthKey(d0)] || []) if (e.k === "task" && (n?.src || []).includes(e.task) && e.t >= d0 && e.t < d0 + DAY && (last == null || e.t > last)) last = e.t; return last == null ? null : (last - d0) / 3600e3; }
 function partCount(tids, from, to) { let c = 0; for (const tid of tids || []) for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === tid && e.t >= from && e.t <= to) c += +e.a || 0; return c; }
-/* Training-Wochendosis (ab 1.44) */
-function trainWeekG(t) { const par = new Set(Object.values(S.nodes).map(n => n.parent)); const ns = Object.values(S.nodes).filter(n => n.train && (n.kind || "xp") === "xp" && !par.has(n.id)); return ns.length ? ns.reduce((s, n) => s + trainWeekState(n.id, t).g, 0) / ns.length : 0; }
-function zoneWeek(n, t) { const w0 = weekStart(t); let m = 0; for (const tid of ((n && n.srcParts) || [])[1] || []) for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === tid && e.t >= w0 && e.t <= t) m += (+e.a || 0) * unitScale(S.tasks[tid]); return m; }
 function partWeek(n, k, t) { const w0 = weekStart(t); let m = 0; for (const tid of ((n && n.srcParts) || [])[k] || []) for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === tid && e.t >= w0 && e.t <= t) m += (+e.a || 0) * unitScale(S.tasks[tid]); return m; }
 function trainCov(n, t) { const it = healthItem("ghTraini"), sets = partWeek(n, 0, t), zone = partWeek(n, 1, t); return { sets, zone, cov: Math.min(1, sets / it.parts[0].dose + zone / it.parts[1].dose) }; }
 function trainDoseAvg(n, now = Date.now()) {
@@ -376,8 +375,10 @@ function healthTick(now = Date.now()) {
         row.push([T.id, st.c0, st.L, form, st.L - st.c0 >= hpCap() - 0.05]);
         st.hist = (st.hist || []).concat([[end, form, Math.round(st.L * 10) / 10]]).slice(-40); st.c0 = st.L; }
       P.done = k; news.push({ k, row });
+      const nf = row.filter(r => r[4]).length; P.full = (P.full || 0) + nf; if (nf === HEALTH.length) P.fullAll = (P.fullAll || 0) + 1;   // Abzeichen (2.29)
     }
   }
+  if (P.full == null) { const r = (P.news && P.news.row) || []; P.full = r.filter(x => x[4]).length; P.fullAll = r.length && r.every(x => x[4]) ? 1 : 0; ch = true; }   // 2.29: Startwert aus dem letzten Zyklus
   if (ch) { touch(); store.set(KEY_STATE, JSON.stringify(S)); }
   if (!news.length) return null;
   /* Truhe für den letzten Zyklus: Aufstieg gewöhnlich, ab 3 vollen Stufen selten, alle 5 voll episch */
@@ -387,6 +388,62 @@ function healthTick(now = Date.now()) {
   if (S.best) { const m = model(); for (const T of HEALTH) { const L = Math.floor(m.info[T.id]?.level || 0); if (L > (S.best[T.id] ?? -1)) S.best[T.id] = L; } const C = Math.floor(m.level); if (C > (S.best.__char ?? -1)) S.best.__char = C; const G = Math.floor(m.info[HEALTH_ATTR]?.level || 0); if (G > (S.best[HEALTH_ATTR] ?? -1)) S.best[HEALTH_ATTR] = G; }
   store.set(KEY_STATE, JSON.stringify(S));
   return news;
+}
+/* ========== Abzeichen für Gesundheit (2.29) ==========
+   Nächte mit Einschlafen 22–23 Uhr, Tage mit Koffein nur bis zur Grenze (Tageswert 100, nur Tage mit Einträgen, ab dem ersten
+   Gesundheits-Eintrag, heute erst ab morgen), volle Stufen in Gesundheits-Zyklen (S.hprog.full / fullAll) und Wochen mit voller Trainingsdosis. */
+let hbCache = {};
+function healthBadgeStats() {
+  if (hbCache.ver === ver && hbCache.S === S) return hbCache;
+  const st = { ver, S, bed: 0, caf: 0, full: S.hprog?.full || 0, fullAll: S.hprog?.fullAll || 0, train: 0 }, today = dayStart(Date.now());
+  const bz = S.nodes.ghBettZt, last = {};
+  if (bz) for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && !e.his && (bz.src || []).includes(e.task)) { const k = nightKey(e.t); if (!last[k] || e.t > last[k]) last[k] = e.t; }
+  for (const k in last) { const h = bedHours(last[k]); if (h >= 22 - 1e-9 && h <= 23 + 1e-9) st.bed++; }
+  const kf = S.nodes.ghKoffe1, first = firstEntry(healthSrc());
+  if (kf && first !== Infinity) { const act = new Set(); for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && !e.his && e.t >= dayStart(first)) act.add(dayStart(e.t));
+    for (const d of act) if (d < today && cafScore(cafEff(kf, d)) >= 100 - 1e-9) st.caf++; }
+  const T = S.nodes.ghTraini;
+  if (T) { const tf = firstEntry([...new Set((T.srcParts || []).flat())]);
+    if (tf !== Infinity) for (let w = weekStart(tf); w <= Date.now(); w += 7 * DAY) { if (trainCov(T, Math.min(Date.now(), w + 7 * DAY - 1)).cov >= 1 - 1e-9) st.train++; } }
+  return hbCache = st;
+}
+BADGES.push(
+  { id: "bed7", icon: "☾", name: "Pünktlich im Bett", desc: "7 Nächte zwischen 22 und 23 Uhr eingeschlafen", tier: 1, val: () => healthBadgeStats().bed, goal: 7 },
+  { id: "bed30", icon: "☾", name: "Schlafrhythmus", desc: "30 Nächte zwischen 22 und 23 Uhr", tier: 2, val: () => healthBadgeStats().bed, goal: 30 },
+  { id: "bed100", icon: "☾", name: "Hüter der Nacht", desc: "100 Nächte zwischen 22 und 23 Uhr", tier: 3, val: () => healthBadgeStats().bed, goal: 100 },
+  { id: "caf7", icon: "☕", name: "Koffein im Griff", desc: "7 Tage, Koffein nur bis zur Grenze", tier: 1, val: () => healthBadgeStats().caf, goal: 7 },
+  { id: "caf30", icon: "☕", name: "Klarer Abend", desc: "30 Tage, Koffein nur bis zur Grenze", tier: 2, val: () => healthBadgeStats().caf, goal: 30 },
+  { id: "caf100", icon: "☕", name: "Koffein-Meister", desc: "100 Tage, Koffein nur bis zur Grenze", tier: 3, val: () => healthBadgeStats().caf, goal: 100 },
+  { id: "cyc1", icon: "◎", name: "Volle Stufe", desc: "Ein Gesundheits-Talent steigt in einem Zyklus um das Maximum", tier: 1, val: () => healthBadgeStats().full, goal: 1 },
+  { id: "cyc10", icon: "◎", name: "Stufe um Stufe", desc: "10 volle Stufen in Gesundheits-Zyklen", tier: 2, val: () => healthBadgeStats().full, goal: 10 },
+  { id: "cycall", icon: "◎", name: "Perfekter Zyklus", desc: "Alle Gesundheits-Talente steigen in einem Zyklus voll", tier: 3, val: () => healthBadgeStats().fullAll, goal: 1 },
+  { id: "tw1", icon: "⚑", name: "Volle Woche", desc: "Eine Woche mit voller Trainingsdosis", tier: 1, val: () => healthBadgeStats().train, goal: 1 },
+  { id: "tw12", icon: "⚑", name: "Trainingsroutine", desc: "12 Wochen mit voller Trainingsdosis", tier: 2, val: () => healthBadgeStats().train, goal: 12 },
+  { id: "tw52", icon: "⚑", name: "Ein Jahr eisern", desc: "52 Wochen mit voller Trainingsdosis", tier: 3, val: () => healthBadgeStats().train, goal: 52 }
+);
+
+/* Prognose für den laufenden Zyklus (2.29): jedes Talent täglich mit seiner heutigen Form weitergerechnet bis zum Zyklusende.
+   Ergebnis in Level des Attributs Gesundheit (Talente nach Anteil gewichtet) und die zu erwartende Truhe. */
+function hpForecast() {
+  if (!S.hprog || !S.nodes[HEALTH_ATTR]) return null;
+  const m = model(), P = S.hprog, k = P.done + 1, end = hpCycleEnd(k), steps = Math.max(0, Math.round((end - (P.day ?? dayStart(Date.now()))) / DAY));
+  const kids = (m.kids[HEALTH_ATTR] || []).filter(c => isHealthTalent(c.id)), tw = kids.reduce((a, c) => a + (m.info[c.id].share || 0), 0);
+  if (!tw) return null;
+  let sofar = 0, proj = 0, full = 0, up = 0;
+  for (const c of kids) {
+    const st = P.t[c.id] || {}, L = st.L ?? HPROG.start, c0 = st.c0 ?? L, form = m.info[c.id].form ?? 0, w = (m.info[c.id].share || 0) / tw;
+    let X = L; for (let d = 0; d < steps; d++) X = clamp(X + hpStep(X, form), st.floor ?? HPROG.start, 100);
+    sofar += (L - c0) * w; proj += (X - c0) * w; if (X > c0) up++; if (X - c0 >= hpCap() - 0.05) full++;
+  }
+  const tier = !up ? 0 : full === HEALTH.length ? 3 : full >= 3 ? 2 : 1;
+  return { k, end, steps, sofar, proj, full, up, n: kids.length, tier };
+}
+/* Kachel im Profil (2.29) */
+function cycleTileHtml() {
+  const f = hpForecast(); if (!f) return "";
+  const sg = v => (v >= 0 ? "+" : "−") + fmt1(Math.abs(v)), m = model();
+  const chest = f.tier ? `${CHEST_TIERS[f.tier].name}${f.full ? ` (${f.full} von ${f.n} Talenten voll)` : ""}` : "keine Truhe (kein Talent steigt)";
+  return `<button class="insight" data-act="open" data-id="${esc(HEALTH_ATTR)}" style="--pc:${colorOf(HEALTH_ATTR)}"><span class="ins-ico" aria-hidden="true">◎</span><span class="ins-main"><span class="eyebrow">Nächster Zyklus</span><span class="ins-name">${esc(S.nodes[HEALTH_ATTR].name)}</span><span class="small muted">Noch ${f.steps} ${f.steps === 1 ? "Tag" : "Tage"} bis zum Ende von Zyklus ${f.k} (${fmtDate(f.end)}). Bisher ${sg(f.sofar)} Level, bei gleicher Form ${sg(f.proj)} · ${chest}.</span></span><b class="num ins-big"${lvStyle(m.info[HEALTH_ATTR]?.level || 0)}>${sg(f.proj)}</b></button>`;
 }
 /* Kasten auf der Talent-Seite: Zyklus, Form, Prognose */
 function hpBoxHtml(tid) {
@@ -412,7 +469,6 @@ const stepOf = (tid, id) => (QUICK_FIX[id] && fixAmt(id, tid)) || +S.tasks[tid]?
 const stepOfTask = tid => { for (const id in QUICK_FIX) if ((S.nodes[id]?.src || []).includes(tid)) return fixAmt(id, tid); return +S.tasks[tid]?.step || 1; };   // auch Vorauswahl im Eintragen-Blatt
 const firstSrc = id => (S.nodes[id]?.src || []).find(t => S.tasks[t]) || null;
 function todaySum(tids, t0 = dayStart(Date.now())) { let s = 0; for (const tid of tids || []) { const t = S.tasks[tid], f = unitScale(t); for (const e of LOGS[monthKey(t0)] || []) if (e.k === "task" && e.task === tid && e.t >= t0 && e.t < t0 + DAY) s += (+e.a || 0) * f; } return s; }
-function weekSum(tids) { const w0 = weekStart(Date.now()); let s = 0; for (const tid of tids || []) for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === tid && e.t >= w0) s += +e.a || 0; return s; }
 /* Tagesziele: [id, Anteil erreicht 0–1] */
 function dayGoals(t0 = dayStart(Date.now())) {
   const out = [], n = id => S.nodes[id];
@@ -474,7 +530,8 @@ function viewTasks() {
     let b = "";
     const bz = S.nodes.ghBettZt; if (bz) { const tid = firstSrc("ghBettZt"); let last = null; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && (bz.src || []).includes(e.task) && nightKey(e.t) === nightKey(Date.now()) && (!last || e.t > last)) last = e.t;
       b += goalRow("Ins Bett", last ? `heute ${fmtClock(bedHours(last))} Uhr · Nachtwert ${fmt(bedScore(bedHours(last)))}` : "ideal 22–23 Uhr · tippe beim Hinlegen", last ? bedScore(bedHours(last)) / 100 : 0, last ? moreBtn(tid) : qBtn(tid, 1, "Jetzt") + moreBtn(tid)); }
-    const sl = S.nodes.ghSchDau; if (sl) { const tid = firstSrc("ghSchDau"), v = todaySum(sl.src, t0); b += goalRow("Schlafdauer letzte Nacht", v ? `${fmtAmt(v)} ${esc(S.tasks[tid]?.unit || "h")} · ideal 9 h` : "morgens eintragen · ideal 9 h", gmap.ghSchDau ?? 0, qBtn(tid, stepOf(tid, "ghSchDau"), `+${fmtAmt(stepOf(tid, "ghSchDau"))}`) + moreBtn(tid)); }
+    const wk = wakeCalc(Date.now()); if (wk && wk.h >= 2) b += goalRow("Aufgewacht", wk.add >= 0.25 ? `Ins Bett ${fmtClock(bedHours(wk.bed))} Uhr · jetzt ${fmtAmt(wk.h)} h Schlaf${wk.have ? ` (${fmtAmt(wk.have)} h schon eingetragen)` : ""}` : `Ins Bett ${fmtClock(bedHours(wk.bed))} Uhr · Schlafdauer eingetragen`, null, (wk.add >= 0.25 ? `<button class="btn" style="width:auto;padding:8px 12px;font-size:14px;flex:none" data-act="wake">Jetzt</button>` : "") + `<button class="iconbtn" style="flex:none" data-act="wakesheet" aria-label="Aufwachzeit wählen">…</button>`);   // 2.29: Schlafdauer automatisch
+    const sl = S.nodes.ghSchDau; if (sl) { const tid = firstSrc("ghSchDau"), v = todaySum(sl.src, t0); b += goalRow("Schlafdauer letzte Nacht", v ? `${fmtAmt(v)} ${esc(S.tasks[tid]?.unit || "h")} · ideal 9 h` : `morgens eintragen${wk && wk.h >= 2 ? " oder „Aufgewacht“" : ""} · ideal 9 h`, gmap.ghSchDau ?? 0, qBtn(tid, stepOf(tid, "ghSchDau"), `+${fmtAmt(stepOf(tid, "ghSchDau"))}`) + moreBtn(tid)); }
     const kf = S.nodes.ghKoffe1; if (kf) { const tid = firstSrc("ghKoffe1"), l = lastCaf(kf, t0), ef = cafEff(kf, t0); b += goalRow("Koffein", (l != null ? `heute zuletzt ${fmtClock(l)} Uhr · Tageswert ${fmt(cafScore(ef))}` : "heute noch keins") + "<br>Kaffee bis 13:30 · Pre-Workout bis 9:00", cafScore(ef) / 100, qBtn(tid, stepOf(tid), "Jetzt") + moreBtn(tid)); }
     for (const id of ["ghLicht1"]) if (S.nodes[id]) { const li = healthItem(id); for (const tid of S.nodes[id].src || []) { const v = todaySum([tid], t0), c = timedOf(li, tid);
       if (c) { const got = timedDays(li, tid, t0, Date.now())[t0] || 0, now = Math.round(curveAt(c, hourOf(Date.now())));
@@ -509,7 +566,10 @@ function viewTasks() {
     if (T && Ti) { const c = trainCov(T, Date.now()), ztid = ((T.srcParts || [])[1] || [])[0];
       b += goalRow("Wochendosis", `${fmt(c.cov * 100)} % · Sätze und Zone 2 ergänzen sich`, c.cov, "");
       const stid = ((T.srcParts || [])[0] || [])[0]; b += goalRow("Harte Sätze", `diese Woche ${fmtAmt(c.sets)} · Ziel 40, zusammen mit Zone 2 = 100 %<br>Verbundübungen ×1, andere ×0,5`, null, stid ? qBtn(stid, stepOf(stid), `+${fmtAmt(stepOf(stid))}`) + moreBtn(stid) : "");
-      if (ztid) b += goalRow("Zone 2", `diese Woche ${fmtAmt(c.zone)} min · Ziel 300, zusammen mit Sätzen = 100 %`, null, qBtn(ztid, stepOf(ztid), `+${fmtAmt(stepOf(ztid))}`) + moreBtn(ztid)); }
+      if (ztid) b += goalRow("Zone 2", `diese Woche ${fmtAmt(c.zone)} min · Ziel 300, zusammen mit Sätzen = 100 %`, null, qBtn(ztid, stepOf(ztid), `+${fmtAmt(stepOf(ztid))}`) + moreBtn(ztid));
+      const lymph = new Set((S.nodes.ghLymph1?.srcParts || []).flat());   // Trampolin steht schon bei Lymphe
+      for (const jt of ((T.srcParts || [])[1] || []).slice(1)) if (S.tasks[jt] && !lymph.has(jt)) { const w = partCount([jt], weekStart(Date.now()), Date.now());
+        b += goalRow(esc(S.tasks[jt].name), `diese Woche ${fmtAmt(w)} ${esc(S.tasks[jt].unit || "min")} · zählt als Zone 2`, null, qBtn(jt, stepOf(jt), `+${fmtAmt(stepOf(jt))}`) + moreBtn(jt)); } }
     h += card("ghTraini", b);
   }
   /* Weitere und Archiv */
@@ -530,18 +590,34 @@ function healthPreview(t, a, tv) {
   const where = its.map(i => { const T = HEALTH.find(x => x.id === i.talent) || HEALTH.find(x => x.id === i.id); return `${esc(i.name)}${T && T.id !== i.id ? ` <span class="muted">(${esc(T.name)})</span>` : ""}`; }).join(", ");
   return `<div><b>Zählt für</b><span>${where}</span></div><div class="muted"><span>Gold</span><span class="num">${noGold(t.id) ? "kostet Gold wie XP (1 je 1.000 XP)" : `≈ ${goldTxt(1 + g, true)}`}</span></div>`;
 }
-/* Uhrzeit-Blatt für „Ins Bett“ und „Koffein“: nur Tag + Uhrzeit, mit Bewertung */
+/* Aufgewacht (2.29): Schlafdauer = Aufwachzeit − letzter „Ins Bett“ in den 16 Stunden davor, auf ¼ Stunde gerundet.
+   Stehen für diesen Tag schon Schlaf-Einträge, wird nur der Rest eingetragen (nie doppelt). */
+function wakeCalc(t) {
+  const bz = S.nodes.ghBettZt, sl = S.nodes.ghSchDau, tid = firstSrc("ghSchDau"); if (!bz || !sl || !tid) return null;
+  let bed = null; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && (bz.src || []).includes(e.task) && e.t < t && e.t > t - 16 * 3600e3 && (!bed || e.t > bed)) bed = e.t;
+  if (!bed) return null;
+  const min = /^min/i.test(S.tasks[tid]?.unit || ""), h = Math.round((t - bed) / 3600e3 * 4) / 4, have = todaySum(sl.src, dayStart(t)) / (min ? 60 : 1);
+  return { bed, h, have, add: Math.round(Math.max(0, h - have) * 4) / 4, tid, min };
+}
+function logWake(t) {
+  const w = wakeCalc(t);
+  if (!w) { toast("Letzte Nacht fehlt „Ins Bett“. Trag die Schlafdauer bitte selbst ein."); return null; }
+  if (w.h < 2 || w.h > 14) { toast(`${fmtAmt(w.h)} h seit „Ins Bett“ – das passt nicht. Trag die Schlafdauer bitte selbst ein.`); return null; }
+  if (w.add < 0.25) { toast(`Schon eingetragen: ${fmtAmt(w.have)} h Schlaf.`); return null; }
+  return logTask(w.tid, w.min ? Math.round(w.add * 60) : w.add, t);
+}
+/* Uhrzeit-Blatt für „Ins Bett“, „Koffein“ und „Aufgewacht“ (2.29): nur Tag + Uhrzeit, mit Bewertung */
 const TIME_KIND = id => (S.nodes.ghBettZt?.src || []).includes(id) ? "bed" : (S.nodes.ghKoffe1?.src || []).includes(id) ? "caf" : null;
-function openTimeSheet(tid) {
-  const t = S.tasks[tid], kind = TIME_KIND(tid); if (!t || !kind) return openLogSheet(tid);
+function openTimeSheet(tid, force) {
+  const t = S.tasks[tid], kind = force || TIME_KIND(tid); if (!t || !kind) return openLogSheet(tid);
   const now = new Date(), hm = d => String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
   const def = kind === "bed" ? (now.getHours() >= 12 ? hm(now) : "22:30") : hm(now);
   const days = kind === "bed" ? [["0", now.getHours() >= 12 ? "Heute Nacht" : "Letzte Nacht"], ["1", now.getHours() >= 12 ? "Letzte Nacht" : "Vorletzte Nacht"]] : [["0", "Heute"], ["1", "Gestern"]];
-  openSheet(`${sheetHead(kind === "bed" ? "Ins Bett" : "Koffein", "Uhrzeit eintragen")}
+  openSheet(`${sheetHead(kind === "bed" ? "Ins Bett" : kind === "wake" ? "Aufgewacht" : "Koffein", kind === "wake" ? "Schlafdauer aus „Ins Bett“" : "Uhrzeit eintragen")}
     <form data-form="timelog" data-id="${esc(tid)}" data-kind="${kind}" style="display:grid;gap:14px">
       <div class="field"><span class="lbl">${kind === "bed" ? "Nacht" : "Tag"}</span><div class="chiprow" role="group">${days.map(([v, l], k) => `<button type="button" data-act="tlday" data-v="${v}" aria-pressed="${k === 0}">${l}</button>`).join("")}</div><input type="hidden" id="tl-day" value="0"></div>
       ${kind === "caf" ? `<div class="field"><span class="lbl">Was</span><div class="chiprow" role="group">${CAF_DOSES.map(([v, l]) => `<button type="button" data-act="tlamt" data-v="${v}" aria-pressed="${v === 1}">${l}</button>`).join("")}</div><input type="hidden" id="tl-amt" value="1"></div>` : ""}
-      <div class="field"><label for="tl-time">${kind === "bed" ? "Eingeschlafen um" : "Getrunken um"}</label><input class="input num" type="time" id="tl-time" value="${def}" step="300"></div>
+      <div class="field"><label for="tl-time">${kind === "bed" ? "Eingeschlafen um" : kind === "wake" ? "Aufgewacht um" : "Getrunken um"}</label><input class="input num" type="time" id="tl-time" value="${def}" step="300"></div>
       <div id="tl-prev" class="preview"></div>
       <button class="btn primary" type="submit">Eintragen</button>
     </form>`, { kind: "timelog", id: tid });
@@ -559,6 +635,7 @@ function updateTimePreview() {
   const el = $("#tl-prev"), f = document.querySelector('form[data-form="timelog"]'); if (!el || !f) return;
   const t = timeSheetTs(), kind = f.dataset.kind;
   if (t > Date.now() + 60000) { el.innerHTML = `<div class="muted">Dieser Zeitpunkt liegt in der Zukunft.</div>`; return; }
+  if (kind === "wake") { const w = wakeCalc(t); el.innerHTML = !w ? `<div class="muted">In den 16 Stunden davor fehlt „Ins Bett“.</div>` : `<div><span>Ins Bett ${fmtClock(bedHours(w.bed))} Uhr → ${fmtClock(hourOf(t))} Uhr</span><b class="num">${fmtAmt(w.h)} h</b></div><div class="muted"><span>${w.add >= 0.25 ? `wird eingetragen: ${fmtAmt(w.add)} h${w.have ? ` (${fmtAmt(w.have)} h schon da)` : ""}` : "schon eingetragen"}</span></div>`; return; }
   if (kind === "bed") { const sc = bedScore(bedHours(t)); el.innerHTML = `<div><span>${fmtDate(t)}, ${fmtClock(bedHours(t))} Uhr</span><b class="num">Nachtwert ${fmt(sc)}</b></div><div class="muted"><span>22–23 Uhr = 100</span><span class="num">≈ ${goldTxt(1 + Math.round(HEALTH_GOLD * sc / 100), true)}</span></div>`; }
   else { const h = (t - dayStart(t)) / 3600e3, sc = cafScore(h + cafShift($("#tl-amt")?.value)); el.innerHTML = `<div><span>${fmtDate(t)}, ${fmtClock(h)} Uhr</span><b class="num">Tageswert ${fmt(sc)}</b></div><div class="muted"><span>Kaffee bis 13:30 · spät kostet Gold</span></div>`; }
 }
