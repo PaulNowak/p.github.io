@@ -460,7 +460,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "2.35";
+const APP_VERSION = "2.36";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -3460,9 +3460,10 @@ const tierOf = L => L >= 90 ? ["Legende", "#E3AE4A"] : L >= 80 ? ["S-Rang", "#A9
    nach Pauls Solo-Leveling-Reihenfolge), darunter 35 aus Solo Leveling, Hunter x Hunter, My Hero Academia und Jujutsu Kaisen.
    Im öffentlichen Code bleiben die erfundenen Namen; die echten Namen kommen als private Datei aufs Gerät (rivalPackImport).
    Zuordnung: die bisherige Reihenfolge der IDs nach Grundlevel bleibt erhalten. Top 3 (rv52, rv01, rv53) wie seit 2.11 je −2, wachsen in ~1 Jahr hinein. */
-const RIVAL_BASE_231 = { rv52: 95, rv01: 94, rv53: 94, rv02: 95, rv57: 95, rv59: 95, rv60: 94, rv61: 94, rv62: 92, rv51: 90, rv63: 90, rv64: 89, rv66: 89, rv65: 88, rv67: 88, rv68: 87, rv50: 86, rv71: 86, rv70: 85, rv75: 85, rv05: 85, rv72: 85, rv79: 85, rv73: 84, rv74: 84, rv76: 84, rv06: 84, rv77: 83, rv48: 82, rv78: 81, rv07: 81, rv80: 80, rv25: 80, rv81: 80, rv23: 79, rv10: 79, rv82: 79, rv24: 79, rv49: 78, rv08: 78, rv83: 77, rv54: 77, rv26: 77, rv27: 76, rv09: 76, rv84: 76, rv55: 75, rv28: 75, rv85: 75, rv29: 75, rv86: 74, rv11: 74, rv30: 73, rv12: 73, rv56: 73, rv31: 76, rv87: 71, rv13: 71, rv32: 70, rv14: 67, rv33: 66, rv34: 65, rv15: 64, rv88: 64, rv35: 63, rv58: 63, rv36: 62, rv16: 62, rv37: 61, rv38: 60, rv03: 60, rv89: 59, rv17: 57, rv39: 56, rv40: 54, rv90: 54, rv18: 53, rv41: 53, rv19: 50, rv42: 49, rv43: 48, rv44: 47, rv91: 47, rv04: 46, rv92: 45, rv45: 44, rv93: 44, rv20: 42, rv94: 36, rv46: 34, rv69: 32, rv95: 30, rv21: 28, rv96: 24, rv47: 22, rv22: 21, rv98: 15 };
+const RIVAL_BASE_231 = { rv52: 95, rv01: 94, rv53: 94, rv02: 95, rv57: 95, rv59: 95, rv60: 94, rv61: 94, rv62: 92, rv51: 90, rv63: 90, rv64: 89, rv66: 89, rv65: 88, rv67: 88, rv68: 87, rv50: 86, rv71: 86, rv70: 85, rv75: 85, rv05: 85, rv72: 85, rv79: 85, rv73: 84, rv74: 84, rv76: 84, rv06: 84, rv77: 83, rv48: 82, rv78: 81, rv07: 81, rv80: 80, rv25: 80, rv81: 80, rv23: 79, rv10: 79, rv82: 79, rv24: 78, rv49: 78, rv08: 78, rv83: 77, rv54: 77, rv26: 77, rv27: 76, rv09: 76, rv84: 76, rv55: 75, rv28: 75, rv85: 75, rv29: 75, rv86: 74, rv11: 74, rv30: 73, rv12: 73, rv56: 73, rv31: 76, rv87: 71, rv13: 71, rv32: 70, rv14: 67, rv33: 66, rv34: 65, rv15: 64, rv88: 64, rv35: 63, rv58: 63, rv36: 62, rv16: 62, rv37: 61, rv38: 60, rv03: 60, rv89: 59, rv17: 57, rv39: 56, rv40: 54, rv90: 54, rv18: 53, rv41: 53, rv19: 50, rv42: 49, rv43: 48, rv44: 47, rv91: 47, rv04: 46, rv92: 45, rv45: 44, rv93: 44, rv20: 42, rv94: 36, rv46: 34, rv69: 32, rv95: 30, rv21: 28, rv96: 24, rv47: 22, rv22: 21, rv98: 15 };
 for (const r of RIVALS) if (RIVAL_BASE_231[r[0]] != null) r[3] = RIVAL_BASE_231[r[0]];
-/* 2.33 (Pauls Wunsch, 12.12.2026): Jinwoo ist Erzrivale – seine Schatten stehen nicht zusätzlich in den 100. Ersetzt: Bellion → Neferpitou (rv80),
+/* 2.36: Ameisenkönig (rv24), Kargalgan (rv42), Kim Chul (rv46) wieder drin – raus sind nur Schatten (Bellion, Beru, Igris, Tusk, Iron).
+   2.33 (Pauls Wunsch, 12.12.2026): Jinwoo ist Erzrivale – seine Schatten stehen nicht zusätzlich in den 100. Ersetzt: Bellion → Neferpitou (rv80),
    Beru → Yuki Tsukumo (rv24), Igris → Hajime Kashimo (rv31), Kargalgan/Tusk → Knuckle Bine (rv42), Kim Chul/Iron → Kang Taeshik (rv46).
    Geladene Namen aus der Datei werden auf dem Gerät einmalig getauscht (S.rivals.sw233). [ID, alter Name, neuer Name, Beiname, Typ, Werk] */
 const RIVAL_SWAP_233 = [["rv80", "Bellion", "Neferpitou", "Königliche Wache", "A", "Hunter x Hunter"], ["rv24", "Beru", "Yuki Tsukumo", "Sondergrad", "K", "Jujutsu Kaisen"], ["rv31", "Igris", "Hajime Kashimo", "Der Blitzgott", "A", "Jujutsu Kaisen"]];
@@ -3505,7 +3506,7 @@ const RIVAL_NAMES_232 = {
   rv23: ["Might Guy", "Grünes Biest von Konoha", "A", "Naruto"],
   rv10: ["Vegeta", "Prinz der Saiyajins", "K", "Dragon Ball"],
   rv82: ["Mahito", "Fluch aus Menschenhass", "I", "Jujutsu Kaisen"],
-  rv24: ["Yuki Tsukumo", "Sondergrad", "K", "Jujutsu Kaisen"],
+  rv24: ["Ameisenkönig", "König der Ameisen von Jeju", "A", "Solo Leveling"],
   rv49: ["Akaza", "Oberer Mond 3", "K", "Demon Slayer"],
   rv08: ["Levi Ackermann", "Stärkster Soldat", "A", "Attack on Titan"],
   rv83: ["Ulquiorra Cifer", "Cuarta Espada", "V", "Bleach"],
@@ -3547,7 +3548,7 @@ const RIVAL_NAMES_232 = {
   rv18: ["Feitan Portor", "Die Pein", "A", "Hunter x Hunter"],
   rv41: ["Mei Mei", "Die Söldnerin", "I", "Jujutsu Kaisen"],
   rv19: ["Tamaki Amajiki", "Suneater", "V", "My Hero Academia"],
-  rv42: ["Knuckle Bine", "Der Zinseintreiber", "V", "Hunter x Hunter"],
+  rv42: ["Kargalgan", "Ork-Schamane", "I", "Solo Leveling"],
   rv43: ["Toge Inumaki", "Verfluchte Sprache", "P", "Jujutsu Kaisen"],
   rv44: ["Noritoshi Kamo", "Blutmanipulation", "I", "Jujutsu Kaisen"],
   rv91: ["Nobara Kugisaki", "Hammer und Nägel", "P", "Jujutsu Kaisen"],
@@ -3557,7 +3558,7 @@ const RIVAL_NAMES_232 = {
   rv93: ["Himiko Toga", "Die Verwandlerin", "A", "My Hero Academia"],
   rv20: ["Tenya Iida", "Ingenium", "A", "My Hero Academia"],
   rv94: ["Ochaco Uraraka", "Uravity", "P", "My Hero Academia"],
-  rv46: ["Kang Taeshik", "Der Assassine", "A", "Solo Leveling"],
+  rv46: ["Kim Chul", "Der Eiserne", "V", "Solo Leveling"],
   rv69: ["Leorio Paradinight", "Der angehende Arzt", "I", "Hunter x Hunter"],
   rv95: ["Mai Zenin", "Die Zwillingsschwester", "P", "Jujutsu Kaisen"],
   rv21: ["Zushi", "Wings Schüler", "A", "Hunter x Hunter"],
@@ -3669,6 +3670,14 @@ function lgMigrate() {
     for (const id in imgs) E[id] = { img: imgs[id] };
     if (ch) { try { store.set("grind.rivals.v1.vor235", JSON.stringify(old)); } catch (e) {} rivalEditSave(); }
     R.nm235 = 1; R.nm232 = 1; R.sw233 = 1; saveState();
+  }
+  if (!R.nm236) {   // 2.36: Ameisenkönig, Kargalgan und Kim Chul wieder da (nur ihre Schatten Beru, Tusk, Iron bleiben draußen).
+    const E = rivalEditLoad(); let ch = false;   // Eigene Bilder aus den Sicherungen von 2.33/2.35 zurückholen, wenn der alte Name passt.
+    const olds = ["grind.rivals.v1.vor235", "grind.rivals.v1.vor233"].map(k => { try { return JSON.parse(store.get(k) || "null") || {}; } catch (e) { return {}; } });
+    const want = [["rv24", /beru|ameisenk/i], ["rv42", /kargalgan|tusk/i], ["rv46", /kim chul|\biron\b/i]];
+    for (const [id, rx] of want) { if (E[id] && E[id].img) continue;
+      for (const O of olds) { const hit = Object.values(O).find(ed => ed && ed.img && rx.test((ed.name || "") + " " + (ed.nick || ""))); if (hit) { E[id] = { img: hit.img }; ch = true; break; } } }
+    if (ch) rivalEditSave(); R.nm236 = 1; saveState();
   }
   if (!R.sw233) {   // 2.33: Schatten von Jinwoo aus den 100 – geladene Namen tauschen, Bild der alten Figur fällt weg (Sicherung)
     const E = rivalEditLoad(); let ch = false;
@@ -3990,7 +3999,7 @@ document.addEventListener("change", ev => {
    (Profil × 10 + Abstand, 1–100), dass diese Formel genau das Level des Rivalen ergibt. Ohne Profil: alte Regel (feste Abweichung + Typ). */
 const DUEL_TYPE = { K: "STR", A: "AGI", V: "VIT", I: "INT", P: "PER" };
 const DUEL_ORDER = ["STR", "AGI", "VIT", "INT", "PER"], DUEL_W = [0.35, 0.25, 0.18, 0.12, 0.10];
-const RIVAL_PROFILE = { rv52: [10,9,9,9,9], rv01: [10,9,10,6,9], rv53: [9,10,8,7,10], rv02: [9,8,9,7,10], rv57: [8,8,8,10,10], rv59: [9,8,9,8,10], rv60: [8,9,8,9,10], rv61: [10,9,9,10,8], rv62: [8,8,8,8,10], rv51: [8,10,7,8,9], rv63: [10,6,10,6,7], rv64: [9,9,9,7,8], rv66: [6,7,7,10,9], rv65: [10,6,10,4,6], rv67: [10,9,9,6,8], rv68: [9,9,9,6,9], rv50: [10,9,7,6,7], rv71: [10,8,10,5,8], rv70: [8,9,8,6,9], rv75: [9,9,8,8,6], rv05: [8,7,10,6,6], rv72: [7,7,5,7,10], rv79: [8,9,7,8,10], rv73: [5,7,4,10,10], rv74: [8,8,7,6,10], rv76: [7,10,6,7,10], rv06: [10,6,8,7,7], rv77: [8,8,9,7,7], rv48: [6,7,6,10,9], rv78: [6,5,6,9,10], rv07: [10,9,10,4,6], rv80: [8,10,7,6,9], rv25: [10,8,10,2,6], rv81: [8,10,7,7,9], rv23: [8,10,8,4,6], rv10: [9,8,8,6,6], rv82: [5,7,10,8,6], rv24: [10,6,7,7,6], rv49: [9,9,10,3,7], rv08: [6,10,6,7,9], rv83: [7,8,9,7,7], rv54: [10,6,10,1,7], rv26: [9,6,8,6,6], rv27: [9,5,10,5,5], rv09: [4,10,4,8,10], rv84: [8,5,4,6,6], rv31: [8,10,6,5,7], rv55: [7,10,6,6,8], rv28: [6,8,8,9,9], rv85: [7,10,6,5,9], rv29: [9,7,8,8,6], rv86: [9,6,7,5,6], rv11: [8,7,7,6,8], rv30: [6,9,6,8,8], rv12: [9,7,9,2,6], rv56: [8,9,7,5,8], rv87: [8,5,8,8,6], rv13: [7,6,7,9,7], rv32: [6,9,5,6,8], rv14: [10,4,9,5,4], rv33: [5,9,6,5,8], rv34: [8,9,8,3,7], rv15: [5,5,5,9,7], rv88: [6,7,5,9,8], rv35: [6,10,6,8,8], rv58: [8,6,6,7,6], rv36: [8,7,8,4,7], rv16: [6,6,9,6,7], rv37: [7,9,7,6,9], rv38: [5,6,5,8,8], rv03: [9,6,7,3,5], rv89: [5,6,8,8,6], rv17: [4,7,5,8,9], rv39: [9,5,9,4,6], rv40: [6,7,6,7,8], rv90: [9,6,7,8,6], rv18: [6,9,5,6,7], rv41: [5,6,5,9,8], rv19: [6,5,8,4,6], rv42: [7,5,8,4,6], rv43: [3,5,4,6,8], rv44: [4,6,5,8,7], rv91: [5,6,6,6,7], rv04: [5,6,5,6,8], rv92: [7,5,9,3,4], rv45: [8,5,8,4,5], rv93: [4,8,4,6,7], rv20: [5,9,5,6,5], rv94: [4,5,5,6,6], rv46: [4,8,3,5,7], rv69: [5,4,5,7,5], rv95: [3,5,3,5,7], rv21: [5,6,5,4,5], rv96: [2,3,3,5,5], rv47: [2,3,4,6,4], rv22: [2,4,3,4,5], rv98: [1,2,2,6,4], rvA1: [8,9,7,7,7], rvA2: [9,9,8,7,9] };
+const RIVAL_PROFILE = { rv52: [10,9,9,9,9], rv01: [10,9,10,6,9], rv53: [9,10,8,7,10], rv02: [9,8,9,7,10], rv57: [8,8,8,10,10], rv59: [9,8,9,8,10], rv60: [8,9,8,9,10], rv61: [10,9,9,10,8], rv62: [8,8,8,8,10], rv51: [8,10,7,8,9], rv63: [10,6,10,6,7], rv64: [9,9,9,7,8], rv66: [6,7,7,10,9], rv65: [10,6,10,4,6], rv67: [10,9,9,6,8], rv68: [9,9,9,6,9], rv50: [10,9,7,6,7], rv71: [10,8,10,5,8], rv70: [8,9,8,6,9], rv75: [9,9,8,8,6], rv05: [8,7,10,6,6], rv72: [7,7,5,7,10], rv79: [8,9,7,8,10], rv73: [5,7,4,10,10], rv74: [8,8,7,6,10], rv76: [7,10,6,7,10], rv06: [10,6,8,7,7], rv77: [8,8,9,7,7], rv48: [6,7,6,10,9], rv78: [6,5,6,9,10], rv07: [10,9,10,4,6], rv80: [8,10,7,6,9], rv25: [10,8,10,2,6], rv81: [8,10,7,7,9], rv23: [8,10,8,4,6], rv10: [9,8,8,6,6], rv82: [5,7,10,8,6], rv24: [9,10,9,6,8], rv49: [9,9,10,3,7], rv08: [6,10,6,7,9], rv83: [7,8,9,7,7], rv54: [10,6,10,1,7], rv26: [9,6,8,6,6], rv27: [9,5,10,5,5], rv09: [4,10,4,8,10], rv84: [8,5,4,6,6], rv31: [8,10,6,5,7], rv55: [7,10,6,6,8], rv28: [6,8,8,9,9], rv85: [7,10,6,5,9], rv29: [9,7,8,8,6], rv86: [9,6,7,5,6], rv11: [8,7,7,6,8], rv30: [6,9,6,8,8], rv12: [9,7,9,2,6], rv56: [8,9,7,5,8], rv87: [8,5,8,8,6], rv13: [7,6,7,9,7], rv32: [6,9,5,6,8], rv14: [10,4,9,5,4], rv33: [5,9,6,5,8], rv34: [8,9,8,3,7], rv15: [5,5,5,9,7], rv88: [6,7,5,9,8], rv35: [6,10,6,8,8], rv58: [8,6,6,7,6], rv36: [8,7,8,4,7], rv16: [6,6,9,6,7], rv37: [7,9,7,6,9], rv38: [5,6,5,8,8], rv03: [9,6,7,3,5], rv89: [5,6,8,8,6], rv17: [4,7,5,8,9], rv39: [9,5,9,4,6], rv40: [6,7,6,7,8], rv90: [9,6,7,8,6], rv18: [6,9,5,6,7], rv41: [5,6,5,9,8], rv19: [6,5,8,4,6], rv42: [6,5,6,8,7], rv43: [3,5,4,6,8], rv44: [4,6,5,8,7], rv91: [5,6,6,6,7], rv04: [5,6,5,6,8], rv92: [7,5,9,3,4], rv45: [8,5,8,4,5], rv93: [4,8,4,6,7], rv20: [5,9,5,6,5], rv94: [4,5,5,6,6], rv46: [7,5,8,3,5], rv69: [5,4,5,7,5], rv95: [3,5,3,5,7], rv21: [5,6,5,4,5], rv96: [2,3,3,5,5], rv47: [2,3,4,6,4], rv22: [2,4,3,4,5], rv98: [1,2,2,6,4], rvA1: [8,9,7,7,7], rvA2: [9,9,8,7,9] };
 const duelF = v => [...v].sort((a, b) => b - a).reduce((a, x, i) => a + x * DUEL_W[i], 0);
 function duelFit(prof, L) { const raw = prof.map(x => x * 10); let sh = 0, v = raw;
   for (let k = 0; k < 12; k++) { v = raw.map(x => clamp(x + sh, 1, 100)); sh += L - duelF(v); }
