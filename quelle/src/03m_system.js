@@ -9,7 +9,7 @@
       bestanden = Titel + Wappen + epische Truhe. S.job = {got: {Attribut: Stufe}, act, next, title}.
    Alle System-Funktionen lassen sich unter Einstellungen → System einzeln oder gemeinsam abschalten (S.settings.sl).
    Begriffe im Code allgemein; eigene Namen und Bilder der Rivalen bleiben auf dem Gerät. */
-const SL_FEATS = [["win", "System-Fenster", "Meldungen, Level-up und Fenster im leuchtenden System-Stil."], ["status", "Statusfenster", "Knopf STATUS auf der Charakterkarte."], ["army", "Schattenarmee", "Überholte Rivalen als Schatten erwecken. Kleiner Gold-Bonus, nie XP."], ["dq", "Tägliche Quest", "Feste Tagesziele bis Mitternacht, sonst Strafzone am nächsten Tag."], ["job", "Prüfungen & Titel", "Prüfungsquests je Attribut mit Titeln und Wappen."]];
+const SL_FEATS = [["win", "System-Fenster", "Meldungen, Level-up und Fenster im leuchtenden System-Stil."], ["status", "Statusfenster", "Knopf STATUS auf der Charakterkarte."], ["army", "Schattenarmee", "Überholte Rivalen als Schatten erwecken. Kleiner Gold-Bonus, nie XP."], ["dq", "Tägliche Quest", "Feste Tagesziele bis Mitternacht, sonst Strafzone am nächsten Tag."], ["job", "Prüfungen & Titel", "Prüfungsquests je Attribut mit Titeln und Wappen."], ["gate", "Tore", "Alle 1–2 Tage ein Tor (Rang E–S, selten rot) mit Zeitlimit und Truhe."], ["secret", "Geheime Quests", "Versteckte Aufgaben, die das System erst verrät, wenn du sie erfüllst."]];
 function slCfg() { const st = (S && S.settings) || {}, c = Object.assign({ on: true }, st.sl || {}); if (!st.sl) { if (st.sys === false) c.win = false; if (st.dq && st.dq.on === false) c.dq = false; } return c; }
 const slOn = k => { if (!S) return false; const c = slCfg(); return c.on !== false && c[k] !== false; };
 const sysNum = (v, d) => (+v || 0).toLocaleString("de-DE", { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -40,6 +40,8 @@ function openStatus() {
   let rows2 = "";
   if (slOn("army")) { const sh = shadowInfo(); rows2 += row("Schatten", `${sh.n}${sh.cand ? ` · <span style="color:#7fd6ff">${sh.cand} warten</span>` : ""}`); }
   if (slOn("dq")) { const q = dqState(dayStart(now)); if (q.ids.length) rows2 += row("Quest", dqPenOpen(now) ? `<span style="color:#FF9A7A">Strafzone</span>` : q.done ? "abgeschlossen" : `${q.n} von ${q.ids.length}`); }
+  if (slOn("gate") && S.gate && S.gate.cur) { const c = S.gate.cur; rows2 += row("Tor", `<button class="link" data-act="gateopen" style="color:${gateCol(c)}">${esc(gateName(c))}</button>${c.open ? "" : " · offen"}`); }   // 2.31
+  if (slOn("secret")) rows2 += row("Geheim", `<button class="link" data-act="secretopen" style="color:#7fd6ff">${SECRETS.filter(q => (S.secret || {})[q.id]).length} / ${SECRETS.length} entdeckt</button>`);
   if (slOn("job") && J) rows2 += row("Prüfung", `${esc(jobLine(J.ab).t[J.st])} · ${now < J.t0 ? "beginnt morgen" : `noch ${Math.max(1, Math.ceil((J.t1 - now) / DAY))} Tage`}`);
   const h = `<div class="syswin sysin">${sysHead("Status")}
     <dl class="sysrow" style="margin:0">${row("Name", `<b>${esc(S.character.name)}</b>`)}${row("Level", `<b class="num" style="font-size:26px">${Math.floor(L)}</b>`)}${slOn("job") ? row("Job", jt ? `<span style="display:inline-flex;align-items:center;gap:8px">${jobEmblem(jt.ab, jt.st, 26)}<b>${esc(jt.name)}</b></span>` : `<span class="muted">Keiner</span>`) : ""}${row("Titel", esc(title))}${row("Rang", `<b>${esc(lg[0] === "L" ? "Legende" : lg[0] + mod)}</b>`)}</dl>

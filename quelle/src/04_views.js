@@ -31,6 +31,8 @@ function render() {
   rankTickToast();   // Rivalen überholt (1.91)
   dqTickToast();   // Tägliche Quest (2.23)
   jobTickToast();   // Prüfungen (2.24)
+  gateTickToast();   // Tore (2.31)
+  secretTickToast();   // Geheime Quests (2.31)
   loanTickToast();   // Tilgung der Hauskredite (2.26)
   equipTickToast();   // Ausstattung als Checkliste (2.27)
   try { const lu = lvTick(); if (lu.length) setTimeout(() => { if (!document.getElementById("levelup")) showLevelUp(lu); }, 1600); } catch (e) {}   // Level-up ohne Eintrag (2.25)

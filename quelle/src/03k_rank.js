@@ -136,6 +136,14 @@ const tierOf = L => L >= 90 ? ["Legende", "#E3AE4A"] : L >= 80 ? ["S-Rang", "#A9
      damit es mit den beiden Erzrivalen wieder 100 sind */
 ].forEach(([id, n, k, b]) => { const h = hashStr(id + ":t"); RIVALS.push([id, n, k, b, b >= 65 ? (h - 0.35) * 0.06 : (h - 0.4) * 0.15, 0.5 + hashStr(id + ":a") * 0.9]); });
 
+/* ---------- 2.31: Rangliste ganz mit Anime-Figuren (Pauls Wunsch, 12.12.2026) ----------
+   97 Plätze nach der Liste „Anime-Rivalen v4“ (Projekt-Doku): 62 Figuren ab Level 65 (v3 ohne Bakugo, dazu Bellion, Liu, Reed, Go
+   nach Pauls Solo-Leveling-Reihenfolge), darunter 35 aus Solo Leveling, Hunter x Hunter, My Hero Academia und Jujutsu Kaisen.
+   Im öffentlichen Code bleiben die erfundenen Namen; die echten Namen kommen als private Datei aufs Gerät (rivalPackImport).
+   Zuordnung: die bisherige Reihenfolge der IDs nach Grundlevel bleibt erhalten. Top 3 (rv52, rv01, rv53) wie seit 2.11 je −2, wachsen in ~1 Jahr hinein. */
+const RIVAL_BASE_231 = { rv52: 95, rv01: 94, rv53: 94, rv02: 95, rv57: 95, rv59: 95, rv60: 94, rv61: 94, rv62: 92, rv51: 90, rv63: 90, rv64: 89, rv66: 89, rv65: 88, rv67: 88, rv68: 87, rv50: 86, rv71: 86, rv70: 85, rv75: 85, rv05: 85, rv72: 85, rv79: 85, rv73: 84, rv74: 84, rv76: 84, rv06: 84, rv77: 83, rv48: 82, rv78: 81, rv07: 81, rv80: 81, rv25: 80, rv81: 80, rv23: 79, rv10: 79, rv82: 79, rv24: 78, rv49: 78, rv08: 78, rv83: 77, rv54: 77, rv26: 77, rv27: 76, rv09: 76, rv84: 76, rv55: 75, rv28: 75, rv85: 75, rv29: 75, rv86: 74, rv11: 74, rv30: 73, rv12: 73, rv56: 73, rv31: 72, rv87: 71, rv13: 71, rv32: 70, rv14: 67, rv33: 66, rv34: 65, rv15: 64, rv88: 64, rv35: 63, rv58: 63, rv36: 62, rv16: 62, rv37: 61, rv38: 60, rv03: 60, rv89: 59, rv17: 57, rv39: 56, rv40: 54, rv90: 54, rv18: 53, rv41: 53, rv19: 50, rv42: 49, rv43: 48, rv44: 47, rv91: 47, rv04: 46, rv92: 45, rv45: 44, rv93: 44, rv20: 42, rv94: 36, rv46: 34, rv69: 32, rv95: 30, rv21: 28, rv96: 24, rv47: 22, rv22: 21, rv98: 15 };
+for (const r of RIVALS) if (RIVAL_BASE_231[r[0]] != null) r[3] = RIVAL_BASE_231[r[0]];
+
 /* ---------- Trends ausgleichen (ab 1.96, Pauls Wunsch) ----------
    Wer sich nicht verbessert, soll im Rang kaum fallen: Trends zufällig nach oben oder unten (fest je ID),
    danach je Level-Band (15 Level) auf Mittelwert 0 gebracht. Die Gruppe bleibt im Schnitt gleich, einzelne steigen oder fallen. */
@@ -213,10 +221,17 @@ const LEAGUES = [["E", "Liga E", 0, 20, "#6E7681"], ["D", "Liga D", 20, 40, "#95
 const RV_MOVED_209 = ["rv03", "rv04", "rv54", "rv55", "rv56", "rv58", "rv69"];
 function lgMigrate() {
   const R = S && S.rivals; if (!R) return;
-  if (R.init && R.rvV !== 3) {   // 2.09: herabgesetzte Rivalen, die jetzt unter dir stehen, still als überholt merken (keine Truhenflut)
+  if (R.init && (R.rvV || 0) < 3) {   // 2.09: herabgesetzte Rivalen, die jetzt unter dir stehen, still als überholt merken (keine Truhenflut)
     const L = model().level, now = Date.now(); R.passed = R.passed || {};
     for (const id of RV_MOVED_209) { const r = RIVALS.find(x => x[0] === id); if (r && !R.passed[id] && L > rivalLevel(r, now)) R.passed[id] = R.init; }
     R.rvV = 3; saveState();
+  }
+  if (R.init && (R.rvV || 0) < 4) {   // 2.31: neue Grundlevel (Anime-Liste). Wer jetzt unter dir steht, gilt still als überholt; wer wieder vor dir
+    const L = model().level, now = Date.now(), X = S.shadow || {}; R.passed = R.passed || {};   // steht, kann erneut überholt werden (Truhe). Erweckte Schatten bleiben.
+    for (const r of RIVALS) { if (isArch(r)) continue; const below = L > rivalLevel(r, now);
+      if (below && !R.passed[r[0]]) R.passed[r[0]] = R.init;
+      else if (!below && R.passed[r[0]] && !(X.s && X.s[r[0]])) { delete R.passed[r[0]]; if (X.c) delete X.c[r[0]]; } }
+    R.rvV = 4; saveState();
   }
   if (R.lgV === 2) return;
   if (R.league != null) R.league = leagueIdx(model().level);   // still neu einordnen
@@ -278,7 +293,7 @@ function weekTick(now = Date.now()) {
 function rankTick() {
   if (!S || !S.createdAt || !S.rulesV) return null;   // erst nach den Migrationen (sonst falsches Startlevel)
   const L = model().level, now = Date.now(); S.rivals = S.rivals || { passed: {} };
-  if (!S.rivals.init) { S.rivals.lgV = 2; S.rivals.rvV = 3; } lgMigrate();
+  if (!S.rivals.init) { S.rivals.lgV = 2; S.rivals.rvV = 4; } lgMigrate();
   const fresh = !S.rivals.init, got = [], out = { got, msgs: [] };
   /* Neu hinzugekommene Rivalen (Erweiterungen) werden wie beim ersten Öffnen still eingeordnet */
   if (!S.rivals.known) S.rivals.known = fresh ? [] : RIVALS.filter(r => +r[0].slice(2) <= 22).map(r => r[0]);
@@ -316,7 +331,7 @@ function rankTickToast() { try { const o = rankTick(); if (o) setTimeout(() => t
 /* ---------- Ansicht ---------- */
 function rrowHtml(x, extra, now) {
   const tr = tierOf(x.tcL != null ? x.tcL : x.L != null ? x.L : model().level), img = x.me ? null : rivalImg(x.r), tag = x.me ? "div" : "button";
-  return `<${tag} class="rrow${x.me ? " me" : ""}"${x.me ? "" : ` data-act="rivaledit" data-id="${x.id}" aria-label="${esc(x.name)} bearbeiten"`} style="--tc:${tr[1]}"><span class="rpos num">${x.pos}</span><span class="ravatar" aria-hidden="true">${x.me ? avatarHtml() : img ? `<img src="${img}" alt="">` : rivalSvg(x.id, tr[1])}</span>
+  return `<${tag} class="rrow${x.me ? " me" : ""}"${x.me ? "" : ` data-act="duel" data-id="${x.id}" aria-label="Duell gegen ${esc(x.name)}"`} style="--tc:${tr[1]}"><span class="rpos num">${x.pos}</span><span class="ravatar" aria-hidden="true">${x.me ? avatarHtml() : img ? `<img src="${img}" alt="">` : rivalSvg(x.id, tr[1])}</span>
     <span class="rmain"><b>${esc(x.name)}${x.me ? " (Du)" : ""}</b><span class="small muted">${!x.me && isArch(x.r) ? `<span class="rarch">⚔ Erzrivale</span> · ` : ""}${esc(x.nick)}${x.L != null ? ` · <span style="color:${tr[1]}">${tr[0]}</span>` : ""}</span></span>${extra}</${tag}>`;
 }
 function lvExtra(x, now, L7) {
@@ -333,7 +348,7 @@ function viewRank() {
   if (view === "woche") return h + viewWeek(now);
   if (view === "armee") return h + viewArmy();   // Schattenarmee (2.23)
   if (view === "alle") {
-    h += `<div class="small muted" style="margin-bottom:10px">Platz ${me.pos} von ${list.length} · Top ${fmt1(100 - menPct(L))} % aller Männer (Schätzung). Antippen zum Umbenennen oder für ein eigenes Bild.</div><div class="rlist">`;
+    h += `<div class="small muted" style="margin-bottom:10px">Platz ${me.pos} von ${list.length} · Top ${fmt1(100 - menPct(L))} % aller Männer (Schätzung). Antippen öffnet das Duell.</div>${rivalPackHtml()}<div class="rlist">`;
     let cur = null, median = false;
     for (const x of list) { const g = leagueOf(x.L); if (g !== cur) { cur = g; h += `<div class="rleague" style="--lc:${g[4]}"><b>${esc(g[1])}</b><span class="small muted">Level ${g[2]}${g[3] > 100 ? "+" : "–" + g[3]}</span></div>`; }
       if (!median && x.L < 38) { median = true; h += `<div class="rmedian"><span>Ø Mann (Median) ≈ Level 38</span></div>`; }
@@ -350,12 +365,12 @@ function viewRank() {
     ${above && !above.me ? `<div class="small muted">Nächster Gegner: <b style="color:var(--ink)">${esc(above.name)}</b>, noch ${fmt1(above.L - L)} Level${below && !below.me ? ` · hinter dir: <b style="color:var(--ink)">${esc(below.name)}</b> (${fmt1(L - below.L)})` : ""}</div>` : ""}
   </div>` + archCardHtml(list, L);
   const top3 = list.slice(0, 3);
-  h += `<section><div class="sechead"><h3>Die Spitze</h3><span class="small muted">Level 100 = Lebensziel</span></div><div class="rtop3">${top3.map(x => { const tr = tierOf(x.L), img = rivalImg(x.r); return `<button class="rtop" data-act="rivaledit" data-id="${x.id}" style="--tc:${tr[1]}"><span class="ravatar">${img ? `<img src="${img}" alt="">` : rivalSvg(x.id, tr[1])}</span><b>${esc(x.name)}</b><span class="small num" style="color:${tr[1]}">#${x.pos} · ${fmt1(x.L)}</span></button>`; }).join("")}</div></section>`;
+  h += `<section><div class="sechead"><h3>Die Spitze</h3><span class="small muted">Level 100 = Lebensziel</span></div><div class="rtop3">${top3.map(x => { const tr = tierOf(x.L), img = rivalImg(x.r); return `<button class="rtop" data-act="${x.me ? "" : "duel"}" data-id="${x.id}" style="--tc:${tr[1]}"><span class="ravatar">${img ? `<img src="${img}" alt="">` : rivalSvg(x.id, tr[1])}</span><b>${esc(x.name)}</b><span class="small num" style="color:${tr[1]}">#${x.pos} · ${fmt1(x.L)}</span></button>`; }).join("")}</div></section>`;
   h += `<section><div class="sechead"><h3>${esc(lg[1])}</h3><span class="small muted">Level ${lg[2]}${lg[3] > 100 ? "+" : "–" + lg[3]}</span></div><div class="rlist">`;
   if (up != null) h += `<div class="rzone up"><span>▲ Aufstieg ab Level ${lg[3]}</span></div>`;
   mates.forEach((x, i) => { h += rrowHtml(Object.assign({}, x, { pos: i + 1 }), lvExtra(x, now, L7), now); });
   if (li > 0) h += `<div class="rzone down"><span>▼ darunter ${esc(LEAGUES[li - 1][1])} (unter Level ${lg[2]})</span></div>`;
-  return h + `</div><div class="small muted" style="margin-top:10px">Alle Rivalen sind frei erfunden und bewegen sich mit der Zeit. Überholst du einen zum ersten Mal, gibt es eine Truhe; der Aufstieg in eine neue Liga bringt eine epische Truhe. Antippen zum Umbenennen oder für ein eigenes Bild.</div></section>`;
+  return h + `</div><div class="small muted" style="margin-top:10px">Die Rivalen bewegen sich mit der Zeit. Überholst du einen zum ersten Mal, gibt es eine Truhe; der Aufstieg in eine neue Liga bringt eine epische Truhe. Antippen öffnet das Duell (dort auch Name und Bild ändern).</div></section>`;
 }
 function viewWeek(now) {
   const wk = S.rivals.wk, b = weekBoard(wk, now), me = b.find(x => x.me), n = b.length, end = wk.ws + 7 * DAY, left = end - now;
@@ -453,6 +468,7 @@ function leagueHeroHtml() {
   return `<div class="lghero2" style="--lc:${k.lg[4]}">
     ${dqLineHtml()}
     ${jobLineHtml()}
+    ${gateLineHtml()}
     ${up != null ? `<div class="lgup"><div class="small" style="display:flex;justify-content:space-between;gap:8px"><span class="muted">Aufstieg in die ${esc(LEAGUES[k.li + 1][1])}</span><b class="num">noch ${fmt1(up)} Level</b></div>${bar(prog, "thin xp")}</div>` : `<div class="small muted">Höchste Liga erreicht – Level 100 bleibt das Ziel.</div>`}
     ${wme ? `<button class="lgweek" data-act="rankopen" data-id="woche"><span class="lgweek-pos num">#${wme.pos}</span><span class="lgweek-main"><b>Wochenrennen</b><span class="small muted num">${wab ? `noch ${fmt(wab.xp - wme.xp + 1)} XP bis #${wme.pos - 1}` : "Du führst!"}</span></span><span class="lgweek-prize small${wme.pos > half ? " muted" : ""}">${prize}</span></button>` : ""}
     ${archLineHtml(k.L)}
@@ -480,3 +496,81 @@ function archLineHtml(L) {
   const f = (n, d) => `<span><b>${esc(n.split(" ").pop())}</b> <span class="num" style="color:${d > 0 ? "var(--warn)" : "var(--ok)"}">${d > 0 ? "+" : "−"}${fmt1(Math.abs(d))}</span></span>`;
   return `<button class="lgarch small" data-act="rankopen" data-id="liga" aria-label="Erzrivalen in der Rangliste öffnen"><span class="muted">⚔ Erzrivalen</span>${f(k.n1, k.d1)}${f(k.n2, k.d2)}</button>`;
 }
+
+/* ---------- Anime-Namen als private Datei (2.31) ----------
+   Die echten Namen stehen nicht im öffentlichen Code. Paul lädt eine JSON-Datei {typ: "grind-rivalen", rivalen: [{id, name, beiname, werk, typ}]};
+   sie landet wie eigene Namen im Gerätespeicher (KEY_RIVALS, auch im Backup). Eigene Bilder ziehen mit um, wenn der alte Name zur neuen Figur
+   passt (gemeinsame Wörter). Vorher wird der alte Stand unter grind.rivals.v1.vor231 gesichert. Erzrivalen bleiben unberührt. */
+function rivalPackImport(obj) {
+  const list = obj && (obj.rivalen || obj.list);
+  if (!Array.isArray(list) || !list.length) throw new Error("In der Datei stehen keine Rivalen.");
+  const E = rivalEditLoad(), old = JSON.parse(JSON.stringify(E));
+  try { store.set("grind.rivals.v1.vor231", JSON.stringify(old)); } catch (e) {}
+  const words = s => (s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9 ]/g, " ").split(/\s+/).filter(w => w.length >= 3);
+  const imgs = {}; let lost = 0;
+  for (const [oid, ed] of Object.entries(old)) { if (!ed || !ed.img || /^rvA/.test(oid)) continue;
+    const ws = words(ed.name); let best = null, bs = 0;
+    for (const f of list) { const fw = words(f.name), sc = fw.filter(w => ws.includes(w)).length + (fw.join(" ") === ws.join(" ") ? 1 : 0); if (sc > bs) { bs = sc; best = f; } }
+    if (best && !imgs[best.id]) imgs[best.id] = ed.img; else lost++; }
+  let n = 0;
+  for (const f of list) { if (!f || !f.id || /^rvA/.test(f.id) || !RIVALS.some(r => r[0] === f.id)) continue;
+    const ed = { name: String(f.name || "").slice(0, 60) || undefined, nick: String(f.beiname || f.nick || "").slice(0, 60) || undefined, t: f.typ || undefined, w: f.werk || undefined, img: imgs[f.id] };
+    E[f.id] = ed; n++; }
+  rivalEditSave(); return { n, moved: Object.keys(imgs).length, lost };
+}
+function rivalPackHtml() {
+  const E = rivalEditLoad(), n = RIVALS.filter(r => !isArch(r) && E[r[0]] && E[r[0]].w).length;
+  return `<div class="sheetcard" style="gap:8px;margin-bottom:12px"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><span class="small">${n ? `<b>Anime-Namen geladen</b> <span class="muted">(${n} Figuren)</span>` : `<b>Echte Namen fehlen noch</b><br><span class="muted">Lade die Datei „grind-rivalen-anime.json“.</span>`}</span>
+    <label class="btn" style="width:auto;padding:8px 12px;font-size:14px">${n ? "Neu laden" : "Datei laden"}<input type="file" accept=".json,application/json" id="rv-pack" style="display:none"></label></div></div>`;
+}
+document.addEventListener("change", ev => {
+  if (ev.target.id !== "rv-pack" || !ev.target.files[0]) return;
+  const fr = new FileReader();
+  fr.onload = () => { try { const r = rivalPackImport(JSON.parse(fr.result)); render(); toast(`<b>${r.n} Rivalen benannt</b>${r.moved ? `<br>${r.moved} ${r.moved === 1 ? "eigenes Bild" : "eigene Bilder"} übernommen` : ""}${r.lost ? `<br>${r.lost} ${r.lost === 1 ? "Bild passte" : "Bilder passten"} zu keiner Figur (gesichert)` : ""}`); } catch (e) { toast("Diese Datei passt nicht: " + esc(e.message || "")); } };
+  fr.readAsText(ev.target.files[0]);
+});
+
+/* ---------- Duell (2.31): du gegen einen Rivalen, Wert für Wert ----------
+   Rivalen-Werte (STR, AGI, VIT, INT, PER): Level ± feste Abweichung je Rivale (bis ±8), dazu sein Typ aus der Anime-Datei (+9 in seiner
+   Stärke, −2,25 sonst). Danach so verschoben, dass ihr Schnitt mit DEINEN Attribut-Anteilen genau sein Level ergibt – fair zum Charakterlevel. */
+const DUEL_TYPE = { K: "STR", A: "AGI", V: "VIT", I: "INT", P: "PER" };
+function rivalLv(r, t = Date.now()) { return isArch(r) ? archLevel(r[0], t) : rivalLevel(r, t); }
+function duelStats(r, now = Date.now()) {
+  const m = model(), me = sysStats(now), L = rivalLv(r, now), typ = DUEL_TYPE[(rivalEditLoad()[r[0]] || {}).t] || null;
+  const rows = me.map(s => { let o = (hashStr(r[0] + ":" + s.ab) - 0.5) * 16; if (typ) o += s.ab === typ ? 9 : -2.25; return { ab: s.ab, name: s.name, me: s.L, o, w: m.info[s.id]?.share || 0 }; });
+  const W = rows.reduce((a, x) => a + x.w, 0) || 1, mean = rows.reduce((a, x) => a + x.o * x.w, 0) / W;
+  for (const x of rows) x.rv = clamp(L + x.o - mean, 1, 100);
+  return { L, rows, typ };
+}
+function duelTrend(r, now = Date.now()) {
+  const H = S.hist || {}, old = H[toDateInput(now - 28 * DAY)], my = old ? (model().level - old.c) / 4 : null;
+  return { my, rv: (rivalLv(r, now) - rivalLv(r, now - 28 * DAY)) / 4 };
+}
+function openDuel(id) {
+  const r = RIVALS.find(x => x[0] === id); if (!r) return;
+  const now = Date.now(), m = model(), L = m.level, d = duelStats(r, now), tr = tierOf(d.L), img = rivalImg(r), w = rivalEditLoad()[id] || {};
+  const win = d.rows.filter(x => x.me > x.rv + 0.05).length, lose = d.rows.filter(x => x.rv > x.me + 0.05).length, gap = d.L - L, t = duelTrend(r, now);
+  const lead = d.rows.filter(x => x.rv > x.me).sort((a, b) => (a.rv - a.me) - (b.rv - b.me))[0], mine = d.rows.filter(x => x.me > x.rv).sort((a, b) => (b.me - b.rv) - (a.me - a.rv))[0];
+  let fc = "";
+  if (gap > 0) { const rel = t.my == null ? null : t.my - t.rv;
+    fc = rel != null && rel > 0.005 ? `Bei deinem Tempo der letzten 4 Wochen (${t.my >= 0 ? "+" : "−"}${fmt1(Math.abs(t.my))} Level/Woche) holst du ${esc(rivalName(r))} in etwa <b class="num">${fmt(Math.ceil(gap / rel))} ${Math.ceil(gap / rel) === 1 ? "Woche" : "Wochen"}</b> ein.`
+      : t.my == null ? `Dir fehlen <b class="num">${fmt1(gap)} Level</b> ≈ ${fmt(Math.ceil(gap * XP_PER_LEVEL))} XP.` : `Bei deinem Tempo der letzten 4 Wochen holst du ${esc(rivalName(r))} nicht ein. Dir fehlen <b class="num">${fmt1(gap)} Level</b> ≈ ${fmt(Math.ceil(gap * XP_PER_LEVEL))} XP.`; }
+  else fc = `Du liegst <b class="num">${fmt1(-gap)} Level</b> vorn${t.my != null && t.rv > t.my + 0.005 ? `, aber ${esc(rivalName(r))} ist gerade schneller (${fmt1(t.rv)} gegen ${fmt1(Math.max(0, t.my))} Level/Woche)` : ""}.`;
+  const bars = x => { const mc = x.me >= x.rv ? "var(--ok)" : "var(--muted)", rc = x.rv > x.me ? tr[1] : "var(--muted)";
+    return `<div class="duelrow"><span class="duelname"><b style="color:var(--ink)">${esc(x.ab)}</b><span>${esc(x.name)}</span></span><span class="num" style="color:${x.me >= x.rv ? "var(--ok)" : "inherit"}">${Math.floor(x.me)}</span>
+      <span class="duelbars"><i class="l"><b style="width:${x.me.toFixed(1)}%;background:${mc}"></b></i><i><b style="width:${x.rv.toFixed(1)}%;background:${rc}"></b></i></span><span class="num r" style="color:${x.rv > x.me ? tr[1] : "inherit"}">${Math.floor(x.rv)}</span></div>`; };
+  openSheet(`${sheetHead("Duell", `${tr[0]}${w.w ? " · " + w.w : ""}`)}
+    <div class="duel">
+      <div class="duelhead"><div><span class="ravatar" style="width:64px;height:64px">${avatarHtml()}</span><b style="display:block;margin-top:6px">Du</b><span class="num" style="font-size:22px;font-weight:800">${fmt1(L)}</span></div>
+        <div class="num" style="font-size:26px;font-weight:800">${win} : ${lose}</div>
+        <div><span class="ravatar" style="width:64px;height:64px;--tc:${tr[1]}">${img ? `<img src="${img}" alt="">` : rivalSvg(id, tr[1])}</span><b style="display:block;margin-top:6px;overflow-wrap:anywhere">${esc(rivalName(r))}</b><span class="num" style="font-size:22px;font-weight:800;color:${tr[1]}">${fmt1(d.L)}</span></div></div>
+      <div class="small muted" style="text-align:center">${esc(rivalNick(r))}</div>
+      <div class="sheetcard" style="gap:12px">${d.rows.map(bars).join("")}</div>
+      <div class="sheetcard" style="gap:6px"><span class="small">${fc}</span>
+        ${lead ? `<span class="small muted">Am nächsten dran: <b style="color:var(--ink)">${esc(lead.name)}</b> (${fmt1(lead.rv - lead.me)} Level dahinter).</span>` : ""}
+        ${mine ? `<span class="small muted">Deine Stärke: <b style="color:var(--ink)">${esc(mine.name)}</b> (+${fmt1(mine.me - mine.rv)}).</span>` : ""}</div>
+      <p class="small muted" style="margin:0">Gewertet wird nach Charakterlevel. Die Einzelwerte zeigen, wo du gegen diesen Gegner stark bist; sein Schnitt mit deinen Anteilen ergibt genau sein Level.</p>
+      <div class="btnrow"><button class="btn" data-act="rivaledit" data-id="${esc(id)}" style="flex:1">Name und Bild ändern</button></div>
+    </div>`, { kind: "duel", id });
+}
+document.addEventListener("click", ev => { const b = ev.target.closest("[data-act='duel']"); if (!b || !S) return; openDuel(b.dataset.id); });

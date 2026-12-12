@@ -425,6 +425,16 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 .toast.sys button{color:#7FD6FF}
 .levelup .card.syswin{background:linear-gradient(180deg,rgba(10,24,48,.98),rgba(5,12,27,.99));color:#E6F5FF;border-color:#45C4FF;border-radius:8px;text-align:center;max-width:360px;animation:sysin .35s ease-out}
 .lgsys{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;border:1px solid rgba(69,196,255,.6);background:linear-gradient(180deg,rgba(10,24,48,.92),rgba(5,12,27,.92));color:#E6F5FF;text-align:left;width:100%;box-shadow:0 0 12px rgba(69,196,255,.18)}
+.syswin.sysred{--sy:#FF4F5E;border-color:#FF4F5E;box-shadow:0 0 0 1px rgba(255,79,94,.2),0 0 26px rgba(255,79,94,.35)}.syswin.sysred .syshead{color:#FF8A94}
+.gateportal{flex:none;filter:drop-shadow(0 0 8px rgba(69,196,255,.45))}.gateportal.red{filter:drop-shadow(0 0 10px rgba(255,79,94,.6))}
+.secret{display:flex;gap:10px;align-items:flex-start;padding:8px 10px;border:1px solid rgba(69,196,255,.25);border-radius:6px}.secret.own{border-color:rgba(108,240,176,.5)}.secret.own .sysbang{color:#6CF0B0;border-color:#6CF0B0}
+.duel{display:grid;gap:10px}.duelrow{display:grid;grid-template-columns:42px minmax(0,1fr) 42px;gap:8px;align-items:center}.duelrow .num{font-weight:800;font-size:17px}.duelrow .num.r{text-align:right}
+.duelbars{display:grid;grid-template-columns:1fr 1fr;gap:3px}.duelbars i{display:block;height:8px;border-radius:4px;background:var(--line)}.duelbars i b{display:block;height:100%;border-radius:4px}
+.duelbars .l{direction:rtl}.duelname{grid-column:1/-1;display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--muted);margin-bottom:-6px}
+.duelhead{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:10px;align-items:center;text-align:center}.duelhead .ravatar{margin:0 auto}
+.hnode{display:grid;grid-template-columns:minmax(0,1fr) auto 90px;gap:10px;align-items:center;padding:10px 12px;border:0;border-bottom:1px solid var(--line);background:none;color:inherit;font:inherit;text-align:left;width:100%}
+.hnode.sub{padding-left:26px}.hnode .hspark{width:90px;height:28px}.hnode b{overflow-wrap:break-word;hyphens:auto}
+@media (max-width:360px){.hnode{grid-template-columns:minmax(0,1fr) auto 60px;gap:8px;padding:10px}.hnode.sub{padding-left:20px}.hnode .hspark{width:60px}}
 .lgsys .muted{color:#9DC3DD}.lgsys.pen{border-color:#FF7A59;box-shadow:0 0 12px rgba(255,122,89,.25)}.lgsys.pen .sysbang{border-color:#FF7A59;color:#FF7A59}
 .sysstatusbtn{margin-top:8px;background:rgba(69,196,255,.08);border:1px solid #45C4FF;color:inherit;border-radius:6px;padding:4px 12px;font-weight:800;font-size:12px;letter-spacing:.16em;text-transform:uppercase;min-height:32px}
 .shadowpic img,.shadowpic svg{filter:grayscale(1) brightness(.8) sepia(1) hue-rotate(175deg) saturate(3.2)}
@@ -450,7 +460,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "2.30";
+const APP_VERSION = "2.31";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -2924,14 +2934,18 @@ document.addEventListener("submit", ev => { const f = ev.target.closest('form[da
    - Tage ohne Öffnen nach dem ersten Schnappschuss: letzter bekannter Stand. */
 const HIST_RANGES = [["7", "7 Tage", 7], ["30", "30 Tage", 30], ["90", "90 Tage", 90], ["all", "Alles", 3650]];
 const dayKey = t => toDateInput(t);
+/* 2.31: zusätzlich n = {Knoten-ID: Level} für alle Talente und Messwerte unter den Attributen (Detailseite je Attribut) */
+function histNodeIds(m) { const out = []; const walk = (id, d) => { for (const c of m.kids[id] || []) { out.push(c.id); if (d < 3) walk(c.id, d + 1); } }; for (const r of m.roots) if ((m.info[r.id].share || 0) > 0) walk(r.id, 1); return out; }
 function histTick() {
   if (!S) return;
-  const m = model(), k = dayKey(Date.now()), a = {};
+  const m = model(), k = dayKey(Date.now()), a = {}, n = {};
   for (const r of m.roots) if ((m.info[r.id].share || 0) > 0) a[r.id] = Math.round(m.info[r.id].level * 100) / 100;
-  const snap = { t: Date.now(), c: Math.round(m.level * 100) / 100, a };
+  for (const id of histNodeIds(m)) if (m.info[id]) n[id] = Math.round(m.info[id].level * 10) / 10;
+  const snap = { t: Date.now(), c: Math.round(m.level * 100) / 100, a, n };
   S.hist = S.hist || {};
   const old = S.hist[k];
-  const changed = !old || Math.abs(old.c - snap.c) >= 0.01 || Object.keys(a).some(id => Math.abs((old.a || {})[id] - a[id]) >= 0.01 || (old.a || {})[id] == null);
+  const changed = !old || Math.abs(old.c - snap.c) >= 0.01 || Object.keys(a).some(id => Math.abs((old.a || {})[id] - a[id]) >= 0.01 || (old.a || {})[id] == null)
+    || Object.keys(n).some(id => old.n == null || old.n[id] == null || Math.abs(old.n[id] - n[id]) >= 0.1);
   if (changed) { S.hist[k] = snap; saveState(); }
 }
 /* Tagesreihe: [{t, c, a, rec}] von from bis heute */
@@ -2947,7 +2961,7 @@ function histSeries() {
   const list = []; let last = null;
   for (let d = start; d <= dayStart(now); d += DAY) {
     const k = dayKey(d);
-    if (H[k]) { last = { t: d, c: H[k].c, a: H[k].a, rec: false }; list.push(last); continue; }
+    if (H[k]) { last = { t: d, c: H[k].c, a: H[k].a, n: H[k].n, rec: false }; list.push(last); continue; }
     if (d + DAY - 1 >= base.t && last) { list.push(Object.assign({}, last, { t: d })); continue; }
     const end = d + DAY - 1; let c = base.c; const a = Object.assign({}, base.a);
     for (const e of ents) if (e.t > end) { c -= xpOf(e) / XP_PER_LEVEL; for (const [id, x] of e.xa || []) if (a[id] != null && share[id] > 0) a[id] -= x / (share[id] * XP_PER_LEVEL); }
@@ -3025,6 +3039,7 @@ function subTop(cur) {
 }
 const subSwitch = cur => `<div class="seg" role="group" aria-label="Ansicht" style="margin-bottom:14px">${[["rank", "Rangliste"], ["hist", "Historie"], ["log", "Verlauf"]].map(([k, l]) => `<button type="button" data-act="tab" data-tab="${k}" aria-pressed="${k === cur}">${l}</button>`).join("")}</div>`;
 function viewHistory() {
+  if (UI.histAttr && S.nodes[UI.histAttr]) return viewHistAttr(UI.histAttr);
   let h = topbar(subTop("hist")) + subSwitch("hist");
   const all = histSeries(), R = histRange(), m = model();
   const list = all.slice(-R[2]), first = list[0], last = list[list.length - 1];
@@ -3042,10 +3057,10 @@ function viewHistory() {
   h += archHistHtml(list, L);
   /* Attribute */
   const roots = m.roots.filter(r => (m.info[r.id].share || 0) > 0);
-  h += `<section><div class="sechead"><h3>Attribute</h3><span class="small muted">${R[0] === "all" ? "seit Beginn" : R[1]}</span></div><div class="hgrid2">`;
+  h += `<section><div class="sechead"><h3>Attribute</h3><span class="small muted">${R[0] === "all" ? "seit Beginn" : R[1]} · antippen für Details</span></div><div class="hgrid2">`;
   for (const r of roots) {
     const pts = list.map(p => ({ t: p.t, v: (p.a || {})[r.id] })).filter(p => p.v != null), now = m.info[r.id].level, d = pts.length ? now - pts[0].v : 0;
-    h += `<button class="hcard" data-act="open" data-id="${esc(r.id)}" data-tab="held" style="--pc:${colorOf(r.id)}">
+    h += `<button class="hcard" data-act="histattr" data-id="${esc(r.id)}" style="--pc:${colorOf(r.id)}" aria-label="Verlauf ${esc(r.name)}">
       <span class="hcard-top"><span class="hcard-name">${esc(r.name)}</span><span class="small muted num">${pct(m.info[r.id].share)}</span></span>
       <span class="hcard-val"><b class="num">${fmt1(now)}</b><span class="num" style="color:${d > 0.05 ? "var(--ok)" : d < -0.05 ? "var(--warn)" : "var(--muted)"}">${signed(d)}</span></span>
       ${spark(pts, colorOf(r.id))}</button>`;
@@ -3075,6 +3090,44 @@ function histPoint(ev) {
 document.addEventListener("pointermove", ev => { if (ev.pointerType !== "mouse" && !ev.buttons) return; histPoint(ev); });
 document.addEventListener("pointerdown", histPoint);
 document.addEventListener("click", ev => { const b = ev.target.closest("[data-act='histrange']"); if (!b) return; UI.histRange = b.dataset.id; render(); });
+document.addEventListener("click", ev => { const b = ev.target.closest("[data-act='histattr']"); if (!b) return; UI.histAttr = b.dataset.id || null; render(); window.scrollTo(0, 0); });
+
+/* ---------- Detailseite je Attribut (2.31, Pauls Wunsch „Historie übersichtlich auf alle Attribute“) ----------
+   Großer Verlauf des Attributs wie beim Charakter, darunter jedes Talent und jeder Messwert mit eigener Kurve.
+   Werte der Unterpunkte: Tagesstände ab 2.31 (S.hist[Tag].n); davor bei Messwerten aus ihrem eigenen Werte-Verlauf (n.hist), sonst nicht vorhanden. */
+function nodeHistVal(n, p) {
+  if (p.n && p.n[n.id] != null) return p.n[n.id];
+  if (n.kind === "wert" && Array.isArray(n.hist) && n.hist.length && !(typeof healthItem === "function" && healthItem(n.id)) && !(typeof AUTO_WERT !== "undefined" && AUTO_WERT[n.id])) {
+    const end = p.t + DAY - 1; let v = null; for (const [t, x] of n.hist) if (t <= end) v = x; else break;
+    if (v != null) return clamp(levelForValue(Object.assign({}, n, { cur: v })), 0, 100);
+  }
+  return null;
+}
+function viewHistAttr(id) {
+  const m = model(), n = S.nodes[id], info = m.info[id] || {}, col = colorOf(id), R = histRange(), all = histSeries(), list = all.slice(-R[2]);
+  let h = topbar(`<div style="display:flex;align-items:center;gap:10px;min-width:0"><button class="iconbtn" data-act="histattr" data-id="" aria-label="Zurück zur Historie">${ICON.back}</button><span class="small muted">Historie</span></div>`);
+  h += `<div class="chiprow hrange" role="group" aria-label="Zeitraum" style="margin-bottom:12px">${HIST_RANGES.map(r => `<button data-act="histrange" data-id="${r[0]}" aria-pressed="${r[0] === R[0]}">${r[1]}</button>`).join("")}</div>`;
+  const pts = list.map(p => ({ t: p.t, v: (p.a || {})[id], rec: p.rec })).filter(p => p.v != null), L = info.level || 0, d = pts.length ? L - pts[0].v : 0;
+  const nx = (typeof JOB_AT !== "undefined" ? JOB_AT : []).find(v => v > L), st = typeof sysStats === "function" ? sysStats().find(x => x.id === id) : null;
+  h += `<div class="sheetcard" style="gap:10px;border-color:color-mix(in srgb,${col} 45%,var(--line))">
+    <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:10px"><div style="min-width:0"><div class="eyebrow" style="color:${col}">${st ? esc(st.ab) + " · " : ""}${pct(info.share || 0)} vom Charakter</div><h2 style="margin:2px 0 0;overflow-wrap:anywhere">${esc(n.name)}</h2><div class="bignum num" style="font-size:48px"${lvStyle(L)}>${fmt1(L)}</div></div>
+      <div style="text-align:right"><div class="num" style="font-size:22px;font-weight:800;color:${d >= 0 ? "var(--ok)" : "var(--warn)"}">${signed(d)}</div><div class="small muted">${R[0] === "all" ? "seit Beginn" : `in ${R[1]}`}</div></div></div>
+    <div class="htip small muted num" aria-live="polite">Antippen zeigt den Stand eines Tages.</div>
+    ${pts.length ? lineChart(pts, { label: `${n.name} von ${fmt1(pts[0].v)} auf ${fmt1(L)}`, area: true, color: col, guides: nx ? [{ v: nx, label: `Titel-Stufe ab ${nx}` }] : [], h: 170 }) : `<div class="empty">Noch kein Verlauf.</div>`}
+    ${pts.some(p => p.rec) ? `<div class="small muted"><span style="letter-spacing:2px">- -</span> gestrichelt: aus Einträgen rekonstruiert</div>` : ""}</div>`;
+  const kids = m.kids[id] || [];
+  if (kids.length) {
+    h += `<section><div class="sechead"><h3>Talente und Messwerte</h3><span class="small muted">${R[0] === "all" ? "seit Beginn" : R[1]}</span></div><div class="sheetcard" style="padding:0;gap:0">`;
+    const row = (c, sub) => { const cn = S.nodes[c.id]; if (!cn) return ""; const cp = list.map(p => ({ t: p.t, v: nodeHistVal(cn, p) })).filter(p => p.v != null), cl = m.info[c.id]?.level || 0, cd = cp.length ? cl - cp[0].v : null;
+      const since = cp.length && cp[0].t > list[0].t + DAY ? `seit ${fmtShort(cp[0].t)}` : "";
+      return `<button class="hnode${sub ? " sub" : ""}" data-act="open" data-id="${esc(c.id)}" data-tab="held"><span style="min-width:0"><b>${esc(cn.name)}</b><span class="small muted" style="display:block">${cn.kind === "wert" ? "Messwert" : "Talent"}${since ? " · " + since : ""}</span></span>
+        <span style="text-align:right"><b class="num"${lvStyle(cl)}>${fmt1(cl)}</b><span class="small num" style="display:block;color:${cd == null ? "var(--muted)" : cd > 0.05 ? "var(--ok)" : cd < -0.05 ? "var(--warn)" : "var(--muted)"}">${cd == null ? "–" : signed(cd)}</span></span>${spark(cp.length ? cp : [{ v: cl }], col)}</button>`; };
+    for (const c of kids) { h += row(c, false); for (const g of m.kids[c.id] || []) h += row(g, true); }
+    h += `</div><div class="small muted" style="margin-top:8px">Kurven der Talente und Messwerte zeigen die gespeicherten Tagesstände (ab Version 2.31) und bei Messwerten deine früheren Eingaben. Antippen öffnet die Seite.</div></section>`;
+  }
+  h += `<button class="btn" data-act="open" data-id="${esc(id)}" data-tab="held" style="margin-top:14px">${esc(n.name)} öffnen</button>`;
+  return h;
+}
 
 /* Du und deine Erzrivalen (2.04, Pauls Wunsch): Tagesstände aus S.rivals.arch.h (seit 2.02) neben deiner Kurve */
 function archHistHtml(list, L) {
@@ -3402,6 +3455,14 @@ const tierOf = L => L >= 90 ? ["Legende", "#E3AE4A"] : L >= 80 ? ["S-Rang", "#A9
      damit es mit den beiden Erzrivalen wieder 100 sind */
 ].forEach(([id, n, k, b]) => { const h = hashStr(id + ":t"); RIVALS.push([id, n, k, b, b >= 65 ? (h - 0.35) * 0.06 : (h - 0.4) * 0.15, 0.5 + hashStr(id + ":a") * 0.9]); });
 
+/* ---------- 2.31: Rangliste ganz mit Anime-Figuren (Pauls Wunsch, 12.12.2026) ----------
+   97 Plätze nach der Liste „Anime-Rivalen v4“ (Projekt-Doku): 62 Figuren ab Level 65 (v3 ohne Bakugo, dazu Bellion, Liu, Reed, Go
+   nach Pauls Solo-Leveling-Reihenfolge), darunter 35 aus Solo Leveling, Hunter x Hunter, My Hero Academia und Jujutsu Kaisen.
+   Im öffentlichen Code bleiben die erfundenen Namen; die echten Namen kommen als private Datei aufs Gerät (rivalPackImport).
+   Zuordnung: die bisherige Reihenfolge der IDs nach Grundlevel bleibt erhalten. Top 3 (rv52, rv01, rv53) wie seit 2.11 je −2, wachsen in ~1 Jahr hinein. */
+const RIVAL_BASE_231 = { rv52: 95, rv01: 94, rv53: 94, rv02: 95, rv57: 95, rv59: 95, rv60: 94, rv61: 94, rv62: 92, rv51: 90, rv63: 90, rv64: 89, rv66: 89, rv65: 88, rv67: 88, rv68: 87, rv50: 86, rv71: 86, rv70: 85, rv75: 85, rv05: 85, rv72: 85, rv79: 85, rv73: 84, rv74: 84, rv76: 84, rv06: 84, rv77: 83, rv48: 82, rv78: 81, rv07: 81, rv80: 81, rv25: 80, rv81: 80, rv23: 79, rv10: 79, rv82: 79, rv24: 78, rv49: 78, rv08: 78, rv83: 77, rv54: 77, rv26: 77, rv27: 76, rv09: 76, rv84: 76, rv55: 75, rv28: 75, rv85: 75, rv29: 75, rv86: 74, rv11: 74, rv30: 73, rv12: 73, rv56: 73, rv31: 72, rv87: 71, rv13: 71, rv32: 70, rv14: 67, rv33: 66, rv34: 65, rv15: 64, rv88: 64, rv35: 63, rv58: 63, rv36: 62, rv16: 62, rv37: 61, rv38: 60, rv03: 60, rv89: 59, rv17: 57, rv39: 56, rv40: 54, rv90: 54, rv18: 53, rv41: 53, rv19: 50, rv42: 49, rv43: 48, rv44: 47, rv91: 47, rv04: 46, rv92: 45, rv45: 44, rv93: 44, rv20: 42, rv94: 36, rv46: 34, rv69: 32, rv95: 30, rv21: 28, rv96: 24, rv47: 22, rv22: 21, rv98: 15 };
+for (const r of RIVALS) if (RIVAL_BASE_231[r[0]] != null) r[3] = RIVAL_BASE_231[r[0]];
+
 /* ---------- Trends ausgleichen (ab 1.96, Pauls Wunsch) ----------
    Wer sich nicht verbessert, soll im Rang kaum fallen: Trends zufällig nach oben oder unten (fest je ID),
    danach je Level-Band (15 Level) auf Mittelwert 0 gebracht. Die Gruppe bleibt im Schnitt gleich, einzelne steigen oder fallen. */
@@ -3479,10 +3540,17 @@ const LEAGUES = [["E", "Liga E", 0, 20, "#6E7681"], ["D", "Liga D", 20, 40, "#95
 const RV_MOVED_209 = ["rv03", "rv04", "rv54", "rv55", "rv56", "rv58", "rv69"];
 function lgMigrate() {
   const R = S && S.rivals; if (!R) return;
-  if (R.init && R.rvV !== 3) {   // 2.09: herabgesetzte Rivalen, die jetzt unter dir stehen, still als überholt merken (keine Truhenflut)
+  if (R.init && (R.rvV || 0) < 3) {   // 2.09: herabgesetzte Rivalen, die jetzt unter dir stehen, still als überholt merken (keine Truhenflut)
     const L = model().level, now = Date.now(); R.passed = R.passed || {};
     for (const id of RV_MOVED_209) { const r = RIVALS.find(x => x[0] === id); if (r && !R.passed[id] && L > rivalLevel(r, now)) R.passed[id] = R.init; }
     R.rvV = 3; saveState();
+  }
+  if (R.init && (R.rvV || 0) < 4) {   // 2.31: neue Grundlevel (Anime-Liste). Wer jetzt unter dir steht, gilt still als überholt; wer wieder vor dir
+    const L = model().level, now = Date.now(), X = S.shadow || {}; R.passed = R.passed || {};   // steht, kann erneut überholt werden (Truhe). Erweckte Schatten bleiben.
+    for (const r of RIVALS) { if (isArch(r)) continue; const below = L > rivalLevel(r, now);
+      if (below && !R.passed[r[0]]) R.passed[r[0]] = R.init;
+      else if (!below && R.passed[r[0]] && !(X.s && X.s[r[0]])) { delete R.passed[r[0]]; if (X.c) delete X.c[r[0]]; } }
+    R.rvV = 4; saveState();
   }
   if (R.lgV === 2) return;
   if (R.league != null) R.league = leagueIdx(model().level);   // still neu einordnen
@@ -3544,7 +3612,7 @@ function weekTick(now = Date.now()) {
 function rankTick() {
   if (!S || !S.createdAt || !S.rulesV) return null;   // erst nach den Migrationen (sonst falsches Startlevel)
   const L = model().level, now = Date.now(); S.rivals = S.rivals || { passed: {} };
-  if (!S.rivals.init) { S.rivals.lgV = 2; S.rivals.rvV = 3; } lgMigrate();
+  if (!S.rivals.init) { S.rivals.lgV = 2; S.rivals.rvV = 4; } lgMigrate();
   const fresh = !S.rivals.init, got = [], out = { got, msgs: [] };
   /* Neu hinzugekommene Rivalen (Erweiterungen) werden wie beim ersten Öffnen still eingeordnet */
   if (!S.rivals.known) S.rivals.known = fresh ? [] : RIVALS.filter(r => +r[0].slice(2) <= 22).map(r => r[0]);
@@ -3582,7 +3650,7 @@ function rankTickToast() { try { const o = rankTick(); if (o) setTimeout(() => t
 /* ---------- Ansicht ---------- */
 function rrowHtml(x, extra, now) {
   const tr = tierOf(x.tcL != null ? x.tcL : x.L != null ? x.L : model().level), img = x.me ? null : rivalImg(x.r), tag = x.me ? "div" : "button";
-  return `<${tag} class="rrow${x.me ? " me" : ""}"${x.me ? "" : ` data-act="rivaledit" data-id="${x.id}" aria-label="${esc(x.name)} bearbeiten"`} style="--tc:${tr[1]}"><span class="rpos num">${x.pos}</span><span class="ravatar" aria-hidden="true">${x.me ? avatarHtml() : img ? `<img src="${img}" alt="">` : rivalSvg(x.id, tr[1])}</span>
+  return `<${tag} class="rrow${x.me ? " me" : ""}"${x.me ? "" : ` data-act="duel" data-id="${x.id}" aria-label="Duell gegen ${esc(x.name)}"`} style="--tc:${tr[1]}"><span class="rpos num">${x.pos}</span><span class="ravatar" aria-hidden="true">${x.me ? avatarHtml() : img ? `<img src="${img}" alt="">` : rivalSvg(x.id, tr[1])}</span>
     <span class="rmain"><b>${esc(x.name)}${x.me ? " (Du)" : ""}</b><span class="small muted">${!x.me && isArch(x.r) ? `<span class="rarch">⚔ Erzrivale</span> · ` : ""}${esc(x.nick)}${x.L != null ? ` · <span style="color:${tr[1]}">${tr[0]}</span>` : ""}</span></span>${extra}</${tag}>`;
 }
 function lvExtra(x, now, L7) {
@@ -3599,7 +3667,7 @@ function viewRank() {
   if (view === "woche") return h + viewWeek(now);
   if (view === "armee") return h + viewArmy();   // Schattenarmee (2.23)
   if (view === "alle") {
-    h += `<div class="small muted" style="margin-bottom:10px">Platz ${me.pos} von ${list.length} · Top ${fmt1(100 - menPct(L))} % aller Männer (Schätzung). Antippen zum Umbenennen oder für ein eigenes Bild.</div><div class="rlist">`;
+    h += `<div class="small muted" style="margin-bottom:10px">Platz ${me.pos} von ${list.length} · Top ${fmt1(100 - menPct(L))} % aller Männer (Schätzung). Antippen öffnet das Duell.</div>${rivalPackHtml()}<div class="rlist">`;
     let cur = null, median = false;
     for (const x of list) { const g = leagueOf(x.L); if (g !== cur) { cur = g; h += `<div class="rleague" style="--lc:${g[4]}"><b>${esc(g[1])}</b><span class="small muted">Level ${g[2]}${g[3] > 100 ? "+" : "–" + g[3]}</span></div>`; }
       if (!median && x.L < 38) { median = true; h += `<div class="rmedian"><span>Ø Mann (Median) ≈ Level 38</span></div>`; }
@@ -3616,12 +3684,12 @@ function viewRank() {
     ${above && !above.me ? `<div class="small muted">Nächster Gegner: <b style="color:var(--ink)">${esc(above.name)}</b>, noch ${fmt1(above.L - L)} Level${below && !below.me ? ` · hinter dir: <b style="color:var(--ink)">${esc(below.name)}</b> (${fmt1(L - below.L)})` : ""}</div>` : ""}
   </div>` + archCardHtml(list, L);
   const top3 = list.slice(0, 3);
-  h += `<section><div class="sechead"><h3>Die Spitze</h3><span class="small muted">Level 100 = Lebensziel</span></div><div class="rtop3">${top3.map(x => { const tr = tierOf(x.L), img = rivalImg(x.r); return `<button class="rtop" data-act="rivaledit" data-id="${x.id}" style="--tc:${tr[1]}"><span class="ravatar">${img ? `<img src="${img}" alt="">` : rivalSvg(x.id, tr[1])}</span><b>${esc(x.name)}</b><span class="small num" style="color:${tr[1]}">#${x.pos} · ${fmt1(x.L)}</span></button>`; }).join("")}</div></section>`;
+  h += `<section><div class="sechead"><h3>Die Spitze</h3><span class="small muted">Level 100 = Lebensziel</span></div><div class="rtop3">${top3.map(x => { const tr = tierOf(x.L), img = rivalImg(x.r); return `<button class="rtop" data-act="${x.me ? "" : "duel"}" data-id="${x.id}" style="--tc:${tr[1]}"><span class="ravatar">${img ? `<img src="${img}" alt="">` : rivalSvg(x.id, tr[1])}</span><b>${esc(x.name)}</b><span class="small num" style="color:${tr[1]}">#${x.pos} · ${fmt1(x.L)}</span></button>`; }).join("")}</div></section>`;
   h += `<section><div class="sechead"><h3>${esc(lg[1])}</h3><span class="small muted">Level ${lg[2]}${lg[3] > 100 ? "+" : "–" + lg[3]}</span></div><div class="rlist">`;
   if (up != null) h += `<div class="rzone up"><span>▲ Aufstieg ab Level ${lg[3]}</span></div>`;
   mates.forEach((x, i) => { h += rrowHtml(Object.assign({}, x, { pos: i + 1 }), lvExtra(x, now, L7), now); });
   if (li > 0) h += `<div class="rzone down"><span>▼ darunter ${esc(LEAGUES[li - 1][1])} (unter Level ${lg[2]})</span></div>`;
-  return h + `</div><div class="small muted" style="margin-top:10px">Alle Rivalen sind frei erfunden und bewegen sich mit der Zeit. Überholst du einen zum ersten Mal, gibt es eine Truhe; der Aufstieg in eine neue Liga bringt eine epische Truhe. Antippen zum Umbenennen oder für ein eigenes Bild.</div></section>`;
+  return h + `</div><div class="small muted" style="margin-top:10px">Die Rivalen bewegen sich mit der Zeit. Überholst du einen zum ersten Mal, gibt es eine Truhe; der Aufstieg in eine neue Liga bringt eine epische Truhe. Antippen öffnet das Duell (dort auch Name und Bild ändern).</div></section>`;
 }
 function viewWeek(now) {
   const wk = S.rivals.wk, b = weekBoard(wk, now), me = b.find(x => x.me), n = b.length, end = wk.ws + 7 * DAY, left = end - now;
@@ -3719,6 +3787,7 @@ function leagueHeroHtml() {
   return `<div class="lghero2" style="--lc:${k.lg[4]}">
     ${dqLineHtml()}
     ${jobLineHtml()}
+    ${gateLineHtml()}
     ${up != null ? `<div class="lgup"><div class="small" style="display:flex;justify-content:space-between;gap:8px"><span class="muted">Aufstieg in die ${esc(LEAGUES[k.li + 1][1])}</span><b class="num">noch ${fmt1(up)} Level</b></div>${bar(prog, "thin xp")}</div>` : `<div class="small muted">Höchste Liga erreicht – Level 100 bleibt das Ziel.</div>`}
     ${wme ? `<button class="lgweek" data-act="rankopen" data-id="woche"><span class="lgweek-pos num">#${wme.pos}</span><span class="lgweek-main"><b>Wochenrennen</b><span class="small muted num">${wab ? `noch ${fmt(wab.xp - wme.xp + 1)} XP bis #${wme.pos - 1}` : "Du führst!"}</span></span><span class="lgweek-prize small${wme.pos > half ? " muted" : ""}">${prize}</span></button>` : ""}
     ${archLineHtml(k.L)}
@@ -3746,6 +3815,84 @@ function archLineHtml(L) {
   const f = (n, d) => `<span><b>${esc(n.split(" ").pop())}</b> <span class="num" style="color:${d > 0 ? "var(--warn)" : "var(--ok)"}">${d > 0 ? "+" : "−"}${fmt1(Math.abs(d))}</span></span>`;
   return `<button class="lgarch small" data-act="rankopen" data-id="liga" aria-label="Erzrivalen in der Rangliste öffnen"><span class="muted">⚔ Erzrivalen</span>${f(k.n1, k.d1)}${f(k.n2, k.d2)}</button>`;
 }
+
+/* ---------- Anime-Namen als private Datei (2.31) ----------
+   Die echten Namen stehen nicht im öffentlichen Code. Paul lädt eine JSON-Datei {typ: "grind-rivalen", rivalen: [{id, name, beiname, werk, typ}]};
+   sie landet wie eigene Namen im Gerätespeicher (KEY_RIVALS, auch im Backup). Eigene Bilder ziehen mit um, wenn der alte Name zur neuen Figur
+   passt (gemeinsame Wörter). Vorher wird der alte Stand unter grind.rivals.v1.vor231 gesichert. Erzrivalen bleiben unberührt. */
+function rivalPackImport(obj) {
+  const list = obj && (obj.rivalen || obj.list);
+  if (!Array.isArray(list) || !list.length) throw new Error("In der Datei stehen keine Rivalen.");
+  const E = rivalEditLoad(), old = JSON.parse(JSON.stringify(E));
+  try { store.set("grind.rivals.v1.vor231", JSON.stringify(old)); } catch (e) {}
+  const words = s => (s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9 ]/g, " ").split(/\s+/).filter(w => w.length >= 3);
+  const imgs = {}; let lost = 0;
+  for (const [oid, ed] of Object.entries(old)) { if (!ed || !ed.img || /^rvA/.test(oid)) continue;
+    const ws = words(ed.name); let best = null, bs = 0;
+    for (const f of list) { const fw = words(f.name), sc = fw.filter(w => ws.includes(w)).length + (fw.join(" ") === ws.join(" ") ? 1 : 0); if (sc > bs) { bs = sc; best = f; } }
+    if (best && !imgs[best.id]) imgs[best.id] = ed.img; else lost++; }
+  let n = 0;
+  for (const f of list) { if (!f || !f.id || /^rvA/.test(f.id) || !RIVALS.some(r => r[0] === f.id)) continue;
+    const ed = { name: String(f.name || "").slice(0, 60) || undefined, nick: String(f.beiname || f.nick || "").slice(0, 60) || undefined, t: f.typ || undefined, w: f.werk || undefined, img: imgs[f.id] };
+    E[f.id] = ed; n++; }
+  rivalEditSave(); return { n, moved: Object.keys(imgs).length, lost };
+}
+function rivalPackHtml() {
+  const E = rivalEditLoad(), n = RIVALS.filter(r => !isArch(r) && E[r[0]] && E[r[0]].w).length;
+  return `<div class="sheetcard" style="gap:8px;margin-bottom:12px"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><span class="small">${n ? `<b>Anime-Namen geladen</b> <span class="muted">(${n} Figuren)</span>` : `<b>Echte Namen fehlen noch</b><br><span class="muted">Lade die Datei „grind-rivalen-anime.json“.</span>`}</span>
+    <label class="btn" style="width:auto;padding:8px 12px;font-size:14px">${n ? "Neu laden" : "Datei laden"}<input type="file" accept=".json,application/json" id="rv-pack" style="display:none"></label></div></div>`;
+}
+document.addEventListener("change", ev => {
+  if (ev.target.id !== "rv-pack" || !ev.target.files[0]) return;
+  const fr = new FileReader();
+  fr.onload = () => { try { const r = rivalPackImport(JSON.parse(fr.result)); render(); toast(`<b>${r.n} Rivalen benannt</b>${r.moved ? `<br>${r.moved} ${r.moved === 1 ? "eigenes Bild" : "eigene Bilder"} übernommen` : ""}${r.lost ? `<br>${r.lost} ${r.lost === 1 ? "Bild passte" : "Bilder passten"} zu keiner Figur (gesichert)` : ""}`); } catch (e) { toast("Diese Datei passt nicht: " + esc(e.message || "")); } };
+  fr.readAsText(ev.target.files[0]);
+});
+
+/* ---------- Duell (2.31): du gegen einen Rivalen, Wert für Wert ----------
+   Rivalen-Werte (STR, AGI, VIT, INT, PER): Level ± feste Abweichung je Rivale (bis ±8), dazu sein Typ aus der Anime-Datei (+9 in seiner
+   Stärke, −2,25 sonst). Danach so verschoben, dass ihr Schnitt mit DEINEN Attribut-Anteilen genau sein Level ergibt – fair zum Charakterlevel. */
+const DUEL_TYPE = { K: "STR", A: "AGI", V: "VIT", I: "INT", P: "PER" };
+function rivalLv(r, t = Date.now()) { return isArch(r) ? archLevel(r[0], t) : rivalLevel(r, t); }
+function duelStats(r, now = Date.now()) {
+  const m = model(), me = sysStats(now), L = rivalLv(r, now), typ = DUEL_TYPE[(rivalEditLoad()[r[0]] || {}).t] || null;
+  const rows = me.map(s => { let o = (hashStr(r[0] + ":" + s.ab) - 0.5) * 16; if (typ) o += s.ab === typ ? 9 : -2.25; return { ab: s.ab, name: s.name, me: s.L, o, w: m.info[s.id]?.share || 0 }; });
+  const W = rows.reduce((a, x) => a + x.w, 0) || 1, mean = rows.reduce((a, x) => a + x.o * x.w, 0) / W;
+  for (const x of rows) x.rv = clamp(L + x.o - mean, 1, 100);
+  return { L, rows, typ };
+}
+function duelTrend(r, now = Date.now()) {
+  const H = S.hist || {}, old = H[toDateInput(now - 28 * DAY)], my = old ? (model().level - old.c) / 4 : null;
+  return { my, rv: (rivalLv(r, now) - rivalLv(r, now - 28 * DAY)) / 4 };
+}
+function openDuel(id) {
+  const r = RIVALS.find(x => x[0] === id); if (!r) return;
+  const now = Date.now(), m = model(), L = m.level, d = duelStats(r, now), tr = tierOf(d.L), img = rivalImg(r), w = rivalEditLoad()[id] || {};
+  const win = d.rows.filter(x => x.me > x.rv + 0.05).length, lose = d.rows.filter(x => x.rv > x.me + 0.05).length, gap = d.L - L, t = duelTrend(r, now);
+  const lead = d.rows.filter(x => x.rv > x.me).sort((a, b) => (a.rv - a.me) - (b.rv - b.me))[0], mine = d.rows.filter(x => x.me > x.rv).sort((a, b) => (b.me - b.rv) - (a.me - a.rv))[0];
+  let fc = "";
+  if (gap > 0) { const rel = t.my == null ? null : t.my - t.rv;
+    fc = rel != null && rel > 0.005 ? `Bei deinem Tempo der letzten 4 Wochen (${t.my >= 0 ? "+" : "−"}${fmt1(Math.abs(t.my))} Level/Woche) holst du ${esc(rivalName(r))} in etwa <b class="num">${fmt(Math.ceil(gap / rel))} ${Math.ceil(gap / rel) === 1 ? "Woche" : "Wochen"}</b> ein.`
+      : t.my == null ? `Dir fehlen <b class="num">${fmt1(gap)} Level</b> ≈ ${fmt(Math.ceil(gap * XP_PER_LEVEL))} XP.` : `Bei deinem Tempo der letzten 4 Wochen holst du ${esc(rivalName(r))} nicht ein. Dir fehlen <b class="num">${fmt1(gap)} Level</b> ≈ ${fmt(Math.ceil(gap * XP_PER_LEVEL))} XP.`; }
+  else fc = `Du liegst <b class="num">${fmt1(-gap)} Level</b> vorn${t.my != null && t.rv > t.my + 0.005 ? `, aber ${esc(rivalName(r))} ist gerade schneller (${fmt1(t.rv)} gegen ${fmt1(Math.max(0, t.my))} Level/Woche)` : ""}.`;
+  const bars = x => { const mc = x.me >= x.rv ? "var(--ok)" : "var(--muted)", rc = x.rv > x.me ? tr[1] : "var(--muted)";
+    return `<div class="duelrow"><span class="duelname"><b style="color:var(--ink)">${esc(x.ab)}</b><span>${esc(x.name)}</span></span><span class="num" style="color:${x.me >= x.rv ? "var(--ok)" : "inherit"}">${Math.floor(x.me)}</span>
+      <span class="duelbars"><i class="l"><b style="width:${x.me.toFixed(1)}%;background:${mc}"></b></i><i><b style="width:${x.rv.toFixed(1)}%;background:${rc}"></b></i></span><span class="num r" style="color:${x.rv > x.me ? tr[1] : "inherit"}">${Math.floor(x.rv)}</span></div>`; };
+  openSheet(`${sheetHead("Duell", `${tr[0]}${w.w ? " · " + w.w : ""}`)}
+    <div class="duel">
+      <div class="duelhead"><div><span class="ravatar" style="width:64px;height:64px">${avatarHtml()}</span><b style="display:block;margin-top:6px">Du</b><span class="num" style="font-size:22px;font-weight:800">${fmt1(L)}</span></div>
+        <div class="num" style="font-size:26px;font-weight:800">${win} : ${lose}</div>
+        <div><span class="ravatar" style="width:64px;height:64px;--tc:${tr[1]}">${img ? `<img src="${img}" alt="">` : rivalSvg(id, tr[1])}</span><b style="display:block;margin-top:6px;overflow-wrap:anywhere">${esc(rivalName(r))}</b><span class="num" style="font-size:22px;font-weight:800;color:${tr[1]}">${fmt1(d.L)}</span></div></div>
+      <div class="small muted" style="text-align:center">${esc(rivalNick(r))}</div>
+      <div class="sheetcard" style="gap:12px">${d.rows.map(bars).join("")}</div>
+      <div class="sheetcard" style="gap:6px"><span class="small">${fc}</span>
+        ${lead ? `<span class="small muted">Am nächsten dran: <b style="color:var(--ink)">${esc(lead.name)}</b> (${fmt1(lead.rv - lead.me)} Level dahinter).</span>` : ""}
+        ${mine ? `<span class="small muted">Deine Stärke: <b style="color:var(--ink)">${esc(mine.name)}</b> (+${fmt1(mine.me - mine.rv)}).</span>` : ""}</div>
+      <p class="small muted" style="margin:0">Gewertet wird nach Charakterlevel. Die Einzelwerte zeigen, wo du gegen diesen Gegner stark bist; sein Schnitt mit deinen Anteilen ergibt genau sein Level.</p>
+      <div class="btnrow"><button class="btn" data-act="rivaledit" data-id="${esc(id)}" style="flex:1">Name und Bild ändern</button></div>
+    </div>`, { kind: "duel", id });
+}
+document.addEventListener("click", ev => { const b = ev.target.closest("[data-act='duel']"); if (!b || !S) return; openDuel(b.dataset.id); });
 
 /* ========== Automatische Sicherung (ab 1.94, Pauls Wunsch) ==========
    - Einmal am Tag beim Öffnen der App: kompletter Stand (wie das Backup) in IndexedDB, die letzten 7 Tage bleiben.
@@ -3827,7 +3974,7 @@ document.addEventListener("click", async ev => {
       bestanden = Titel + Wappen + epische Truhe. S.job = {got: {Attribut: Stufe}, act, next, title}.
    Alle System-Funktionen lassen sich unter Einstellungen → System einzeln oder gemeinsam abschalten (S.settings.sl).
    Begriffe im Code allgemein; eigene Namen und Bilder der Rivalen bleiben auf dem Gerät. */
-const SL_FEATS = [["win", "System-Fenster", "Meldungen, Level-up und Fenster im leuchtenden System-Stil."], ["status", "Statusfenster", "Knopf STATUS auf der Charakterkarte."], ["army", "Schattenarmee", "Überholte Rivalen als Schatten erwecken. Kleiner Gold-Bonus, nie XP."], ["dq", "Tägliche Quest", "Feste Tagesziele bis Mitternacht, sonst Strafzone am nächsten Tag."], ["job", "Prüfungen & Titel", "Prüfungsquests je Attribut mit Titeln und Wappen."]];
+const SL_FEATS = [["win", "System-Fenster", "Meldungen, Level-up und Fenster im leuchtenden System-Stil."], ["status", "Statusfenster", "Knopf STATUS auf der Charakterkarte."], ["army", "Schattenarmee", "Überholte Rivalen als Schatten erwecken. Kleiner Gold-Bonus, nie XP."], ["dq", "Tägliche Quest", "Feste Tagesziele bis Mitternacht, sonst Strafzone am nächsten Tag."], ["job", "Prüfungen & Titel", "Prüfungsquests je Attribut mit Titeln und Wappen."], ["gate", "Tore", "Alle 1–2 Tage ein Tor (Rang E–S, selten rot) mit Zeitlimit und Truhe."], ["secret", "Geheime Quests", "Versteckte Aufgaben, die das System erst verrät, wenn du sie erfüllst."]];
 function slCfg() { const st = (S && S.settings) || {}, c = Object.assign({ on: true }, st.sl || {}); if (!st.sl) { if (st.sys === false) c.win = false; if (st.dq && st.dq.on === false) c.dq = false; } return c; }
 const slOn = k => { if (!S) return false; const c = slCfg(); return c.on !== false && c[k] !== false; };
 const sysNum = (v, d) => (+v || 0).toLocaleString("de-DE", { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -3858,6 +4005,8 @@ function openStatus() {
   let rows2 = "";
   if (slOn("army")) { const sh = shadowInfo(); rows2 += row("Schatten", `${sh.n}${sh.cand ? ` · <span style="color:#7fd6ff">${sh.cand} warten</span>` : ""}`); }
   if (slOn("dq")) { const q = dqState(dayStart(now)); if (q.ids.length) rows2 += row("Quest", dqPenOpen(now) ? `<span style="color:#FF9A7A">Strafzone</span>` : q.done ? "abgeschlossen" : `${q.n} von ${q.ids.length}`); }
+  if (slOn("gate") && S.gate && S.gate.cur) { const c = S.gate.cur; rows2 += row("Tor", `<button class="link" data-act="gateopen" style="color:${gateCol(c)}">${esc(gateName(c))}</button>${c.open ? "" : " · offen"}`); }   // 2.31
+  if (slOn("secret")) rows2 += row("Geheim", `<button class="link" data-act="secretopen" style="color:#7fd6ff">${SECRETS.filter(q => (S.secret || {})[q.id]).length} / ${SECRETS.length} entdeckt</button>`);
   if (slOn("job") && J) rows2 += row("Prüfung", `${esc(jobLine(J.ab).t[J.st])} · ${now < J.t0 ? "beginnt morgen" : `noch ${Math.max(1, Math.ceil((J.t1 - now) / DAY))} Tage`}`);
   const h = `<div class="syswin sysin">${sysHead("Status")}
     <dl class="sysrow" style="margin:0">${row("Name", `<b>${esc(S.character.name)}</b>`)}${row("Level", `<b class="num" style="font-size:26px">${Math.floor(L)}</b>`)}${slOn("job") ? row("Job", jt ? `<span style="display:inline-flex;align-items:center;gap:8px">${jobEmblem(jt.ab, jt.st, 26)}<b>${esc(jt.name)}</b></span>` : `<span class="muted">Keiner</span>`) : ""}${row("Titel", esc(title))}${row("Rang", `<b>${esc(lg[0] === "L" ? "Legende" : lg[0] + mod)}</b>`)}</dl>
@@ -4357,6 +4506,159 @@ document.addEventListener("click", ev => {
   else if (a === "eqdel") { if (!b.dataset.armed) { b.dataset.armed = "1"; b.textContent = "Wirklich löschen?"; return; } const x = S.fin.equip.find(y => y.id === id); const res = equipChange(() => { S.fin.equip = S.fin.equip.filter(y => y.id !== id); }, `Ausstattung gelöscht: ${x ? x.name : ""}`); closeSheet(); if (res) afterLog(res); else render(); }
 });
 
+/* ========== Tore und geheime Quests (2.31, Pauls Wunsch „mehr Solo-Leveling-Gefühl“, Ideen aus 2.23) ==========
+   TORE: Das System öffnet alle 1–2 Tage (7 Uhr) ein Tor mit Rang E bis S. Du hast 24 Stunden, um einzutreten; danach läuft die Zeit
+   (E/D 1 Tag, C/B 2 Tage, A/S 3 Tage). Ziel: XP insgesamt oder in einem Attribut = Ø-Tag der letzten 14 Tage × Tage × Faktor
+   (E 0,6 · D 0,8 · C 1,0 · B 1,15 · A 1,3 · S 1,5). Geschafft = Truhe nach Rang (E/D gewöhnlich, C/B selten, A episch, S legendär).
+   Ein normales Tor darfst du jederzeit verlassen, ohne Strafe. Seltenes ROTES TOR (7 %): 1 Tag, Ziel × 1,3, kein Zurück nach dem
+   Eintreten, Truhe eine Stufe höher und doppelt wert; scheitert es, wartet am nächsten Tag eine Straf-Quest. Nie XP oder Level.
+   S.gate = {cur: {rank, red, aid, ab, aname, goal, days, t, open, end}, next, n, red, log: [{t, rank, red, res}]}.
+   GEHEIME QUESTS: 12 versteckte Aufgaben mit Rätsel-Hinweis. Das System prüft sie nach jeder Änderung; erfüllt = Fenster + Truhe.
+   S.secret = {id: Zeitpunkt}. Beide unter Einstellungen → System abschaltbar ("gate", "secret"). */
+const GATE_RANKS = [["E", 25, 1, 0.6, 1, 1, "#9AA4B2"], ["D", 25, 1, 0.8, 1, 1.5, "#7FB2E5"], ["C", 20, 2, 1.0, 2, 1, "#5DBE8B"], ["B", 15, 2, 1.15, 2, 2, "#4DA8FF"], ["A", 10, 3, 1.3, 3, 1.5, "#A98BFF"], ["S", 5, 3, 1.5, 4, 1.5, "#F2A93B"]];   // [Rang, Chance %, Tage, Faktor, Truhe, Wert, Farbe]
+const GATE_RED = 0.07, GATE_OPEN_H = 24, GATE_RED_COL = "#FF4F5E";
+const rnd = () => (typeof rng === "function" ? rng() : Math.random());
+function gateEnsure() { S.gate = S.gate || { cur: null, next: 0, n: 0, red: 0, log: [] }; S.gate.log = S.gate.log || []; return S.gate; }
+/* XP im Zeitraum, gesamt (aid leer) oder in einem Attribut (aus e.xa) */
+function gateXp(aid, t0, t1) {
+  let x = 0; for (const mk in LOGS) for (const e of LOGS[mk]) { if (e.his || e.t < t0 || e.t > t1) continue;
+    if (!aid) x += xpOf(e); else for (const [id, v] of e.xa || []) if (id === aid) x += v; }
+  return x;
+}
+const gateAvg = (aid, now) => Math.max(aid ? 500 : 1500, gateXp(aid, now - 14 * DAY, now) / 14);
+const gateReward = c => { const R = GATE_RANKS[c.rank]; return { tier: Math.min(5, R[4] + (c.red ? 1 : 0)), m: Math.min(3, R[5] * (c.red ? 2 : 1)) }; };
+const gateName = c => `${c.red ? "Rotes Tor" : "Tor"} · Rang ${GATE_RANKS[c.rank][0]}`;
+const gateCol = c => c.red ? GATE_RED_COL : GATE_RANKS[c.rank][6];
+const gateGoalTxt = c => `${fmt(c.goal)} XP${c.aid ? ` in ${esc(c.aname || "")}${c.ab ? ` (${esc(c.ab)})` : ""}` : ""} in ${c.days} ${c.days === 1 ? "Tag" : "Tagen"}`;
+const gateNextSpawn = now => dayStart(now) + (1 + Math.floor(rnd() * 2)) * DAY + 7 * 3600e3;
+function gateRoll(now) {
+  let x = rnd() * 100, k = 0; while (k < GATE_RANKS.length - 1 && x >= GATE_RANKS[k][1]) { x -= GATE_RANKS[k][1]; k++; }
+  const red = rnd() < GATE_RED, st = sysStats(now), a = st.length && rnd() < 0.5 ? st[Math.floor(rnd() * st.length)] : null, R = GATE_RANKS[k], days = red ? 1 : R[2];
+  const goal = Math.max(500, Math.round(gateAvg(a && a.id, now) * days * R[3] * (red ? 1.3 : 1) / 100) * 100);
+  return { rank: k, red, aid: a ? a.id : null, ab: a ? a.ab : null, aname: a ? a.name : null, goal, days, t: now, open: null, end: null };
+}
+const gateLeft = ms => { ms = Math.max(0, ms); const d = Math.floor(ms / DAY), h = Math.floor(ms % DAY / 3600e3), mi = Math.floor(ms % 3600e3 / 60e3); return d ? `${d} T ${h} h` : h ? `${h} h ${mi} min` : `${mi} min`; };
+function gateTick(now = Date.now()) {
+  if (!S || !S.createdAt || !S.rulesV || !slOn("gate")) return null;
+  const G = gateEnsure(), msgs = []; let c = G.cur, ch = false;
+  const done = res => { G.log.push({ t: now, rank: c.rank, red: !!c.red, res }); if (G.log.length > 60) G.log.shift(); G.cur = c = null; G.next = gateNextSpawn(now); ch = true; };
+  if (c && !c.open && now > c.t + GATE_OPEN_H * 3600e3) { done("zu"); msgs.push(`<b>Das Tor hat sich geschlossen</b><br>Du bist nicht eingetreten. Das nächste öffnet sich bald.`); }
+  if (c && c.open) {
+    const x = gateXp(c.aid, c.open, Math.min(now, c.end));
+    if (x >= c.goal) { const w = gateReward(c), nm = gateName(c), red = c.red; G.n = (G.n || 0) + 1; if (red) G.red = (G.red || 0) + 1;
+      const chest = goldCfg().on ? addChest(S, w.tier, `${nm} geschlossen`, w.m) : null; done("ok");
+      msgs.push(`<b>${red ? "Rotes Tor bezwungen!" : "Tor geschlossen"}</b><br>${esc(nm)}${chest ? `<br>Belohnung: ${esc(chestName(chest))}` : ""}`); }
+    else if (now >= c.end) { const red = c.red, nm = gateName(c), goal = c.goal; done("fail");
+      if (red && S.dq) { const day = dayStart(now) + DAY; S.dq.pen = { day, task: DQ_PEN[Math.floor(hashStr("gate" + day) * DQ_PEN.length)], done: false }; }
+      msgs.push(`<b>Das Tor ist zusammengebrochen</b><br>${esc(nm)}: ${fmt(Math.max(0, x))} von ${fmt(goal)} XP.${red && S.dq ? "<br>Rotes Tor verloren: morgen wartet eine Straf-Quest." : "<br>Nichts geht verloren."}`); }
+  }
+  if (!G.cur && now >= (G.next || 0)) { G.cur = c = gateRoll(now); ch = true;
+    msgs.push(`<b>${c.red ? "Ein rotes Tor ist erschienen!" : "Ein Tor hat sich geöffnet"}</b><br>${esc(gateName(c))} · ${gateGoalTxt(c)}<br>Du hast 24 Stunden, um einzutreten (Startseite oder Status).`); }
+  if (ch) saveState();
+  return msgs.length ? msgs : null;
+}
+function gateTickToast() { try { const m = gateTick(); if (m) setTimeout(() => toast(m.join("<br><br>")), 1900); } catch (e) {} }
+function gatePortal(c, size = 64) {
+  const col = gateCol(c), r = GATE_RANKS[c.rank][0];
+  return `<svg class="gateportal${c.red ? " red" : ""}" width="${size}" height="${size}" viewBox="0 0 64 64" aria-hidden="true"><defs><radialGradient id="gp${r}${c.red ? "r" : ""}"><stop offset="0" stop-color="#0B1020"/><stop offset=".55" stop-color="${col}" stop-opacity=".55"/><stop offset="1" stop-color="${col}" stop-opacity=".95"/></radialGradient></defs>
+    <ellipse cx="32" cy="32" rx="22" ry="29" fill="url(#gp${r}${c.red ? "r" : ""})" stroke="${col}" stroke-width="3"/><ellipse cx="32" cy="32" rx="13" ry="19" fill="none" stroke="${col}" stroke-opacity=".6" stroke-width="1.5"/>
+    <text x="32" y="40" text-anchor="middle" font-family="var(--f-display)" font-weight="800" font-size="22" fill="#fff">${r}</text></svg>`;
+}
+function gateBodyHtml(full) {
+  const G = gateEnsure(), c = G.cur, now = Date.now();
+  if (!c) return `<p class="small muted" style="margin:0">Gerade ist kein Tor offen. Das nächste öffnet sich ${G.next > now ? `am ${esc(fmtDay(G.next))} um 7 Uhr` : "gleich"}.</p>`;
+  const w = gateReward(c), x = c.open ? gateXp(c.aid, c.open, Math.min(now, c.end)) : 0, p = clamp(x / c.goal, 0, 1);
+  let h = `<div style="display:flex;align-items:center;gap:14px;margin-bottom:12px">${gatePortal(c, 60)}<div style="min-width:0"><div class="small muted">${c.red ? `<b style="color:${GATE_RED_COL}">Rotes Tor</b>` : "Tor"} · Rang ${GATE_RANKS[c.rank][0]}</div><b style="font-size:18px">${gateGoalTxt(c)}</b></div></div>`;
+  if (c.open) h += `<div><div style="display:flex;justify-content:space-between;gap:10px"><span>Fortschritt</span><span class="num">${fmt(Math.max(0, x))} / ${fmt(c.goal)} XP</span></div><div class="sysbar"><i style="width:${(p * 100).toFixed(1)}%;${c.red ? `background:${GATE_RED_COL}` : ""}"></i></div></div>
+    <div class="small" style="margin-top:10px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><span>Noch <b class="num">${gateLeft(c.end - now)}</b></span>${goldCfg().on ? `<span class="muted">Belohnung: <b style="color:${CHEST_TIERS[w.tier].color}">${esc(chestName(w))}</b></span>` : ""}</div>`;
+  else h += `<div class="small" style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><span>Eintreten noch <b class="num">${gateLeft(c.t + GATE_OPEN_H * 3600e3 - now)}</b> möglich</span>${goldCfg().on ? `<span class="muted">Belohnung: <b style="color:${CHEST_TIERS[w.tier].color}">${esc(chestName(w))}</b></span>` : ""}</div>`;
+  if (full) h += `<p class="small muted" style="margin:10px 0 0">${c.red ? `Ein rotes Tor ist selten. <b style="color:${GATE_RED_COL}">Kein Zurück:</b> Einmal betreten, kannst du es nicht verlassen. Schaffst du das Ziel nicht, wartet morgen eine Straf-Quest. Dafür ist die Truhe eine Stufe besser und doppelt so viel wert.` : `Die Zeit läuft erst ab dem Eintreten. Ein normales Tor kannst du jederzeit verlassen, ohne Strafe.`} Gezählt werden die XP deiner Einträge ab dem Eintreten${c.aid ? ` in ${esc(c.aname)}` : ""}.</p>`;
+  return h;
+}
+function openGate() {
+  const G = gateEnsure(), c = G.cur, logN = G.log.filter(l => l.res === "ok").length;
+  const btns = c && !c.open ? `<button class="sysbtn" data-act="gateenter">Eintreten</button>` : c && c.open && !c.red ? `<button class="sysbtn" data-act="gateleave">Verlassen</button>` : "";
+  openSheet(`<div class="syswin sysin${c && c.red ? " sysred" : ""}">${sysHead(c && c.red ? "Rotes Tor" : "Tor")}${gateBodyHtml(true)}
+    <div class="small muted" style="margin-top:10px">Geschlossene Tore: <b class="num">${G.n || logN}</b>${G.red ? ` · davon rot: <b class="num">${G.red}</b>` : ""}</div>
+    <div class="btnrow" style="margin-top:14px">${btns}<button class="sysbtn" data-act="close">Schließen</button></div></div>`, { kind: "gate" });
+}
+function gateLineHtml() {
+  if (!S || !slOn("gate")) return ""; const c = S.gate && S.gate.cur; if (!c) return "";
+  const now = Date.now(), x = c.open ? gateXp(c.aid, c.open, Math.min(now, c.end)) : 0;
+  return `<button class="lgsys small${c.red ? " pen" : ""}" data-act="gateopen" style="--gc:${gateCol(c)}"><span class="sysbang" aria-hidden="true" style="color:${gateCol(c)}">◎</span><span><b>${esc(gateName(c))}</b> <span class="muted">· ${c.open ? `${fmt(Math.max(0, x))} / ${fmt(c.goal)} XP · noch ${gateLeft(c.end - now)}` : `offen · eintreten noch ${gateLeft(c.t + GATE_OPEN_H * 3600e3 - now)}`}</span></span></button>`;
+}
+
+/* ---------- Geheime Quests ---------- */
+const SECRETS = [
+  { id: "early", name: "Der frühe Vogel", hint: "Wer zuerst kommt …", desc: "An 3 Tagen den ersten Eintrag zwischen 4 und 7 Uhr gemacht", tier: 2 },
+  { id: "moon", name: "Hüter des Mondes", hint: "Sieben Nächte, ein Takt.", desc: "7 Nächte in Folge zwischen 21 und 23 Uhr eingeschlafen", tier: 3 },
+  { id: "water", name: "Quelle des Mittags", hint: "Früh getrunken ist halb gewonnen.", desc: "3 Liter Wasser an einem Tag schon vor 14 Uhr", tier: 2 },
+  { id: "nocaf", name: "Klarer Kopf", hint: "Drei Tage ganz ohne Hilfe.", desc: "3 Tage in Folge ohne Koffein (an Tagen mit Einträgen)", tier: 2 },
+  { id: "iron", name: "Eiserner Wille", hint: "Auch Strafe macht stärker.", desc: "Eine Straf-Quest erledigt", tier: 2 },
+  { id: "perfect3", name: "Dreimal vollkommen", hint: "Perfektion ist eine Gewohnheit.", desc: "3 perfekte Tage in Folge", tier: 4 },
+  { id: "sets60", name: "Mehr als genug", hint: "Die Dosis ist erreicht – und dann?", desc: "60 harte Sätze in einer Woche (Mo–So)", tier: 3 },
+  { id: "double", name: "Zwei auf einen Streich", hint: "Ein Tag, zwei Gegner.", desc: "An einem Tag zwei Rivalen zum ersten Mal überholt", tier: 3 },
+  { id: "arise10", name: "Die Armee wächst", hint: "Erhebe dich … zehnmal.", desc: "10 Schatten erweckt", tier: 3 },
+  { id: "redgate", name: "Durch das rote Tor", hint: "Manche Tore sind rot.", desc: "Ein rotes Tor bezwungen", tier: 4 },
+  { id: "comeback", name: "Phönix", hint: "Fallen ist erlaubt.", desc: "Nach mindestens 3 Tagen Pause wieder 3 Tage in Folge aktiv", tier: 2 },
+  { id: "hoard", name: "Drachenhort", hint: "Ein Drache würde neidisch.", desc: "10.000 Gold auf einmal besessen", tier: 3 }
+];
+const isActEntry = e => !e.his && !e.tilg && !(e.eq && e.eq.auto) && e.k !== "zins";
+function secretTests() {
+  const out = {}, act = new Set(), first = {}, now = Date.now(), today = dayStart(now);
+  for (const mk in LOGS) for (const e of LOGS[mk]) if (isActEntry(e) && e.k === "task") { const d = dayStart(e.t); act.add(d); if (!first[d] || e.t < first[d]) first[d] = e.t; }
+  out.early = Object.values(first).filter(t => { const h = hourOf(t); return h >= 4 && h < 7; }).length >= 3;
+  const bz = S.nodes.ghBettZt, last = {};
+  if (bz) for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && !e.his && (bz.src || []).includes(e.task)) { const k = nightKey(e.t); if (!last[k] || e.t > last[k]) last[k] = e.t; }
+  { let run = 0, best = 0; const ks = Object.keys(last).map(Number).sort((a, b) => a - b); let prev = null;
+    for (const k of ks) { const h = bedHours(last[k]), ok = h >= BED_OK[0] - 1e-9 && h <= BED_OK[1] + 1e-9; run = ok ? (prev != null && Math.round((k - prev) / DAY) === 1 && run ? run + 1 : 1) : 0; prev = k; best = Math.max(best, run); }
+    out.moon = best >= 7; }
+  const wt = S.nodes.ghWasser ? S.nodes.ghWasser.src || [] : [];
+  out.water = wt.length > 0 && [...act].some(d => todaySumUntil(wt, d, d + 14 * 3600e3 - 1) >= 3);
+  const kf = S.nodes.ghKoffe1, caf = new Set(); if (kf) for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && (kf.src || []).includes(e.task)) caf.add(dayStart(e.t));
+  out.nocaf = !!kf && [...act].some(d => d < today && [0, 1, 2].every(k => act.has(d - k * DAY) && !caf.has(d - k * DAY)));
+  out.iron = !!(S.dq && S.dq.pen && S.dq.pen.done);
+  const perf = new Set(); for (const mk in LOGS) for (const e of LOGS[mk]) if (e.perf) perf.add(e.perf);
+  out.perfect3 = [...perf].some(d => perf.has(d - DAY) && perf.has(d - 2 * DAY));
+  const T = S.nodes.ghTraini; out.sets60 = false;
+  if (T) { let w0 = Infinity; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && ((T.srcParts || [])[0] || []).includes(e.task) && e.t < w0) w0 = e.t;
+    if (w0 !== Infinity) for (let w = weekStart(w0); w <= now; w += 7 * DAY) if (trainCov(T, Math.min(now, w + 7 * DAY - 1)).sets >= 60) { out.sets60 = true; break; } }
+  const R = S.rivals || {}, pd = {}; for (const [id, t] of Object.entries(R.passed || {})) if (t > (R.init || 0)) pd[dayStart(t)] = (pd[dayStart(t)] || 0) + 1;
+  out.double = Object.values(pd).some(n => n >= 2);
+  out.arise10 = Object.keys((S.shadow && S.shadow.s) || {}).length >= 10;
+  out.redgate = !!(S.gate && S.gate.red);
+  { const ds = [...act].sort((a, b) => a - b); out.comeback = ds.some((d, i) => i >= 3 && Math.round((d - ds[i - 1]) / DAY) >= 4 && ds[i + 1] === d + DAY && ds[i + 2] === d + 2 * DAY); }
+  out.hoard = goldCfg().on && rewardStats().bal >= 10000;
+  return out;
+}
+let secretVer = "";
+function secretTick() {
+  if (!S || !S.createdAt || !S.rulesV || !slOn("secret")) return null;
+  const sig = [ver, S.dq && S.dq.pen && S.dq.pen.done, S.gate && S.gate.red, Object.keys((S.shadow && S.shadow.s) || {}).length, Object.keys((S.rivals && S.rivals.passed) || {}).length].join(":");
+  if (secretVer === sig) return null; secretVer = sig;
+  S.secret = S.secret || {}; const got = [], tst = secretTests(), now = Date.now();
+  for (const q of SECRETS) if (!S.secret[q.id] && tst[q.id]) { S.secret[q.id] = now; got.push(q); }
+  if (!got.length) return null;
+  const msgs = got.map(q => { const c = goldCfg().on ? addChest(S, q.tier, `Geheime Quest: ${q.name}`) : null; return `<b>Geheime Quest abgeschlossen</b><br>„${esc(q.name)}“ – ${esc(q.desc)}${c ? `<br>Belohnung: ${esc(chestName(c))}` : ""}`; });
+  saveState(); return msgs;
+}
+function secretTickToast() { try { const m = secretTick(); if (m) setTimeout(() => toast(m.join("<br><br>")), 2300); } catch (e) {} }
+function openSecrets() {
+  const sx = S.secret || {}, n = SECRETS.filter(q => sx[q.id]).length;
+  openSheet(`<div class="syswin sysin">${sysHead("Geheime Quests")}<p class="small muted" style="margin:0 0 12px">Das System verrät sie erst, wenn du sie erfüllst. <b class="num" style="color:#E6F5FF">${n} / ${SECRETS.length}</b> entdeckt.</p>
+    <div style="display:grid;gap:8px">${SECRETS.map(q => sx[q.id] ? `<div class="secret own"><span class="sysbang" aria-hidden="true">✓</span><span><b>${esc(q.name)}</b><span class="small muted" style="display:block">${esc(q.desc)} · ${esc(fmtShort(sx[q.id]))}</span></span></div>`
+      : `<div class="secret"><span class="sysbang" aria-hidden="true">?</span><span><b>???</b><span class="small muted" style="display:block">„${esc(q.hint)}“</span></span></div>`).join("")}</div>
+    <button class="sysbtn block" style="margin-top:14px" data-act="close">Schließen</button></div>`, { kind: "secret" });
+}
+document.addEventListener("click", ev => {
+  const b = ev.target.closest("[data-act]"); if (!b || !S) return;
+  const a = b.dataset.act, G = () => gateEnsure();
+  if (a === "gateopen") openGate();
+  else if (a === "secretopen") openSecrets();
+  else if (a === "gateenter") { const c = G().cur; if (!c || c.open) return; if (c.red && !armed(b, "Kein Zurück – wirklich?")) return; c.open = Date.now(); c.end = c.open + c.days * DAY; saveState(); closeSheet(); render(); toast(`<b>${c.red ? "Du hast das rote Tor betreten" : "Du hast das Tor betreten"}</b><br>${gateGoalTxt(c)}`); }
+  else if (a === "gateleave") { const c = G().cur; if (!c || !c.open || c.red) return; if (!armed(b, "Wirklich verlassen?")) return; G().log.push({ t: Date.now(), rank: c.rank, red: false, res: "raus" }); G().cur = null; G().next = gateNextSpawn(Date.now()); saveState(); closeSheet(); render(); toast("Du hast das Tor verlassen. Das nächste öffnet sich bald."); }
+});
+
 /* ========== Ansichten ========== */
 const UI = { histRange: "30", sort: "group", profileOpen: false, tab: "held", stack: [], q: "", lq: "", cat: "prio", showDone: false, logLimit: 60 };
 const ICON = {
@@ -4390,6 +4692,8 @@ function render() {
   rankTickToast();   // Rivalen überholt (1.91)
   dqTickToast();   // Tägliche Quest (2.23)
   jobTickToast();   // Prüfungen (2.24)
+  gateTickToast();   // Tore (2.31)
+  secretTickToast();   // Geheime Quests (2.31)
   loanTickToast();   // Tilgung der Hauskredite (2.26)
   equipTickToast();   // Ausstattung als Checkliste (2.27)
   try { const lu = lvTick(); if (lu.length) setTimeout(() => { if (!document.getElementById("levelup")) showLevelUp(lu); }, 1600); } catch (e) {}   // Level-up ohne Eintrag (2.25)
@@ -5131,7 +5435,7 @@ document.addEventListener("click", e => {
   const b = e.target.closest("[data-act]"); if (!b) return;
   const a = b.dataset.act, id = b.dataset.id;
   switch (a) {
-    case "tab": UI.tab = b.dataset.tab; if (UI.tab === "held" && b.closest("#tabs")) UI.stack = []; render(); window.scrollTo(0, 0); break;
+    case "tab": UI.tab = b.dataset.tab; if (UI.tab === "held" && b.closest("#tabs")) UI.stack = []; if (UI.tab === "hist") UI.histAttr = null; render(); window.scrollTo(0, 0); break;
     case "open": { if (b.dataset.tab) UI.tab = "held"; let nid = id; if (isThrough(nid)) nid = S.nodes[nid].parent; const via = b.dataset.via;
       if (via && via !== nid && UI.stack[UI.stack.length - 1] !== via) UI.stack.push(via);
       if (b.dataset.replace) { const k = UI.stack.indexOf(nid); UI.stack = k >= 0 ? UI.stack.slice(0, k + 1) : [nid]; } else UI.stack.push(nid); render(); window.scrollTo(0, 0); break; }

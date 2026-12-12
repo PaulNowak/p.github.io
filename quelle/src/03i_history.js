@@ -6,14 +6,18 @@
    - Tage ohne Öffnen nach dem ersten Schnappschuss: letzter bekannter Stand. */
 const HIST_RANGES = [["7", "7 Tage", 7], ["30", "30 Tage", 30], ["90", "90 Tage", 90], ["all", "Alles", 3650]];
 const dayKey = t => toDateInput(t);
+/* 2.31: zusätzlich n = {Knoten-ID: Level} für alle Talente und Messwerte unter den Attributen (Detailseite je Attribut) */
+function histNodeIds(m) { const out = []; const walk = (id, d) => { for (const c of m.kids[id] || []) { out.push(c.id); if (d < 3) walk(c.id, d + 1); } }; for (const r of m.roots) if ((m.info[r.id].share || 0) > 0) walk(r.id, 1); return out; }
 function histTick() {
   if (!S) return;
-  const m = model(), k = dayKey(Date.now()), a = {};
+  const m = model(), k = dayKey(Date.now()), a = {}, n = {};
   for (const r of m.roots) if ((m.info[r.id].share || 0) > 0) a[r.id] = Math.round(m.info[r.id].level * 100) / 100;
-  const snap = { t: Date.now(), c: Math.round(m.level * 100) / 100, a };
+  for (const id of histNodeIds(m)) if (m.info[id]) n[id] = Math.round(m.info[id].level * 10) / 10;
+  const snap = { t: Date.now(), c: Math.round(m.level * 100) / 100, a, n };
   S.hist = S.hist || {};
   const old = S.hist[k];
-  const changed = !old || Math.abs(old.c - snap.c) >= 0.01 || Object.keys(a).some(id => Math.abs((old.a || {})[id] - a[id]) >= 0.01 || (old.a || {})[id] == null);
+  const changed = !old || Math.abs(old.c - snap.c) >= 0.01 || Object.keys(a).some(id => Math.abs((old.a || {})[id] - a[id]) >= 0.01 || (old.a || {})[id] == null)
+    || Object.keys(n).some(id => old.n == null || old.n[id] == null || Math.abs(old.n[id] - n[id]) >= 0.1);
   if (changed) { S.hist[k] = snap; saveState(); }
 }
 /* Tagesreihe: [{t, c, a, rec}] von from bis heute */
@@ -29,7 +33,7 @@ function histSeries() {
   const list = []; let last = null;
   for (let d = start; d <= dayStart(now); d += DAY) {
     const k = dayKey(d);
-    if (H[k]) { last = { t: d, c: H[k].c, a: H[k].a, rec: false }; list.push(last); continue; }
+    if (H[k]) { last = { t: d, c: H[k].c, a: H[k].a, n: H[k].n, rec: false }; list.push(last); continue; }
     if (d + DAY - 1 >= base.t && last) { list.push(Object.assign({}, last, { t: d })); continue; }
     const end = d + DAY - 1; let c = base.c; const a = Object.assign({}, base.a);
     for (const e of ents) if (e.t > end) { c -= xpOf(e) / XP_PER_LEVEL; for (const [id, x] of e.xa || []) if (a[id] != null && share[id] > 0) a[id] -= x / (share[id] * XP_PER_LEVEL); }
@@ -107,6 +111,7 @@ function subTop(cur) {
 }
 const subSwitch = cur => `<div class="seg" role="group" aria-label="Ansicht" style="margin-bottom:14px">${[["rank", "Rangliste"], ["hist", "Historie"], ["log", "Verlauf"]].map(([k, l]) => `<button type="button" data-act="tab" data-tab="${k}" aria-pressed="${k === cur}">${l}</button>`).join("")}</div>`;
 function viewHistory() {
+  if (UI.histAttr && S.nodes[UI.histAttr]) return viewHistAttr(UI.histAttr);
   let h = topbar(subTop("hist")) + subSwitch("hist");
   const all = histSeries(), R = histRange(), m = model();
   const list = all.slice(-R[2]), first = list[0], last = list[list.length - 1];
@@ -124,10 +129,10 @@ function viewHistory() {
   h += archHistHtml(list, L);
   /* Attribute */
   const roots = m.roots.filter(r => (m.info[r.id].share || 0) > 0);
-  h += `<section><div class="sechead"><h3>Attribute</h3><span class="small muted">${R[0] === "all" ? "seit Beginn" : R[1]}</span></div><div class="hgrid2">`;
+  h += `<section><div class="sechead"><h3>Attribute</h3><span class="small muted">${R[0] === "all" ? "seit Beginn" : R[1]} · antippen für Details</span></div><div class="hgrid2">`;
   for (const r of roots) {
     const pts = list.map(p => ({ t: p.t, v: (p.a || {})[r.id] })).filter(p => p.v != null), now = m.info[r.id].level, d = pts.length ? now - pts[0].v : 0;
-    h += `<button class="hcard" data-act="open" data-id="${esc(r.id)}" data-tab="held" style="--pc:${colorOf(r.id)}">
+    h += `<button class="hcard" data-act="histattr" data-id="${esc(r.id)}" style="--pc:${colorOf(r.id)}" aria-label="Verlauf ${esc(r.name)}">
       <span class="hcard-top"><span class="hcard-name">${esc(r.name)}</span><span class="small muted num">${pct(m.info[r.id].share)}</span></span>
       <span class="hcard-val"><b class="num">${fmt1(now)}</b><span class="num" style="color:${d > 0.05 ? "var(--ok)" : d < -0.05 ? "var(--warn)" : "var(--muted)"}">${signed(d)}</span></span>
       ${spark(pts, colorOf(r.id))}</button>`;
@@ -157,6 +162,44 @@ function histPoint(ev) {
 document.addEventListener("pointermove", ev => { if (ev.pointerType !== "mouse" && !ev.buttons) return; histPoint(ev); });
 document.addEventListener("pointerdown", histPoint);
 document.addEventListener("click", ev => { const b = ev.target.closest("[data-act='histrange']"); if (!b) return; UI.histRange = b.dataset.id; render(); });
+document.addEventListener("click", ev => { const b = ev.target.closest("[data-act='histattr']"); if (!b) return; UI.histAttr = b.dataset.id || null; render(); window.scrollTo(0, 0); });
+
+/* ---------- Detailseite je Attribut (2.31, Pauls Wunsch „Historie übersichtlich auf alle Attribute“) ----------
+   Großer Verlauf des Attributs wie beim Charakter, darunter jedes Talent und jeder Messwert mit eigener Kurve.
+   Werte der Unterpunkte: Tagesstände ab 2.31 (S.hist[Tag].n); davor bei Messwerten aus ihrem eigenen Werte-Verlauf (n.hist), sonst nicht vorhanden. */
+function nodeHistVal(n, p) {
+  if (p.n && p.n[n.id] != null) return p.n[n.id];
+  if (n.kind === "wert" && Array.isArray(n.hist) && n.hist.length && !(typeof healthItem === "function" && healthItem(n.id)) && !(typeof AUTO_WERT !== "undefined" && AUTO_WERT[n.id])) {
+    const end = p.t + DAY - 1; let v = null; for (const [t, x] of n.hist) if (t <= end) v = x; else break;
+    if (v != null) return clamp(levelForValue(Object.assign({}, n, { cur: v })), 0, 100);
+  }
+  return null;
+}
+function viewHistAttr(id) {
+  const m = model(), n = S.nodes[id], info = m.info[id] || {}, col = colorOf(id), R = histRange(), all = histSeries(), list = all.slice(-R[2]);
+  let h = topbar(`<div style="display:flex;align-items:center;gap:10px;min-width:0"><button class="iconbtn" data-act="histattr" data-id="" aria-label="Zurück zur Historie">${ICON.back}</button><span class="small muted">Historie</span></div>`);
+  h += `<div class="chiprow hrange" role="group" aria-label="Zeitraum" style="margin-bottom:12px">${HIST_RANGES.map(r => `<button data-act="histrange" data-id="${r[0]}" aria-pressed="${r[0] === R[0]}">${r[1]}</button>`).join("")}</div>`;
+  const pts = list.map(p => ({ t: p.t, v: (p.a || {})[id], rec: p.rec })).filter(p => p.v != null), L = info.level || 0, d = pts.length ? L - pts[0].v : 0;
+  const nx = (typeof JOB_AT !== "undefined" ? JOB_AT : []).find(v => v > L), st = typeof sysStats === "function" ? sysStats().find(x => x.id === id) : null;
+  h += `<div class="sheetcard" style="gap:10px;border-color:color-mix(in srgb,${col} 45%,var(--line))">
+    <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:10px"><div style="min-width:0"><div class="eyebrow" style="color:${col}">${st ? esc(st.ab) + " · " : ""}${pct(info.share || 0)} vom Charakter</div><h2 style="margin:2px 0 0;overflow-wrap:anywhere">${esc(n.name)}</h2><div class="bignum num" style="font-size:48px"${lvStyle(L)}>${fmt1(L)}</div></div>
+      <div style="text-align:right"><div class="num" style="font-size:22px;font-weight:800;color:${d >= 0 ? "var(--ok)" : "var(--warn)"}">${signed(d)}</div><div class="small muted">${R[0] === "all" ? "seit Beginn" : `in ${R[1]}`}</div></div></div>
+    <div class="htip small muted num" aria-live="polite">Antippen zeigt den Stand eines Tages.</div>
+    ${pts.length ? lineChart(pts, { label: `${n.name} von ${fmt1(pts[0].v)} auf ${fmt1(L)}`, area: true, color: col, guides: nx ? [{ v: nx, label: `Titel-Stufe ab ${nx}` }] : [], h: 170 }) : `<div class="empty">Noch kein Verlauf.</div>`}
+    ${pts.some(p => p.rec) ? `<div class="small muted"><span style="letter-spacing:2px">- -</span> gestrichelt: aus Einträgen rekonstruiert</div>` : ""}</div>`;
+  const kids = m.kids[id] || [];
+  if (kids.length) {
+    h += `<section><div class="sechead"><h3>Talente und Messwerte</h3><span class="small muted">${R[0] === "all" ? "seit Beginn" : R[1]}</span></div><div class="sheetcard" style="padding:0;gap:0">`;
+    const row = (c, sub) => { const cn = S.nodes[c.id]; if (!cn) return ""; const cp = list.map(p => ({ t: p.t, v: nodeHistVal(cn, p) })).filter(p => p.v != null), cl = m.info[c.id]?.level || 0, cd = cp.length ? cl - cp[0].v : null;
+      const since = cp.length && cp[0].t > list[0].t + DAY ? `seit ${fmtShort(cp[0].t)}` : "";
+      return `<button class="hnode${sub ? " sub" : ""}" data-act="open" data-id="${esc(c.id)}" data-tab="held"><span style="min-width:0"><b>${esc(cn.name)}</b><span class="small muted" style="display:block">${cn.kind === "wert" ? "Messwert" : "Talent"}${since ? " · " + since : ""}</span></span>
+        <span style="text-align:right"><b class="num"${lvStyle(cl)}>${fmt1(cl)}</b><span class="small num" style="display:block;color:${cd == null ? "var(--muted)" : cd > 0.05 ? "var(--ok)" : cd < -0.05 ? "var(--warn)" : "var(--muted)"}">${cd == null ? "–" : signed(cd)}</span></span>${spark(cp.length ? cp : [{ v: cl }], col)}</button>`; };
+    for (const c of kids) { h += row(c, false); for (const g of m.kids[c.id] || []) h += row(g, true); }
+    h += `</div><div class="small muted" style="margin-top:8px">Kurven der Talente und Messwerte zeigen die gespeicherten Tagesstände (ab Version 2.31) und bei Messwerten deine früheren Eingaben. Antippen öffnet die Seite.</div></section>`;
+  }
+  h += `<button class="btn" data-act="open" data-id="${esc(id)}" data-tab="held" style="margin-top:14px">${esc(n.name)} öffnen</button>`;
+  return h;
+}
 
 /* Du und deine Erzrivalen (2.04, Pauls Wunsch): Tagesstände aus S.rivals.arch.h (seit 2.02) neben deiner Kurve */
 function archHistHtml(list, L) {
