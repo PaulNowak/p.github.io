@@ -141,8 +141,12 @@ const tierOf = L => L >= 90 ? ["Legende", "#E3AE4A"] : L >= 80 ? ["S-Rang", "#A9
    nach Pauls Solo-Leveling-Reihenfolge), darunter 35 aus Solo Leveling, Hunter x Hunter, My Hero Academia und Jujutsu Kaisen.
    Im öffentlichen Code bleiben die erfundenen Namen; die echten Namen kommen als private Datei aufs Gerät (rivalPackImport).
    Zuordnung: die bisherige Reihenfolge der IDs nach Grundlevel bleibt erhalten. Top 3 (rv52, rv01, rv53) wie seit 2.11 je −2, wachsen in ~1 Jahr hinein. */
-const RIVAL_BASE_231 = { rv52: 95, rv01: 94, rv53: 94, rv02: 95, rv57: 95, rv59: 95, rv60: 94, rv61: 94, rv62: 92, rv51: 90, rv63: 90, rv64: 89, rv66: 89, rv65: 88, rv67: 88, rv68: 87, rv50: 86, rv71: 86, rv70: 85, rv75: 85, rv05: 85, rv72: 85, rv79: 85, rv73: 84, rv74: 84, rv76: 84, rv06: 84, rv77: 83, rv48: 82, rv78: 81, rv07: 81, rv80: 81, rv25: 80, rv81: 80, rv23: 79, rv10: 79, rv82: 79, rv24: 78, rv49: 78, rv08: 78, rv83: 77, rv54: 77, rv26: 77, rv27: 76, rv09: 76, rv84: 76, rv55: 75, rv28: 75, rv85: 75, rv29: 75, rv86: 74, rv11: 74, rv30: 73, rv12: 73, rv56: 73, rv31: 72, rv87: 71, rv13: 71, rv32: 70, rv14: 67, rv33: 66, rv34: 65, rv15: 64, rv88: 64, rv35: 63, rv58: 63, rv36: 62, rv16: 62, rv37: 61, rv38: 60, rv03: 60, rv89: 59, rv17: 57, rv39: 56, rv40: 54, rv90: 54, rv18: 53, rv41: 53, rv19: 50, rv42: 49, rv43: 48, rv44: 47, rv91: 47, rv04: 46, rv92: 45, rv45: 44, rv93: 44, rv20: 42, rv94: 36, rv46: 34, rv69: 32, rv95: 30, rv21: 28, rv96: 24, rv47: 22, rv22: 21, rv98: 15 };
+const RIVAL_BASE_231 = { rv52: 95, rv01: 94, rv53: 94, rv02: 95, rv57: 95, rv59: 95, rv60: 94, rv61: 94, rv62: 92, rv51: 90, rv63: 90, rv64: 89, rv66: 89, rv65: 88, rv67: 88, rv68: 87, rv50: 86, rv71: 86, rv70: 85, rv75: 85, rv05: 85, rv72: 85, rv79: 85, rv73: 84, rv74: 84, rv76: 84, rv06: 84, rv77: 83, rv48: 82, rv78: 81, rv07: 81, rv80: 80, rv25: 80, rv81: 80, rv23: 79, rv10: 79, rv82: 79, rv24: 79, rv49: 78, rv08: 78, rv83: 77, rv54: 77, rv26: 77, rv27: 76, rv09: 76, rv84: 76, rv55: 75, rv28: 75, rv85: 75, rv29: 75, rv86: 74, rv11: 74, rv30: 73, rv12: 73, rv56: 73, rv31: 76, rv87: 71, rv13: 71, rv32: 70, rv14: 67, rv33: 66, rv34: 65, rv15: 64, rv88: 64, rv35: 63, rv58: 63, rv36: 62, rv16: 62, rv37: 61, rv38: 60, rv03: 60, rv89: 59, rv17: 57, rv39: 56, rv40: 54, rv90: 54, rv18: 53, rv41: 53, rv19: 50, rv42: 49, rv43: 48, rv44: 47, rv91: 47, rv04: 46, rv92: 45, rv45: 44, rv93: 44, rv20: 42, rv94: 36, rv46: 34, rv69: 32, rv95: 30, rv21: 28, rv96: 24, rv47: 22, rv22: 21, rv98: 15 };
 for (const r of RIVALS) if (RIVAL_BASE_231[r[0]] != null) r[3] = RIVAL_BASE_231[r[0]];
+/* 2.33 (Pauls Wunsch, 12.12.2026): Jinwoo ist Erzrivale – seine Schatten stehen nicht zusätzlich in den 100. Ersetzt: Bellion → Neferpitou (rv80),
+   Beru → Yuki Tsukumo (rv24), Igris → Hajime Kashimo (rv31), Kargalgan/Tusk → Knuckle Bine (rv42), Kim Chul/Iron → Kang Taeshik (rv46).
+   Geladene Namen aus der Datei werden auf dem Gerät einmalig getauscht (S.rivals.sw233). [ID, alter Name, neuer Name, Beiname, Typ, Werk] */
+const RIVAL_SWAP_233 = [["rv80", "Bellion", "Neferpitou", "Königliche Wache", "A", "Hunter x Hunter"], ["rv24", "Beru", "Yuki Tsukumo", "Sondergrad", "K", "Jujutsu Kaisen"], ["rv31", "Igris", "Hajime Kashimo", "Der Blitzgott", "A", "Jujutsu Kaisen"]];
 /* 2.32 (Pauls Wunsch, 12.12.2026): Plätze 64–97 (ab Kurapika) tragen ihre Namen fest im Code, ohne Datei. [Name, Beiname, Typ, Werk] */
 const RIVAL_NAMES_232 = {
   rv88: ["Kurapika", "Der letzte Kurta", "I", "Hunter x Hunter"],
@@ -161,7 +165,7 @@ const RIVAL_NAMES_232 = {
   rv18: ["Feitan Portor", "Die Pein", "A", "Hunter x Hunter"],
   rv41: ["Mei Mei", "Die Söldnerin", "I", "Jujutsu Kaisen"],
   rv19: ["Tamaki Amajiki", "Suneater", "V", "My Hero Academia"],
-  rv42: ["Kargalgan", "Ork-Schamane", "I", "Solo Leveling"],
+  rv42: ["Knuckle Bine", "Der Zinseintreiber", "V", "Hunter x Hunter"],
   rv43: ["Toge Inumaki", "Verfluchte Sprache", "P", "Jujutsu Kaisen"],
   rv44: ["Noritoshi Kamo", "Blutmanipulation", "I", "Jujutsu Kaisen"],
   rv91: ["Nobara Kugisaki", "Hammer und Nägel", "P", "Jujutsu Kaisen"],
@@ -171,7 +175,7 @@ const RIVAL_NAMES_232 = {
   rv93: ["Himiko Toga", "Die Verwandlerin", "A", "My Hero Academia"],
   rv20: ["Tenya Iida", "Ingenium", "A", "My Hero Academia"],
   rv94: ["Ochaco Uraraka", "Uravity", "P", "My Hero Academia"],
-  rv46: ["Kim Chul", "Iron", "V", "Solo Leveling"],
+  rv46: ["Kang Taeshik", "Der Assassine", "A", "Solo Leveling"],
   rv69: ["Leorio Paradinight", "Der angehende Arzt", "I", "Hunter x Hunter"],
   rv95: ["Mai Zenin", "Die Zwillingsschwester", "P", "Jujutsu Kaisen"],
   rv21: ["Zushi", "Wings Schüler", "A", "Hunter x Hunter"],
@@ -270,6 +274,12 @@ function lgMigrate() {
       if (below && !R.passed[r[0]]) R.passed[r[0]] = R.init;
       else if (!below && R.passed[r[0]] && !(X.s && X.s[r[0]])) { delete R.passed[r[0]]; if (X.c) delete X.c[r[0]]; } }
     R.rvV = 4; saveState();
+  }
+  if (!R.sw233) {   // 2.33: Schatten von Jinwoo aus den 100 – geladene Namen tauschen, Bild der alten Figur fällt weg (Sicherung)
+    const E = rivalEditLoad(); let ch = false;
+    for (const [id, old, nm, nick, t, w] of RIVAL_SWAP_233) { const ed = E[id]; if (!ed || !ed.name) continue;
+      if (ed.name.toLowerCase().includes(old.toLowerCase())) { if (!ch) try { store.set("grind.rivals.v1.vor233", JSON.stringify(E)); } catch (e) {} E[id] = { name: nm, nick, t, w }; ch = true; } }
+    if (ch) rivalEditSave(); R.sw233 = 1; saveState();
   }
   if (!R.nm232) {   // 2.32: Plätze 64–97 – alte eigene Namen dort ersetzen (Bild nur behalten, wenn es zur selben Figur gehört). Sicherung vorher.
     const E = rivalEditLoad(); let ch = false;
