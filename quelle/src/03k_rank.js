@@ -588,17 +588,27 @@ document.addEventListener("change", ev => {
   fr.readAsText(ev.target.files[0]);
 });
 
-/* ---------- Duell (2.31): du gegen einen Rivalen, Wert für Wert ----------
-   Rivalen-Werte (STR, AGI, VIT, INT, PER): Level ± feste Abweichung je Rivale (bis ±8), dazu sein Typ aus der Anime-Datei (+9 in seiner
-   Stärke, −2,25 sonst). Danach so verschoben, dass ihr Schnitt mit DEINEN Attribut-Anteilen genau sein Level ergibt – fair zum Charakterlevel. */
+/* ---------- Duell (2.31, Profile 2.34) ----------
+   2.34 (Pauls Wunsch): jede Figur hat ein eigenes Profil (1–10 je Wert: STR Kraft, AGI Tempo/Ausdauer, VIT Zähigkeit, INT Verstand, PER Wahrnehmung),
+   z. B. Kenpachi stark in Kraft, Ausdauer und Zähigkeit, schwach im Verstand. Rivalen-Level = gewichtete Summe der SORTIERTEN Werte:
+   stärkster 35 %, zweiter 25 %, dritter 18 %, vierter 12 %, schwächster 10 % – die Top-Eigenschaften zählen mehr. Die Werte werden so verschoben
+   (Profil × 10 + Abstand, 1–100), dass diese Formel genau das Level des Rivalen ergibt. Ohne Profil: alte Regel (feste Abweichung + Typ). */
 const DUEL_TYPE = { K: "STR", A: "AGI", V: "VIT", I: "INT", P: "PER" };
+const DUEL_ORDER = ["STR", "AGI", "VIT", "INT", "PER"], DUEL_W = [0.35, 0.25, 0.18, 0.12, 0.10];
+const RIVAL_PROFILE = { rv52: [10,9,9,9,9], rv01: [10,9,10,6,9], rv53: [9,10,8,7,10], rv02: [9,8,9,7,10], rv57: [8,8,8,10,10], rv59: [9,8,9,8,10], rv60: [8,9,8,9,10], rv61: [10,9,9,10,8], rv62: [8,8,8,8,10], rv51: [8,10,7,8,9], rv63: [10,6,10,6,7], rv64: [9,9,9,7,8], rv66: [6,7,7,10,9], rv65: [10,6,10,4,6], rv67: [10,9,9,6,8], rv68: [9,9,9,6,9], rv50: [10,9,7,6,7], rv71: [10,8,10,5,8], rv70: [8,9,8,6,9], rv75: [9,9,8,8,6], rv05: [8,7,10,6,6], rv72: [7,7,5,7,10], rv79: [8,9,7,8,10], rv73: [5,7,4,10,10], rv74: [8,8,7,6,10], rv76: [7,10,6,7,10], rv06: [10,6,8,7,7], rv77: [8,8,9,7,7], rv48: [6,7,6,10,9], rv78: [6,5,6,9,10], rv07: [10,9,10,4,6], rv80: [8,10,7,6,9], rv25: [10,8,10,2,6], rv81: [8,10,7,7,9], rv23: [8,10,8,4,6], rv10: [9,8,8,6,6], rv82: [5,7,10,8,6], rv24: [10,6,7,7,6], rv49: [9,9,10,3,7], rv08: [6,10,6,7,9], rv83: [7,8,9,7,7], rv54: [10,6,10,1,7], rv26: [9,6,8,6,6], rv27: [9,5,10,5,5], rv09: [4,10,4,8,10], rv84: [8,5,4,6,6], rv31: [8,10,6,5,7], rv55: [7,10,6,6,8], rv28: [6,8,8,9,9], rv85: [7,10,6,5,9], rv29: [9,7,8,8,6], rv86: [9,6,7,5,6], rv11: [8,7,7,6,8], rv30: [6,9,6,8,8], rv12: [9,7,9,2,6], rv56: [8,9,7,5,8], rv87: [8,5,8,8,6], rv13: [7,6,7,9,7], rv32: [6,9,5,6,8], rv14: [10,4,9,5,4], rv33: [5,9,6,5,8], rv34: [8,9,8,3,7], rv15: [5,5,5,9,7], rv88: [6,7,5,9,8], rv35: [6,10,6,8,8], rv58: [8,6,6,7,6], rv36: [8,7,8,4,7], rv16: [6,6,9,6,7], rv37: [7,9,7,6,9], rv38: [5,6,5,8,8], rv03: [9,6,7,3,5], rv89: [5,6,8,8,6], rv17: [4,7,5,8,9], rv39: [9,5,9,4,6], rv40: [6,7,6,7,8], rv90: [9,6,7,8,6], rv18: [6,9,5,6,7], rv41: [5,6,5,9,8], rv19: [6,5,8,4,6], rv42: [7,5,8,4,6], rv43: [3,5,4,6,8], rv44: [4,6,5,8,7], rv91: [5,6,6,6,7], rv04: [5,6,5,6,8], rv92: [7,5,9,3,4], rv45: [8,5,8,4,5], rv93: [4,8,4,6,7], rv20: [5,9,5,6,5], rv94: [4,5,5,6,6], rv46: [4,8,3,5,7], rv69: [5,4,5,7,5], rv95: [3,5,3,5,7], rv21: [5,6,5,4,5], rv96: [2,3,3,5,5], rv47: [2,3,4,6,4], rv22: [2,4,3,4,5], rv98: [1,2,2,6,4], rvA1: [8,9,7,7,7], rvA2: [9,9,8,7,9] };
+const duelF = v => [...v].sort((a, b) => b - a).reduce((a, x, i) => a + x * DUEL_W[i], 0);
+function duelFit(prof, L) { const raw = prof.map(x => x * 10); let sh = 0, v = raw;
+  for (let k = 0; k < 12; k++) { v = raw.map(x => clamp(x + sh, 1, 100)); sh += L - duelF(v); }
+  return raw.map(x => clamp(x + sh, 1, 100)); }
 function rivalLv(r, t = Date.now()) { return isArch(r) ? archLevel(r[0], t) : rivalLevel(r, t); }
 function duelStats(r, now = Date.now()) {
-  const m = model(), me = sysStats(now), L = rivalLv(r, now), typ = DUEL_TYPE[(rivalEditLoad()[r[0]] || {}).t || r[8]] || null;
+  const m = model(), me = sysStats(now), L = rivalLv(r, now), prof = RIVAL_PROFILE[r[0]];
+  if (prof) { const v = duelFit(prof, L); return { L, prof: true, rows: me.map(s => ({ ab: s.ab, name: s.name, me: s.L, rv: v[Math.max(0, DUEL_ORDER.indexOf(s.ab))] })) }; }
+  const typ = DUEL_TYPE[(rivalEditLoad()[r[0]] || {}).t || r[8]] || null;
   const rows = me.map(s => { let o = (hashStr(r[0] + ":" + s.ab) - 0.5) * 16; if (typ) o += s.ab === typ ? 9 : -2.25; return { ab: s.ab, name: s.name, me: s.L, o, w: m.info[s.id]?.share || 0 }; });
   const W = rows.reduce((a, x) => a + x.w, 0) || 1, mean = rows.reduce((a, x) => a + x.o * x.w, 0) / W;
   for (const x of rows) x.rv = clamp(L + x.o - mean, 1, 100);
-  return { L, rows, typ };
+  return { L, rows };
 }
 function duelTrend(r, now = Date.now()) {
   const H = S.hist || {}, old = H[toDateInput(now - 28 * DAY)], my = old ? (model().level - old.c) / 4 : null;
@@ -627,7 +637,7 @@ function openDuel(id) {
       <div class="sheetcard" style="gap:6px"><span class="small">${fc}</span>
         ${lead ? `<span class="small muted">Am nächsten dran: <b style="color:var(--ink)">${esc(lead.name)}</b> (${fmt1(lead.rv - lead.me)} Level dahinter).</span>` : ""}
         ${mine ? `<span class="small muted">Deine Stärke: <b style="color:var(--ink)">${esc(mine.name)}</b> (+${fmt1(mine.me - mine.rv)}).</span>` : ""}</div>
-      <p class="small muted" style="margin:0">Gewertet wird nach Charakterlevel. Die Einzelwerte zeigen, wo du gegen diesen Gegner stark bist; sein Schnitt mit deinen Anteilen ergibt genau sein Level.</p>
+      <p class="small muted" style="margin:0">Gewertet wird nach Level. Bei Rivalen zählen die Stärken mehr: stärkster Wert 35 %, zweiter 25 %, dritter 18 %, vierter 12 %, schwächster 10 %. Dein Level ergibt sich wie immer aus deinen Attribut-Anteilen.</p>
       <div class="btnrow"><button class="btn" data-act="rivaledit" data-id="${esc(id)}" style="flex:1">Name und Bild ändern</button></div>
     </div>`, { kind: "duel", id });
 }
