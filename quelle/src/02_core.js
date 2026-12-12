@@ -1,6 +1,6 @@
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "2.40";
+const APP_VERSION = "2.41";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -300,3 +300,8 @@ const taskXp = (t, amount) => (t.links || []).reduce((s, l) => { const n = S.nod
 /* „Historische“ Einträge (e.his) geben XP, zählen aber nicht für Woche, Dailies und Serie */
 function entriesSince(t) { const out = []; for (const k in LOGS) for (const e of LOGS[k]) if (e.t >= t && !e.his) out.push(e); return out; }
 function allEntries() { const out = []; for (const k in LOGS) out.push(...LOGS[k]); return out.sort((a, b) => b.t - a.t); }
+
+// Inhalt scrollt in #scroller (iOS-Fehler mit fixierter Tab-Leiste). Das Dokument selbst bleibt immer oben.
+function scrollTop0() { const sc = document.getElementById("scroller"); if (sc) sc.scrollTop = 0; if (window.scrollY) window.scrollTo(0, 0); }
+document.addEventListener("focusout", () => setTimeout(() => { const a = document.activeElement; if ((!a || !a.matches || !a.matches("input,textarea,select")) && (window.scrollY || (window.visualViewport && window.visualViewport.offsetTop))) window.scrollTo(0, 0); }, 60));
+window.visualViewport?.addEventListener("resize", () => { const a = document.activeElement; if (window.scrollY && (!a || !a.matches || !a.matches("input,textarea,select"))) window.scrollTo(0, 0); });

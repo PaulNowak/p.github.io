@@ -628,7 +628,7 @@ function leagueHeroHtml() {
     ${shadowLineHtml()}
   </div>`;
 }
-document.addEventListener("click", ev => { const b = ev.target.closest("[data-act='rankopen']"); if (!b) return; UI.rankView = b.dataset.id; UI.tab = "rank"; render(); window.scrollTo(0, 0); });
+document.addEventListener("click", ev => { const b = ev.target.closest("[data-act='rankopen']"); if (!b) return; UI.rankView = b.dataset.id; UI.tab = "rank"; render(); scrollTop0(); });
 
 /* ---------- Erzrivalen in der Ansicht (2.02) ---------- */
 function archInfo(L) {

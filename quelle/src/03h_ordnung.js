@@ -406,7 +406,7 @@ document.addEventListener("click", ev => {
   if (!a.startsWith("ord")) return;
   const zoneOpen = sheetCtx && sheetCtx.kind === "ordzone" ? sheetCtx.id : null;
   switch (a) {
-    case "ordopen": closeSheet(); UI.tab = "haus"; render(); window.scrollTo(0, 0); break;
+    case "ordopen": closeSheet(); UI.tab = "haus"; render(); scrollTop0(); break;
     case "ordfloor": UI.ordFloor = id; render(); break;
     case "ordzone": openOrdZone(id); break;
     case "ordq": { if (!S.tasks[id]) break; const res = logTask(id, 1); afterLog(res); if (zoneOpen) openOrdZone(zoneOpen); break; }

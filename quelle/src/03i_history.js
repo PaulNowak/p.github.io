@@ -162,7 +162,7 @@ function histPoint(ev) {
 document.addEventListener("pointermove", ev => { if (ev.pointerType !== "mouse" && !ev.buttons) return; histPoint(ev); });
 document.addEventListener("pointerdown", histPoint);
 document.addEventListener("click", ev => { const b = ev.target.closest("[data-act='histrange']"); if (!b) return; UI.histRange = b.dataset.id; render(); });
-document.addEventListener("click", ev => { const b = ev.target.closest("[data-act='histattr']"); if (!b) return; UI.histAttr = b.dataset.id || null; render(); window.scrollTo(0, 0); });
+document.addEventListener("click", ev => { const b = ev.target.closest("[data-act='histattr']"); if (!b) return; UI.histAttr = b.dataset.id || null; render(); scrollTop0(); });
 
 /* ---------- Detailseite je Attribut (2.31, Pauls Wunsch „Historie übersichtlich auf alle Attribute“) ----------
    Großer Verlauf des Attributs wie beim Charakter, darunter jedes Talent und jeder Messwert mit eigener Kurve.

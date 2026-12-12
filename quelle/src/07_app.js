@@ -168,10 +168,10 @@ document.addEventListener("click", e => {
   const b = e.target.closest("[data-act]"); if (!b) return;
   const a = b.dataset.act, id = b.dataset.id;
   switch (a) {
-    case "tab": UI.tab = b.dataset.tab; if (UI.tab === "held" && b.closest("#tabs")) UI.stack = []; if (UI.tab === "hist") UI.histAttr = null; render(); window.scrollTo(0, 0); break;
+    case "tab": UI.tab = b.dataset.tab; if (UI.tab === "held" && b.closest("#tabs")) UI.stack = []; if (UI.tab === "hist") UI.histAttr = null; render(); scrollTop0(); break;
     case "open": { if (b.dataset.tab) UI.tab = "held"; let nid = id; if (isThrough(nid)) nid = S.nodes[nid].parent; const via = b.dataset.via;
       if (via && via !== nid && UI.stack[UI.stack.length - 1] !== via) UI.stack.push(via);
-      if (b.dataset.replace) { const k = UI.stack.indexOf(nid); UI.stack = k >= 0 ? UI.stack.slice(0, k + 1) : [nid]; } else UI.stack.push(nid); render(); window.scrollTo(0, 0); break; }
+      if (b.dataset.replace) { const k = UI.stack.indexOf(nid); UI.stack = k >= 0 ? UI.stack.slice(0, k + 1) : [nid]; } else UI.stack.push(nid); render(); scrollTop0(); break; }
     case "wdtoggle": wdSet(+b.dataset.k, b.getAttribute("aria-pressed") !== "true"); break;
     case "wdpreset": for (let k = 0; k < 7; k++) wdSet(k, b.dataset.p === "all" || (b.dataset.p === "work" && k < 5)); break;
     case "sort": UI.sort = b.dataset.sort; render(); break;
@@ -182,7 +182,7 @@ document.addEventListener("click", e => {
       if (S.best) { const m = model(); const C = Math.floor(m.level); if (C > (S.best.__char ?? -1)) S.best.__char = C; }   // Verschieben ist kein Rekord
       saveState(); render(); toast(`Fokus verschoben: ${S.nodes[from].name} → ${S.nodes[to].name}`); break; }
     case "focusundo": { const cur = focusThisHalf(); if (!cur) return; if (!armed(b, "Wirklich zurücknehmen?")) return; S.focus = S.focus.filter(f => f !== cur); saveState(); render(); toast("Fokus zurückgenommen"); break; }
-    case "back": UI.stack.pop(); render(); window.scrollTo(0, 0); break;
+    case "back": UI.stack.pop(); render(); scrollTop0(); break;
     case "home": UI.stack = []; render(); break;
     case "settings": openSettings(b.dataset.panel); break;
     case "openchest": { const c = openChest(id); if (c) { const nb = checkBadges(); render(); showChest([c]); if (nb.length) toast(`🏅 Abzeichen: ${nb.map(x => esc(x.name)).join(", ")}`); } break; }

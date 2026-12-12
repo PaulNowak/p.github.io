@@ -34,6 +34,9 @@
   color-scheme:dark}
 *{box-sizing:border-box}
 html,body{background:var(--bg);margin:0;overflow-x:clip}
+/* iOS-26/27-Fehler: fixierte Leisten verrutschen nach Tastatur beim Scrollen. Darum scrollt nicht das Dokument, sondern #scroller. */
+html,body{height:100%;overflow:hidden}
+#scroller{height:100%;overflow-y:auto;overflow-x:clip;-webkit-overflow-scrolling:touch;overscroll-behavior-y:contain}
 img{max-width:100%}
 [hidden]{display:none!important}
 body{color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.45;-webkit-tap-highlight-color:transparent}
@@ -459,7 +462,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 </style>
 </head>
 <body>
-<main class="wrap" id="view"><div class="loading">Lade Charakter …</div></main>
+<div id="scroller"><main class="wrap" id="view"><div class="loading">Lade Charakter …</div></main></div>
 <div class="tabbar" id="tabs" hidden><nav aria-label="Hauptnavigation">
   <button data-act="tab" data-tab="held" aria-current="page"><span class="ti" data-icon="held"></span>Held</button>
   <button data-act="tab" data-tab="tasks"><span class="ti" data-icon="tasks"></span>Erledigen</button>
@@ -471,7 +474,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "2.40";
+const APP_VERSION = "2.41";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -771,6 +774,11 @@ const taskXp = (t, amount) => (t.links || []).reduce((s, l) => { const n = S.nod
 /* „Historische“ Einträge (e.his) geben XP, zählen aber nicht für Woche, Dailies und Serie */
 function entriesSince(t) { const out = []; for (const k in LOGS) for (const e of LOGS[k]) if (e.t >= t && !e.his) out.push(e); return out; }
 function allEntries() { const out = []; for (const k in LOGS) out.push(...LOGS[k]); return out.sort((a, b) => b.t - a.t); }
+
+// Inhalt scrollt in #scroller (iOS-Fehler mit fixierter Tab-Leiste). Das Dokument selbst bleibt immer oben.
+function scrollTop0() { const sc = document.getElementById("scroller"); if (sc) sc.scrollTop = 0; if (window.scrollY) window.scrollTo(0, 0); }
+document.addEventListener("focusout", () => setTimeout(() => { const a = document.activeElement; if ((!a || !a.matches || !a.matches("input,textarea,select")) && (window.scrollY || (window.visualViewport && window.visualViewport.offsetTop))) window.scrollTo(0, 0); }, 60));
+window.visualViewport?.addEventListener("resize", () => { const a = document.activeElement; if (window.scrollY && (!a || !a.matches || !a.matches("input,textarea,select"))) window.scrollTo(0, 0); });
 
 /* ========== Speichern (nur auf diesem Gerät) ========== */
 const store = {
@@ -2928,7 +2936,7 @@ document.addEventListener("click", ev => {
   if (!a.startsWith("ord")) return;
   const zoneOpen = sheetCtx && sheetCtx.kind === "ordzone" ? sheetCtx.id : null;
   switch (a) {
-    case "ordopen": closeSheet(); UI.tab = "haus"; render(); window.scrollTo(0, 0); break;
+    case "ordopen": closeSheet(); UI.tab = "haus"; render(); scrollTop0(); break;
     case "ordfloor": UI.ordFloor = id; render(); break;
     case "ordzone": openOrdZone(id); break;
     case "ordq": { if (!S.tasks[id]) break; const res = logTask(id, 1); afterLog(res); if (zoneOpen) openOrdZone(zoneOpen); break; }
@@ -3106,7 +3114,7 @@ function histPoint(ev) {
 document.addEventListener("pointermove", ev => { if (ev.pointerType !== "mouse" && !ev.buttons) return; histPoint(ev); });
 document.addEventListener("pointerdown", histPoint);
 document.addEventListener("click", ev => { const b = ev.target.closest("[data-act='histrange']"); if (!b) return; UI.histRange = b.dataset.id; render(); });
-document.addEventListener("click", ev => { const b = ev.target.closest("[data-act='histattr']"); if (!b) return; UI.histAttr = b.dataset.id || null; render(); window.scrollTo(0, 0); });
+document.addEventListener("click", ev => { const b = ev.target.closest("[data-act='histattr']"); if (!b) return; UI.histAttr = b.dataset.id || null; render(); scrollTop0(); });
 
 /* ---------- Detailseite je Attribut (2.31, Pauls Wunsch „Historie übersichtlich auf alle Attribute“) ----------
    Großer Verlauf des Attributs wie beim Charakter, darunter jedes Talent und jeder Messwert mit eigener Kurve.
@@ -3963,7 +3971,7 @@ function leagueHeroHtml() {
     ${shadowLineHtml()}
   </div>`;
 }
-document.addEventListener("click", ev => { const b = ev.target.closest("[data-act='rankopen']"); if (!b) return; UI.rankView = b.dataset.id; UI.tab = "rank"; render(); window.scrollTo(0, 0); });
+document.addEventListener("click", ev => { const b = ev.target.closest("[data-act='rankopen']"); if (!b) return; UI.rankView = b.dataset.id; UI.tab = "rank"; render(); scrollTop0(); });
 
 /* ---------- Erzrivalen in der Ansicht (2.02) ---------- */
 function archInfo(L) {
@@ -6008,10 +6016,10 @@ document.addEventListener("click", e => {
   const b = e.target.closest("[data-act]"); if (!b) return;
   const a = b.dataset.act, id = b.dataset.id;
   switch (a) {
-    case "tab": UI.tab = b.dataset.tab; if (UI.tab === "held" && b.closest("#tabs")) UI.stack = []; if (UI.tab === "hist") UI.histAttr = null; render(); window.scrollTo(0, 0); break;
+    case "tab": UI.tab = b.dataset.tab; if (UI.tab === "held" && b.closest("#tabs")) UI.stack = []; if (UI.tab === "hist") UI.histAttr = null; render(); scrollTop0(); break;
     case "open": { if (b.dataset.tab) UI.tab = "held"; let nid = id; if (isThrough(nid)) nid = S.nodes[nid].parent; const via = b.dataset.via;
       if (via && via !== nid && UI.stack[UI.stack.length - 1] !== via) UI.stack.push(via);
-      if (b.dataset.replace) { const k = UI.stack.indexOf(nid); UI.stack = k >= 0 ? UI.stack.slice(0, k + 1) : [nid]; } else UI.stack.push(nid); render(); window.scrollTo(0, 0); break; }
+      if (b.dataset.replace) { const k = UI.stack.indexOf(nid); UI.stack = k >= 0 ? UI.stack.slice(0, k + 1) : [nid]; } else UI.stack.push(nid); render(); scrollTop0(); break; }
     case "wdtoggle": wdSet(+b.dataset.k, b.getAttribute("aria-pressed") !== "true"); break;
     case "wdpreset": for (let k = 0; k < 7; k++) wdSet(k, b.dataset.p === "all" || (b.dataset.p === "work" && k < 5)); break;
     case "sort": UI.sort = b.dataset.sort; render(); break;
@@ -6022,7 +6030,7 @@ document.addEventListener("click", e => {
       if (S.best) { const m = model(); const C = Math.floor(m.level); if (C > (S.best.__char ?? -1)) S.best.__char = C; }   // Verschieben ist kein Rekord
       saveState(); render(); toast(`Fokus verschoben: ${S.nodes[from].name} → ${S.nodes[to].name}`); break; }
     case "focusundo": { const cur = focusThisHalf(); if (!cur) return; if (!armed(b, "Wirklich zurücknehmen?")) return; S.focus = S.focus.filter(f => f !== cur); saveState(); render(); toast("Fokus zurückgenommen"); break; }
-    case "back": UI.stack.pop(); render(); window.scrollTo(0, 0); break;
+    case "back": UI.stack.pop(); render(); scrollTop0(); break;
     case "home": UI.stack = []; render(); break;
     case "settings": openSettings(b.dataset.panel); break;
     case "openchest": { const c = openChest(id); if (c) { const nb = checkBadges(); render(); showChest([c]); if (nb.length) toast(`🏅 Abzeichen: ${nb.map(x => esc(x.name)).join(", ")}`); } break; }
