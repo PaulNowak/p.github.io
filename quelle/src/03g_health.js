@@ -516,10 +516,12 @@ function goalRow(name, sub, frac, btns) {
 }
 function viewTasks() {
   let h = topbar(`<h2>Erledigen</h2>`) + dqCardHtml();   // Tägliche Quest (2.23)
+  h += weekReviewCardHtml() + nextStepHtml();   // 2.40: Wochenrückblick (Mo–Mi), Nächster Schritt
+  const ms = measureHtml();
   const t0 = dayStart(Date.now()), goals = dayGoals(t0), gmap = Object.fromEntries(goals), m = model();
   const done = goals.filter(g => g[1] >= 1 - 1e-9).length, left = Math.round(goals.filter(g => g[0] !== "ghKoffe1").reduce((s, g) => s + HEALTH_GOLD * (1 - g[1]), 0));   // Koffein gibt kein Gold
   h += `<div class="sheetcard" style="gap:8px"><div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline"><h3 style="margin:0">Heute · ${esc(WD[wdOf(Date.now())])}</h3><span class="small muted num">${done} / ${goals.length} Tagesziele</span></div>${bar(goals.length ? done / goals.length : 0)}
-    <div class="small muted">${done === goals.length && goals.length ? "Perfekter Tag geschafft!" : `Noch bis zu ${coin}${left} Gold heute. Alle Tagesziele = perfekter Tag mit Truhe.`}</div></div>`;
+    <div class="small muted">${done === goals.length && goals.length ? "Perfekter Tag geschafft!" : `Noch bis zu ${coin}${left} Gold heute. Alle Tagesziele = perfekter Tag mit Truhe.`}</div>${serieLineHtml()}${ms.line}</div>` + ms.card;   // 2.40: Serie, Messungen
   const card = (tid, body) => { const i = m.info[tid]; return `<section class="sheetcard" style="gap:14px;--pc:${colorOf(tid)}"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><h3 style="margin:0">${esc(S.nodes[tid]?.name || "")}</h3><button class="link small" data-act="open" data-id="${esc(tid)}" data-tab="held">Level ${Math.floor(i?.level || 0)} · Form ${Math.floor(i?.form ?? 0)}</button></div>${body}</section>`; };
   /* Lymphe & Bewegung */
   const L = S.nodes.ghLymph1, Li = healthItem("ghLymph1");
@@ -580,6 +582,7 @@ function viewTasks() {
   const more = [...G.sets, ...G.more];   // Übungen mit Muskel-Verknüpfung, aber ohne Einheit „Sätze“, landen hier
   if (more.length) h += `<section><div class="sechead"><h3>Weitere</h3><button class="link" data-act="newtask">+ Aufgabe</button></div><div class="list">${more.map(t => taskRow(t)).join("")}</div></section>`;
   else h += `<div style="text-align:right"><button class="link" data-act="newtask">+ Aufgabe</button></div>`;
+  h += `<div class="btnrow" style="justify-content:center;gap:18px;margin-top:6px"><button class="link small" data-act="remopen">🔔 Erinnerungen im Kalender</button><button class="link small" data-act="wropen">📜 Wochenrückblick</button></div>`;   // 2.40
   if (G.archive.length) h += `<section><details${UI.archOpen ? " open" : ""} data-ui="archOpen"><summary class="small muted" style="cursor:pointer">Archiv (${G.archive.length}) · zählt nirgends mehr, nur 1 Gold pro Eintrag. Antippen zum Bearbeiten oder Löschen.</summary><div class="list" style="margin-top:8px">${G.archive.sort((a, b) => a.name.localeCompare(b.name)).map(t => taskRow(t)).join("")}</div></details></section>`;
   return h;
 }

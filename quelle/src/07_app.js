@@ -23,6 +23,8 @@ function openSettings(panel) {
   <div data-panel="game" style="display:grid;gap:14px" ${panel === "game" ? "" : "hidden"}>
     <label class="switch"><span><b>Verfall aktiv</b><br><span class="small muted">Skills mit Verfall verlieren täglich anteilig XP.</span></span><input type="checkbox" id="st-decay" ${st.decay !== false ? "checked" : ""}></label>
     <p class="small muted" style="margin:0">XP: Jeder Eintrag bringt XP im Verhältnis zu seinem Einfluss auf dein Charakterlevel (1 Level = ${fmt(XP_PER_LEVEL)} XP). Bei Gesundheit zählt die Form, also sofort und nicht erst am Zyklusende.</p>
+    <div class="field"><span class="lbl">Serie: ein Tag zählt ab</span><div class="seg" role="group">${SERIE_OPTS.map(v => `<button type="button" data-act="serthr" data-v="${v}" aria-pressed="${serieThr() === v}">${fmt(v * 100)} %</button>`).join("")}</div><span class="hint">der Tagesziele (Durchschnitt). Alle 7 Tage gibt es einen Serienschutz, höchstens 2 auf Vorrat; er rettet einen verpassten Tag.</span></div>
+    <button type="button" class="btn" data-act="remopen">🔔 Erinnerungen im Kalender</button>
     ${rewardSettingsHtml()}
     <div style="display:grid;gap:8px"><h3>Ränge & Klassen</h3>
       <div class="small" style="display:grid;grid-template-columns:auto 1fr;gap:2px 12px">${S.ranks.map(r => `<span class="num muted">ab ${r[0]}</span><span${rankFor(L) === r ? ' style="font-weight:800;color:var(--gold)"' : ""}>${esc(r[1])}</span>`).join("")}</div>
@@ -262,7 +264,8 @@ document.addEventListener("submit", e => {
     saveState();
     if (main || res) afterLog(main || res); else { render(); toast("Unverändert"); }
   }
-  else if (k === "value") { const v = parseNum($("#val-" + f.dataset.id).value); if (!isFinite(v)) { toast("Bitte gib eine Zahl ein."); return; } afterLog(setValue(f.dataset.id, v)); }
+  else if (k === "value") { const v = parseNum($("#val-" + f.dataset.id).value); if (!isFinite(v)) { toast("Bitte gib eine Zahl ein."); return; }
+    const n = S.nodes[f.dataset.id], pb = prEligible(n) ? prBest(n) : null, res = setValue(f.dataset.id, v); if (res && pb) prReward(res, n, pb); afterLog(res); }   // Rekord-Moment (2.40)
   else if (k === "loan") saveLoanForm();   // Hauskredite (2.26)
   else if (k === "equip") saveEquipForm();   // Ausstattung (2.27)
   else if (k === "entry") { const tv = $("#en-time").value, t = tv ? new Date(tv).getTime() : NaN; if (!isFinite(t)) { toast("Bitte gib ein Datum ein."); return; } const ai = $("#en-amt"); if (ai) { const a = parseNum(ai.value); if (!(a > 0)) { toast("Menge muss größer als 0 sein. Zum Löschen „Rückgängig“ nutzen."); return; } setEntryAmount(sheetCtx.id, a); } updateEntry(sheetCtx.id, t, $("#en-his")?.checked); closeSheet(); render(); toast("Eintrag geändert"); }

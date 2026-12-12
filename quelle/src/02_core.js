@@ -1,6 +1,6 @@
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "2.39";
+const APP_VERSION = "2.40";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -278,12 +278,9 @@ const clsOf = L => { const c = classFor(L); return { letter: c[1], color: classC
 const clsBadge = (L, sm = true) => { const c = clsOf(L); return `<span class="classgem${sm ? " sm" : ""}" style="--cc:${c.color}" role="img" aria-label="Klasse ${esc(c.letter)}">${esc(c.letter)}</span>`; };
 const lvColor = L => (S?.settings?.lvcolor === false ? "" : clsOf(L).color);
 const lvStyle = L => { const c = lvColor(L); return c ? ` style="color:${c}"` : ""; };
-/* Serie: aufeinanderfolgende Tage mit mindestens einem Eintrag (heute noch offen zählt nicht als Bruch) */
-function streak() {
-  const days = new Set(allEntries().filter(e => !e.his && e.k !== "buy").map(e => dayStart(e.t)));
-  let d = dayStart(Date.now()), n = 0; if (!days.has(d)) d -= DAY;
-  while (days.has(d)) { n++; d -= DAY; } return n;
-}
+/* Serie (ab 2.40): Tage in Folge, an denen die Tagesziele im Schnitt die Schwelle erreichen (Standard 50 %), mit Serienschutz.
+   Rechnung in goalStreak (03q_fokus.js). Bis 2.39 zählte jeder Tag mit irgendeinem Eintrag. */
+function streak() { return typeof goalStreak === "function" ? goalStreak().n : 0; }
 const rankFor = L => { let r = S.ranks[0]; for (const x of S.ranks) if (L >= x[0]) r = x; return r; };
 const nextRank = L => S.ranks.find(x => x[0] > L);
 const classFor = L => S.classes.find(c => L < c[0]) || S.classes[S.classes.length - 1];

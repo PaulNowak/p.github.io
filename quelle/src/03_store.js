@@ -239,7 +239,7 @@ function logTask(taskId, amount, time, his) {
   if (t.limit && t.count >= t.limit) { toast("Limit erreicht: " + t.name); return null; }
   time = time || Date.now();
   touch();   // 2.21: frisches Modell – sonst stecken zeitabhängige Änderungen seit dem letzten Rechnen (z. B. über Nacht) in den XP dieses Eintrags
-  const before = levelsSnapshot(), m = model(), x = [], q = [], tb = targetLevels();
+  const before = levelsSnapshot(), m = model(), x = [], q = [], tb = his ? targetLevels() : firstOfDayTarget(time, taskId);   // 2.40: erster Eintrag des Tages
   const luck = his ? null : rollLuck();   // Zufalls-XP: Faktor mit Erwartungswert 1, gilt für feste und Trainings-XP
   const mult = luck ? luck.m : 1;
   for (const l of t.links) {
@@ -278,7 +278,7 @@ function setValue(nodeId, value, time, pre, extra) {
   /* 2.26: Bei berechneten Messwerten (Finanzen, Kredite) misst der Aufrufer die Level VOR der Änderung der Angaben (pre),
      sonst wären vorher und nachher gleich und der Eintrag bekäme 0 XP (Fehler seit 2.21). */
   if (!pre) touch();   // 2.21: frisches Modell (siehe logTask)
-  const before = pre ? pre.before : levelsSnapshot(), tb = pre ? pre.tb : targetLevels();
+  const before = pre ? pre.before : levelsSnapshot(), tb = pre ? pre.tb : firstOfDayTarget(time);   // 2.40: erster Eintrag des Tages
   const from = n.cur;
   n.cur = value; n.hist = (n.hist || []).concat([[time, value]]).slice(-80);
   const e = Object.assign({ id: uid(), t: time, k: "wert", node: nodeId, name: n.name, unit: n.unit || "", from, to: value }, extra || {});

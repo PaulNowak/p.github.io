@@ -163,7 +163,7 @@ function dqTick(now = Date.now()) {
     const n = dqStreakBefore(today) + 1, rw = dqReward(n);
     S.dq.won[today] = 1; S.dq.sn = n; S.dq.sd = today;
     const c = goldCfg().on ? addChest(S, rw.tier, `Tägliche Quest · Tag ${n} in Folge`, rw.m) : null;
-    msgs.push(`<b>Tägliche Quest abgeschlossen</b>${n > 1 ? `<br>Serie: <b class="num">${n}</b> Tage` : ""}${c ? `<br>Belohnung: ${esc(chestName(c))}` : ""}`); saveState();
+    msgs.push(`<b>Tägliche Quest abgeschlossen</b>${n > 1 ? `<br>Quest-Serie: <b class="num">${n}</b> Tage` : ""}${c ? `<br>Belohnung: ${esc(chestName(c))}` : ""}`); saveState();
   }
   return msgs.length ? msgs : null;
 }
@@ -175,7 +175,7 @@ function dqBodyHtml(full) {
   if (pen) h += `<div class="syspen"><b>Strafzone</b><span class="small">Straf-Quest: <b>${esc(pen.task)}</b></span><span class="small muted">Erst danach gibt es die Truhe der heutigen Quest.</span><button class="sysbtn" style="min-height:40px" data-act="dqpen">Straf-Quest erledigt</button></div>`;
   h += `<div style="display:grid;gap:10px">${q.ids.map((id, k) => `<div><div style="display:flex;justify-content:space-between;gap:10px"><span>${esc(S.nodes[id]?.name || id)}</span><span class="num${q.f[k] >= 0.999 ? "" : " muted"}">${q.f[k] >= 0.999 ? "✓" : fmt(q.f[k] * 100) + " %"}</span></div><div class="sysbar"><i style="width:${(q.f[k] * 100).toFixed(1)}%"></i></div></div>`).join("")}</div>`;
   h += `<div class="small" style="margin-top:12px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><span>${won ? "✓ Abgeschlossen" : `Noch <b class="num">${dqLeft(now)}</b>`}</span><span class="muted">Belohnung: ${esc(dqRewardTxt(won ? S.dq.sn || 1 : dqStreakBefore(dayStart(now)) + 1).now)}</span></div>`;
-  { const n = won ? S.dq.sn || 1 : dqStreakBefore(dayStart(now)) + 1, t = dqRewardTxt(n); h += `<div class="small muted" style="margin-top:4px">${won ? `Serie: <b class="num">${n}</b> ${n === 1 ? "Tag" : "Tage"}` : n > 1 ? `Serie läuft: heute Tag <b class="num">${n}</b>` : "Serie startet heute"}${t.next ? ` · ${esc(t.next)}` : ""}${full ? `<br>Jeder Tag in Folge macht die Truhe wertvoller (+10 % je Tag, bis ×2).` : ""}</div>`; }
+  { const n = won ? S.dq.sn || 1 : dqStreakBefore(dayStart(now)) + 1, t = dqRewardTxt(n); h += `<div class="small muted" style="margin-top:4px">${won ? `Quest-Serie: <b class="num">${n}</b> ${n === 1 ? "Tag" : "Tage"}` : n > 1 ? `Quest-Serie läuft: heute Tag <b class="num">${n}</b>` : "Quest-Serie startet heute"}${t.next ? ` · ${esc(t.next)}` : ""}${full ? `<br>Jeder Tag in Folge macht die Truhe wertvoller (+10 % je Tag, bis ×2).` : ""}</div>`; }
   if (!won && full) h += `<p class="small" style="margin:10px 0 0;color:#FF9A7A">Achtung: Wird die Quest bis Mitternacht nicht abgeschlossen, folgt morgen eine Straf-Quest.</p>`;
   return h;
 }

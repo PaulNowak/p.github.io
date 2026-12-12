@@ -39,8 +39,8 @@ function viewLog() {
     if (e.k === "buy") { h += logRow(e, "buy", `♥ ${esc(e.name)}`, `Belohnung · ${e.v ? "Gutschein eingelöst" : goldTxt(e.g)}`, ["undo"]); continue; }
     if (e.k === "wert" && e.tilg) { h += logRow(e, "bonus", `🏠 ${esc(e.name)}`, `Tilgung <b>${fmtAmt(e.tilg.t)} €</b> · Zinsen ${fmtAmt(e.tilg.z)} € · Restschuld gesamt ${fmtAmt(e.tilg.s ?? e.to)} €${xpc}`, [], "automatisch"); continue; }   // Hauskredite (2.26)
     if (e.k === "wert" && e.eq) { h += logRow(e, "bonus", `✚ ${esc(e.name)}`, `Ausstattung ${e.eq.d >= 0 ? "+" : "−"}${fmt(Math.abs(e.eq.d))} € · jetzt ${fmt(e.eq.s)} €${xpc}`, [], "Checkliste"); continue; }   // Ausstattung (2.27)
-    const what = e.k === "wert" ? `Messwert: ${fmtAmt(e.from)} → <b>${fmtAmt(e.to)}</b> ${esc(e.unit || "")}${xpc}` : `${fmtAmt(e.a)} ${esc(e.unit || "")}${xpc}${e.r ? " " + luckTag(e) : ""}${extra}`;
-    h += logRow(e, "", esc(e.name), what + (e.by ? ' · <span class="tag">von anderen erledigt</span>' : e.his ? ' · <span class="tag">Historisch</span>' : ""), ["editentry", "undo"]);
+    const what = e.k === "wert" ? `Messwert: ${fmtAmt(e.from)} → <b>${fmtAmt(e.to)}</b> ${esc(e.unit || "")}${xpc}${e.pr ? ' · <span class="tag xp">🏆 Rekord</span>' : ""}${extra}` : `${fmtAmt(e.a)} ${esc(e.unit || "")}${xpc}${e.r ? " " + luckTag(e) : ""}${extra}`;
+    h += logRow(e, "", (e.pr ? "🏆 " : "") + esc(e.name), what + (e.by ? ' · <span class="tag">von anderen erledigt</span>' : e.his ? ' · <span class="tag">Historisch</span>' : ""), ["editentry", "undo"]);
   }
   if (all.length > UI.logLimit) h += `<button class="btn block" style="margin-top:12px" data-act="more">Ältere anzeigen</button>`;
   return h + `</section>`;

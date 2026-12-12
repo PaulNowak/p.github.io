@@ -302,6 +302,15 @@ input[type=datetime-local].input,input[type=time].input,input[type=date].input{-
 .stepper button{flex:none;width:52px;border-radius:12px;border:1px solid var(--line);background:var(--raised);font-size:22px;font-weight:700}
 .stepper input{text-align:center;font-family:var(--f-display);font-size:26px;font-weight:700}
 .stepper input::placeholder{font-size:17px;font-family:var(--f-body);font-weight:500}
+/* 2.40 Fokus: Nächster Schritt, Wochenrückblick, Erinnerungen */
+.nstep{--pc:var(--accent,var(--gold));margin-bottom:14px}
+.nstep-ico{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-weight:800;background:color-mix(in srgb,var(--pc) 22%,transparent);color:var(--ink)}
+.wrcard{margin-bottom:14px}
+.remrow{display:grid;grid-template-columns:minmax(0,1fr) 128px;align-items:center;gap:8px}.remrow .switch{min-width:0}.remrow .switch>span{min-width:0;overflow-wrap:anywhere;hyphens:auto}.remrow input[type=time]{width:100%;min-width:0;padding-left:8px;padding-right:8px}
+.wrnav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.wrnav .btn{width:100%;min-width:0;padding-left:8px;padding-right:8px;font-size:14px}
+.wrrows{background:var(--raised);border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:grid;gap:8px;font-size:13px}
+.wrrows>div{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;align-items:baseline}.wrrows>div>span{text-align:right;overflow-wrap:anywhere;min-width:0}
+@media (max-width:360px){.wrrows>div{grid-template-columns:minmax(0,1fr)}.wrrows>div>span{text-align:left}}
 .preview{background:var(--raised);border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:grid;gap:4px;font-size:13px}
 .preview div{display:flex;justify-content:space-between;gap:10px}
 .linkrow{display:grid;grid-template-columns:1fr 74px 92px 36px;gap:6px;align-items:center}

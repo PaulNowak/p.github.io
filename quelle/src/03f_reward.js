@@ -203,12 +203,17 @@ const BADGES = [
   { id: "ch50", icon: "▣", name: "Schatzjäger", desc: "50 Truhen geöffnet", tier: 2, val: s => s.opened.length, goal: 50 },
   { id: "buy1", icon: "♥", name: "Gönn dir", desc: "Erste Belohnung eingelöst", tier: 1, val: s => s.bought, goal: 1 },
   { id: "buy25", icon: "♥", name: "Genießer", desc: "25 Belohnungen eingelöst", tier: 2, val: s => s.bought, goal: 25 },
+  /* 2.40: Rekorde bei Messwerten (neuer Bestwert) */
+  { id: "pr1", icon: "🏆", name: "Erster Rekord", desc: "Neuer Bestwert bei einem Messwert", tier: 1, val: s => s.prs, goal: 1 },
+  { id: "pr10", icon: "🏆", name: "Rekordjäger", desc: "10 neue Bestwerte", tier: 2, val: s => s.prs, goal: 10 },
+  { id: "pr50", icon: "🏆", name: "Rekordmaschine", desc: "50 neue Bestwerte", tier: 3, val: s => s.prs, goal: 50 },
 ];
 const classIdx = letter => S.classes.findIndex(c => c[1] === letter);
 const badgeGoal = b => typeof b.goal === "string" ? classIdx(b.goal) : b.goal;
 function badgeStats() {
   const st = Object.assign({}, rewardStats()), m = model();
   st.streak = streak();
+  st.prs = typeof prCount === "function" ? prCount() : 0;   // 2.40
   st.maxAttr = 0;   // höchstes Attribut, das zum Level zählt (Rekord oder jetzt)
   for (const r of m.roots) if ((m.info[r.id]?.share || 0) > 0) st.maxAttr = Math.max(st.maxAttr, (S.lvMax || {})[r.id] || 0, Math.floor(m.info[r.id]?.level || 0));   // S.lvMax (2.25), nicht S.best: das stammt teils von vor dem Umbau
   st.cls = S.classes.indexOf(classFor(Math.max(m.level, S.best.__char || 0)));
