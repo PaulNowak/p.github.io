@@ -474,7 +474,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "2.45";
+const APP_VERSION = "2.46";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -2363,7 +2363,7 @@ function goalRow(name, sub, frac, btns) {
   return `<div style="display:grid;gap:6px"><div style="display:flex;align-items:center;gap:8px"><div style="flex:1;min-width:0"><div style="font-weight:600;overflow-wrap:anywhere">${name}</div><div class="small muted num">${sub}</div></div>${btns}</div>${frac == null ? "" : bar(frac, "thin")}</div>`;
 }
 function viewTasks() {
-  let h = topbar(`<h2>Erledigen</h2>`) + dqCardHtml();   // Tägliche Quest (2.23)
+  let h = topbar(`<h2>Erledigen</h2>`) + dqCardHtml() + (typeof tourCardHtml === "function" ? tourCardHtml() : "");   // Tägliche Quest (2.23), Turnier (2.46)
   h += weekReviewCardHtml() + nextStepHtml();   // 2.40: Wochenrückblick (Mo–Mi), Nächster Schritt
   const ms = measureHtml();
   const t0 = dayStart(Date.now()), goals = dayGoals(t0), gmap = Object.fromEntries(goals), m = model();
@@ -3986,6 +3986,7 @@ function leagueHeroHtml() {
   const wk = S.rivals && S.rivals.wk, wb = wk ? weekBoard(wk, k.now) : null, wme = wb ? wb.find(x => x.me) : null, wab = wme && wb[wme.pos - 2], half = wb ? Math.ceil(wb.length / 2) : 0;
   const prize = !wme ? "" : wme.pos === 1 ? "Epische Truhe" : wme.pos <= 3 ? "Seltene Truhe" : wme.pos <= half ? "Truhe" : `Truhe ab #${half}`;
   return `<div class="lghero2" style="--lc:${k.lg[4]}">
+    ${typeof tourLineHtml === "function" ? tourLineHtml() : ""}
     ${dqLineHtml()}
     ${jobLineHtml()}
     ${gateLineHtml()}
@@ -5293,6 +5294,331 @@ document.addEventListener("click", ev => {
 });
 document.addEventListener("submit", ev => { const f = ev.target.closest('form[data-form="rem"]'); if (!f) return; ev.preventDefault(); remSave(); remDeliver(false); });
 
+/* ========== Turnier (2.46, Pauls Wunsch; Konzept grind-konzept-turnier.md) ==========
+   30 Tage, alle 100 (Paul + 99 Rivalen). Start Mo 14.12.2026, danach alle 35 Tage (30 Tage Turnier + 5 Tage Pause).
+   - Auslosung: 20 Töpfe à 5 nach Level, jede der 5 Gruppen (A–E) bekommt aus jedem Topf einen → 5 Gruppen à 20.
+   - Gruppenphase Tag 1–19: täglich zwei Kämpfe, 12 und 21 Uhr. Jeder gegen jeden, Hin- und Rückrunde (38 Kämpfe, Rückrunde = Revanche).
+   - Platz 1–6 jeder Gruppe kommen sicher weiter (30). Die fünf Siebten kämpfen jeder gegen jeden (Tag 20–22), die besten 2 kommen dazu → 32.
+   - Gold-K.-o. (Plätze 1–32): Tag 23, 25, 27, 29 (Halbfinale), 30 (Finale 21 Uhr, Spiel um Platz 3 12 Uhr), jeweils 21 Uhr.
+     Silber-K.-o. (Plätze 33–64) an denselben Tagen: die 3 übrigen Siebten und die nächsten 29. Plätze 65–100 nach der Gruppenphase.
+   - Pauls Turnier-Kampfwert T = Kampfwert + (100 − Kampfwert) × g(Form). Form W = gleitender Schnitt (0,2) der Tageswertung
+     s = 55 % Tagesziele + 20 % Training (Wochendosis anteilig) + 25 % Haus (Zustand ÷ 90 %) + Erfolge (Rekord +25 %, Bestätigung +10 %, höchstens +25 % am Tag).
+     Am Kampftag zählt der Tag bis zur Kampfzeit nur, wenn er die Form hebt (abgerechnet wird um Mitternacht). Kein Formschutz.
+   - Rivalen: Level bei der Auslosung + (100 − Level) × (Turnierform ±6 % + Tagesform ±6 % mit Gedächtnis).
+   - Pauls Kämpfe: Siegchance aus dem Rundenkampf (2.42, 1.000 Kämpfe), Ergebnis = fester Zufallswert u < Chance. Mehr Einsatz schadet nie.
+     Rivale gegen Rivale: Normalverteilung des Abstands (σ = 7,5 Level, wie der Rundenkampf im Mittel).
+   - Belohnungen: je Sieg Gold, Überraschungssieg (Chance < 25 %) seltene Truhe, gewonnene Revanche Gold, Endplatz Truhe (nie XP). */
+const TOUR = { days: 30, cycle: 35, groups: 5, direct: 6, slots: [12, 21], alpha: 0.2,
+  gm: [[0.3, -0.15], [0.5, 0], [0.6, 0.15], [0.7, 0.35], [0.8, 0.55], [0.9, 0.72], [0.95, 0.82], [1, 0.94]],
+  pi: [[20, 0], [20, 1], [21, 0], [21, 1], [22, 0]], piPairs: [[0, 1, 2, 3], [0, 2, 3, 4], [0, 3, 1, 4], [0, 4, 1, 2], [1, 3, 2, 4]],
+  ko: [[23, 1], [25, 1], [27, 1], [29, 1], [30, 1]], third: [30, 0], koNames: ["Sechzehntelfinale", "Achtelfinale", "Viertelfinale", "Halbfinale", "Finale"],
+  w: { g: 0.55, tr: 0.2, ha: 0.25 }, pr: 0.25, cf: 0.1, bonusMax: 0.25, npcSd: 7.5, nPaul: 1000 };
+const TOUR_ORDER = [1, 32, 16, 17, 9, 24, 8, 25, 5, 28, 12, 21, 13, 20, 4, 29, 3, 30, 14, 19, 11, 22, 6, 27, 7, 26, 10, 23, 15, 18, 2, 31];
+const TOUR_GN = ["A", "B", "C", "D", "E", "F", "G", "H"];
+const tourFirst = () => new Date(2026, 11, 14).getTime();
+const tourG = W => curveAt(TOUR.gm, W);
+const tourT = (KW, W) => KW + (100 - KW) * tourG(W);
+const tourHash = (...a) => hashStr(a.join(":"));
+const tourAt = (T, day, slot) => dayAdd(T.start, day - 1) + TOUR.slots[slot] * 3600e3;
+const tourDayOf = (T, t) => Math.floor((dayStart(t) - T.start) / DAY + 0.5) + 1;
+const tourPhi = x => { const t = 1 / (1 + 0.2316419 * Math.abs(x)), d = 0.3989423 * Math.exp(-x * x / 2), p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274)))); return x > 0 ? 1 - p : p; };
+const tourName = id => id === "me" ? "Du" : (r => r ? rivalName(r) : id)(RIVALS.find(x => x[0] === id));
+const tourRival = id => RIVALS.find(x => x[0] === id);
+const tourTimeTxt = t => `${WD[wdOf(t)]} ${new Date(t).getDate()}.${new Date(t).getMonth() + 1}. ${fmtClock(hourOf(t))}`;
+
+/* ---------- Anlegen und Auslosung ---------- */
+function tourStartFor(now) {
+  const f = tourFirst(); if (now < dayAdd(f, TOUR.days)) return f;
+  const k = Math.floor((dayStart(now) - f) / (TOUR.cycle * DAY)); let s = dayAdd(f, k * TOUR.cycle);
+  if (now >= dayAdd(s, TOUR.days)) s = dayAdd(f, (k + 1) * TOUR.cycle);
+  return s;
+}
+function tourCreate(start) {
+  const id = "T" + toDateInput(start), seed = Math.floor(tourHash(id, S.createdAt || 0) * 4294967296), now = Date.now();
+  const list = RIVALS.map(r => ({ id: r[0], L: rivalLv(r, Math.min(now, start)) })).concat([{ id: "me", L: model().level }]).sort((a, b) => b.L - a.L);
+  const lv = {}; for (const x of list) lv[x.id] = Math.round(x.L * 100) / 100;
+  const G = TOUR.groups, groups = [...Array(G)].map(() => []);
+  for (let p = 0; p * G < list.length; p++) { const pot = list.slice(p * G, p * G + G), perm = [...Array(G).keys()].sort((a, b) => tourHash(seed, "pot", p, a) - tourHash(seed, "pot", p, b)); pot.forEach((x, i) => groups[perm[i]].push(x.id)); }
+  for (let g = 0; g < G; g++) groups[g].sort((a, b) => tourHash(seed, "ord", a) - tourHash(seed, "ord", b));
+  const mu = {}; for (const x of list) if (x.id !== "me") mu[x.id] = Math.round((tourHash(seed, "mu", x.id) - 0.5) * 0.12 * 1000) / 1000;
+  return { id, start, seed, lv, groups, mu, res: {}, seen: 0, paid: false };
+}
+/* Aktuelles Turnier anlegen bzw. nach dem Ende (5 Tage vor dem nächsten Start) archivieren und neu auslosen */
+function tourEnsure(now = Date.now()) {
+  if (!S || !S.createdAt) return null;
+  if (!S.tour) { S.tour = tourCreate(tourStartFor(now)); touch(); saveState(); return S.tour; }
+  const T = S.tour, end = dayAdd(T.start, TOUR.days);
+  if (now >= end && T.paid) { const nx = tourStartFor(now); if (nx > T.start && now >= dayAdd(nx, -5)) {
+    S.tourLog = (S.tourLog || []).concat([{ id: T.id, start: T.start, place: T.place, pl: T.pl, w: T.w, W: T.Wend }]).slice(-24);
+    S.tour = tourCreate(nx); touch(); saveState(); } }
+  return S.tour;
+}
+
+/* ---------- Rivalen-Form ---------- */
+const tourFormMem = {};
+function tourNpcG(T, id, day) {
+  const k = T.id + "|" + id; let a = tourFormMem[k]; if (!a) a = tourFormMem[k] = [0];
+  while (a.length <= day) { const d = a.length; a.push(a[d - 1] * 0.6 + (tourHash(T.seed, "f", id, d) - 0.5) * 0.12); }
+  return clamp((T.mu[id] || 0) + a[Math.max(0, day)], -0.3, 0.3);
+}
+const tourNpcT = (T, id, day) => { const L = T.lv[id] ?? 50; return L + (100 - L) * tourNpcG(T, id, day); };
+const tourArrow = (T, id, day) => { const g = tourNpcG(T, id, day); return g > 0.03 ? "↑" : g < -0.03 ? "↓" : "→"; };
+
+/* ---------- Pauls Form ---------- */
+let TOUR_SIM = 0;
+function tourLogsUntil(end, fn) {
+  const v0 = ver, c0 = CACHE, cut = [];
+  for (const mk in LOGS) { const a = LOGS[mk]; for (let i = a.length - 1; i >= 0; i--) if (a[i].t > end) { cut.push([mk, i, a[i]]); a.splice(i, 1); } }
+  ver = "tour" + (++TOUR_SIM); CACHE = null;
+  try { return fn(); }
+  finally { for (let k = cut.length - 1; k >= 0; k--) { const [mk, i, e] = cut[k]; LOGS[mk].splice(i, 0, e); } ver = v0; CACHE = c0; }
+}
+/* Tageswertung bis zum Zeitpunkt t (Einträge danach zählen nicht) */
+function tourScore(d0, t) {
+  const end = Math.min(t, d0 + DAY - 1, Date.now());
+  const calc = () => {
+    const gs = dayGoals(d0), g = gs.length ? gs.reduce((s, x) => s + x[1], 0) / gs.length : 0;
+    const n = S.nodes.ghTraini, wd = ((new Date(d0).getDay() + 6) % 7) + 1, tr = n ? Math.min(1, trainCov(n, end).cov / (wd / 7)) : 0;
+    const z = S.ord && typeof ordHouseZ === "function" ? ordHouseZ(end) : null, ha = z == null ? 0.5 : Math.min(1, z / ORD.full);
+    let b = 0; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "wert" && e.t >= d0 && e.t <= end) b += e.pr ? TOUR.pr : e.cf ? TOUR.cf : 0;
+    b = Math.min(TOUR.bonusMax, b);
+    return { g, tr, ha, b, s: TOUR.w.g * g + TOUR.w.tr * tr + TOUR.w.ha * ha + b };
+  };
+  return Object.values(LOGS).some(a => a.some(e => e.t > end)) ? tourLogsUntil(end, calc) : calc();
+}
+/* Volle Tage: zwischengespeichert, solange sich bis zum Tagesende nichts geändert hat (Signatur aller Einträge bis dahin) */
+const tourDayMem = {};
+function tourSigs(days) {
+  const ev = []; for (const mk in LOGS) for (const e of LOGS[mk]) ev.push([e.t, (e.a || 0) + ":" + (e.task || e.node || e.k) + ":" + (e.to ?? "")]);
+  ev.sort((a, b) => a[0] - b[0]);
+  const out = {}; let h = 0, i = 0;
+  for (const d of days) { const end = d + DAY - 1; while (i < ev.length && ev[i][0] <= end) { h = (Math.imul(h ^ Math.floor(ev[i][0] / 1000), 16777619) + hashStr(ev[i][1]) * 1e6) >>> 0; i++; } out[d] = h + ":" + i; }
+  return out;
+}
+let tourWMem = { k: "" };
+function tourWDays(upto) {
+  const T = S.tour, key = `${ver}|${upto}|${T && T.id}`; if (tourWMem.k === key && tourWMem.S === S) return tourWMem.v;
+  const f = firstEntry(healthSrc()), from = Math.max(dayAdd(T.start, -21), f === Infinity ? upto : dayStart(f));
+  const days = []; for (let d = from; d <= upto; d = dayAdd(d, 1)) days.push(d);
+  const sig = tourSigs(days), v = {}; let W = 0.5;
+  for (const d of days) { let m = tourDayMem[d]; if (!m || m.sig !== sig[d] || m.S !== S) m = tourDayMem[d] = { sig: sig[d], S, sc: tourScore(d, d + DAY - 1) };
+    W = clamp(W + TOUR.alpha * (m.sc.s - W), 0, 1); v[d] = { W, sc: m.sc }; }
+  tourWMem = { k: key, S, v }; return v;
+}
+/* Form zum Zeitpunkt t: gestern abgerechnet, heute nur nach oben */
+function tourWAt(t, sOverride) {
+  const d0 = dayStart(t), y = dayAdd(d0, -1), hist = tourWDays(y), Wp = hist[y] ? hist[y].W : 0.5;
+  const sc = sOverride || tourScore(d0, t);
+  return { W: Math.min(1, Wp + TOUR.alpha * Math.max(0, sc.s - Wp)), Wp, sc };
+}
+function tourMyVec() { const st = sysStats(); return DUEL_ORDER.map(ab => { const x = st.find(y => y.ab === ab); return x ? clamp(x.L, 1, 100) : 1; }); }
+function tourShift(v, T) { let sh = 0; for (let k = 0; k < 14; k++) { const w = v.map(x => clamp(x + sh, 1, 100)); sh += T - duelF(w); } return v.map(x => clamp(x + sh, 1, 100)); }
+/* Siegchance Paul gegen opp an Tag day mit Form W */
+function tourChance(T, key, opp, day, W) {
+  const v = tourMyVec(), KW = duelF(v), Tp = tourT(KW, W), To = tourNpcT(T, opp, day);
+  const A = tourShift(v, Tp), B = duelFit(RIVAL_PROFILE[opp] || [6, 6, 6, 6, 6], To);
+  return { p: duelChance(A, B, Math.floor(tourHash(T.seed, key) * 4294967296), TOUR.nPaul), A, B, Tp, To, KW };
+}
+const r1 = x => Math.round(x * 10) / 10, r3 = x => Math.round(x * 1000) / 1000;
+function tourResolve(T, key, opp, t, day, kind) {
+  const w = tourWAt(t), c = tourChance(T, key, opp, day, w.W), u = tourHash(T.seed, "u", key), win = u < c.p;
+  const r = { t, opp, kind, p: r3(c.p), u: r3(u), win, W: r3(w.W), Tp: r1(c.Tp), To: r1(c.To), A: c.A.map(r1), B: c.B.map(r1), sc: [w.sc.g, w.sc.tr, w.sc.ha, w.sc.b].map(x => Math.round(x * 100) / 100) };
+  T.res[key] = r;
+  if (win) {   // Belohnung je Sieg (nie XP)
+    const D = Math.max(10, rewardStats().avgDay || 0), g = goldCfg();
+    const e = { id: uid(), t, k: "tour", his: true, name: `Turnier: Sieg gegen ${tourName(opp)}`, g: g.on ? Math.max(1, Math.round(D * 0.1)) : 0 };
+    if (kind === "g" && /^g(\d+):/.test(key) && +key.match(/^g(\d+):/)[1] >= 19) { const first = Object.entries(T.res).find(([k, x]) => k !== key && x.opp === opp && x.kind === "g" && !x.win); if (first && g.on) { e.g += Math.round(D * 0.1); e.rev = true; } }
+    if (c.p < 0.25 && g.chests) { addChest(e, 2, "Turnier: Überraschungssieg"); e.upset = true; }
+    const mk = monthKey(t); (LOGS[mk] = LOGS[mk] || []).push(e); saveLog(mk);
+  }
+  touch(); saveState();
+  return r;
+}
+
+/* ---------- Ablauf berechnen (Gruppen, Entscheidungsduelle, K.-o.) ---------- */
+function tourPairs(grp, r) { const n = grp.length, m = n - 1, rr = r % m, rot = [grp[0]].concat(grp.slice(1).map((_, i) => grp[1 + ((i + rr) % m)])), out = []; for (let i = 0; i < n / 2; i++) out.push([rot[i], rot[n - 1 - i]]); return out; }
+let tourCMem = { k: "" };
+function tourCalc(T, now = Date.now()) {
+  const key = `${T.id}|${ver}|${Math.floor(now / 60000)}`; if (tourCMem.k === key && tourCMem.S === S) return tourCMem.v;
+  const out = { mine: [], groups: [], pi: null, gold: null, silver: null, place: null, done: false, gIdx: {} };
+  const grpOf = {}; T.groups.forEach((g, i) => g.forEach(id => grpOf[id] = i)); out.grpOf = grpOf;
+  const duel = (k, a, b, day, slot, kind, label) => {
+    const t = tourAt(T, day, slot), mine = a === "me" || b === "me", opp = a === "me" ? b : a;
+    let x = null;
+    if (t <= now) {
+      if (mine) { const r = T.res[k] || tourResolve(T, k, opp, t, day, kind); x = { w: r.win ? "me" : opp, pa: a === "me" ? r.p : 1 - r.p }; }
+      else { const p = tourPhi((tourNpcT(T, a, day) - tourNpcT(T, b, day)) / TOUR.npcSd); x = { w: tourHash(T.seed, "u", k) < p ? a : b, pa: p }; }
+    }
+    if (mine) out.mine.push({ k, opp, day, slot, t, kind, label, x, r: T.res[k] || null });
+    return x;
+  };
+  /* Gruppen */
+  const st = {}, h2h = {};
+  const rounds = 2 * (Math.max(...T.groups.map(g => g.length)) - 1);
+  T.groups.forEach((grp, gi) => {
+    for (const id of grp) st[id] = { id, g: gi, w: 0, l: 0, sp: 0, n: 0 };
+    for (let r = 0; r < 2 * (grp.length - 1); r++) { const day = Math.floor(r / 2) + 1, slot = r % 2;
+      for (const [a, b] of tourPairs(grp, r)) { const k = `g${r}:${a}:${b}`, x = duel(k, a, b, day, slot, "g", `Gruppe ${TOUR_GN[gi]} · ${r < grp.length - 1 ? "Hinrunde" : "Rückrunde"}`); if (!x) continue;
+        const L = x.w === a ? b : a; st[x.w].w++; st[L].l++; st[a].sp += x.pa; st[b].sp += 1 - x.pa; st[a].n++; st[b].n++; h2h[x.w + ">" + L] = (h2h[x.w + ">" + L] || 0) + 1; } }
+  });
+  const cmp = (a, b) => b.w - a.w || ((h2h[b.id + ">" + a.id] || 0) - (h2h[a.id + ">" + b.id] || 0)) || b.sp - a.sp || (T.lv[b.id] || 0) - (T.lv[a.id] || 0);
+  out.groups = T.groups.map(g => g.map(id => st[id]).sort(cmp));
+  out.st = st;
+  const gEnd = tourAt(T, Math.ceil(rounds / 2), (rounds - 1) % 2);
+  if (now < gEnd) { tourCMem = { k: key, S, v: out }; return out; }
+  /* Entscheidungsduelle der Siebten */
+  const sev = out.groups.map(g => g[TOUR.direct]).filter(Boolean).sort(cmp), ps = {}; for (const x of sev) ps[x.id] = { id: x.id, w: 0, sp: 0, base: x };
+  TOUR.pi.forEach(([day, slot], k) => { const q = TOUR.piPairs[k]; for (const [i, j] of [[q[0], q[1]], [q[2], q[3]]]) { const a = sev[i]?.id, b = sev[j]?.id; if (!a || !b) continue; const x = duel(`p${k}:${a}:${b}`, a, b, day, slot, "p", "Entscheidungsduell"); if (!x) continue; ps[x.w].w++; ps[a].sp += x.pa; ps[b].sp += 1 - x.pa; } });
+  const piRank = Object.values(ps).sort((a, b) => b.w - a.w || b.sp - a.sp || cmp(a.base, b.base));
+  out.pi = { list: piRank, done: now >= tourAt(T, ...TOUR.pi[TOUR.pi.length - 1]) };
+  if (!out.pi.done) { tourCMem = { k: key, S, v: out }; return out; }
+  /* K.-o.: Setzliste */
+  const direct = []; for (let p = 0; p < TOUR.direct; p++) direct.push(...out.groups.map(g => g[p]).filter(Boolean).sort(cmp));
+  const goldIds = direct.map(x => x.id).concat(piRank.slice(0, 2).map(x => x.id));
+  const restIds = piRank.slice(2).map(x => x.id).concat(Object.values(st).filter(x => !goldIds.includes(x.id) && !ps[x.id]).sort((a, b) => out.groups[a.g].indexOf(a) - out.groups[b.g].indexOf(b) || cmp(a, b)).map(x => x.id));
+  const bracket = ids => { const b = TOUR_ORDER.map(i => ids[i - 1]); for (let i = 0; i < b.length; i += 2) if (grpOf[b[i]] === grpOf[b[i + 1]]) for (let j = i + 2; j < b.length; j += 2) if (grpOf[b[j + 1]] !== grpOf[b[i]] && grpOf[b[i + 1]] !== grpOf[b[j]]) { [b[i + 1], b[j + 1]] = [b[j + 1], b[i + 1]]; break; } return b; };
+  const ko = (ids, tag, base) => {
+    let cur = bracket(ids); const rounds = [], place = {}; let size = cur.length, sf = null;
+    for (let j = 0; j < TOUR.ko.length && cur.length > 1; j++) { const [day, slot] = TOUR.ko[j], nx = [], pairs = [];
+      for (let i = 0; i < cur.length; i += 2) { const a = cur[i], b = cur[i + 1], x = duel(`k${tag}${j}:${a}:${b}`, a, b, day, slot, tag, `${tag === "s" ? "Silber · " : ""}${TOUR.koNames[j]}`); pairs.push({ a, b, x });
+        if (x) { nx.push(x.w); place[x.w === a ? b : a] = [base + size / 2 + 1, base + size]; } else nx.push(null); }
+      rounds.push({ name: TOUR.koNames[j], day, slot, pairs });
+      if (j === TOUR.ko.length - 2) sf = pairs;
+      if (nx.some(v => v == null)) { cur = null; break; } cur = nx; size /= 2; }
+    if (cur && cur.length === 1) place[cur[0]] = [base + 1, base + 1];
+    let third = null;
+    if (tag === "g" && sf && sf.every(p => p.x)) { const [a, b] = sf.map(p => p.x.w === p.a ? p.b : p.a), [day, slot] = TOUR.third, x = duel(`kg3:${a}:${b}`, a, b, day, slot, "g", "Spiel um Platz 3"); third = { a, b, x }; if (x) { place[x.w] = [base + 3, base + 3]; place[x.w === a ? b : a] = [base + 4, base + 4]; } }
+    return { rounds, place, third };
+  };
+  out.gold = ko(goldIds, "g", 0); out.silver = ko(restIds.slice(0, 32), "s", 32);
+  const outIds = restIds.slice(32); out.out = outIds;
+  const pl = id => out.gold.place[id] || out.silver.place[id] || (outIds.includes(id) ? [65 + outIds.indexOf(id), 65 + outIds.indexOf(id)] : null);
+  out.placeOf = pl; out.place = pl("me");
+  out.done = now >= tourAt(T, TOUR.days, 1);
+  tourCMem = { k: key, S, v: out }; return out;
+}
+
+/* ---------- Tick: auflösen, Endabrechnung, Meldungen ---------- */
+function tourTick(now = Date.now()) {
+  const T = tourEnsure(now); if (!T || now < tourAt(T, 1, 0) - 0) return null;
+  const c = tourCalc(T, now), mine = c.mine.filter(m => m.x);
+  if (c.done && !T.paid) {
+    const p = c.place || [65, 100], best = Math.min(...(S.tourLog || []).map(x => (x.pl || [999])[0]), 999);
+    const tier = p[0] === 1 ? 5 : p[0] === 2 ? 4 : p[0] <= 4 ? 3 : p[0] <= 8 ? 3 : p[0] <= 32 ? 2 : p[0] === 33 ? 2 : p[0] <= 64 ? 1 : 0, mult = p[0] >= 3 && p[0] <= 4 ? 1.5 : p[0] >= 9 && p[0] <= 16 ? 2 : 1;
+    const e = { id: uid(), t: tourAt(T, TOUR.days, 1), k: "tour", his: true, name: `Turnier beendet: ${tourPlaceTxt(p)}`, g: 0, fin: true };
+    if (tier && goldCfg().chests) addChest(e, tier, `Turnier: ${tourPlaceTxt(p)}`, mult);
+    if (p[0] < best && (S.tourLog || []).length) { e.best = true; if (goldCfg().chests) addChest(e, 1, "Turnier: neue Bestplatzierung"); }
+    const mk = monthKey(e.t); (LOGS[mk] = LOGS[mk] || []).push(e); saveLog(mk);
+    T.paid = true; T.place = p[0]; T.pl = p; T.w = mine.filter(m => m.r && m.r.win).length; T.Wend = r3(tourWAt(now).W);
+    S.tourBest = Math.min(S.tourBest || 999, p[0]);
+    touch(); saveState(); checkBadges();
+  }
+  if (mine.length > (T.seen || 0)) { const nw = mine.slice(T.seen || 0); T.seen = mine.length; saveState();
+    const last = nw[nw.length - 1], r = last.r || T.res[last.k];
+    if (r && typeof toast === "function") setTimeout(() => toast(`⚔ ${last.label}: ${r.win ? "Sieg" : "Niederlage"} gegen ${esc(tourName(last.opp))} (Chance ${Math.round(r.p * 100)} %)${nw.length > 1 ? ` · ${nw.length} neue Ergebnisse` : ""}`), 300); }
+  return c;
+}
+const tourPlaceTxt = p => !p ? "–" : p[0] === p[1] ? `Platz ${p[0]}` : `Platz ${p[0]}–${p[1]}`;
+
+/* ---------- Anzeige ---------- */
+function tourNext(T, c, now = Date.now()) { return c.mine.filter(m => !m.x && m.t > now - 60000).sort((a, b) => a.t - b.t)[0] || null; }
+function tourKoNext(T, c) {   // nächster K.-o.-Gegner, sobald bekannt
+  for (const br of [c.gold, c.silver]) if (br) for (const rd of br.rounds) for (const p of rd.pairs) if (!p.x && (p.a === "me" || p.b === "me")) return { opp: p.a === "me" ? p.b : p.a, t: tourAt(T, rd.day, rd.slot), label: rd.name, day: rd.day };
+  return null;
+}
+let tourLiveMem = { k: "" };
+function tourLive(T, n) {   // Chance jetzt und mit allen Tageszielen
+  const now = Date.now(), key = `${ver}|${n.k}|${Math.floor(now / 60000)}`; if (tourLiveMem.k === key && tourLiveMem.S === S) return tourLiveMem.v;
+  const t = Math.min(now, n.t), w = tourWAt(t), sMax = Object.assign({}, w.sc, { g: 1 }); sMax.s = TOUR.w.g + TOUR.w.tr * w.sc.tr + TOUR.w.ha * w.sc.ha + w.sc.b;
+  const wm = tourWAt(t, sMax), c = tourChance(T, n.k, n.opp, n.day, w.W), cm = tourChance(T, n.k, n.opp, n.day, wm.W);
+  const v = { w, c, cm, wm }; tourLiveMem = { k: key, S, v }; return v;
+}
+const tourRang = Tv => tierOf(Tv);
+function tourCardHtml() {
+  if (!S || !S.createdAt) return "";
+  let T, c; try { T = tourEnsure(); if (!T) return ""; c = tourCalc(T); } catch (e) { console.error(e); return ""; }
+  const now = Date.now(), day = tourDayOf(T, now), gi = c.grpOf.me, row = gi != null ? c.groups[gi].findIndex(x => x.id === "me") : -1, me = c.st && c.st.me;
+  const btn = `<button class="btn" style="width:auto;padding:8px 12px;font-size:14px;flex:none" data-act="touropen">Turnier</button>`;
+  let head, body = "";
+  if (now < T.start) head = `Turnier ab ${tourTimeTxt(T.start).replace(/ 00:00$/, "")} · Gruppe ${TOUR_GN[gi]}`;
+  else if (c.done) head = `Turnier beendet · ${tourPlaceTxt(c.place)}`;
+  else head = `Turnier · Tag ${Math.min(TOUR.days, day)}/${TOUR.days} · Gruppe ${TOUR_GN[gi]} · Platz ${row + 1}${me ? ` (${me.w}–${me.l})` : ""}`;
+  const n = c.done ? null : tourNext(T, c, now) || (() => { const k = tourKoNext(T, c); return k ? Object.assign({ k: "next", kind: "k" }, k) : null; })();
+  if (n && n.k !== "next") {
+    const lv = tourLive(T, n), rk = tourRang(lv.c.Tp), today = dayStart(n.t) === dayStart(now);
+    body += `<div style="display:flex;align-items:center;gap:10px"><div style="flex:1;min-width:0"><div style="font-weight:700;overflow-wrap:anywhere">${today ? "Heute" : tourTimeTxt(n.t).split(" ").slice(0, 2).join(" ")} ${fmtClock(hourOf(n.t))} gegen ${esc(tourName(n.opp))} <span class="muted num" style="font-weight:600">${fmt1(lv.c.To)} ${tourArrow(T, n.opp, n.day)}</span></div>
+      <div class="small muted">Siegchance jetzt <b class="num" style="color:var(--ink)">${Math.round(lv.c.p * 100)} %</b>${lv.cm.p > lv.c.p + 0.005 && today ? ` · mit allen Tageszielen <b class="num" style="color:var(--ink)">${Math.round(lv.cm.p * 100)} %</b>` : ""}</div>
+      <div class="small muted">Form ${fmt(lv.w.W * 100)} % → <b style="color:${rk[1]}">${rk[0]}</b> (Kampfwert ${fmt1(lv.c.Tp)})</div></div>${btn}</div>`;
+  } else if (n) body += `<div style="display:flex;align-items:center;gap:10px"><div style="flex:1;min-width:0" class="small muted">${esc(n.label)} ${tourTimeTxt(n.t)} gegen ${esc(tourName(n.opp))}</div>${btn}</div>`;
+  else body += `<div style="display:flex;align-items:center;gap:10px"><div style="flex:1;min-width:0" class="small muted">${c.done ? "Das nächste Turnier wird 5 Tage vor dem Start ausgelost." : c.place ? `Für dich ist das Turnier vorbei · ${tourPlaceTxt(c.place)}` : c.pi && row + 1 <= TOUR.direct ? `Gruppenphase geschafft: Platz ${row + 1} – sicher im Gold-K.-o. (ab Tag 23).` : c.pi ? `Gruppenphase vorbei: Platz ${row + 1}. Silber-K.-o. oder Endplatz stehen nach den Entscheidungsduellen (Tag 22) fest.` : "Warte auf die nächste Runde."}</div>${btn}</div>`;
+  const last = c.mine.filter(m => m.x).slice(-1)[0];
+  if (last && last.r && now - last.t < 18 * 3600e3) body += `<button class="link small" style="text-align:left" data-act="tourduel" data-id="${esc(last.k)}">Zuletzt ${fmtClock(hourOf(last.t))} Uhr: <b style="color:${last.r.win ? "var(--ok)" : "inherit"}">${last.r.win ? "Sieg" : "Niederlage"}</b> gegen ${esc(tourName(last.opp))} (Chance ${Math.round(last.r.p * 100)} %) · Bericht</button>`;
+  return `<section class="sheetcard tourcard" style="gap:8px"><div class="eyebrow">⚔ ${esc(head)}</div>${body}</section>`;
+}
+function tourLineHtml() {   // Startseite (Liga-Box)
+  if (!S || !S.createdAt) return "";
+  let T, c; try { T = tourEnsure(); if (!T) return ""; c = tourCalc(T); } catch (e) { return ""; }
+  const gi = c.grpOf.me, row = gi != null ? c.groups[gi].findIndex(x => x.id === "me") + 1 : 0, now = Date.now();
+  const txt = now < T.start ? `ab ${tourTimeTxt(T.start).split(" ").slice(0, 2).join(" ")} · Gruppe ${TOUR_GN[gi]}` : c.done ? tourPlaceTxt(c.place) : c.place ? `raus · ${tourPlaceTxt(c.place)}` : `Tag ${Math.min(TOUR.days, tourDayOf(T, now))} · Gruppe ${TOUR_GN[gi]}, Platz ${row}`;
+  return `<button class="lgline" data-act="touropen" style="--lc:#E3AE4A"><span class="small"><b>⚔ Turnier</b> <span class="muted">${esc(txt)}</span></span></button>`;
+}
+function viewTour() {
+  const T = tourEnsure(); if (!T) return topbar(`<h2>Turnier</h2>`);
+  const c = tourCalc(T), now = Date.now(), gi = c.grpOf.me;
+  let h = topbar(`<button class="iconbtn" data-act="tab" data-tab="held" aria-label="Zurück">‹</button><h2 style="margin:0">Turnier</h2>`);
+  /* Form */
+  const w = tourWAt(now), KW = duelF(tourMyVec()), Tp = tourT(KW, w.W), rk = tourRang(Tp), sc = w.sc;
+  h += `<section class="sheetcard" style="gap:10px"><div class="eyebrow">${esc(T.id.slice(1).split("-").reverse().join("."))} – ${fmtDate(dayAdd(T.start, TOUR.days - 1))} · Tag ${clamp(tourDayOf(T, now), 0, TOUR.days)}/${TOUR.days}</div>
+    <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><div><div class="small muted">Deine Turnierform</div><div class="bignum num" style="font-size:36px;white-space:nowrap">${fmt(w.W * 100)} %</div></div>
+      <div style="text-align:right"><div class="small muted">Turnier-Rang (vorübergehend)</div><div style="font-weight:800;font-size:22px;color:${rk[1]}">${rk[0]}</div><div class="small muted num">Kampfwert ${fmt1(Tp)} (ohne Form ${fmt1(KW)})</div></div></div>
+    ${bar(w.W)}
+    <div class="small muted">Heute bisher: Tagesziele ${fmt(sc.g * 100)} % · Training ${fmt(sc.tr * 100)} % · Haus ${fmt(sc.ha * 100)} %${sc.b ? ` · Erfolge +${fmt(sc.b * 100)} %` : ""} → Tageswertung ${fmt(sc.s * 100)} % (gestern abgerechnet ${fmt(w.Wp * 100)} %)</div>
+    <details class="duelhow"><summary class="small muted">So entsteht die Form</summary><p class="small muted">Jeden Tag: 55 % Tagesziele + 20 % Training (Wochendosis bis heute) + 25 % Haus (Zustand ÷ 90 %). Ein neuer Rekord zählt +25 %, eine Bestwert-Bestätigung +10 % (höchstens +25 % am Tag). Die Form ist der gleitende Schnitt: jeder Tag zählt etwa ein Fünftel. Am Kampftag zählt der Tag bis zur Kampfzeit nur, wenn er die Form hebt – abgerechnet wird um Mitternacht. Die Form schließt einen Teil des Abstands zu 100: 50 % = dein Kampfwert, 70 % ≈ A-Rang, 90 % ≈ S-Rang, ab ≈ 93 % Legende.</p></details></section>`;
+  /* Pauls Kämpfe */
+  const nx = tourNext(T, c, now);
+  const all = c.mine.slice().sort((a, b) => a.t - b.t), row = m => { const r = m.r || T.res[m.k], fut = !m.x;
+    return `<button class="rrow" data-act="tourduel" data-id="${esc(m.k)}" style="grid-template-columns:auto minmax(0,1fr) auto"><span class="small muted num" style="min-width:74px">${tourTimeTxt(m.t).split(" ").slice(0, 2).join(" ")}<br>${fmtClock(hourOf(m.t))}</span><span style="min-width:0;overflow-wrap:anywhere"><b>${esc(tourName(m.opp))}</b> <span class="small muted">${esc(m.label)}</span></span><span class="small num" style="text-align:right;white-space:nowrap;color:${fut ? "var(--muted)" : r && r.win ? "var(--ok)" : "inherit"}">${fut ? (m === nx ? "als<br>Nächstes" : "") : `${r.win ? "Sieg" : "Niederl."}<br>${Math.round(r.p * 100)} %`}</span></button>`; };
+  const done = all.filter(m => m.x), fut = all.filter(m => !m.x), shown = done.slice(-3).concat(fut.slice(0, 2)), rest = all.filter(m => !shown.includes(m));
+  h += `<section><div class="sechead"><h3>Deine Kämpfe</h3><span class="small muted num">${done.filter(m => (m.r || T.res[m.k] || {}).win).length}–${done.filter(m => !(m.r || T.res[m.k] || {}).win).length} · 12 und 21 Uhr</span></div><div class="rlist">${shown.map(row).join("") || `<div class="empty">Keine Kämpfe.</div>`}</div>${rest.length ? `<details class="duelhow" style="margin-top:8px"><summary class="small muted">Alle ${all.length} Kämpfe</summary><div class="rlist" style="margin-top:8px">${all.map(row).join("")}</div></details>` : ""}</section>`;
+  /* Gruppe */
+  if (gi != null) { const g = c.groups[gi], day = clamp(tourDayOf(T, now), 1, TOUR.days);
+    h += `<section><div class="sechead"><h3>Gruppe ${TOUR_GN[gi]}</h3><span class="small muted">Platz 1–6 weiter · 7 in die Entscheidungsduelle</span></div><div class="rlist">${g.map((x, i) => `<div class="rrow${x.id === "me" ? " me" : ""}" style="grid-template-columns:28px minmax(0,1fr) auto${i === TOUR.direct - 1 ? ";border-bottom:2px solid var(--ok)" : i === TOUR.direct ? ";border-bottom:2px solid var(--warn)" : ""}"><span class="num muted">${i + 1}</span><span style="min-width:0;overflow-wrap:anywhere">${esc(tourName(x.id))} <span class="small muted num">${fmt1(T.lv[x.id] || 0)}${x.id === "me" ? "" : " " + tourArrow(T, x.id, day)}</span></span><span class="num small">${x.w}–${x.l}</span></div>`).join("")}</div></section>`; }
+  /* Entscheidungsduelle und K.-o. */
+  if (c.pi) h += `<section><div class="sechead"><h3>Entscheidungsduelle</h3><span class="small muted">die 5 Siebten · 2 kommen weiter</span></div><div class="rlist">${c.pi.list.map((x, i) => `<div class="rrow${x.id === "me" ? " me" : ""}" style="grid-template-columns:28px minmax(0,1fr) auto"><span class="num muted">${i + 1}</span><span>${esc(tourName(x.id))}</span><span class="num small">${x.w} ${x.w === 1 ? "Sieg" : "Siege"}</span></div>`).join("")}</div></section>`;
+  for (const [br, title] of [[c.gold, "Gold-K.-o. · Plätze 1–32"], [c.silver, "Silber-K.-o. · Plätze 33–64"]]) { if (!br) continue;
+    h += `<section><div class="sechead"><h3>${title}</h3></div>${br.rounds.map(rd => `<div class="small muted" style="margin:10px 0 4px">${esc(rd.name)} · ${tourTimeTxt(tourAt(T, rd.day, rd.slot))}</div><div class="rlist">${rd.pairs.map(p => `<div class="rrow${p.a === "me" || p.b === "me" ? " me" : ""}" style="grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)"><span style="min-width:0;overflow-wrap:anywhere;${p.x && p.x.w === p.a ? "font-weight:700" : ""}">${esc(tourName(p.a))}</span><span class="small muted">–</span><span style="min-width:0;overflow-wrap:anywhere;text-align:right;${p.x && p.x.w === p.b ? "font-weight:700" : ""}">${esc(tourName(p.b))}</span></div>`).join("")}</div>`).join("")}${br.third ? `<div class="small muted" style="margin:10px 0 4px">Spiel um Platz 3</div><div class="rlist"><div class="rrow" style="grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)"><span>${esc(tourName(br.third.a))}</span><span class="small muted">–</span><span style="text-align:right">${esc(tourName(br.third.b))}</span></div></div>` : ""}</section>`; }
+  if (c.place) h += `<div class="sheetcard"><b>Dein Endplatz: ${tourPlaceTxt(c.place)}</b>${S.tourBest && S.tourBest < 999 ? `<span class="small muted">Bestplatzierung bisher: Platz ${S.tourBest}</span>` : ""}</div>`;
+  h += `<details class="duelhow" style="margin-top:12px"><summary class="small muted">Ablauf und Belohnungen</summary><p class="small muted">5 Gruppen à 20, jeder gegen jeden mit Hin- und Rückrunde, täglich um 12 und 21 Uhr (Tag 1–19). Platz 1–6 kommen weiter, die fünf Siebten kämpfen jeder gegen jeden (Tag 20–22), die besten zwei kommen dazu. Gold-K.-o. ab Tag 23 (Plätze 1–32), Silber-K.-o. für die nächsten 32. Danach 5 Tage Pause, dann das nächste Turnier.</p><p class="small muted">Je Sieg Gold, Überraschungssieg (Chance unter 25 %) eine seltene Truhe, gewonnene Revanche extra Gold. Endplatz: Sieg mythische Truhe, Finale legendär, Halbfinale episch ×1,5, Viertelfinale episch, Achtelfinale selten ×2, Gold-K.-o. selten, Silber-Sieg selten, Plätze 34–64 gewöhnlich. Keine XP.</p></details>`;
+  return h;
+}
+function openTourDuel(k) {
+  const T = S.tour; if (!T) return; const c = tourCalc(T), m = c.mine.find(x => x.k === k); if (!m) return;
+  const r = m.r || T.res[k], rn = tourName(m.opp), rv = tourRival(m.opp), img = rv ? rivalImg(rv) : null, tr = tierOf(T.lv[m.opp] || 0);
+  let body = "";
+  if (r) {
+    const st = sysStats(), rows = DUEL_ORDER.map((ab, i) => ({ ab, name: (st.find(y => y.ab === ab) || {}).name || ab, me: r.A[i], rv: r.B[i] }));
+    const rnd = duelRng(Math.floor(tourHash("rep", k, T.seed) * 4294967296)); let log = []; for (let j = 0; j < 60; j++) { const l = []; if (duelFight(r.A, r.B, rnd, l) === r.win) { log = l; break; } if (!j) log = l; }
+    const rep = duelReport(log, rows, rn);
+    body = `<div class="duelhead"><div><span class="ravatar" style="width:56px;height:56px">${avatarHtml()}</span><b style="display:block;margin-top:6px">Du</b><span class="small muted num" style="display:block">Kampfwert ${fmt1(r.Tp)}</span><span class="small muted num">Form ${fmt(r.W * 100)} %</span></div>
+      <div class="duelchance"><span class="num" style="color:${r.win ? "var(--ok)" : tr[1]}">${r.win ? "Sieg" : "Niederl."}</span><span class="small muted">Chance ${Math.round(r.p * 100)} %</span></div>
+      <div><span class="ravatar" style="width:56px;height:56px;--tc:${tr[1]}">${img ? `<img src="${img}" alt="">` : rivalSvg(m.opp, tr[1])}</span><b style="display:block;margin-top:6px;overflow-wrap:anywhere">${esc(rn)}</b><span class="small muted num">Kampfwert ${fmt1(r.To)}</span></div></div>
+      ${rep.length ? `<div class="sheetcard duelrep" style="gap:6px"><b class="small" style="color:var(--ink)">Kampfbericht</b>${rep.map(x => `<span class="small">${x}</span>`).join("")}</div>` : ""}
+      <div class="small muted">Tageswertung bis ${fmtClock(hourOf(m.t))} Uhr: Tagesziele ${fmt(r.sc[0] * 100)} % · Training ${fmt(r.sc[1] * 100)} % · Haus ${fmt(r.sc[2] * 100)} %${r.sc[3] ? ` · Erfolge +${fmt(r.sc[3] * 100)} %` : ""}</div>`;
+  } else {
+    const lv = tourLive(T, m), today = dayStart(m.t) === dayStart(Date.now());
+    body = `<div class="duelhead"><div><span class="ravatar" style="width:56px;height:56px">${avatarHtml()}</span><b style="display:block;margin-top:6px">Du</b><span class="small muted num">Kampfwert ${fmt1(lv.c.Tp)}</span></div>
+      <div class="duelchance"><span class="num">${Math.round(lv.c.p * 100)}<small>%</small></span><span class="small muted">Siegchance jetzt</span></div>
+      <div><span class="ravatar" style="width:56px;height:56px;--tc:${tr[1]}">${img ? `<img src="${img}" alt="">` : rivalSvg(m.opp, tr[1])}</span><b style="display:block;margin-top:6px;overflow-wrap:anywhere">${esc(rn)}</b><span class="small muted num">Kampfwert ${fmt1(lv.c.To)} ${tourArrow(T, m.opp, m.day)}</span></div></div>
+      <div class="small muted">${today ? `Mit allen offenen Tageszielen bis ${fmtClock(hourOf(m.t))} Uhr: <b class="num" style="color:var(--ink)">${Math.round(lv.cm.p * 100)} %</b>. ` : ""}Training (Wochendosis) und ein ordentliches Haus heben die Form zusätzlich, ein neuer Rekord gibt +25 % Tageswertung.</div>`;
+  }
+  openSheet(`${sheetHead("Turnier-Duell", `${esc(m.label)} · ${tourTimeTxt(m.t)} Uhr`)}<div class="duel">${body}</div>`, { kind: "tourduel", id: k });
+}
+/* Abzeichen */
+BADGES.push(
+  { id: "tourko", icon: "⚔", name: "Im K.-o.", desc: "Im Turnier die Gold-K.-o.-Runde erreicht", tier: 1, val: () => (S.tourBest || 999) <= 32 ? 1 : 0, goal: 1 },
+  { id: "tourhf", icon: "⚔", name: "Halbfinalist", desc: "Im Turnier unter die letzten 4", tier: 2, val: () => (S.tourBest || 999) <= 4 ? 1 : 0, goal: 1 },
+  { id: "tourwin", icon: "⚔", name: "Turniersieger", desc: "Ein Turnier gewonnen", tier: 3, val: () => (S.tourBest || 999) <= 1 ? 1 : 0, goal: 1 });
+
 /* ========== Wasserfasten (2.45, Pauls Wunsch „im Optimalfall einmal die Woche 36 h, alle 3 Tage sinnvoll möglich,
    immer Bonus und keine Pflicht“) ==========
    - Bonus obendrauf: Gesundheit bekommt bis zu +5 Level (FAST.max), nie einen Abzug. Wer nicht fastet, steht wie vorher.
@@ -5454,6 +5780,7 @@ function render() {
   if (!S) { v.innerHTML = viewOnboarding(); $("#tabs").hidden = true; return; }
   $("#tabs").hidden = false;
   const hn = healthTick();   // Gesundheits-Zyklen auswerten (ab 1.35)
+  try { if (typeof tourTick === "function") tourTick(); } catch (e) { console.error(e); }   // Turnier (2.46): Kämpfe auflösen
   if (S.cleanupNews) { const c = S.cleanupNews; delete S.cleanupNews; saveState(); setTimeout(() => toast(`Aufgeräumt: ${c.tasks} alte Aufgaben und ${c.nodes} alte Skills gelöscht. Dein Verlauf bleibt erhalten.`), 600); }
   if (hn) setTimeout(() => { const l = hn[hn.length - 1]; toast(`Gesundheit, Zyklus ${l.k}: ` + l.row.map(r => `${S.nodes[r[0]]?.name} ${r[2] >= r[1] ? "+" : "−"}${fmt1(Math.abs(r[2] - r[1]))}`).join(" · ")); }, 300);
   try { awayTick(); seenTick(); histTick(); } catch (e) {}
@@ -5471,12 +5798,13 @@ function render() {
   else if (UI.tab === "tasks") html = viewTasks();
   else if (UI.tab === "haus") html = viewHouse();
   else if (UI.tab === "hist") html = viewHistory();
+  else if (UI.tab === "tour") html = viewTour();   // Turnier (2.46)
   else if (UI.tab === "rank") html = viewRank();   // Rangliste (1.91)   // Entwicklung (1.82)   // eigener Tab ab 1.77
   else if (UI.tab === "goals") { UI.tab = "tasks"; html = viewTasks(); }   // Ziele-Tab entfernt (1.40)
   else if (UI.tab === "loot") html = viewLoot();
   else html = viewLog();
   v.innerHTML = html;
-  const curTab = UI.tab === "hist" || UI.tab === "log" || UI.tab === "rank" ? "held" : UI.tab;   // Historie und Verlauf liegen ab 1.90 unter „Held“
+  const curTab = UI.tab === "hist" || UI.tab === "log" || UI.tab === "rank" || UI.tab === "tour" ? "held" : UI.tab;   // Historie und Verlauf liegen ab 1.90 unter „Held“
   document.querySelectorAll("#tabs button").forEach(b => b.setAttribute("aria-current", b.dataset.tab === curTab ? "page" : "false"));
   const lb = document.querySelector('#tabs [data-tab="loot"]'), nc = goldCfg().on ? rewardStats().closed.length : 0;   // ungeöffnete Truhen als Zähler am Tab
   if (lb) { if (nc) lb.dataset.count = nc > 9 ? "9+" : nc; else delete lb.dataset.count; }
@@ -5749,6 +6077,7 @@ function viewLog() {
     const xp = xpOf(e), xpc = xp ? ` · <span class="xpchip">${xp > 0 ? "+" : "−"}${fmt(Math.abs(xp))} XP</span>` : "";
     const extra = (e.g > 0 ? " · " + goldTxt(e.g, true) : "") + (e.ch || []).map(c => ` · <span class="tag xp">${c.open ? "Truhe geöffnet" : "Truhe"}</span>`).join("");
     if (e.k === "bonus") { h += logRow(e, "bonus", e.kind === "perfect" ? "🔥 Perfekter Tag" : "Tagesziel: " + esc(e.name), `Bonus +${fmt1(e.pct)} % · <span class="xpchip">+${fmt(xp)} XP</span>${extra}`, [], "automatisch"); continue; }
+    if (e.k === "tour") { h += logRow(e, "bonus", `⚔ ${esc(e.name)}`, `${e.g ? goldTxt(e.g, true) : "Turnier"}${e.upset ? " · Überraschungssieg" : ""}${e.rev ? " · Revanche" : ""}${extra.replace(" · " + goldTxt(e.g, true), "")}`, [], "automatisch"); continue; }   // Turnier (2.46)
     if (e.k === "perk" || e.k === "zins") { h += logRow(e, "buy", `${e.k === "perk" ? "✚ Talent: " : "◉ "}${esc(e.name)}`, `${e.k === "perk" ? "Talentbaum" : `Zinsen${e.days > 1 ? ` für ${e.days} Tage` : ""}`} · ${goldTxt(e.g, true)}`, e.k === "perk" ? ["undo"] : [], e.k === "perk" ? "" : "automatisch"); continue; }
     if (e.k === "buy") { h += logRow(e, "buy", `♥ ${esc(e.name)}`, `Belohnung · ${e.v ? "Gutschein eingelöst" : goldTxt(e.g)}`, ["undo"]); continue; }
     if (e.k === "wert" && e.tilg) { h += logRow(e, "bonus", `🏠 ${esc(e.name)}`, `Tilgung <b>${fmtAmt(e.tilg.t)} €</b> · Zinsen ${fmtAmt(e.tilg.z)} € · Restschuld gesamt ${fmtAmt(e.tilg.s ?? e.to)} €${xpc}`, [], "automatisch"); continue; }   // Hauskredite (2.26)
@@ -6242,6 +6571,8 @@ document.addEventListener("click", e => {
     case "hq": { const a = +b.dataset.a; if (S.tasks[id] && a > 0) afterLog(logTask(id, a)); break; }   // Schnellknopf im Tagesplan (1.41)
     case "logsheet": if (TIME_KIND(id)) openTimeSheet(id); else openLogSheet(id); break;
     case "timesheet": openTimeSheet(id); break;
+    case "touropen": UI.tab = "tour"; render(); scrollTop0(); break;   // Turnier (2.46)
+    case "tourduel": openTourDuel(id); break;
     case "faststart": case "faststop": case "fastsheet": case "fastsetstart": case "fastcancel": fastAction(a, b); break;   // Wasserfasten (2.45)
     case "wake": afterLog(logWake(Date.now())); break;   // Schlafdauer aus „Ins Bett“ (2.29)
     case "wakesheet": { const tid = firstSrc("ghSchDau"); if (tid) openTimeSheet(tid, "wake"); break; }

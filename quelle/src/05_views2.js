@@ -35,6 +35,7 @@ function viewLog() {
     const xp = xpOf(e), xpc = xp ? ` · <span class="xpchip">${xp > 0 ? "+" : "−"}${fmt(Math.abs(xp))} XP</span>` : "";
     const extra = (e.g > 0 ? " · " + goldTxt(e.g, true) : "") + (e.ch || []).map(c => ` · <span class="tag xp">${c.open ? "Truhe geöffnet" : "Truhe"}</span>`).join("");
     if (e.k === "bonus") { h += logRow(e, "bonus", e.kind === "perfect" ? "🔥 Perfekter Tag" : "Tagesziel: " + esc(e.name), `Bonus +${fmt1(e.pct)} % · <span class="xpchip">+${fmt(xp)} XP</span>${extra}`, [], "automatisch"); continue; }
+    if (e.k === "tour") { h += logRow(e, "bonus", `⚔ ${esc(e.name)}`, `${e.g ? goldTxt(e.g, true) : "Turnier"}${e.upset ? " · Überraschungssieg" : ""}${e.rev ? " · Revanche" : ""}${extra.replace(" · " + goldTxt(e.g, true), "")}`, [], "automatisch"); continue; }   // Turnier (2.46)
     if (e.k === "perk" || e.k === "zins") { h += logRow(e, "buy", `${e.k === "perk" ? "✚ Talent: " : "◉ "}${esc(e.name)}`, `${e.k === "perk" ? "Talentbaum" : `Zinsen${e.days > 1 ? ` für ${e.days} Tage` : ""}`} · ${goldTxt(e.g, true)}`, e.k === "perk" ? ["undo"] : [], e.k === "perk" ? "" : "automatisch"); continue; }
     if (e.k === "buy") { h += logRow(e, "buy", `♥ ${esc(e.name)}`, `Belohnung · ${e.v ? "Gutschein eingelöst" : goldTxt(e.g)}`, ["undo"]); continue; }
     if (e.k === "wert" && e.tilg) { h += logRow(e, "bonus", `🏠 ${esc(e.name)}`, `Tilgung <b>${fmtAmt(e.tilg.t)} €</b> · Zinsen ${fmtAmt(e.tilg.z)} € · Restschuld gesamt ${fmtAmt(e.tilg.s ?? e.to)} €${xpc}`, [], "automatisch"); continue; }   // Hauskredite (2.26)
