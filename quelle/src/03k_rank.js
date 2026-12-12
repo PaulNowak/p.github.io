@@ -136,118 +136,116 @@ const tierOf = L => L >= 90 ? ["Legende", "#E3AE4A"] : L >= 80 ? ["S-Rang", "#A9
      damit es mit den beiden Erzrivalen wieder 100 sind */
 ].forEach(([id, n, k, b]) => { const h = hashStr(id + ":t"); RIVALS.push([id, n, k, b, b >= 65 ? (h - 0.35) * 0.06 : (h - 0.4) * 0.15, 0.5 + hashStr(id + ":a") * 0.9]); });
 
-/* ---------- 2.31: Rangliste ganz mit Anime-Figuren (Pauls Wunsch, 12.12.2026) ----------
-   97 Plätze nach der Liste „Anime-Rivalen v4“ (Projekt-Doku): 62 Figuren ab Level 65 (v3 ohne Bakugo, dazu Bellion, Liu, Reed, Go
-   nach Pauls Solo-Leveling-Reihenfolge), darunter 35 aus Solo Leveling, Hunter x Hunter, My Hero Academia und Jujutsu Kaisen.
-   Im öffentlichen Code bleiben die erfundenen Namen; die echten Namen kommen als private Datei aufs Gerät (rivalPackImport).
-   Zuordnung: die bisherige Reihenfolge der IDs nach Grundlevel bleibt erhalten. Top 3 (rv52, rv01, rv53) wie seit 2.11 je −2, wachsen in ~1 Jahr hinein. */
-const RIVAL_BASE_231 = { rv52: 95, rv01: 94, rv53: 94, rv02: 95, rv57: 95, rv59: 95, rv60: 94, rv61: 94, rv62: 92, rv51: 90, rv63: 90, rv64: 89, rv66: 89, rv65: 88, rv67: 88, rv68: 87, rv50: 86, rv71: 86, rv70: 85, rv75: 85, rv05: 85, rv72: 85, rv79: 85, rv73: 84, rv74: 84, rv76: 84, rv06: 84, rv77: 83, rv48: 82, rv78: 81, rv07: 81, rv80: 80, rv25: 80, rv81: 80, rv23: 79, rv10: 79, rv82: 79, rv24: 78, rv49: 78, rv08: 78, rv83: 77, rv54: 77, rv26: 77, rv27: 76, rv09: 76, rv84: 76, rv55: 75, rv28: 75, rv85: 75, rv29: 75, rv86: 74, rv11: 74, rv30: 73, rv12: 73, rv56: 73, rv31: 76, rv87: 71, rv13: 71, rv32: 70, rv14: 67, rv33: 66, rv34: 65, rv15: 64, rv88: 64, rv35: 63, rv58: 63, rv36: 62, rv16: 62, rv37: 61, rv38: 60, rv03: 60, rv89: 59, rv17: 57, rv39: 56, rv40: 54, rv90: 54, rv18: 53, rv41: 53, rv19: 50, rv42: 49, rv43: 48, rv44: 47, rv91: 47, rv04: 46, rv92: 45, rv45: 44, rv93: 44, rv20: 42, rv94: 36, rv46: 34, rv69: 32, rv95: 30, rv21: 28, rv96: 24, rv47: 22, rv22: 21, rv98: 15 };
-for (const r of RIVALS) if (RIVAL_BASE_231[r[0]] != null) r[3] = RIVAL_BASE_231[r[0]];
-/* 2.36: Ameisenkönig (rv24), Kargalgan (rv42), Kim Chul (rv46) wieder drin – raus sind nur Schatten (Bellion, Beru, Igris, Tusk, Iron).
-   2.33 (Pauls Wunsch, 12.12.2026): Jinwoo ist Erzrivale – seine Schatten stehen nicht zusätzlich in den 100. Ersetzt: Bellion → Neferpitou (rv80),
+/* ---------- Rangliste mit Anime-Figuren (2.31–2.37) ----------
+   2.37 (Pauls Korrektur, 12.12.2026): Pauls eigene Auswahl (39 Figuren aus seinem Gerät, Stand 11.12.) bleibt auf ihren bisherigen Plätzen und Levels;
+   die übrigen Plätze sind mit Figuren aus Solo Leveling, Hunter x Hunter, My Hero Academia und Jujutsu Kaisen gefüllt (ohne von ihm abgewählte).
+   Jinwoos Schatten nicht in den 100: Bellion, Igris, Tank raus; Beru → Ameisenkönig, Tusk → Kargalgan, Iron → Kim Chul, Greed → Hwang Dongsuk.
+   Bakugo nur als Erzrivale. Die Grundlevel sind wieder die von vor 2.31 (RIVALS oben). */
+/* 2.33 (Pauls Wunsch, 12.12.2026): Jinwoo ist Erzrivale – seine Schatten stehen nicht zusätzlich in den 100. Ersetzt: Bellion → Neferpitou (rv80),
    Beru → Yuki Tsukumo (rv24), Igris → Hajime Kashimo (rv31), Kargalgan/Tusk → Knuckle Bine (rv42), Kim Chul/Iron → Kang Taeshik (rv46).
    Geladene Namen aus der Datei werden auf dem Gerät einmalig getauscht (S.rivals.sw233). [ID, alter Name, neuer Name, Beiname, Typ, Werk] */
 const RIVAL_SWAP_233 = [["rv80", "Bellion", "Neferpitou", "Königliche Wache", "A", "Hunter x Hunter"], ["rv24", "Beru", "Yuki Tsukumo", "Sondergrad", "K", "Jujutsu Kaisen"], ["rv31", "Igris", "Hajime Kashimo", "Der Blitzgott", "A", "Jujutsu Kaisen"]];
-/* 2.32: Plätze 64–97 fest im Code. 2.35 (Pauls Wunsch, 12.12.2026): ALLE 97 Plätze tragen ihre Namen fest im Code, ohne Datei. [Name, Beiname, Typ, Werk] */
+/* Namen aller 97 Plätze fest im Code (seit 2.35; Stand 2.37). [Name, Beiname, Typ, Werk] */
 const RIVAL_NAMES_232 = {
-  rv52: ["Ryomen Sukuna", "König der Flüche", "K", "Jujutsu Kaisen"],
-  rv01: ["Yujiro Hanma", "Der Oger", "K", "Baki"],
-  rv53: ["Yoriichi Tsugikuni", "Urvater der Atmung", "A", "Demon Slayer"],
-  rv02: ["Gol D. Roger", "König der Piraten", "P", "One Piece"],
-  rv57: ["Sosuke Aizen", "Herr der Illusion", "I", "Bleach"],
-  rv59: ["Madara Uchiha", "Geist der Uchiha", "V", "Naruto"],
-  rv60: ["Satoru Gojo", "Der Stärkste", "P", "Jujutsu Kaisen"],
-  rv61: ["Meruem", "König der Chimären-Ameisen", "I", "Hunter x Hunter"],
-  rv62: ["Shanks", "Der Rote", "P", "One Piece"],
-  rv51: ["Isaac Netero", "10.000 Schläge Dank", "A", "Hunter x Hunter"],
-  rv63: ["Whitebeard", "Der stärkste Mann der Welt", "V", "One Piece"],
-  rv64: ["DIO", "The World", "A", "JoJo"],
-  rv66: ["Kisuke Urahara", "Der Mann mit dem Plan", "I", "Bleach"],
-  rv65: ["Kaido", "Das stärkste Geschöpf", "V", "One Piece"],
-  rv67: ["Beerus", "Gott der Zerstörung", "K", "Dragon Ball"],
-  rv68: ["Garou", "Der Heldenjäger", "A", "One Punch Man"],
-  rv50: ["All Might", "Symbol des Friedens", "K", "My Hero Academia"],
-  rv71: ["Jiren", "Der Unbezwingbare", "V", "Dragon Ball"],
-  rv70: ["Kokushibo", "Oberer Mond 1", "A", "Demon Slayer"],
-  rv75: ["Frieza", "Der Imperator", "I", "Dragon Ball"],
-  rv05: ["Tomura Shigaraki", "Der Zerfall", "V", "My Hero Academia"],
-  rv72: ["Tatsumaki", "Tornado des Schreckens", "P", "One Punch Man"],
-  rv79: ["Musashi Miyamoto", "Der Schwertheilige", "P", "Baki"],
-  rv73: ["Itachi Uchiha", "Der Schattenwächter", "I", "Naruto"],
-  rv74: ["Dracule Mihawk", "Falkenauge", "P", "One Piece"],
-  rv76: ["King Bradley", "Das ultimative Auge", "P", "Fullmetal Alchemist"],
-  rv06: ["Genryusai Yamamoto", "Generalkommandant", "K", "Bleach"],
-  rv77: ["Yuta Okkotsu", "Sondergrad", "V", "Jujutsu Kaisen"],
-  rv48: ["Chrollo Lucilfer", "Kopf der Spinne", "I", "Hunter x Hunter"],
-  rv78: ["Pain", "Gott des Regens", "I", "Naruto"],
-  rv07: ["Boros", "Herrscher des Universums", "V", "One Punch Man"],
-  rv80: ["Neferpitou", "Königliche Wache", "A", "Hunter x Hunter"],
-  rv25: ["Kenpachi Zaraki", "Der Kampfbesessene", "K", "Bleach"],
-  rv81: ["Toji Fushiguro", "Der Zauberer-Killer", "A", "Jujutsu Kaisen"],
-  rv23: ["Might Guy", "Grünes Biest von Konoha", "A", "Naruto"],
-  rv10: ["Vegeta", "Prinz der Saiyajins", "K", "Dragon Ball"],
-  rv82: ["Mahito", "Fluch aus Menschenhass", "I", "Jujutsu Kaisen"],
-  rv24: ["Ameisenkönig", "König der Ameisen von Jeju", "A", "Solo Leveling"],
-  rv49: ["Akaza", "Oberer Mond 3", "K", "Demon Slayer"],
-  rv08: ["Levi Ackermann", "Stärkster Soldat", "A", "Attack on Titan"],
-  rv83: ["Ulquiorra Cifer", "Cuarta Espada", "V", "Bleach"],
-  rv54: ["Pickle", "Der Urzeitmensch", "K", "Baki"],
-  rv26: ["Endeavor", "Flammenheld Nr. 1", "K", "My Hero Academia"],
-  rv27: ["Thomas Andre", "Goliath", "V", "Solo Leveling"],
-  rv09: ["Hawks", "Flügelheld Nr. 2", "A", "My Hero Academia"],
-  rv84: ["Dabi", "Blaue Flammen", "V", "My Hero Academia"],
-  rv31: ["Hajime Kashimo", "Der Blitzgott", "A", "Jujutsu Kaisen"],
-  rv55: ["Liu Zhigang", "Klinge Chinas", "A", "Solo Leveling"],
-  rv28: ["Hisoka", "Der Magier", "I", "Hunter x Hunter"],
-  rv85: ["Rakan", "Monarch der Fänge", "A", "Solo Leveling"],
-  rv29: ["Aoi Todo", "Boogie Woogie", "K", "Jujutsu Kaisen"],
-  rv86: ["Christopher Reed", "Nationaler Jäger der USA", "K", "Solo Leveling"],
-  rv11: ["Doppo Orochi", "Der Tigertöter", "K", "Baki"],
-  rv30: ["Byakuya Kuchiki", "Senbonzakura", "P", "Bleach"],
-  rv12: ["Roronoa Zoro", "Der Piratenjäger", "K", "One Piece"],
-  rv56: ["Maki Zenin", "Himmlische Fessel", "A", "Jujutsu Kaisen"],
-  rv87: ["Go Gunhee", "Präsident der Jägervereinigung", "V", "Solo Leveling"],
-  rv13: ["Nanami Kento", "Feind der Überstunden", "I", "Jujutsu Kaisen"],
-  rv32: ["Cha Hae-In", "S-Rang-Jägerin", "A", "Solo Leveling"],
-  rv14: ["Biscuit Oliva", "Mr. Unchained", "K", "Baki"],
-  rv33: ["Stain", "Der Heldenmörder", "P", "My Hero Academia"],
-  rv34: ["Grimmjow Jaegerjaquez", "Sexta Espada", "K", "Bleach"],
-  rv15: ["Choi Jong-In", "Der Flammenmagier", "I", "Solo Leveling"],
-  rv88: ["Kurapika", "Der letzte Kurta", "I", "Hunter x Hunter"],
-  rv35: ["Killua Zoldyck", "Der Blitz", "A", "Hunter x Hunter"],
-  rv58: ["Shoto Todoroki", "Feuer und Eis", "V", "My Hero Academia"],
-  rv36: ["Baek Yoonho", "Der Weiße Tiger", "K", "Solo Leveling"],
-  rv16: ["Choso", "Der älteste Bruder", "V", "Jujutsu Kaisen"],
-  rv37: ["Mirio Togata", "Lemillion", "A", "My Hero Academia"],
-  rv38: ["Megumi Fushiguro", "Zehn Schatten", "I", "Jujutsu Kaisen"],
-  rv03: ["Hwang Dongsoo", "Der Scavenger", "K", "Solo Leveling"],
-  rv89: ["Kai Chisaki", "Overhaul", "I", "My Hero Academia"],
-  rv17: ["Shota Aizawa", "Eraser Head", "P", "My Hero Academia"],
-  rv39: ["Statue Gottes", "Die lächelnde Statue", "V", "Solo Leveling"],
-  rv40: ["Kite", "Gings Schüler", "P", "Hunter x Hunter"],
-  rv90: ["Biscuit Krueger", "Die Meisterin", "K", "Hunter x Hunter"],
-  rv18: ["Feitan Portor", "Die Pein", "A", "Hunter x Hunter"],
-  rv41: ["Mei Mei", "Die Söldnerin", "I", "Jujutsu Kaisen"],
-  rv19: ["Tamaki Amajiki", "Suneater", "V", "My Hero Academia"],
-  rv42: ["Kargalgan", "Ork-Schamane", "I", "Solo Leveling"],
-  rv43: ["Toge Inumaki", "Verfluchte Sprache", "P", "Jujutsu Kaisen"],
-  rv44: ["Noritoshi Kamo", "Blutmanipulation", "I", "Jujutsu Kaisen"],
-  rv91: ["Nobara Kugisaki", "Hammer und Nägel", "P", "Jujutsu Kaisen"],
-  rv04: ["Fumikage Tokoyami", "Dark Shadow", "P", "My Hero Academia"],
-  rv92: ["Eijiro Kirishima", "Red Riot", "V", "My Hero Academia"],
-  rv45: ["Panda", "Der Panda mit drei Kernen", "V", "Jujutsu Kaisen"],
-  rv93: ["Himiko Toga", "Die Verwandlerin", "A", "My Hero Academia"],
-  rv20: ["Tenya Iida", "Ingenium", "A", "My Hero Academia"],
-  rv94: ["Ochaco Uraraka", "Uravity", "P", "My Hero Academia"],
-  rv46: ["Kim Chul", "Der Eiserne", "V", "Solo Leveling"],
-  rv69: ["Leorio Paradinight", "Der angehende Arzt", "I", "Hunter x Hunter"],
-  rv95: ["Mai Zenin", "Die Zwillingsschwester", "P", "Jujutsu Kaisen"],
-  rv21: ["Zushi", "Wings Schüler", "A", "Hunter x Hunter"],
-  rv96: ["Junpei Yoshino", "Der Außenseiter", "I", "Jujutsu Kaisen"],
-  rv47: ["Yoo Jinho", "Der treue Freund", "I", "Solo Leveling"],
-  rv22: ["Minoru Mineta", "Grape Juice", "V", "My Hero Academia"],
-  rv98: ["Kiyotaka Ijichi", "Der Assistent", "I", "Jujutsu Kaisen"]
+  rv52: ["Satoru Gojō", "The Honoured One", "P", "Jujutsu Kaisen"],
+  rv01: ["Sosuke Aizen", "Master of Illusions", "I", "Bleach"],
+  rv53: ["Yujiro Hanma", "The Ogre", "K", "Baki"],
+  rv02: ["Kisuke Urahara", "The Genius in the Hat", "I", "Bleach"],
+  rv57: ["Meruem", "King of the Chimera Ants", "K", "Hunter x Hunter"],
+  rv59: ["All Might", "The Symbol of Peace", "K", "My Hero Academia"],
+  rv60: ["Isaac Netero", "Ten Thousand Thanks", "A", "Hunter x Hunter"],
+  rv61: ["Whitebeard", "The Strongest Man Alive", "K", "One Piece"],
+  rv62: ["Yuta Okkotsu", "The Special Grade", "V", "Jujutsu Kaisen"],
+  rv51: ["Frieza", "Emperor of the Universe", "K", "Dragon Ball"],
+  rv63: ["Toji Fushiguro", "The Sorcerer Killer", "A", "Jujutsu Kaisen"],
+  rv64: ["Kenpachi Zaraki", "The Mad Man", "K", "Bleach"],
+  rv66: ["Neferpitou", "Königliche Wache", "A", "Hunter x Hunter"],
+  rv65: ["Chrollo Lucilfer", "Head of the Spider", "I", "Hunter x Hunter"],
+  rv67: ["Ameisenkönig", "The Ant King", "A", "Solo Leveling"],
+  rv68: ["Levi Ackermann", "Humanity's Strongest", "A", "Attack on Titan"],
+  rv50: ["Yuki Tsukumo", "Sondergrad", "K", "Jujutsu Kaisen"],
+  rv71: ["Thomas Andre", "The Goliath", "V", "Solo Leveling"],
+  rv70: ["Vegeta", "Prince of All Saiyans", "K", "Dragon Ball"],
+  rv75: ["Liu Zhigang", "China's Strongest", "A", "Solo Leveling"],
+  rv05: ["Roronoa Zoro", "The Pirate Hunter", "K", "One Piece"],
+  rv72: ["Hisoka", "The Magician", "I", "Hunter x Hunter"],
+  rv79: ["Christopher Reed", "The Fortress", "K", "Solo Leveling"],
+  rv73: ["Byakuya Kuchiki", "Thousand Cherry Blades", "A", "Bleach"],
+  rv74: ["Hajime Kashimo", "Der Blitzgott", "A", "Jujutsu Kaisen"],
+  rv76: ["Nanami Kento", "The Overtime Slayer", "I", "Jujutsu Kaisen"],
+  rv06: ["Go Gunhee", "The Old Lion", "K", "Solo Leveling"],
+  rv77: ["Biscuit Oliva", "Mr. Unchained", "K", "Baki"],
+  rv48: ["Cha Hae-In", "The Blade Dancer", "A", "Solo Leveling"],
+  rv78: ["Silva Zoldyck", "Oberhaupt der Zoldycks", "K", "Hunter x Hunter"],
+  rv07: ["Choi Jong-In", "The Ultimate Hunter", "I", "Solo Leveling"],
+  rv80: ["Kargalgan", "The High Orc Shaman", "I", "Solo Leveling"],
+  rv25: ["Baek Yoonho", "The White Tiger", "K", "Solo Leveling"],
+  rv81: ["Grimmjow Jaegerjaquez", "The Panther King", "A", "Bleach"],
+  rv23: ["Hakari Kinji", "Der Glücksspieler", "V", "Jujutsu Kaisen"],
+  rv10: ["Hwang Dong-Su", "The Vengeful Brother", "K", "Solo Leveling"],
+  rv82: ["Illumi Zoldyck", "Der Nadelmann", "A", "Hunter x Hunter"],
+  rv24: ["Mirko", "Rabbit Hero", "A", "My Hero Academia"],
+  rv49: ["Statue of God", "The Smiling Statue", "K", "Solo Leveling"],
+  rv08: ["Kurapika", "Der letzte Kurta", "I", "Hunter x Hunter"],
+  rv83: ["Killua Zoldyck", "Der Blitz", "A", "Hunter x Hunter"],
+  rv54: ["Shoto Todoroki", "Feuer und Eis", "K", "My Hero Academia"],
+  rv26: ["Hwang Dongsuk", "The Fallen Hunter", "K", "Solo Leveling"],
+  rv27: ["Choso", "Der älteste Bruder", "V", "Jujutsu Kaisen"],
+  rv09: ["Mirio Togata", "Lemillion", "A", "My Hero Academia"],
+  rv84: ["Kim Chul", "The Iron Wall", "V", "Solo Leveling"],
+  rv55: ["Kai Chisaki", "Overhaul", "V", "My Hero Academia"],
+  rv28: ["Megumi Fushiguro", "Zehn Schatten", "I", "Jujutsu Kaisen"],
+  rv85: ["Shota Aizawa", "Eraser Head", "P", "My Hero Academia"],
+  rv29: ["Kite", "Gings Schüler", "P", "Hunter x Hunter"],
+  rv86: ["Biscuit Krueger", "Die Meisterin", "K", "Hunter x Hunter"],
+  rv11: ["Feitan Portor", "Die Pein", "A", "Hunter x Hunter"],
+  rv30: ["Mei Mei", "Die Söldnerin", "I", "Jujutsu Kaisen"],
+  rv12: ["Best Jeanist", "Der Faserheld", "I", "My Hero Academia"],
+  rv56: ["Knuckle Bine", "Der Zinseintreiber", "V", "Hunter x Hunter"],
+  rv31: ["Tamaki Amajiki", "Suneater", "V", "My Hero Academia"],
+  rv87: ["Kang Taeshik", "Der Assassine", "A", "Solo Leveling"],
+  rv13: ["Baruka", "The Ice Elf Chief", "A", "Solo Leveling"],
+  rv32: ["Toge Inumaki", "Verfluchte Sprache", "P", "Jujutsu Kaisen"],
+  rv14: ["Noritoshi Kamo", "Blutmanipulation", "I", "Jujutsu Kaisen"],
+  rv33: ["Nobara Kugisaki", "Hammer und Nägel", "P", "Jujutsu Kaisen"],
+  rv34: ["Fumikage Tokoyami", "Dark Shadow", "P", "My Hero Academia"],
+  rv15: ["Momo Yaoyorozu", "Die Erschafferin", "I", "My Hero Academia"],
+  rv88: ["Eijiro Kirishima", "Red Riot", "V", "My Hero Academia"],
+  rv35: ["Panda", "Der Panda mit drei Kernen", "K", "Jujutsu Kaisen"],
+  rv58: ["Himiko Toga", "Die Verwandlerin", "A", "My Hero Academia"],
+  rv36: ["Shoot McMahon", "Die schwebenden Hände", "P", "Hunter x Hunter"],
+  rv16: ["Tenya Iida", "Ingenium", "A", "My Hero Academia"],
+  rv37: ["Woo Jinchul", "Der Aufseher", "I", "Solo Leveling"],
+  rv38: ["Hitoshi Shinso", "Gehirnwäsche", "I", "My Hero Academia"],
+  rv03: ["Ochaco Uraraka", "Uravity", "I", "My Hero Academia"],
+  rv89: ["Momo Nishimiya", "Die Besenhexe", "A", "Jujutsu Kaisen"],
+  rv17: ["Lim Tae-Gyu", "Der Bogenschütze", "P", "Solo Leveling"],
+  rv39: ["Leorio Paradinight", "Der angehende Arzt", "I", "Hunter x Hunter"],
+  rv40: ["Kasumi Miwa", "Die Schwertkämpferin", "A", "Jujutsu Kaisen"],
+  rv90: ["Present Mic", "Voice Hero", "P", "My Hero Academia"],
+  rv18: ["Mai Zenin", "Die Zwillingsschwester", "P", "Jujutsu Kaisen"],
+  rv41: ["Zushi", "Wings Schüler", "A", "Hunter x Hunter"],
+  rv19: ["Denki Kaminari", "Chargebolt", "A", "My Hero Academia"],
+  rv42: ["Kyoka Jiro", "Earphone Jack", "P", "My Hero Academia"],
+  rv43: ["Ponzu", "Die Bienenhüterin", "I", "Hunter x Hunter"],
+  rv44: ["Junpei Yoshino", "Der Außenseiter", "I", "Jujutsu Kaisen"],
+  rv91: ["Lee Joohee", "Die Heilerin", "I", "Solo Leveling"],
+  rv04: ["Tonpa", "Der Neulingsbrecher", "I", "Hunter x Hunter"],
+  rv92: ["Yoo Jinho", "Der treue Freund", "I", "Solo Leveling"],
+  rv45: ["Minoru Mineta", "Grape Juice", "P", "My Hero Academia"],
+  rv93: ["Kiyotaka Ijichi", "Der Assistent", "I", "Jujutsu Kaisen"],
+  rv20: ["Mina Ashido", "Pinky", "A", "My Hero Academia"],
+  rv94: ["Song Chiyul", "Der alte Kampflehrer", "I", "Solo Leveling"],
+  rv46: ["Hanta Sero", "Cellophane", "A", "My Hero Academia"],
+  rv69: ["Mashirao Ojiro", "Tailman", "K", "My Hero Academia"],
+  rv95: ["Kim Sangshik", "Der E-Rang-Veteran", "I", "Solo Leveling"],
+  rv21: ["Yuga Aoyama", "Can't Stop Twinkling", "P", "My Hero Academia"],
+  rv96: ["Goreinu", "Der Gorilla", "K", "Hunter x Hunter"],
+  rv47: ["Toru Hagakure", "Invisible Girl", "P", "My Hero Academia"],
+  rv22: ["Park Heejin", "Die Heilerin der C-Gilde", "I", "Solo Leveling"],
+  rv98: ["Sung Jinah", "Jinwoos Schwester", "I", "Solo Leveling"]
 };
+const RIVAL_KEEP_237 = ["rv52", "rv01", "rv53", "rv02", "rv57", "rv59", "rv60", "rv61", "rv62", "rv51", "rv63", "rv64", "rv65", "rv67", "rv68", "rv71", "rv70", "rv75", "rv05", "rv72", "rv79", "rv73", "rv76", "rv06", "rv77", "rv48", "rv07", "rv80", "rv25", "rv81", "rv10", "rv49", "rv26", "rv84", "rv13"];   // Pauls eigene Plätze (Bilder aus seiner Sicherung)
 for (const r of RIVALS) { const x = RIVAL_NAMES_232[r[0]]; if (x) { r[1] = x[0]; r[2] = x[1]; r[8] = x[2]; r[9] = x[3]; } }
 
 /* ---------- Trends ausgleichen (ab 1.96, Pauls Wunsch) ----------
@@ -332,12 +330,12 @@ function lgMigrate() {
     for (const id of RV_MOVED_209) { const r = RIVALS.find(x => x[0] === id); if (r && !R.passed[id] && L > rivalLevel(r, now)) R.passed[id] = R.init; }
     R.rvV = 3; saveState();
   }
-  if (R.init && (R.rvV || 0) < 4) {   // 2.31: neue Grundlevel (Anime-Liste). Wer jetzt unter dir steht, gilt still als überholt; wer wieder vor dir
+  if (R.init && (R.rvV || 0) < 5) {   // 2.31/2.37: neue Grundlevel. Wer jetzt unter dir steht, gilt still als überholt; wer wieder vor dir
     const L = model().level, now = Date.now(), X = S.shadow || {}; R.passed = R.passed || {};   // steht, kann erneut überholt werden (Truhe). Erweckte Schatten bleiben.
     for (const r of RIVALS) { if (isArch(r)) continue; const below = L > rivalLevel(r, now);
       if (below && !R.passed[r[0]]) R.passed[r[0]] = R.init;
       else if (!below && R.passed[r[0]] && !(X.s && X.s[r[0]])) { delete R.passed[r[0]]; if (X.c) delete X.c[r[0]]; } }
-    R.rvV = 4; saveState();
+    R.rvV = 5; saveState();
   }
   if (!R.nm235) {   // 2.35: alle Namen kommen aus dem Code. Alte eigene Namen (oft auf falschen Plätzen, z. B. „Bellion“) werden entfernt;
     const E = rivalEditLoad(), old = JSON.parse(JSON.stringify(E)); let ch = false;   // eigene Bilder ziehen zur Figur mit gleichem Namen. Sicherung vorher.
@@ -352,13 +350,18 @@ function lgMigrate() {
     if (ch) { try { store.set("grind.rivals.v1.vor235", JSON.stringify(old)); } catch (e) {} rivalEditSave(); }
     R.nm235 = 1; R.nm232 = 1; R.sw233 = 1; saveState();
   }
-  if (!R.nm236) {   // 2.36: Ameisenkönig, Kargalgan und Kim Chul wieder da (nur ihre Schatten Beru, Tusk, Iron bleiben draußen).
-    const E = rivalEditLoad(); let ch = false;   // Eigene Bilder aus den Sicherungen von 2.33/2.35 zurückholen, wenn der alte Name passt.
-    const olds = ["grind.rivals.v1.vor235", "grind.rivals.v1.vor233"].map(k => { try { return JSON.parse(store.get(k) || "null") || {}; } catch (e) { return {}; } });
-    const want = [["rv24", /beru|ameisenk/i], ["rv42", /kargalgan|tusk/i], ["rv46", /kim chul|\biron\b/i]];
-    for (const [id, rx] of want) { if (E[id] && E[id].img) continue;
-      for (const O of olds) { const hit = Object.values(O).find(ed => ed && ed.img && rx.test((ed.name || "") + " " + (ed.nick || ""))); if (hit) { E[id] = { img: hit.img }; ch = true; break; } } }
-    if (ch) rivalEditSave(); R.nm236 = 1; saveState();
+  if (!R.nm237) {   // 2.37: Pauls eigene Bilder wieder auf seine Plätze (aus der Sicherung vor 2.35); sonst Bilder nach Namen zuordnen. Erzrivalen bleiben.
+    const E = rivalEditLoad(), cur = JSON.parse(JSON.stringify(E)), NE = {};
+    let old = null; try { old = JSON.parse(store.get("grind.rivals.v1.vor235") || "null"); } catch (e) {}
+    for (const id in cur) if (/^rvA/.test(id)) NE[id] = cur[id];
+    if (old) { for (const id of RIVAL_KEEP_237) if (old[id] && old[id].img) NE[id] = { img: old[id].img }; }
+    else { const words = s => (s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9 ]/g, " ").split(/\s+/).filter(w => w.length >= 3);
+      for (const [oid, ed] of Object.entries(cur)) { if (!ed || !ed.img || /^rvA/.test(oid)) continue; const ws = words(ed.name || (RIVALS.find(r => r[0] === oid) || [])[1]); let best = null, bs = 0;
+        for (const r of RIVALS) { if (isArch(r)) continue; const fw = words(r[1]), sc = fw.filter(w => ws.includes(w)).length + (fw.join(" ") === ws.join(" ") ? 1 : 0); if (sc > bs) { bs = sc; best = r; } }
+        if (best && !NE[best[0]]) NE[best[0]] = { img: ed.img }; } }
+    try { store.set("grind.rivals.v1.vor237", JSON.stringify(cur)); } catch (e) {}
+    for (const k of Object.keys(E)) delete E[k]; Object.assign(E, NE); rivalEditSave();
+    R.nm237 = 1; R.nm236 = 1; saveState();
   }
   if (!R.sw233) {   // 2.33: Schatten von Jinwoo aus den 100 – geladene Namen tauschen, Bild der alten Figur fällt weg (Sicherung)
     const E = rivalEditLoad(); let ch = false;
@@ -436,7 +439,7 @@ function weekTick(now = Date.now()) {
 function rankTick() {
   if (!S || !S.createdAt || !S.rulesV) return null;   // erst nach den Migrationen (sonst falsches Startlevel)
   const L = model().level, now = Date.now(); S.rivals = S.rivals || { passed: {} };
-  if (!S.rivals.init) { S.rivals.lgV = 2; S.rivals.rvV = 4; } lgMigrate();
+  if (!S.rivals.init) { S.rivals.lgV = 2; S.rivals.rvV = 5; } lgMigrate();
   const fresh = !S.rivals.init, got = [], out = { got, msgs: [] };
   /* Neu hinzugekommene Rivalen (Erweiterungen) werden wie beim ersten Öffnen still eingeordnet */
   if (!S.rivals.known) S.rivals.known = fresh ? [] : RIVALS.filter(r => +r[0].slice(2) <= 22).map(r => r[0]);
@@ -680,7 +683,7 @@ document.addEventListener("change", ev => {
    (Profil × 10 + Abstand, 1–100), dass diese Formel genau das Level des Rivalen ergibt. Ohne Profil: alte Regel (feste Abweichung + Typ). */
 const DUEL_TYPE = { K: "STR", A: "AGI", V: "VIT", I: "INT", P: "PER" };
 const DUEL_ORDER = ["STR", "AGI", "VIT", "INT", "PER"], DUEL_W = [0.35, 0.25, 0.18, 0.12, 0.10];
-const RIVAL_PROFILE = { rv52: [10,9,9,9,9], rv01: [10,9,10,6,9], rv53: [9,10,8,7,10], rv02: [9,8,9,7,10], rv57: [8,8,8,10,10], rv59: [9,8,9,8,10], rv60: [8,9,8,9,10], rv61: [10,9,9,10,8], rv62: [8,8,8,8,10], rv51: [8,10,7,8,9], rv63: [10,6,10,6,7], rv64: [9,9,9,7,8], rv66: [6,7,7,10,9], rv65: [10,6,10,4,6], rv67: [10,9,9,6,8], rv68: [9,9,9,6,9], rv50: [10,9,7,6,7], rv71: [10,8,10,5,8], rv70: [8,9,8,6,9], rv75: [9,9,8,8,6], rv05: [8,7,10,6,6], rv72: [7,7,5,7,10], rv79: [8,9,7,8,10], rv73: [5,7,4,10,10], rv74: [8,8,7,6,10], rv76: [7,10,6,7,10], rv06: [10,6,8,7,7], rv77: [8,8,9,7,7], rv48: [6,7,6,10,9], rv78: [6,5,6,9,10], rv07: [10,9,10,4,6], rv80: [8,10,7,6,9], rv25: [10,8,10,2,6], rv81: [8,10,7,7,9], rv23: [8,10,8,4,6], rv10: [9,8,8,6,6], rv82: [5,7,10,8,6], rv24: [9,10,9,6,8], rv49: [9,9,10,3,7], rv08: [6,10,6,7,9], rv83: [7,8,9,7,7], rv54: [10,6,10,1,7], rv26: [9,6,8,6,6], rv27: [9,5,10,5,5], rv09: [4,10,4,8,10], rv84: [8,5,4,6,6], rv31: [8,10,6,5,7], rv55: [7,10,6,6,8], rv28: [6,8,8,9,9], rv85: [7,10,6,5,9], rv29: [9,7,8,8,6], rv86: [9,6,7,5,6], rv11: [8,7,7,6,8], rv30: [6,9,6,8,8], rv12: [9,7,9,2,6], rv56: [8,9,7,5,8], rv87: [8,5,8,8,6], rv13: [7,6,7,9,7], rv32: [6,9,5,6,8], rv14: [10,4,9,5,4], rv33: [5,9,6,5,8], rv34: [8,9,8,3,7], rv15: [5,5,5,9,7], rv88: [6,7,5,9,8], rv35: [6,10,6,8,8], rv58: [8,6,6,7,6], rv36: [8,7,8,4,7], rv16: [6,6,9,6,7], rv37: [7,9,7,6,9], rv38: [5,6,5,8,8], rv03: [9,6,7,3,5], rv89: [5,6,8,8,6], rv17: [4,7,5,8,9], rv39: [9,5,9,4,6], rv40: [6,7,6,7,8], rv90: [9,6,7,8,6], rv18: [6,9,5,6,7], rv41: [5,6,5,9,8], rv19: [6,5,8,4,6], rv42: [6,5,6,8,7], rv43: [3,5,4,6,8], rv44: [4,6,5,8,7], rv91: [5,6,6,6,7], rv04: [5,6,5,6,8], rv92: [7,5,9,3,4], rv45: [8,5,8,4,5], rv93: [4,8,4,6,7], rv20: [5,9,5,6,5], rv94: [4,5,5,6,6], rv46: [7,5,8,3,5], rv69: [5,4,5,7,5], rv95: [3,5,3,5,7], rv21: [5,6,5,4,5], rv96: [2,3,3,5,5], rv47: [2,3,4,6,4], rv22: [2,4,3,4,5], rv98: [1,2,2,6,4], rvA1: [8,9,7,7,7], rvA2: [9,9,8,7,9] };
+const RIVAL_PROFILE = { rv52: [8,9,8,9,10], rv01: [8,8,8,10,10], rv53: [10,9,10,6,9], rv02: [6,7,7,10,9], rv57: [10,9,9,10,8], rv59: [10,9,7,6,7], rv60: [8,10,7,8,9], rv61: [10,6,10,6,7], rv62: [8,8,9,7,7], rv51: [9,9,8,8,6], rv63: [8,10,7,7,9], rv64: [10,8,10,2,6], rv66: [8,10,7,6,9], rv65: [6,7,6,10,9], rv67: [9,10,9,6,8], rv68: [6,10,6,7,9], rv50: [10,6,7,7,6], rv71: [9,5,10,5,5], rv70: [9,8,8,6,6], rv75: [7,10,6,6,8], rv05: [9,7,9,2,6], rv72: [6,8,8,9,9], rv79: [9,6,7,5,6], rv73: [6,9,6,8,8], rv74: [8,10,6,5,7], rv76: [7,6,7,9,7], rv06: [8,5,8,8,6], rv77: [10,4,9,5,4], rv48: [6,9,5,6,8], rv78: [9,8,9,7,8], rv07: [5,5,5,9,7], rv80: [6,5,6,8,7], rv25: [8,7,8,4,7], rv81: [8,9,8,3,7], rv23: [8,7,10,5,6], rv10: [9,6,7,3,5], rv82: [6,8,6,8,8], rv24: [9,10,7,3,8], rv49: [9,5,9,4,6], rv08: [6,7,5,9,8], rv83: [6,10,6,8,8], rv54: [8,6,6,7,6], rv26: [7,7,7,4,6], rv27: [6,6,9,6,7], rv09: [7,9,7,6,9], rv84: [7,5,8,3,5], rv55: [5,6,8,8,6], rv28: [5,6,5,8,8], rv85: [4,7,5,8,9], rv29: [6,7,6,7,8], rv86: [9,6,7,8,6], rv11: [6,9,5,6,7], rv30: [5,6,5,9,8], rv12: [5,6,5,8,8], rv56: [7,5,8,4,6], rv31: [6,5,8,4,6], rv87: [4,8,3,5,7], rv13: [6,10,5,6,8], rv32: [3,5,4,6,8], rv14: [4,6,5,8,7], rv33: [5,6,6,6,7], rv34: [5,6,5,6,8], rv15: [4,5,4,10,6], rv88: [7,5,9,3,4], rv35: [8,5,8,4,5], rv58: [4,8,4,6,7], rv36: [5,6,5,6,8], rv16: [5,9,5,6,5], rv37: [6,6,6,7,7], rv38: [4,5,4,8,6], rv03: [4,5,5,6,6], rv89: [3,8,3,6,7], rv17: [5,6,4,5,9], rv39: [5,4,5,7,5], rv40: [4,7,4,4,6], rv90: [5,4,5,6,8], rv18: [3,5,3,5,7], rv41: [5,6,5,4,5], rv19: [6,7,4,2,5], rv42: [4,5,4,6,9], rv43: [3,5,3,7,6], rv44: [2,3,3,5,5], rv91: [2,3,4,6,6], rv04: [3,4,5,6,5], rv92: [2,3,4,6,4], rv45: [2,4,3,4,5], rv93: [1,2,2,6,4], rv20: [5,7,5,3,5], rv94: [5,3,4,7,6], rv46: [4,6,4,5,5], rv69: [6,5,5,4,4], rv95: [3,3,4,5,4], rv21: [4,4,3,4,5], rv96: [6,4,6,3,4], rv47: [2,5,3,4,6], rv22: [1,2,3,5,4], rv98: [1,3,2,6,4], rvA1: [8,9,7,7,7], rvA2: [9,9,8,7,9] };
 const duelF = v => [...v].sort((a, b) => b - a).reduce((a, x, i) => a + x * DUEL_W[i], 0);
 function duelFit(prof, L) { const raw = prof.map(x => x * 10); let sh = 0, v = raw;
   for (let k = 0; k < 12; k++) { v = raw.map(x => clamp(x + sh, 1, 100)); sh += L - duelF(v); }
