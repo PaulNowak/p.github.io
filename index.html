@@ -460,7 +460,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "2.31";
+const APP_VERSION = "2.32";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -3462,6 +3462,44 @@ const tierOf = L => L >= 90 ? ["Legende", "#E3AE4A"] : L >= 80 ? ["S-Rang", "#A9
    Zuordnung: die bisherige Reihenfolge der IDs nach Grundlevel bleibt erhalten. Top 3 (rv52, rv01, rv53) wie seit 2.11 je −2, wachsen in ~1 Jahr hinein. */
 const RIVAL_BASE_231 = { rv52: 95, rv01: 94, rv53: 94, rv02: 95, rv57: 95, rv59: 95, rv60: 94, rv61: 94, rv62: 92, rv51: 90, rv63: 90, rv64: 89, rv66: 89, rv65: 88, rv67: 88, rv68: 87, rv50: 86, rv71: 86, rv70: 85, rv75: 85, rv05: 85, rv72: 85, rv79: 85, rv73: 84, rv74: 84, rv76: 84, rv06: 84, rv77: 83, rv48: 82, rv78: 81, rv07: 81, rv80: 81, rv25: 80, rv81: 80, rv23: 79, rv10: 79, rv82: 79, rv24: 78, rv49: 78, rv08: 78, rv83: 77, rv54: 77, rv26: 77, rv27: 76, rv09: 76, rv84: 76, rv55: 75, rv28: 75, rv85: 75, rv29: 75, rv86: 74, rv11: 74, rv30: 73, rv12: 73, rv56: 73, rv31: 72, rv87: 71, rv13: 71, rv32: 70, rv14: 67, rv33: 66, rv34: 65, rv15: 64, rv88: 64, rv35: 63, rv58: 63, rv36: 62, rv16: 62, rv37: 61, rv38: 60, rv03: 60, rv89: 59, rv17: 57, rv39: 56, rv40: 54, rv90: 54, rv18: 53, rv41: 53, rv19: 50, rv42: 49, rv43: 48, rv44: 47, rv91: 47, rv04: 46, rv92: 45, rv45: 44, rv93: 44, rv20: 42, rv94: 36, rv46: 34, rv69: 32, rv95: 30, rv21: 28, rv96: 24, rv47: 22, rv22: 21, rv98: 15 };
 for (const r of RIVALS) if (RIVAL_BASE_231[r[0]] != null) r[3] = RIVAL_BASE_231[r[0]];
+/* 2.32 (Pauls Wunsch, 12.12.2026): Plätze 64–97 (ab Kurapika) tragen ihre Namen fest im Code, ohne Datei. [Name, Beiname, Typ, Werk] */
+const RIVAL_NAMES_232 = {
+  rv88: ["Kurapika", "Der letzte Kurta", "I", "Hunter x Hunter"],
+  rv35: ["Killua Zoldyck", "Der Blitz", "A", "Hunter x Hunter"],
+  rv58: ["Shoto Todoroki", "Feuer und Eis", "V", "My Hero Academia"],
+  rv36: ["Baek Yoonho", "Der Weiße Tiger", "K", "Solo Leveling"],
+  rv16: ["Choso", "Der älteste Bruder", "V", "Jujutsu Kaisen"],
+  rv37: ["Mirio Togata", "Lemillion", "A", "My Hero Academia"],
+  rv38: ["Megumi Fushiguro", "Zehn Schatten", "I", "Jujutsu Kaisen"],
+  rv03: ["Hwang Dongsoo", "Der Scavenger", "K", "Solo Leveling"],
+  rv89: ["Kai Chisaki", "Overhaul", "I", "My Hero Academia"],
+  rv17: ["Shota Aizawa", "Eraser Head", "P", "My Hero Academia"],
+  rv39: ["Statue Gottes", "Die lächelnde Statue", "V", "Solo Leveling"],
+  rv40: ["Kite", "Gings Schüler", "P", "Hunter x Hunter"],
+  rv90: ["Biscuit Krueger", "Die Meisterin", "K", "Hunter x Hunter"],
+  rv18: ["Feitan Portor", "Die Pein", "A", "Hunter x Hunter"],
+  rv41: ["Mei Mei", "Die Söldnerin", "I", "Jujutsu Kaisen"],
+  rv19: ["Tamaki Amajiki", "Suneater", "V", "My Hero Academia"],
+  rv42: ["Kargalgan", "Ork-Schamane", "I", "Solo Leveling"],
+  rv43: ["Toge Inumaki", "Verfluchte Sprache", "P", "Jujutsu Kaisen"],
+  rv44: ["Noritoshi Kamo", "Blutmanipulation", "I", "Jujutsu Kaisen"],
+  rv91: ["Nobara Kugisaki", "Hammer und Nägel", "P", "Jujutsu Kaisen"],
+  rv04: ["Fumikage Tokoyami", "Dark Shadow", "P", "My Hero Academia"],
+  rv92: ["Eijiro Kirishima", "Red Riot", "V", "My Hero Academia"],
+  rv45: ["Panda", "Der Panda mit drei Kernen", "V", "Jujutsu Kaisen"],
+  rv93: ["Himiko Toga", "Die Verwandlerin", "A", "My Hero Academia"],
+  rv20: ["Tenya Iida", "Ingenium", "A", "My Hero Academia"],
+  rv94: ["Ochaco Uraraka", "Uravity", "P", "My Hero Academia"],
+  rv46: ["Kim Chul", "Iron", "V", "Solo Leveling"],
+  rv69: ["Leorio Paradinight", "Der angehende Arzt", "I", "Hunter x Hunter"],
+  rv95: ["Mai Zenin", "Die Zwillingsschwester", "P", "Jujutsu Kaisen"],
+  rv21: ["Zushi", "Wings Schüler", "A", "Hunter x Hunter"],
+  rv96: ["Junpei Yoshino", "Der Außenseiter", "I", "Jujutsu Kaisen"],
+  rv47: ["Yoo Jinho", "Der treue Freund", "I", "Solo Leveling"],
+  rv22: ["Minoru Mineta", "Grape Juice", "V", "My Hero Academia"],
+  rv98: ["Kiyotaka Ijichi", "Der Assistent", "I", "Jujutsu Kaisen"]
+};
+for (const r of RIVALS) { const x = RIVAL_NAMES_232[r[0]]; if (x) { r[1] = x[0]; r[2] = x[1]; r[8] = x[2]; r[9] = x[3]; } }
 
 /* ---------- Trends ausgleichen (ab 1.96, Pauls Wunsch) ----------
    Wer sich nicht verbessert, soll im Rang kaum fallen: Trends zufällig nach oben oder unten (fest je ID),
@@ -3551,6 +3589,16 @@ function lgMigrate() {
       if (below && !R.passed[r[0]]) R.passed[r[0]] = R.init;
       else if (!below && R.passed[r[0]] && !(X.s && X.s[r[0]])) { delete R.passed[r[0]]; if (X.c) delete X.c[r[0]]; } }
     R.rvV = 4; saveState();
+  }
+  if (!R.nm232) {   // 2.32: Plätze 64–97 – alte eigene Namen dort ersetzen (Bild nur behalten, wenn es zur selben Figur gehört). Sicherung vorher.
+    const E = rivalEditLoad(); let ch = false;
+    try { if (Object.keys(RIVAL_NAMES_232).some(id => E[id])) store.set("grind.rivals.v1.vor232", JSON.stringify(E)); } catch (e) {}
+    for (const id in RIVAL_NAMES_232) { const ed = E[id]; if (!ed) continue;
+      const same = (ed.name || "").toLowerCase() === RIVAL_NAMES_232[id][0].toLowerCase();
+      if (same && !ed.nick) continue;
+      if (same || !ed.name) E[id] = ed.img ? { img: ed.img } : undefined; else delete E[id];
+      if (!E[id]) delete E[id]; ch = true; }
+    if (ch) rivalEditSave(); R.nm232 = 1; saveState();
   }
   if (R.lgV === 2) return;
   if (R.league != null) R.league = leagueIdx(model().level);   // still neu einordnen
@@ -3855,7 +3903,7 @@ document.addEventListener("change", ev => {
 const DUEL_TYPE = { K: "STR", A: "AGI", V: "VIT", I: "INT", P: "PER" };
 function rivalLv(r, t = Date.now()) { return isArch(r) ? archLevel(r[0], t) : rivalLevel(r, t); }
 function duelStats(r, now = Date.now()) {
-  const m = model(), me = sysStats(now), L = rivalLv(r, now), typ = DUEL_TYPE[(rivalEditLoad()[r[0]] || {}).t] || null;
+  const m = model(), me = sysStats(now), L = rivalLv(r, now), typ = DUEL_TYPE[(rivalEditLoad()[r[0]] || {}).t || r[8]] || null;
   const rows = me.map(s => { let o = (hashStr(r[0] + ":" + s.ab) - 0.5) * 16; if (typ) o += s.ab === typ ? 9 : -2.25; return { ab: s.ab, name: s.name, me: s.L, o, w: m.info[s.id]?.share || 0 }; });
   const W = rows.reduce((a, x) => a + x.w, 0) || 1, mean = rows.reduce((a, x) => a + x.o * x.w, 0) / W;
   for (const x of rows) x.rv = clamp(L + x.o - mean, 1, 100);
@@ -3878,7 +3926,7 @@ function openDuel(id) {
   const bars = x => { const mc = x.me >= x.rv ? "var(--ok)" : "var(--muted)", rc = x.rv > x.me ? tr[1] : "var(--muted)";
     return `<div class="duelrow"><span class="duelname"><b style="color:var(--ink)">${esc(x.ab)}</b><span>${esc(x.name)}</span></span><span class="num" style="color:${x.me >= x.rv ? "var(--ok)" : "inherit"}">${Math.floor(x.me)}</span>
       <span class="duelbars"><i class="l"><b style="width:${x.me.toFixed(1)}%;background:${mc}"></b></i><i><b style="width:${x.rv.toFixed(1)}%;background:${rc}"></b></i></span><span class="num r" style="color:${x.rv > x.me ? tr[1] : "inherit"}">${Math.floor(x.rv)}</span></div>`; };
-  openSheet(`${sheetHead("Duell", `${tr[0]}${w.w ? " · " + w.w : ""}`)}
+  openSheet(`${sheetHead("Duell", `${tr[0]}${w.w || r[9] ? " · " + (w.w || r[9]) : ""}`)}
     <div class="duel">
       <div class="duelhead"><div><span class="ravatar" style="width:64px;height:64px">${avatarHtml()}</span><b style="display:block;margin-top:6px">Du</b><span class="num" style="font-size:22px;font-weight:800">${fmt1(L)}</span></div>
         <div class="num" style="font-size:26px;font-weight:800">${win} : ${lose}</div>
