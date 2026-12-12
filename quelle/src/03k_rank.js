@@ -254,6 +254,20 @@ for (const r of RIVALS) { const x = RIVAL_NAMES_232[r[0]]; if (x) { r[1] = x[0];
    Korrektur: Greed ist Hwang Dongsoos Schatten (steht schon als Hwang Dong-Su auf rv10), rv26 ist jetzt sein Bruder Hwang Dongsuk (C-Rang). */
 const RIVAL_BASE_239 = { rv78: 78, rv23: 74, rv74: 72, rv82: 70, rv86: 66, rv80: 65, rv08: 65, rv27: 64.5, rv24: 64, rv83: 63.8, rv11: 63.3, rv09: 63.2, rv30: 62.5, rv54: 62, rv12: 61, rv28: 60, rv55: 58, rv29: 58, rv84: 57, rv85: 55.5, rv56: 55, rv37: 55, rv31: 54, rv32: 53, rv17: 53, rv36: 52, rv14: 51, rv58: 50.5, rv34: 50, rv35: 50, rv87: 48, rv88: 48, rv03: 47.5, rv33: 47, rv16: 47, rv15: 46, rv90: 43.5, rv19: 43, rv22: 43, rv89: 42, rv91: 41, rv20: 41, rv40: 40.5, rv42: 40, rv46: 39, rv39: 38, rv26: 36, rv41: 34.5, rv94: 34, rv69: 34, rv21: 33, rv45: 32, rv96: 30.5, rv47: 30, rv43: 29, rv44: 26.5, rv92: 26, rv04: 22.5, rv93: 22, rv95: 18, rv98: 12 };
 for (const r of RIVALS) if (RIVAL_BASE_239[r[0]] != null) r[3] = RIVAL_BASE_239[r[0]];
+/* 2.43 (Pauls Hinweis „Woo Jinchul ist im Anime oberes A, hier C“ und Wunsch „lieber Platz 75–85, wenn es realistisch passt“):
+   1) Solo Leveling oben nach fester Regel: eine Liga tiefer als der Jäger-Rang im Werk, innerhalb der Liga nach Stand in der Welt.
+      Nationale Jäger (über S) → S− (80–83) · S-Rang → A (66–74) · A-Rang → B (60–64). 2.39 hatte S-Rang bei 64–70 verankert (≈ 1,5 Ligen zu tief).
+      Korrekturen: Lim Tae-Gyu ist S-Rang (eher schwacher S), nicht A. Baruka ist ein S-Rang-Monster (stärker als Kim Chul). Woo Jinchul = stärkster A-Rang.
+   2) Realismus-Boden unten: Die Skala ist unten an echten Menschen geeicht (Ø Mann 38, Paul ≈ 50 ≈ Top 22 %). Ausgebildete Kämpfer mit Kräften
+      (B/C-Rang-Jäger, Kern der Klasse 1-A, Profihelden, Grad 3+, Hunter mit Nen) stehen deshalb über Paul (≥ 51,5). Unter ihm bleiben nur Schwache
+      mit Kräften (E/D-Jäger, Prüflinge, schwächste Schüler, Kind) zwischen 36 und 48,5 sowie Nicht-Kämpfer (Jinah, Tonpa, Ijichi).
+      Ergebnis: Paul mit Level 48–51 ≈ Platz 80–84 statt ≈ 65. Statue of God (ohne Rang) bleibt. */
+const RIVAL_BASE_243 = {
+  rv71: 82.5, rv75: 82, rv67: 81.5, rv79: 81, rv06: 74, rv48: 73, rv07: 72.5, rv25: 72, rv10: 71, rv80: 68, rv13: 67.5, rv17: 66.5, rv37: 64, rv84: 60,   // Solo Leveling oben
+  rv85: 57, rv31: 56.5, rv56: 56, rv32: 55, rv36: 55, rv87: 55, rv14: 54.5, rv90: 54.5, rv34: 54, rv35: 54, rv88: 53.5, rv58: 53.5,             // über Paul
+  rv03: 53, rv16: 53, rv15: 53, rv33: 53, rv22: 53, rv91: 52.5, rv89: 52.5, rv19: 52, rv20: 52, rv18: 52, rv40: 52, rv39: 52, rv26: 52, rv94: 52,
+  rv38: 48.5, rv42: 48, rv46: 47.5, rv69: 46.5, rv41: 46, rv21: 45, rv45: 44, rv47: 43, rv96: 42.5, rv43: 42, rv92: 40, rv44: 38, rv95: 36 };   // unter Paul
+for (const r of RIVALS) if (RIVAL_BASE_243[r[0]] != null) r[3] = RIVAL_BASE_243[r[0]];
 
 /* ---------- Trends ausgleichen (ab 1.96, Pauls Wunsch) ----------
    Wer sich nicht verbessert, soll im Rang kaum fallen: Trends zufällig nach oben oder unten (fest je ID),
@@ -337,12 +351,12 @@ function lgMigrate() {
     for (const id of RV_MOVED_209) { const r = RIVALS.find(x => x[0] === id); if (r && !R.passed[id] && L > rivalLevel(r, now)) R.passed[id] = R.init; }
     R.rvV = 3; saveState();
   }
-  if (R.init && (R.rvV || 0) < 6) {   // 2.31/2.37/2.39: neue Grundlevel. Wer jetzt unter dir steht, gilt still als überholt; wer wieder vor dir
+  if (R.init && (R.rvV || 0) < 7) {   // 2.31/2.37/2.39/2.43: neue Grundlevel. Wer jetzt unter dir steht, gilt still als überholt; wer wieder vor dir
     const L = model().level, now = Date.now(), X = S.shadow || {}; R.passed = R.passed || {};   // steht, kann erneut überholt werden (Truhe). Erweckte Schatten bleiben.
     for (const r of RIVALS) { if (isArch(r)) continue; const below = L > rivalLevel(r, now);
       if (below && !R.passed[r[0]]) R.passed[r[0]] = R.init;
       else if (!below && R.passed[r[0]] && !(X.s && X.s[r[0]])) { delete R.passed[r[0]]; if (X.c) delete X.c[r[0]]; } }
-    R.rvV = 6; saveState();
+    R.rvV = 7; saveState();
   }
   if (!R.nm235) {   // 2.35: alle Namen kommen aus dem Code. Alte eigene Namen (oft auf falschen Plätzen, z. B. „Bellion“) werden entfernt;
     const E = rivalEditLoad(), old = JSON.parse(JSON.stringify(E)); let ch = false;   // eigene Bilder ziehen zur Figur mit gleichem Namen. Sicherung vorher.
@@ -446,7 +460,7 @@ function weekTick(now = Date.now()) {
 function rankTick() {
   if (!S || !S.createdAt || !S.rulesV) return null;   // erst nach den Migrationen (sonst falsches Startlevel)
   const L = model().level, now = Date.now(); S.rivals = S.rivals || { passed: {} };
-  if (!S.rivals.init) { S.rivals.lgV = 2; S.rivals.rvV = 6; } lgMigrate();
+  if (!S.rivals.init) { S.rivals.lgV = 2; S.rivals.rvV = 7; } lgMigrate();
   const fresh = !S.rivals.init, got = [], out = { got, msgs: [] };
   /* Neu hinzugekommene Rivalen (Erweiterungen) werden wie beim ersten Öffnen still eingeordnet */
   if (!S.rivals.known) S.rivals.known = fresh ? [] : RIVALS.filter(r => +r[0].slice(2) <= 22).map(r => r[0]);
