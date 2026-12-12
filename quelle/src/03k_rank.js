@@ -698,6 +698,68 @@ function duelStats(r, now = Date.now()) {
   for (const x of rows) x.rv = clamp(L + x.o - mean, 1, 100);
   return { L, rows };
 }
+/* ---------- Rundenkampf (2.38, Pauls Wunsch „realistischere Duell-Logik“) ----------
+   Statt Werte nebeneinander: ein simulierter Kampf, 1.000-mal gespielt → Siegchance. Beide Seiten nach derselben Regel:
+   - Kampfwert = Top-Gewichtung 35/25/18/12/10 % (beim Rivalen = sein Level; bei Paul aus seinen Attributen).
+   - Jeder kämpft mit seinen Stärken: bestes Attribut in 35 % der Aktionen, zweitbestes 25 % … schwächstes 10 %.
+   - Rollen: STR Wucht (gegen Härte), AGI Tempo (gegen Tempo; entscheidet den ersten Schlag), VIT Härte (Lebenspunkte; Druck gegen Wucht),
+     INT Taktik (Chance INT/250, die größte Lücke zu wählen; gegen Instinkt), PER Instinkt (Volltreffer PER/400 = doppelter Schaden; gegen Taktik).
+   - Abwehr = 40 % passendes Attribut + 60 % Kampfwert (Schwächen werden ausgenutzt, aber nicht übertrieben).
+   - Trefferchance logistisch (Angriff − Abwehr)/22; Schaden (6 + Wert/10) × (1 + 0,6 × (Wert − Kampfwert)/100) × 0,5–1,5 → Spezialisten leicht im Vorteil.
+   - Lebenspunkte 30 + 0,2 × Härte; nach 30 Zügen gewinnt, wer anteilig mehr übrig hat.
+   Abgestimmt (Testläufe mit Zufallsprofilen): gleicher Kampfwert ≈ 49 %, Spezialist gegen Allrounder ≈ 53 %, 5 Level dahinter ≈ 34 %, 17 dahinter ≈ 10 %.
+   Zufall mit festem Startwert je Rivale und Tag → die Chance springt nicht beim erneuten Öffnen. */
+const DUEL_ROLE = ["Wucht", "Tempo", "Härte", "Taktik", "Instinkt"], DUEL_CTR = [2, 1, 0, 4, 3];
+const DUEL_P = { hb: 30, hv: 0.2, ini: 40, sc: 22, al: 0.4, tac: 250, crit: 400, sb: 0.6, n: 1000 };
+function duelRng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function duelPlan(v) { const o = [0, 1, 2, 3, 4].sort((a, b) => v[b] - v[a]), p = [0, 0, 0, 0, 0]; o.forEach((i, r) => { p[i] = DUEL_W[r]; }); return p; }
+function duelFight(A, B, rnd, log) {
+  const P = DUEL_P, S = [A, B], K = [duelF(A), duelF(B)], H = [P.hb + P.hv * A[2], P.hb + P.hv * B[2]], hp = H.slice(), pl = [duelPlan(A), duelPlan(B)];
+  let t = rnd() < 1 / (1 + Math.exp(-(A[1] - B[1]) / P.ini)) ? 0 : 1;
+  if (log) log.push({ k: "start", t });
+  for (let r = 1; r <= 30; r++) {
+    const x = S[t], y = S[1 - t], def = i => P.al * y[DUEL_CTR[i]] + (1 - P.al) * K[1 - t];
+    let i, tac = false;
+    if (rnd() < x[3] / P.tac) { tac = true; i = [0, 1, 2, 3, 4].reduce((b, k) => x[k] - def(k) > x[b] - def(b) ? k : b, 0); }
+    else { let u = rnd(); i = 0; while (i < 4 && (u -= pl[t][i]) > 0) i++; }
+    if (rnd() < 1 / (1 + Math.exp(-(x[i] - def(i)) / P.sc))) {
+      let d = (6 + x[i] / 10) * (1 + P.sb * (x[i] - K[t]) / 100) * (0.5 + rnd()); const crit = rnd() < x[4] / P.crit; if (crit) d *= 2;
+      hp[1 - t] -= d; if (log) log.push({ k: "hit", t, i, p: d / H[1 - t], crit, tac, r });
+    }
+    if (hp[1 - t] <= 0) { if (log) log.push({ k: "ko", t, r }); return t === 0; }
+    t = 1 - t;
+  }
+  const w = hp[0] / H[0] > hp[1] / H[1]; if (log) log.push({ k: "time", t: w ? 0 : 1 }); return w;
+}
+function duelChance(A, B, seed, n = DUEL_P.n) { const rnd = duelRng(seed); let w = 0; for (let k = 0; k < n; k++) if (duelFight(A, B, rnd)) w++; return w / n; }
+function duelVec(d, key) { return DUEL_ORDER.map(ab => { const x = d.rows.find(y => y.ab === ab); return x ? clamp(x[key], 1, 100) : 1; }); }
+function duelSim(r, d, now = Date.now()) {
+  const A = duelVec(d, "me"), B = duelVec(d, "rv"), seed = Math.floor(hashStr(r[0] + ":" + toDateInput(now)) * 4294967296), p = duelChance(A, B, seed);
+  // bester Hebel: welches eigene Attribut +5 bringt am meisten (gleicher Zufall → fairer Vergleich)
+  let lever = null;
+  DUEL_ORDER.forEach((ab, i) => { if (!d.rows.some(y => y.ab === ab) || A[i] >= 100) return; const a2 = A.slice(); a2[i] = Math.min(100, a2[i] + 5); const q = duelChance(a2, B, seed); if (!lever || q > lever.q) lever = { ab, i, q }; });
+  if (lever && lever.q - p < 0.005) lever = null;
+  // Kampfbericht: ein Kampf mit dem wahrscheinlicheren Ausgang
+  const want = p >= 0.5, rnd = duelRng(seed ^ 0x5bd1e995); let log = [];
+  for (let k = 0; k < 40; k++) { const l = []; if (duelFight(A, B, rnd, l) === want) { log = l; break; } if (!k) log = l; }
+  return { p, A, B, K: duelF(A), lever, log };
+}
+const DUEL_HOW = ["mit voller Wucht", "mit Tempo", "mit Dauerdruck", "mit einem taktischen Zug", "aus dem Instinkt"];
+function duelReport(log, rows, rname) {
+  const nm = ab => (rows.find(y => y.ab === ab) || {}).name || ab, R = esc(rname);
+  const line = e => { const pct = Math.round(Math.min(1, e.p) * 100);
+    if (e.t === 0) { const w = `mit ${esc(nm(DUEL_ORDER[e.i]))} (${DUEL_ROLE[e.i]})`;
+      return `Zug ${e.r}: ${e.crit ? `Du landest einen Volltreffer ${w}` : e.tac ? `Du findest eine Lücke und triffst ${w}` : `Du triffst ${w}`} – ${R} verliert ${pct} % der Lebenspunkte.`; }
+    const w = DUEL_HOW[e.i];
+    return `Zug ${e.r}: ${e.crit ? `${R} landet einen Volltreffer ${w}` : e.tac ? `${R} findet deine Lücke und trifft ${w}` : `${R} trifft ${w}`} – du verlierst ${pct} % deiner Lebenspunkte.`; };
+  const out = [], st = log.find(e => e.k === "start"), end = log[log.length - 1], winner = end ? end.t : 0;
+  if (st) out.push([0, st.t === 0 ? "Du bist schneller und greifst zuerst an." : `${R} ist schneller und greift zuerst an.`]);
+  const best = t => log.filter(e => e.k === "hit" && e.t === t).sort((a, b) => b.p - a.p)[0];
+  for (const t of [1 - winner, winner]) { const e = best(t); if (e) out.push([e.r, line(e)]); }
+  if (end && end.k === "ko") out.push([end.r + 0.5, `Zug ${end.r}: K.o. – ${winner === 0 ? "du gewinnst" : R + " gewinnt"}.`]);
+  else if (end) out.push([99, `Nach 30 Zügen ${winner === 0 ? "stehst du besser da und gewinnst" : "steht " + R + " besser da und gewinnt"} nach Punkten.`]);
+  return out.sort((a, b) => a[0] - b[0]).map(x => x[1]);
+}
 function duelTrend(r, now = Date.now()) {
   const H = S.hist || {}, old = H[toDateInput(now - 28 * DAY)], my = old ? (model().level - old.c) / 4 : null;
   return { my, rv: (rivalLv(r, now) - rivalLv(r, now - 28 * DAY)) / 4 };
@@ -705,27 +767,33 @@ function duelTrend(r, now = Date.now()) {
 function openDuel(id) {
   const r = RIVALS.find(x => x[0] === id); if (!r) return;
   const now = Date.now(), m = model(), L = m.level, d = duelStats(r, now), tr = tierOf(d.L), img = rivalImg(r), w = rivalEditLoad()[id] || {};
-  const win = d.rows.filter(x => x.me > x.rv + 0.05).length, lose = d.rows.filter(x => x.rv > x.me + 0.05).length, gap = d.L - L, t = duelTrend(r, now);
-  const lead = d.rows.filter(x => x.rv > x.me).sort((a, b) => (a.rv - a.me) - (b.rv - b.me))[0], mine = d.rows.filter(x => x.me > x.rv).sort((a, b) => (b.me - b.rv) - (a.me - a.rv))[0];
+  const gap = d.L - L, t = duelTrend(r, now), sim = duelSim(r, d, now), pc = Math.round(sim.p * 100), rn = rivalName(r);
+  const pTxt = pc < 1 && sim.p > 0 ? "<1" : pc > 99 && sim.p < 1 ? ">99" : String(pc), pCol = sim.p >= 0.5 ? "var(--ok)" : tr[1];
   let fc = "";
   if (gap > 0) { const rel = t.my == null ? null : t.my - t.rv;
-    fc = rel != null && rel > 0.005 ? `Bei deinem Tempo der letzten 4 Wochen (${t.my >= 0 ? "+" : "−"}${fmt1(Math.abs(t.my))} Level/Woche) holst du ${esc(rivalName(r))} in etwa <b class="num">${fmt(Math.ceil(gap / rel))} ${Math.ceil(gap / rel) === 1 ? "Woche" : "Wochen"}</b> ein.`
-      : t.my == null ? `Dir fehlen <b class="num">${fmt1(gap)} Level</b> ≈ ${fmt(Math.ceil(gap * XP_PER_LEVEL))} XP.` : `Bei deinem Tempo der letzten 4 Wochen holst du ${esc(rivalName(r))} nicht ein. Dir fehlen <b class="num">${fmt1(gap)} Level</b> ≈ ${fmt(Math.ceil(gap * XP_PER_LEVEL))} XP.`; }
-  else fc = `Du liegst <b class="num">${fmt1(-gap)} Level</b> vorn${t.my != null && t.rv > t.my + 0.005 ? `, aber ${esc(rivalName(r))} ist gerade schneller (${fmt1(t.rv)} gegen ${fmt1(Math.max(0, t.my))} Level/Woche)` : ""}.`;
-  const bars = x => { const mc = x.me >= x.rv ? "var(--ok)" : "var(--muted)", rc = x.rv > x.me ? tr[1] : "var(--muted)";
-    return `<div class="duelrow"><span class="duelname"><b style="color:var(--ink)">${esc(x.ab)}</b><span>${esc(x.name)}</span></span><span class="num" style="color:${x.me >= x.rv ? "var(--ok)" : "inherit"}">${Math.floor(x.me)}</span>
+    fc = rel != null && rel > 0.005 ? `Bei deinem Tempo der letzten 4 Wochen (${t.my >= 0 ? "+" : "−"}${fmt1(Math.abs(t.my))} Level/Woche) holst du ${esc(rn)} in der Rangliste in etwa <b class="num">${fmt(Math.ceil(gap / rel))} ${Math.ceil(gap / rel) === 1 ? "Woche" : "Wochen"}</b> ein.`
+      : t.my == null ? `In der Rangliste fehlen dir <b class="num">${fmt1(gap)} Level</b> ≈ ${fmt(Math.ceil(gap * XP_PER_LEVEL))} XP.` : `Bei deinem Tempo der letzten 4 Wochen holst du ${esc(rn)} in der Rangliste nicht ein. Dir fehlen <b class="num">${fmt1(gap)} Level</b> ≈ ${fmt(Math.ceil(gap * XP_PER_LEVEL))} XP.`; }
+  else fc = `In der Rangliste liegst du <b class="num">${fmt1(-gap)} Level</b> vorn${t.my != null && t.rv > t.my + 0.005 ? `, aber ${esc(rn)} ist gerade schneller (${fmt1(t.rv)} gegen ${fmt1(Math.max(0, t.my))} Level/Woche)` : ""}.`;
+  const lv = sim.lever, lvRow = lv ? d.rows.find(y => y.ab === lv.ab) : null;
+  const lvTxt = lv ? `Bester Hebel: <b style="color:var(--ink)">${esc(lvRow ? lvRow.name : lv.ab)} +5</b> → Siegchance <b class="num" style="color:var(--ink)">${Math.round(lv.q * 100)} %</b> (${DUEL_ROLE[lv.i]}).` : sim.p < 0.995 ? "Kein einzelnes Attribut +5 bringt hier spürbar mehr – hier zählt dein Gesamtlevel." : "";
+  const rep = duelReport(sim.log, d.rows, rn);
+  const nm = ab => (d.rows.find(y => y.ab === ab) || {}).name || ab;
+  const bars = x => { const mc = x.me >= x.rv ? "var(--ok)" : "var(--muted)", rc = x.rv > x.me ? tr[1] : "var(--muted)", role = DUEL_ROLE[DUEL_ORDER.indexOf(x.ab)];
+    return `<div class="duelrow"><span class="duelname"><b style="color:var(--ink)">${esc(x.ab)}</b><span>${esc(x.name)}${role ? " · " + role : ""}</span></span><span class="num" style="color:${x.me >= x.rv ? "var(--ok)" : "inherit"}">${Math.floor(x.me)}</span>
       <span class="duelbars"><i class="l"><b style="width:${x.me.toFixed(1)}%;background:${mc}"></b></i><i><b style="width:${x.rv.toFixed(1)}%;background:${rc}"></b></i></span><span class="num r" style="color:${x.rv > x.me ? tr[1] : "inherit"}">${Math.floor(x.rv)}</span></div>`; };
   openSheet(`${sheetHead("Duell", `${tr[0]}${w.w || r[9] ? " · " + (w.w || r[9]) : ""}`)}
     <div class="duel">
-      <div class="duelhead"><div><span class="ravatar" style="width:64px;height:64px">${avatarHtml()}</span><b style="display:block;margin-top:6px">Du</b><span class="num" style="font-size:22px;font-weight:800">${fmt1(L)}</span></div>
-        <div class="num" style="font-size:26px;font-weight:800">${win} : ${lose}</div>
-        <div><span class="ravatar" style="width:64px;height:64px;--tc:${tr[1]}">${img ? `<img src="${img}" alt="">` : rivalSvg(id, tr[1])}</span><b style="display:block;margin-top:6px;overflow-wrap:anywhere">${esc(rivalName(r))}</b><span class="num" style="font-size:22px;font-weight:800;color:${tr[1]}">${fmt1(d.L)}</span></div></div>
+      <div class="duelhead"><div><span class="ravatar" style="width:64px;height:64px">${avatarHtml()}</span><b style="display:block;margin-top:6px">Du</b><span class="num" style="font-size:22px;font-weight:800">${fmt1(L)}</span><span class="small muted" style="display:block">Kampfwert ${fmt1(sim.K)}</span></div>
+        <div class="duelchance"><span class="num" style="color:${pCol}">${pTxt}<small>%</small></span><span class="small muted">Siegchance</span></div>
+        <div><span class="ravatar" style="width:64px;height:64px;--tc:${tr[1]}">${img ? `<img src="${img}" alt="">` : rivalSvg(id, tr[1])}</span><b style="display:block;margin-top:6px;overflow-wrap:anywhere">${esc(rn)}</b><span class="num" style="font-size:22px;font-weight:800;color:${tr[1]}">${fmt1(d.L)}</span><span class="small muted" style="display:block">Kampfwert ${fmt1(duelF(sim.B))}</span></div></div>
       <div class="small muted" style="text-align:center">${esc(rivalNick(r))}</div>
+      ${rep.length ? `<div class="sheetcard duelrep" style="gap:6px"><b class="small" style="color:var(--ink)">Kampfbericht</b>${rep.map(x => `<span class="small">${x}</span>`).join("")}</div>` : ""}
       <div class="sheetcard" style="gap:12px">${d.rows.map(bars).join("")}</div>
-      <div class="sheetcard" style="gap:6px"><span class="small">${fc}</span>
-        ${lead ? `<span class="small muted">Am nächsten dran: <b style="color:var(--ink)">${esc(lead.name)}</b> (${fmt1(lead.rv - lead.me)} Level dahinter).</span>` : ""}
-        ${mine ? `<span class="small muted">Deine Stärke: <b style="color:var(--ink)">${esc(mine.name)}</b> (+${fmt1(mine.me - mine.rv)}).</span>` : ""}</div>
-      <p class="small muted" style="margin:0">Gewertet wird nach Level. Bei Rivalen zählen die Stärken mehr: stärkster Wert 35 %, zweiter 25 %, dritter 18 %, vierter 12 %, schwächster 10 %. Dein Level ergibt sich wie immer aus deinen Attribut-Anteilen.</p>
+      <div class="sheetcard duelfc" style="gap:6px">${lvTxt ? `<span class="small">${lvTxt}</span>` : ""}<span class="small muted">${fc}</span></div>
+      <details class="duelhow"><summary class="small muted">So wird gerechnet</summary>
+        <p class="small muted">Ihr kämpft Zug um Zug, 1.000-mal – daraus kommt die Siegchance (am selben Tag gleich). Beide kämpfen mit ihren Stärken: das beste Attribut kommt in 35 % der Aktionen zum Einsatz, dann 25, 18, 12 und 10 %. Nach derselben Gewichtung entsteht der Kampfwert.</p>
+        <p class="small muted">${esc(nm("STR"))} = Wucht (gegen Härte) · ${esc(nm("AGI"))} = Tempo (erster Schlag, gegen Tempo) · ${esc(nm("VIT"))} = Härte (Lebenspunkte, Druck gegen Wucht) · ${esc(nm("INT"))} = Taktik (sucht die größte Lücke, gegen Instinkt) · ${esc(nm("PER"))} = Instinkt (Volltreffer, gegen Taktik).</p>
+        <p class="small muted">Ein Treffer gelingt eher, je höher dein Wert über der Abwehr liegt. Schwächen werden ausgenutzt, Spezialisten treffen härter. Die Rangliste zählt weiter nach Level.</p></details>
       <div class="btnrow"><button class="btn" data-act="rivaledit" data-id="${esc(id)}" style="flex:1">Name und Bild ändern</button></div>
     </div>`, { kind: "duel", id });
 }
