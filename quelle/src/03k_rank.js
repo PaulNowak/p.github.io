@@ -711,13 +711,16 @@ function duelStats(r, now = Date.now()) {
    - Jeder kämpft mit seinen Stärken: bestes Attribut in 35 % der Aktionen, zweitbestes 25 % … schwächstes 10 %.
    - Rollen: STR Wucht (gegen Härte), AGI Tempo (gegen Tempo; entscheidet den ersten Schlag), VIT Härte (Lebenspunkte; Druck gegen Wucht),
      INT Taktik (Chance INT/250, die größte Lücke zu wählen; gegen Instinkt), PER Instinkt (Volltreffer PER/400 = doppelter Schaden; gegen Taktik).
-   - Abwehr = 40 % passendes Attribut + 60 % Kampfwert (Schwächen werden ausgenutzt, aber nicht übertrieben).
-   - Trefferchance logistisch (Angriff − Abwehr)/22; Schaden (6 + Wert/10) × (1 + 0,6 × (Wert − Kampfwert)/100) × 0,5–1,5 → Spezialisten leicht im Vorteil.
+   - 2.42 (Pauls Wunsch „realistischer, gegen All Might 0 %“): Die Skala endet bei 100, Level sind Abstände (≈ 15 Level = eine Standardabweichung
+     der Männer, siehe MEN_PCT), keine Verhältnisse. Darum zählt der Abstand, und der wirkt stark:
+     Angriff = eigener Kampfwert + 40 % der Abweichung des eingesetzten Attributs davon; Abwehr ebenso mit dem Gegen-Attribut.
+     Trefferchance logistisch (Angriff − Abwehr)/12; Schaden (6 + Wert/10) × e^((Angriff − Abwehr)/15) × 0,5–1,5.
    - Lebenspunkte 30 + 0,2 × Härte; nach 30 Zügen gewinnt, wer anteilig mehr übrig hat.
-   Abgestimmt (Testläufe mit Zufallsprofilen): gleicher Kampfwert ≈ 49 %, Spezialist gegen Allrounder ≈ 53 %, 5 Level dahinter ≈ 34 %, 17 dahinter ≈ 10 %.
+   Abgestimmt (Testläufe mit Zufallsprofilen, Level 30 und 55): gleicher Kampfwert ≈ 48 %, Spezialist gegen Allrounder ≈ 54 %,
+   3 Level dahinter ≈ 30–39 %, 5 ≈ 22–27 %, 10 ≈ 6–11 %, 15 ≈ 2–3,5 %, 20 ≈ 0,4–1,4 %, 30 ≈ 0 %. Bis 2.41 waren es bei 30 Level Abstand noch ≈ 4 %.
    Zufall mit festem Startwert je Rivale und Tag → die Chance springt nicht beim erneuten Öffnen. */
 const DUEL_ROLE = ["Wucht", "Tempo", "Härte", "Taktik", "Instinkt"], DUEL_CTR = [2, 1, 0, 4, 3];
-const DUEL_P = { hb: 30, hv: 0.2, ini: 40, sc: 22, al: 0.4, tac: 250, crit: 400, sb: 0.6, n: 1000 };
+const DUEL_P = { hb: 30, hv: 0.2, ini: 40, sc: 12, be: 0.4, tau: 15, tac: 250, crit: 400, n: 1000 };
 function duelRng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 function duelPlan(v) { const o = [0, 1, 2, 3, 4].sort((a, b) => v[b] - v[a]), p = [0, 0, 0, 0, 0]; o.forEach((i, r) => { p[i] = DUEL_W[r]; }); return p; }
 function duelFight(A, B, rnd, log) {
@@ -725,12 +728,13 @@ function duelFight(A, B, rnd, log) {
   let t = rnd() < 1 / (1 + Math.exp(-(A[1] - B[1]) / P.ini)) ? 0 : 1;
   if (log) log.push({ k: "start", t });
   for (let r = 1; r <= 30; r++) {
-    const x = S[t], y = S[1 - t], def = i => P.al * y[DUEL_CTR[i]] + (1 - P.al) * K[1 - t];
+    const x = S[t], y = S[1 - t], def = i => K[1 - t] + P.be * (y[DUEL_CTR[i]] - K[1 - t]), att = i => K[t] + P.be * (x[i] - K[t]);
     let i, tac = false;
-    if (rnd() < x[3] / P.tac) { tac = true; i = [0, 1, 2, 3, 4].reduce((b, k) => x[k] - def(k) > x[b] - def(b) ? k : b, 0); }
+    if (rnd() < x[3] / P.tac) { tac = true; i = [0, 1, 2, 3, 4].reduce((b, k) => att(k) - def(k) > att(b) - def(b) ? k : b, 0); }
     else { let u = rnd(); i = 0; while (i < 4 && (u -= pl[t][i]) > 0) i++; }
-    if (rnd() < 1 / (1 + Math.exp(-(x[i] - def(i)) / P.sc))) {
-      let d = (6 + x[i] / 10) * (1 + P.sb * (x[i] - K[t]) / 100) * (0.5 + rnd()); const crit = rnd() < x[4] / P.crit; if (crit) d *= 2;
+    const e = att(i) - def(i);
+    if (rnd() < 1 / (1 + Math.exp(-e / P.sc))) {
+      let d = (6 + x[i] / 10) * Math.exp(e / P.tau) * (0.5 + rnd()); const crit = rnd() < x[4] / P.crit; if (crit) d *= 2;
       hp[1 - t] -= d; if (log) log.push({ k: "hit", t, i, p: d / H[1 - t], crit, tac, r });
     }
     if (hp[1 - t] <= 0) { if (log) log.push({ k: "ko", t, r }); return t === 0; }
@@ -800,7 +804,7 @@ function openDuel(id) {
       <details class="duelhow"><summary class="small muted">So wird gerechnet</summary>
         <p class="small muted">Ihr kämpft Zug um Zug, 1.000-mal – daraus kommt die Siegchance (am selben Tag gleich). Beide kämpfen mit ihren Stärken: das beste Attribut kommt in 35 % der Aktionen zum Einsatz, dann 25, 18, 12 und 10 %. Nach derselben Gewichtung entsteht der Kampfwert.</p>
         <p class="small muted">${esc(nm("STR"))} = Wucht (gegen Härte) · ${esc(nm("AGI"))} = Tempo (erster Schlag, gegen Tempo) · ${esc(nm("VIT"))} = Härte (Lebenspunkte, Druck gegen Wucht) · ${esc(nm("INT"))} = Taktik (sucht die größte Lücke, gegen Instinkt) · ${esc(nm("PER"))} = Instinkt (Volltreffer, gegen Taktik).</p>
-        <p class="small muted">Ein Treffer gelingt eher, je höher dein Wert über der Abwehr liegt. Schwächen werden ausgenutzt, Spezialisten treffen härter. Die Rangliste zählt weiter nach Level.</p></details>
+        <p class="small muted">Die Skala endet bei 100 – niemand ist „doppelt so gut“. Entscheidend ist der Abstand: etwa 15 Level trennen den Durchschnitt von den besten 12 %. Ein Treffer gelingt eher und trifft härter, je weiter Angriff über der Abwehr liegt (Kampfwert plus 40 % der Stärke oder Schwäche im eingesetzten Wert). Faustregel: 5 Level dahinter ≈ 25 %, 10 ≈ 8 %, 20 ≈ 1 %, ab 30 praktisch chancenlos. Die Rangliste zählt weiter nach Level.</p></details>
       <div class="btnrow"><button class="btn" data-act="rivaledit" data-id="${esc(id)}" style="flex:1">Name und Bild ändern</button></div>
     </div>`, { kind: "duel", id });
 }
