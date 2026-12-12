@@ -460,7 +460,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "2.34";
+const APP_VERSION = "2.35";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -3466,8 +3466,71 @@ for (const r of RIVALS) if (RIVAL_BASE_231[r[0]] != null) r[3] = RIVAL_BASE_231[
    Beru → Yuki Tsukumo (rv24), Igris → Hajime Kashimo (rv31), Kargalgan/Tusk → Knuckle Bine (rv42), Kim Chul/Iron → Kang Taeshik (rv46).
    Geladene Namen aus der Datei werden auf dem Gerät einmalig getauscht (S.rivals.sw233). [ID, alter Name, neuer Name, Beiname, Typ, Werk] */
 const RIVAL_SWAP_233 = [["rv80", "Bellion", "Neferpitou", "Königliche Wache", "A", "Hunter x Hunter"], ["rv24", "Beru", "Yuki Tsukumo", "Sondergrad", "K", "Jujutsu Kaisen"], ["rv31", "Igris", "Hajime Kashimo", "Der Blitzgott", "A", "Jujutsu Kaisen"]];
-/* 2.32 (Pauls Wunsch, 12.12.2026): Plätze 64–97 (ab Kurapika) tragen ihre Namen fest im Code, ohne Datei. [Name, Beiname, Typ, Werk] */
+/* 2.32: Plätze 64–97 fest im Code. 2.35 (Pauls Wunsch, 12.12.2026): ALLE 97 Plätze tragen ihre Namen fest im Code, ohne Datei. [Name, Beiname, Typ, Werk] */
 const RIVAL_NAMES_232 = {
+  rv52: ["Ryomen Sukuna", "König der Flüche", "K", "Jujutsu Kaisen"],
+  rv01: ["Yujiro Hanma", "Der Oger", "K", "Baki"],
+  rv53: ["Yoriichi Tsugikuni", "Urvater der Atmung", "A", "Demon Slayer"],
+  rv02: ["Gol D. Roger", "König der Piraten", "P", "One Piece"],
+  rv57: ["Sosuke Aizen", "Herr der Illusion", "I", "Bleach"],
+  rv59: ["Madara Uchiha", "Geist der Uchiha", "V", "Naruto"],
+  rv60: ["Satoru Gojo", "Der Stärkste", "P", "Jujutsu Kaisen"],
+  rv61: ["Meruem", "König der Chimären-Ameisen", "I", "Hunter x Hunter"],
+  rv62: ["Shanks", "Der Rote", "P", "One Piece"],
+  rv51: ["Isaac Netero", "10.000 Schläge Dank", "A", "Hunter x Hunter"],
+  rv63: ["Whitebeard", "Der stärkste Mann der Welt", "V", "One Piece"],
+  rv64: ["DIO", "The World", "A", "JoJo"],
+  rv66: ["Kisuke Urahara", "Der Mann mit dem Plan", "I", "Bleach"],
+  rv65: ["Kaido", "Das stärkste Geschöpf", "V", "One Piece"],
+  rv67: ["Beerus", "Gott der Zerstörung", "K", "Dragon Ball"],
+  rv68: ["Garou", "Der Heldenjäger", "A", "One Punch Man"],
+  rv50: ["All Might", "Symbol des Friedens", "K", "My Hero Academia"],
+  rv71: ["Jiren", "Der Unbezwingbare", "V", "Dragon Ball"],
+  rv70: ["Kokushibo", "Oberer Mond 1", "A", "Demon Slayer"],
+  rv75: ["Frieza", "Der Imperator", "I", "Dragon Ball"],
+  rv05: ["Tomura Shigaraki", "Der Zerfall", "V", "My Hero Academia"],
+  rv72: ["Tatsumaki", "Tornado des Schreckens", "P", "One Punch Man"],
+  rv79: ["Musashi Miyamoto", "Der Schwertheilige", "P", "Baki"],
+  rv73: ["Itachi Uchiha", "Der Schattenwächter", "I", "Naruto"],
+  rv74: ["Dracule Mihawk", "Falkenauge", "P", "One Piece"],
+  rv76: ["King Bradley", "Das ultimative Auge", "P", "Fullmetal Alchemist"],
+  rv06: ["Genryusai Yamamoto", "Generalkommandant", "K", "Bleach"],
+  rv77: ["Yuta Okkotsu", "Sondergrad", "V", "Jujutsu Kaisen"],
+  rv48: ["Chrollo Lucilfer", "Kopf der Spinne", "I", "Hunter x Hunter"],
+  rv78: ["Pain", "Gott des Regens", "I", "Naruto"],
+  rv07: ["Boros", "Herrscher des Universums", "V", "One Punch Man"],
+  rv80: ["Neferpitou", "Königliche Wache", "A", "Hunter x Hunter"],
+  rv25: ["Kenpachi Zaraki", "Der Kampfbesessene", "K", "Bleach"],
+  rv81: ["Toji Fushiguro", "Der Zauberer-Killer", "A", "Jujutsu Kaisen"],
+  rv23: ["Might Guy", "Grünes Biest von Konoha", "A", "Naruto"],
+  rv10: ["Vegeta", "Prinz der Saiyajins", "K", "Dragon Ball"],
+  rv82: ["Mahito", "Fluch aus Menschenhass", "I", "Jujutsu Kaisen"],
+  rv24: ["Yuki Tsukumo", "Sondergrad", "K", "Jujutsu Kaisen"],
+  rv49: ["Akaza", "Oberer Mond 3", "K", "Demon Slayer"],
+  rv08: ["Levi Ackermann", "Stärkster Soldat", "A", "Attack on Titan"],
+  rv83: ["Ulquiorra Cifer", "Cuarta Espada", "V", "Bleach"],
+  rv54: ["Pickle", "Der Urzeitmensch", "K", "Baki"],
+  rv26: ["Endeavor", "Flammenheld Nr. 1", "K", "My Hero Academia"],
+  rv27: ["Thomas Andre", "Goliath", "V", "Solo Leveling"],
+  rv09: ["Hawks", "Flügelheld Nr. 2", "A", "My Hero Academia"],
+  rv84: ["Dabi", "Blaue Flammen", "V", "My Hero Academia"],
+  rv31: ["Hajime Kashimo", "Der Blitzgott", "A", "Jujutsu Kaisen"],
+  rv55: ["Liu Zhigang", "Klinge Chinas", "A", "Solo Leveling"],
+  rv28: ["Hisoka", "Der Magier", "I", "Hunter x Hunter"],
+  rv85: ["Rakan", "Monarch der Fänge", "A", "Solo Leveling"],
+  rv29: ["Aoi Todo", "Boogie Woogie", "K", "Jujutsu Kaisen"],
+  rv86: ["Christopher Reed", "Nationaler Jäger der USA", "K", "Solo Leveling"],
+  rv11: ["Doppo Orochi", "Der Tigertöter", "K", "Baki"],
+  rv30: ["Byakuya Kuchiki", "Senbonzakura", "P", "Bleach"],
+  rv12: ["Roronoa Zoro", "Der Piratenjäger", "K", "One Piece"],
+  rv56: ["Maki Zenin", "Himmlische Fessel", "A", "Jujutsu Kaisen"],
+  rv87: ["Go Gunhee", "Präsident der Jägervereinigung", "V", "Solo Leveling"],
+  rv13: ["Nanami Kento", "Feind der Überstunden", "I", "Jujutsu Kaisen"],
+  rv32: ["Cha Hae-In", "S-Rang-Jägerin", "A", "Solo Leveling"],
+  rv14: ["Biscuit Oliva", "Mr. Unchained", "K", "Baki"],
+  rv33: ["Stain", "Der Heldenmörder", "P", "My Hero Academia"],
+  rv34: ["Grimmjow Jaegerjaquez", "Sexta Espada", "K", "Bleach"],
+  rv15: ["Choi Jong-In", "Der Flammenmagier", "I", "Solo Leveling"],
   rv88: ["Kurapika", "Der letzte Kurta", "I", "Hunter x Hunter"],
   rv35: ["Killua Zoldyck", "Der Blitz", "A", "Hunter x Hunter"],
   rv58: ["Shoto Todoroki", "Feuer und Eis", "V", "My Hero Academia"],
@@ -3593,6 +3656,19 @@ function lgMigrate() {
       if (below && !R.passed[r[0]]) R.passed[r[0]] = R.init;
       else if (!below && R.passed[r[0]] && !(X.s && X.s[r[0]])) { delete R.passed[r[0]]; if (X.c) delete X.c[r[0]]; } }
     R.rvV = 4; saveState();
+  }
+  if (!R.nm235) {   // 2.35: alle Namen kommen aus dem Code. Alte eigene Namen (oft auf falschen Plätzen, z. B. „Bellion“) werden entfernt;
+    const E = rivalEditLoad(), old = JSON.parse(JSON.stringify(E)); let ch = false;   // eigene Bilder ziehen zur Figur mit gleichem Namen. Sicherung vorher.
+    const words = s => (s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9 ]/g, " ").split(/\s+/).filter(w => w.length >= 3);
+    const list = RIVALS.filter(r => !isArch(r)), imgs = {};
+    for (const [oid, ed] of Object.entries(old)) { if (!ed || /^rvA/.test(oid)) continue;
+      if (ed.img) { const ws = words(ed.name || (RIVALS.find(r => r[0] === oid) || [])[1]); let best = null, bs = 0;
+        for (const r of list) { const fw = words(r[1]), sc = fw.filter(w => ws.includes(w)).length + (fw.join(" ") === ws.join(" ") ? 1 : 0); if (sc > bs) { bs = sc; best = r; } }
+        if (best && !imgs[best[0]]) imgs[best[0]] = ed.img; }
+      delete E[oid]; ch = true; }
+    for (const id in imgs) E[id] = { img: imgs[id] };
+    if (ch) { try { store.set("grind.rivals.v1.vor235", JSON.stringify(old)); } catch (e) {} rivalEditSave(); }
+    R.nm235 = 1; R.nm232 = 1; R.sw233 = 1; saveState();
   }
   if (!R.sw233) {   // 2.33: Schatten von Jinwoo aus den 100 – geladene Namen tauschen, Bild der alten Figur fällt weg (Sicherung)
     const E = rivalEditLoad(); let ch = false;
@@ -3725,7 +3801,7 @@ function viewRank() {
   if (view === "woche") return h + viewWeek(now);
   if (view === "armee") return h + viewArmy();   // Schattenarmee (2.23)
   if (view === "alle") {
-    h += `<div class="small muted" style="margin-bottom:10px">Platz ${me.pos} von ${list.length} · Top ${fmt1(100 - menPct(L))} % aller Männer (Schätzung). Antippen öffnet das Duell.</div>${rivalPackHtml()}<div class="rlist">`;
+    h += `<div class="small muted" style="margin-bottom:10px">Platz ${me.pos} von ${list.length} · Top ${fmt1(100 - menPct(L))} % aller Männer (Schätzung). Antippen öffnet das Duell.</div><div class="rlist">`;
     let cur = null, median = false;
     for (const x of list) { const g = leagueOf(x.L); if (g !== cur) { cur = g; h += `<div class="rleague" style="--lc:${g[4]}"><b>${esc(g[1])}</b><span class="small muted">Level ${g[2]}${g[3] > 100 ? "+" : "–" + g[3]}</span></div>`; }
       if (!median && x.L < 38) { median = true; h += `<div class="rmedian"><span>Ø Mann (Median) ≈ Level 38</span></div>`; }
