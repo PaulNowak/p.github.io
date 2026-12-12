@@ -203,6 +203,7 @@ document.addEventListener("click", e => {
     case "hq": { const a = +b.dataset.a; if (S.tasks[id] && a > 0) afterLog(logTask(id, a)); break; }   // Schnellknopf im Tagesplan (1.41)
     case "logsheet": if (TIME_KIND(id)) openTimeSheet(id); else openLogSheet(id); break;
     case "timesheet": openTimeSheet(id); break;
+    case "faststart": case "faststop": case "fastsheet": case "fastsetstart": case "fastcancel": fastAction(a, b); break;   // Wasserfasten (2.45)
     case "wake": afterLog(logWake(Date.now())); break;   // Schlafdauer aus „Ins Bett“ (2.29)
     case "wakesheet": { const tid = firstSrc("ghSchDau"); if (tid) openTimeSheet(tid, "wake"); break; }
     case "tlamt": { $("#tl-amt").value = b.dataset.v; b.parentElement.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); updateTimePreview(); break; }
@@ -244,6 +245,7 @@ document.addEventListener("submit", e => {
   const f = e.target.closest("form[data-form]"); if (!f) return;
   e.preventDefault();
   const k = f.dataset.form;
+  if (k === "fast") { saveFastForm(); return; }   // Wasserfasten (2.45)
   if (k === "timelog") { const t = timeSheetTs(); if (!(t <= Date.now() + 60000)) { toast("Dieser Zeitpunkt liegt in der Zukunft."); return; } if (f.dataset.kind === "wake") { const r = logWake(Math.min(t, Date.now())); if (r) { closeSheet(); afterLog(r); } return; } const res = logTask(sheetCtx.id, +($("#tl-amt")?.value) || 1, Math.min(t, Date.now()), Date.now() - t > 2 * DAY); closeSheet(); afterLog(res); return; }
   if (k === "log") { const a = parseNum($("#log-amt").value), tv = $("#log-time").value; const t = tv ? new Date(tv).getTime() : Date.now(); if (!(a > 0)) { toast("Bitte gib eine Menge größer als 0 ein."); return; } const res = logTask(sheetCtx.id, a, Math.min(t, Date.now()), $("#log-his")?.checked); closeSheet(); afterLog(res); }
   else if (k === "fin") {

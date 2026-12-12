@@ -36,9 +36,9 @@ const HEALTH = [
     /* ab 1.43: Koffein-Grenze 14 Uhr (≈ 8,8 h vor 22:30–23 Uhr; Gardiner et al., Sleep Med Rev 2023). Eintrag „Koffein“ beim Trinken. */
     { id: "ghKoffe1", name: "Koffein-Grenze", unit: "% Tage (bis 13:30)", agg: "caf", ref: 0, goal: 100, curve: "linear", w: 15, find: /^(koffein|kaffee|espresso)/i, multi: true, make: ["Koffein", "Mal"] } ] },
   { id: "ghErnaeh", name: "Ernährung", w: 25, desc: "Viel Obst & Gemüse, genug Eiweiß und Ballaststoffe, kein Junk Food und Alkohol, dazu Nahrungsergänzung (D3, Zink, Omega-3, Bor, Magnesium, Probiotikum) sowie Wasser.", items: [
-    { id: "ghEiweis", name: "Eiweiß", unit: "g/Tag", agg: "day", ref: 40, goal: 120, curve: "concave", w: 20, find: /eiwei|protein/i, make: ["Eiweiß", "g"] },
-    { id: "ghBallas", name: "Ballaststoffe", unit: "g/Tag", agg: "day", ref: 5, goal: 30, curve: "concave", w: 15, find: /ballast/i, make: ["Ballaststoffe", "g"] },
-    { id: "ghObstGe", name: "Obst & Gemüse", unit: "Portionen/Tag", agg: "day", ref: 0, goal: 5, curve: "concave", w: 25, find: /obst|gemüse(?!saft)/i, make: ["Obst/Gemüse-Portion", "Portionen"] },
+    { id: "ghEiweis", fastNeutral: true, name: "Eiweiß", unit: "g/Tag", agg: "day", ref: 40, goal: 120, curve: "concave", w: 20, find: /eiwei|protein/i, make: ["Eiweiß", "g"] },
+    { id: "ghBallas", fastNeutral: true, name: "Ballaststoffe", unit: "g/Tag", agg: "day", ref: 5, goal: 30, curve: "concave", w: 15, find: /ballast/i, make: ["Ballaststoffe", "g"] },
+    { id: "ghObstGe", fastNeutral: true, name: "Obst & Gemüse", unit: "Portionen/Tag", agg: "day", ref: 0, goal: 5, curve: "concave", w: 25, find: /obst|gemüse(?!saft)/i, make: ["Obst/Gemüse-Portion", "Portionen"] },
     { id: "ghWasser", name: "Wasser", unit: "L/Tag", agg: "day", ref: 0.5, goal: 3, curve: "concave", w: 5, find: /^wasser\b|^trinken/i, make: ["Wasser", "L"] },
     /* ab 1.61: Mengen statt Ja/Nein. Tageswert Essen = Süßes-Kurve × Junk-Kurve, Alkohol über die Wochensumme. Wert = ½ Essen + ½ Alkohol. */
     { id: "ghClean1", name: "Süßes, Junk Food & Alkohol", unit: "Punkte", agg: "junk", ref: 0, goal: 100, curve: "linear", w: 25, parts: [
@@ -48,7 +48,7 @@ const HEALTH = [
         desc: "Stark verarbeitetes Essen in halben Portionen à etwa 300 kcal (1 Portion ≈ 600 kcal). ½: kleine Pommes, 6 Nuggets, 1 Currywurst ohne Pommes, ½ Pizza, 1 kleine Tüte Chips (50 g), 1 Stück Fertig-Lasagne klein, 1 Croissant mit Nutella. 1: Burger, Döner, Currywurst mit Pommes, 1 Fertiggericht, 1 große Tüte Chips (175 g). 1½: Burger-Menü mit Pommes, ganze Pizza groß. 2: Burger-Menü groß mit Nachtisch." },
       { name: "Alkohol", unit: "Gläser", find: /^alkohol\b/i, make: ["Alkohol", "Gläser", 1], hint: "1 Glas = 0,25 l Bier · 0,1 l Wein · 3 cl Schnaps",
         desc: "1 Glas = 10 g reiner Alkohol (ml × Vol-% × 0,8 ÷ 100). Bier 5 %: 0,25 l = 1, 0,33 l = 1,3, 0,5 l = 2. Wein 12 %: 0,1 l = 1, 0,2 l = 2, Flasche 0,75 l = 7. Sekt 11 %: 0,1 l = 1. Schnaps 40 %: 2 cl = 0,6, 3 cl = 1, 4 cl = 1,3. Cocktail meist 1,5–2. Radler 0,5 l ≈ 1." } ] },
-    { id: "ghVitami", name: "Nahrungsergänzung", unit: "Tage/Woche", agg: "days", ref: 0, goal: 7, curve: "linear", w: 10, find: /vitamin|zink|omega|fisch[öo]l|algen[öo]l|^bor\b|probiot|magnes/i, not: /^vitamine (morgens|abends)/i, multi: true, avgTasks: true, every: [[/vitamin ?d/i, 5]],   /* ab 1.56: D3 reicht alle 5 Tage */
+    { id: "ghVitami", fastNeutral: true, name: "Nahrungsergänzung", unit: "Tage/Woche", agg: "days", ref: 0, goal: 7, curve: "linear", w: 10, find: /vitamin|zink|omega|fisch[öo]l|algen[öo]l|^bor\b|probiot|magnes/i, not: /^vitamine (morgens|abends)/i, multi: true, avgTasks: true, every: [[/vitamin ?d/i, 5]],   /* ab 1.56: D3 reicht alle 5 Tage */
       ensure: [[/omega|fisch[öo]l|algen[öo]l/i, "Omega-3", "Mal"], [/^bor\b/i, "Bor", "Mal"], [/probiot/i, "Probiotikum", "Mal"], [/magnes/i, "Magnesium", "Mal"]],   /* ab 1.55: einzelne Präparate statt „Vitamine morgens/abends“ */ make: ["Vitamine", "Mal"] } ] },
   /* ab 1.48: Haut & Haare – Wochenziele (Dermaroller 1× pro Woche Gesicht, 1× Haare). Wert = Ø Erfüllung der letzten 4 Wochen. */
   { id: "ghHautHa", name: "Haut & Haare", w: 5, desc: "Pflege mit festem Wochenrhythmus: Dermaroller einmal pro Woche fürs Gesicht und einmal für die Haare.", items: [
@@ -161,11 +161,15 @@ function healthValue(id, now = Date.now()) {
     return weekAvg(now, f) * 100; }
   if (it.agg === "dose") { const cov = doseDays(it, n, from, now); let s = 0; for (const d in cov) s += 1 - (1 - cov[d]) * (1 - cov[d]); return s / days * 100; }   // Tagesnutzen: halbe Dosis = 75 %
   if (it.agg === "day" || it.agg === "week") {
-    let sum = 0; for (const tid of src) { const t = S.tasks[tid], m = taskDays(tid, from, now); for (const d in m) sum += sleepFix(it, t, m[d]); }
-    return it.agg === "day" ? sum / days : sum / (days / 7);
+    const fz = it.fastNeutral && typeof fastDaySet === "function" ? fastDaySet(from, Math.min(now, from + days * DAY - 1)) : null;   // Fastentage ruhen (2.45)
+    let sum = 0; for (const tid of src) { const t = S.tasks[tid], m = taskDays(tid, from, now); for (const d in m) { if (fz && fz.has(+d)) continue; sum += sleepFix(it, t, m[d]); } }
+    const dd = Math.max(1, days - (fz ? fz.size : 0));
+    return it.agg === "day" ? sum / dd : sum / (dd / 7);
   }
   /* Tage pro Woche: bei avgTasks Schnitt der Aufgaben, sonst Tage mit irgendeiner der Aufgaben. Mit Intervall (every) deckt eine Einnahme k Tage */
   const hit = tid => { const t = S.tasks[tid], k = everyOf(it, tid), m = taskDays(tid, from - (k - 1) * DAY, now), set = new Set(); for (const d in m) { const g = dailyTarget(t, +d); if (m[d] >= (g != null ? g : 1e-9) - 1e-9 && m[d] > 0) for (let i = 0; i < k; i++) { const x = dayStart(+d + i * DAY + 3 * 3600e3); if (x >= dayStart(from) && x <= now) set.add(String(x)); } } return set; };
+  if (it.avgTasks && src.length && it.fastNeutral && typeof fastDaySet === "function") { const fz = fastDaySet(from, Math.min(now, from + days * DAY - 1));   // Fastentage ruhen, wenn nichts genommen (2.45)
+    if (fz.size) return src.reduce((s, tid) => { if (timedOf(it, tid)) return s + timedSum(it, tid, from, now) / (days / 7); const h = hit(tid); let miss = 0; for (const d of fz) if (!h.has(String(d))) miss++; return s + h.size / (Math.max(1, days - miss) / 7); }, 0) / src.length; }
   if (it.avgTasks && src.length) return src.reduce((s, tid) => s + (timedOf(it, tid) ? timedSum(it, tid, from, now) : hit(tid).size), 0) / src.length / (days / 7);
   const all = new Set(); for (const tid of src) for (const d of hit(tid)) all.add(d);
   return all.size / (days / 7);
@@ -312,7 +316,7 @@ function ensureHealthNodes() {
   const ga = S.nodes[HEALTH_ATTR]; if (!ga) return;
   for (const id of HEALTH_OBSOLETE) { delete S.nodes[id]; if (S.hprog?.t) delete S.hprog.t[id];
     const tid = "t" + id; if (S.tasks[tid] && !Object.values(LOGS || {}).some(a => a.some(e => e.task === tid))) delete S.tasks[tid]; }   // nie benutzte, automatisch angelegte Aufgaben
-  ga.kind = "container"; ga.desc = "Verhalten im Alltag, Schnitt der letzten 28 Tage: Lymphe & Bewegung, Schlaf, Ernährung, Training. Ergebnisse stehen bei Kraft, Ausdauer, Status und Freiheit.";
+  ga.kind = "container"; ga.desc = "Verhalten im Alltag, Schnitt der letzten 28 Tage: Lymphe & Bewegung, Schlaf, Ernährung, Training. Ergebnisse stehen bei Kraft, Ausdauer, Status und Freiheit. Wasserfasten gibt bis zu +5 Level Bonus (freiwillig, kein Abzug).";
   HEALTH.forEach((t, k) => { S.nodes[t.id] = Object.assign(S.nodes[t.id] || {}, { id: t.id, name: t.name, parent: HEALTH_ATTR, weight: 0, order: k, kind: "container", xp: 0, desc: t.desc }); });
   /* Aufgaben zuordnen: passende vorhandene Aufgaben (Dailies zuerst), sonst neu anlegen */
   const tasks = Object.values(S.tasks);
@@ -485,6 +489,7 @@ function dayGoals(t0 = dayStart(Date.now())) {
   if (n("ghVitami")) { const src = n("ghVitami").src || []; const vi = healthItem("ghVitami"); out.push(["ghVitami", src.length ? src.filter(tid => todaySum([tid], t0) > 0 || coverLeft(vi, tid, t0) > 0).length / src.length : 0]); }   // ab 1.54: Anteil der erledigten Einnahmen
   if (n("ghKoffe1")) out.push(["ghKoffe1", cafScore(cafEff(n("ghKoffe1"), t0)) / 100]);
   for (const id of ["ghEiweis", "ghBallas", "ghObstGe", "ghWasser"]) { const x = n(id), i = healthItem(id); if (x && i) out.push([id, clamp(todaySum(x.src, t0) / i.goal, 0, 1)]); }
+  if (typeof isFastDay === "function" && isFastDay(t0)) return out.filter(([id, v]) => !FAST_NEUTRAL.includes(id) || (id === "ghVitami" && v >= 1 - 1e-9));   // Fastentag: Essensziele ruhen (2.45)
   return out;
 }
 const isPerfect = (t0 = dayStart(Date.now())) => { const g = dayGoals(t0); return g.length > 0 && g.every(x => x[1] >= 1 - 1e-9); };
@@ -501,7 +506,7 @@ function taskGroups() {
   const m = model(), live = id => { const i = m.info[id]; if (!i) return false; const root = i.path[0] || id; return (m.info[root]?.share || 0) > 0 || root === "ghMuskel"; };
   const sets = [], more = [], archive = [];
   for (const t of Object.values(S.tasks)) {
-    if (health.has(t.id) || t.ord) continue;   // Ordnung hat eine eigene Karte (1.76)
+    if (health.has(t.id) || t.ord || (typeof fastTid === "function" && t.id === fastTid())) continue;   // Ordnung hat eine eigene Karte (1.76), Wasserfasten eine eigene Zeile (2.45)
     const sf = (t.links || []).some(l => l.sf > 0 && S.nodes[l.node]);
     if (sf) sets.push(t);
     else if (t.id === WORK_TASK || (t.links || []).some(l => S.nodes[l.node] && live(l.node))) more.push(t);
@@ -547,14 +552,17 @@ function viewTasks() {
   }
   /* Ernährung */
   if (S.nodes.ghErnaeh) {
-    let b = "";
-    for (const id of ["ghEiweis", "ghBallas", "ghObstGe", "ghWasser"]) { const x = S.nodes[id], i = healthItem(id); if (!x || !i) continue; const tid = firstSrc(id), v = todaySum(x.src, t0);
-      b += goalRow(esc(i.name), `${fmtAmt(v)} / ${fmtAmt(i.goal)} ${esc(i.unit.replace("/Tag", ""))}`, gmap[id] ?? 0, qBtn(tid, stepOf(tid, id), `+${fmtAmt(stepOf(tid, id))}`) + moreBtn(tid)); }
+    const fday = typeof isFastDay === "function" && isFastDay(t0);   // Wasserfasten (2.45)
+    let b = typeof fastRowHtml === "function" ? fastRowHtml() : "";
+    if (fday) b += `<div class="small muted">Fastentag: Eiweiß, Ballaststoffe, Obst & Gemüse und Nahrungsergänzung ruhen heute – kein Abzug. Wasser zählt weiter.</div>`;
+    for (const id of ["ghEiweis", "ghBallas", "ghObstGe", "ghWasser"]) { const x = S.nodes[id], i = healthItem(id); if (!x || !i) continue; const tid = firstSrc(id), v = todaySum(x.src, t0), rest = fday && FAST_NEUTRAL.includes(id);
+      b += goalRow(esc(i.name), `${fmtAmt(v)} / ${fmtAmt(i.goal)} ${esc(i.unit.replace("/Tag", ""))}${rest ? " · ruht (Fastentag)" : ""}`, rest ? null : gmap[id] ?? 0, qBtn(tid, stepOf(tid, id), `+${fmtAmt(stepOf(tid, id))}`) + moreBtn(tid)); }
     const J = S.nodes.ghClean1, Ji = healthItem("ghClean1"); if (J && Ji) { const st = junkStats(J);
       Ji.parts.forEach((p, k) => { const tid = junkPart(J, k)[0]; if (!tid) return; const v = k === 2 ? st.week : todaySum([tid], t0), sc = k === 0 ? curveAt(SWEET_CURVE, v) : k === 1 ? curveAt(JUNK_CURVE, v) : curveAt(ALC_CURVE, v);
         b += goalRow(esc(p.name), k === 2 ? `diese Woche ${fmtAmt(v)} ${v === 1 ? "Glas" : "Gläser"} · Wochenwert ${fmt(sc)}` + (p.hint ? `<br>${esc(p.hint)}` : "") : `heute ${fmtAmt(v)} ${esc(p.unit)} · Tageswert ${fmt(sc)}` + (p.hint ? `<br>${esc(p.hint)}` : ""), sc / 100, qBtn(tid, stepOf(tid), `+${fmtAmt(stepOf(tid))}`) + moreBtn(tid)); }); }
     for (const id of ["ghVitami"]) { const x = S.nodes[id]; if (!x) continue; const xi = healthItem(id); for (const tid of x.src || []) { const v = todaySum([tid], t0), k = everyOf(xi, tid), cl = coverLeft(xi, tid, t0), ok = v || cl > 0;
-      b += goalRow(esc(S.tasks[tid].name), v ? "heute erledigt" + (k > 1 ? ` · reicht ${k} Tage` : "") : cl > 0 ? `gedeckt, noch ${cl} ${cl === 1 ? "Tag" : "Tage"}` : k > 1 ? `fällig · alle ${k} Tage` : "heute offen", ok ? 1 : 0, v ? "" : qBtn(tid, stepOf(tid), "✓")); } }
+      const rest = !ok && typeof isFastDay === "function" && isFastDay(t0);
+      b += goalRow(esc(S.tasks[tid].name), v ? "heute erledigt" + (k > 1 ? ` · reicht ${k} Tage` : "") : cl > 0 ? `gedeckt, noch ${cl} ${cl === 1 ? "Tag" : "Tage"}` : rest ? "ruht (Fastentag)" : k > 1 ? `fällig · alle ${k} Tage` : "heute offen", rest ? null : ok ? 1 : 0, v ? "" : qBtn(tid, stepOf(tid), "✓")); } }
     h += card("ghErnaeh", b);
   }
   /* Haut & Haare (1.48) */
@@ -674,7 +682,7 @@ function targetLevels() {
   const m = model(), out = { char: 0, attr: {} };
   for (const r of m.roots) {
     const i = m.info[r.id]; let L = i.level;
-    if (r.id === HEALTH_ATTR && S.hprog) { const kids = m.kids[r.id] || [], tw = kids.reduce((a, c) => a + (m.info[c.id].share || 0), 0); L = tw ? kids.reduce((a, c) => a + (m.info[c.id].form ?? m.info[c.id].level) * (m.info[c.id].share || 0), 0) / tw : L; }
+    if (r.id === HEALTH_ATTR && S.hprog) { const kids = m.kids[r.id] || [], tw = kids.reduce((a, c) => a + (m.info[c.id].share || 0), 0); L = tw ? kids.reduce((a, c) => a + (m.info[c.id].form ?? m.info[c.id].level) * (m.info[c.id].share || 0), 0) / tw : L; L = Math.min(100, L + (i.fast || 0)); }   // 2.45: Fasten-Bonus
     if (r.id === "fdd59cf2" && typeof ordTargetDelta === "function") L = Math.max(0, L + ordTargetDelta(m));   // 2.25: Haus zählt im Ziel sofort, im Level als 7-Tage-Schnitt
     out.attr[r.id] = L; out.char += L * (i.share || 0);
   }

@@ -163,6 +163,7 @@ function migrate() {
   /* rulesV 41 (2.19, Mehrarbeit nur Gewinne) in 2.20 auf Pauls Wunsch zurückgenommen: ehrliche Bilanz, auch negativ */
   if ((S.rulesV || 0) < 42) { ensureHealthNodes(); S.rulesV = 42; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }   // 2.29: Joggen zählt als Zone 2
   if ((S.rulesV || 0) < 43) { if (S.nodes.ghBettZt) S.nodes.ghBettZt.unit = "% (21–23 Uhr = 100)"; S.rulesV = 43; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }   // 2.30: Einschlafzeit 21–23 Uhr = 100
+  if ((S.rulesV || 0) < 44) { if (!fastTid()) S.tasks.tghFasten = { id: "tghFasten", name: "Wasserfasten", unit: "h", tag: "ohne", links: [], count: 0 }; S.fast = S.fast || {}; S.rulesV = 44; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }   // 2.45: Wasserfasten
   if (S.pillarsV !== 1) {
     S.pillarsV = 1; touch();
     if (S.best) { const L = Math.floor(model().level); if (L > (S.best.__char ?? -1)) S.best.__char = L; }

@@ -1,6 +1,6 @@
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "2.44";
+const APP_VERSION = "2.45";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -93,6 +93,7 @@ function model() {
       i.level = L; i.week = W; i.group = true;
       if (n.id === "fdd59cf2" && typeof ordMalus === "function") { i.base = L; i.malus = ordMalus(); i.level = Math.max(0, L - i.malus); }   // Unordnung kostet Status direkt (1.80)
       if (S.hprog && isHealthTalent(n.id)) { i.form = L; i.level = hpLevel(n.id); }   // Gesundheit: Level folgt der Form in Zyklen (ab 1.35)
+      if (n.id === HEALTH_ATTR && typeof fastBonus === "function") { i.fast = fastBonus(); if (i.fast) i.level = Math.min(100, i.level + i.fast); }   // Wasserfasten-Bonus (2.45), nie Abzug
     } else {
       i.group = false;
       if (AUTO_WERT[n.id]) { const v = AUTO_WERT[n.id](); if (v != null) { n.cur = Math.round(v * 10) / 10; i.auto = true; } else if (typeof healthItem === "function" && healthItem(n.id)) n.cur = null; }
