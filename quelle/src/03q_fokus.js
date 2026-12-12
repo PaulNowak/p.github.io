@@ -75,11 +75,40 @@ function prReward(res, n, best) {
   res.badges = (res.badges || []).concat(checkBadges());
 }
 const prCount = () => { let c = 0; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.pr) c++; return c; };
+/* ---------- Bestwert-Bestätigung (2.44, Pauls Idee „wiederholte Erfolge im Bereich der Bestwerte geben XP“) ----------
+   Kraft- und Ausdauer-Test: Eine Messung ab 97,5 % des Bestwerts (Zeiten bis 102,5 %), die kein neuer Rekord ist, bringt
+   Bonus-XP = 1 Level dieses Messwerts (Anteil am Charakter × 10.000), z. B. Kreuzheben 500, Klimmzüge 300, Farmers Walk 200.
+   Höchstens einmal je Messwert in 28 Tagen (ein Rekord in dieser Zeit zählt mit). Dazu etwas Gold. Hintergrund
+   (grind-xp-realistisch.md): Mit Training verfallen die Kraftwerte nicht, ein gleich guter Test gab bisher 0 XP. */
+const CF_PCT = 0.025, CF_DAYS = 28;
+const cfGroup = n => { const g = n && measureGroupOf(n.id); return !!g && (g.id === "kraft" || g.id === "ausd"); };
+const cfEligible = n => prEligible(n) && cfGroup(n);
+function charShare(id) { const m = model(); let s = 1, x = S.nodes[id], g = 0; while (x && g++ < 50) { s *= m.info[x.id]?.share || 0; x = S.nodes[x.parent]; } return s; }
+function rootOfNode(id) { let x = S.nodes[id], g = 0; while (x && x.parent && S.nodes[x.parent] && g++ < 50) x = S.nodes[x.parent]; return x ? x.id : null; }
+const cfXp = id => Math.round(charShare(id) * XP_PER_LEVEL);
+const cfLimit = (n, best) => prLower(n) ? best.v * (1 + CF_PCT) : best.v * (1 - CF_PCT);
+const cfReached = (n, v, best) => prLower(n) ? v <= cfLimit(n, best) + 1e-9 : v >= cfLimit(n, best) - 1e-9;
+function cfLast(id, skip) { let t = 0; for (const mk in LOGS) for (const e of LOGS[mk]) if (e !== skip && e.k === "wert" && e.node === id && (e.cf || e.pr) && e.t > t) t = e.t; return t || null; }
+const cfNext = (id, skip) => { const t = cfLast(id, skip); return t ? t + CF_DAYS * DAY : null; };
+/* Nach setValue (und prReward) aufrufen; best = Bestwert vor dem Eintrag. */
+function cfReward(res, n, best) {
+  const e = res && res.entry; if (!e || !best || e.pr || e.his || !cfEligible(n)) return;
+  if (prBetter(n, e.to, best.v) || !cfReached(n, e.to, best)) return;
+  const nx = cfNext(n.id, e); if (nx && nx > e.t) return;
+  const x = cfXp(n.id), root = rootOfNode(n.id); if (!(x > 0) || !root) return;
+  e.cf = { b: best.v, x };
+  e.xl = (e.xl || 0) + x; const xa = e.xa || []; const k = xa.find(a => a[0] === root); if (k) k[1] += x; else xa.push([root, x]); e.xa = xa;
+  const g = goldCfg(); if (g.on) { const D = Math.max(10, rewardStats().avgDay || 0); e.g = (e.g || 0) + Math.round(D * 0.15); }
+  touch(); saveState(); saveLog(monthKey(e.t));
+  res.badges = (res.badges || []).concat(checkBadges());
+}
 /* Messwert-Seite: Bestwert und nächste Messung */
 function wertInfoHtml(id) {
   const n = S.nodes[id]; if (!n || n.kind !== "wert") return "";
   const parts = [];
-  if (prEligible(n)) { const b = prBest(n); if (b) parts.push(`🏆 Bestwert <b class="num">${fmtAmt(b.v)} ${esc(n.unit || "")}</b> (${fmtShort(b.t)})${prBetter(n, b.v, n.cur) ? " · aktuell darunter, der Bestwert bleibt" : ""}`); }
+  if (prEligible(n)) { const b = prBest(n); if (b) parts.push(`🏆 Bestwert <b class="num">${fmtAmt(b.v)} ${esc(n.unit || "")}</b> (${fmtShort(b.t)})${prBetter(n, b.v, n.cur) ? " · aktuell darunter, der Bestwert bleibt" : ""}`);
+    if (b && cfEligible(n)) { const nx = cfNext(id), lim = cfLimit(n, b), ok = !nx || nx <= Date.now();
+      parts.push(`✔ Bestätigung: ${prLower(n) ? "bis" : "ab"} <b class="num">${fmtAmt(Math.round(lim * 10) / 10)} ${esc(n.unit || "")}</b> (${prLower(n) ? "102,5" : "97,5"} % des Bestwerts) <b class="num">+${fmt(cfXp(id))} XP</b> · ${ok ? "jetzt möglich" : `wieder ab ${fmtShort(nx)}`}`); } }
   const g = measureGroupOf(id); if (g) { const t = lastMeasured(id), nx = (t || Date.now()) + g.every * DAY;
     parts.push(t ? `Zuletzt gemessen ${fmtShort(t)} (vor ${Math.floor((Date.now() - t) / DAY)} Tagen) · ${nx <= Date.now() ? "<b>neue Messung fällig</b>" : `nächste Messung ab ${fmtShort(nx)}`}` : "Noch nie gemessen"); }
   return parts.length ? `<div class="small muted" style="display:grid;gap:4px">${parts.map(p => `<span>${p}</span>`).join("")}</div>` : "";
