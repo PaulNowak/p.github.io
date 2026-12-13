@@ -479,7 +479,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "2.56";
+const APP_VERSION = "2.57";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -572,7 +572,8 @@ function model() {
       i.level = L; i.week = W; i.group = true;
       if (n.id === "fdd59cf2" && typeof ordMalus === "function") { i.base = L; i.malus = ordMalus(); i.level = Math.max(0, L - i.malus); }   // Unordnung kostet Status direkt (1.80)
       if (S.hprog && isHealthTalent(n.id)) { i.form = L; i.level = hpLevel(n.id); }   // Gesundheit: Level folgt der Form in Zyklen (ab 1.35)
-      if (n.id === HEALTH_ATTR && typeof fastBonus === "function") { i.fast = fastBonus(); if (i.fast) i.level = Math.min(100, i.level + i.fast); }   // Wasserfasten-Bonus (2.45), nie Abzug
+      if (n.id === HEALTH_ATTR && typeof fastBonus === "function") { i.fast = fastBonus(); if (i.fast) i.level = Math.min(100, i.level + i.fast); }
+      if (n.id === HEALTH_ATTR && typeof heatBonus === "function") { i.heat = heatBonus(); if (i.heat) i.level = Math.min(100, i.level + i.heat); }   // Wärme-Bonus Sauna/Bad (2.57), nie Abzug   // Wasserfasten-Bonus (2.45), nie Abzug
     } else {
       i.group = false;
       if (AUTO_WERT[n.id]) { const v = AUTO_WERT[n.id](); if (v != null) { n.cur = Math.round(v * 10) / 10; i.auto = true; } else if (typeof healthItem === "function" && healthItem(n.id)) n.cur = null; }
@@ -963,6 +964,7 @@ function migrate() {
     S.rulesV = 46; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
   if ((S.rulesV || 0) < 47) { if (S.ord) ensureOrd(); S.rulesV = 47; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }   // 2.56: „Ordnung machen“ je Etage (EG 4×, OG/DG 2× pro Woche, je 5 min)
+  if ((S.rulesV || 0) < 48) { ensureHeatTask(); S.rulesV = 48; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }   // 2.57: Sauna / heißes Bad (Wärme-Bonus, bis 100 min als Zone 2)
   if (S.pillarsV !== 1) {
     S.pillarsV = 1; touch();
     if (S.best) { const L = Math.floor(model().level); if (L > (S.best.__char ?? -1)) S.best.__char = L; }
@@ -1918,7 +1920,7 @@ const HEALTH = [
     { id: "ghDermHa", name: "Dermaroller Haare", unit: "% der Wochen", agg: "wk", per: 1, ref: 0, goal: 100, curve: "linear", w: 50, find: /dermaroller.*(haar|kopf)|(haar|kopf).*dermaroller/i, make: ["Dermaroller Haare", "Mal"] } ] },
   /* ab 1.44: Training additiv wie Lymphe, aber pro WOCHE: harte Sätze und Zone 2 können den Wochenbedarf jeweils allein decken.
      Wochenabdeckung = Sätze ÷ 40 + Zone-2-Minuten ÷ 300 (Sätze ab 1.72 auf 40, Verbundübungen ×1, andere ×0,5), höchstens 100 %. Nutzen = 1 − (1 − Abdeckung)². Wert = Ø der letzten 4 Wochen. */
-  { id: "ghTraini", name: "Training", w: 15, desc: "Der Einsatz im Training. Harte Sätze (40/Woche, Verbundübungen ×1, andere ×0,5) und Zone 2 (300 min/Woche) ergänzen sich. 100 % heißt zum Beispiel 20 Sätze und 150 min, oder 30 Sätze und 75 min – nur eines von beiden reicht nur für 50 %. Was daraus an Kraft und Ausdauer wird, zeigen die Attribute Kraft und Ausdauer.",
+  { id: "ghTraini", name: "Training", w: 15, desc: "Der Einsatz im Training. Harte Sätze (40/Woche, Verbundübungen ×1, andere ×0,5) und Zone 2 (300 min/Woche) ergänzen sich. 100 % heißt zum Beispiel 20 Sätze und 150 min, oder 30 Sätze und 75 min – nur eines von beiden reicht nur für 50 %. Sauna oder heißes Bad zählt bis 100 min pro Woche als Zone 2 (Puls und Blutdruck wie moderates Training, aber ohne Fitnessgewinn). Was daraus an Kraft und Ausdauer wird, zeigen die Attribute Kraft und Ausdauer.",
     dose: { agg: "tdose", unit: "% Wochenbedarf", ref: 0, goal: 100, curve: "linear", parts: [
       /* ab 1.46: allgemeine Aufgabe „Harte Sätze“ statt Trainingsreiz je Muskel. 40 harte Sätze/Woche ≈ 2–3 Ganzkörper-Einheiten.
          Alte Übungs-Aufgaben mit Einheit „Sätze“ zählen mit. */
@@ -2081,7 +2083,7 @@ function cafScore(h) { if (h == null) return 100; const c = CAF_CURVE; if (h <= 
 function lastCaf(n, d0) { let last = null; for (const e of LOGS[monthKey(d0)] || []) if (e.k === "task" && (n?.src || []).includes(e.task) && e.t >= d0 && e.t < d0 + DAY && (last == null || e.t > last)) last = e.t; return last == null ? null : (last - d0) / 3600e3; }
 function partCount(tids, from, to) { let c = 0; for (const tid of tids || []) for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === tid && e.t >= from && e.t <= to) c += +e.a || 0; return c; }
 function partWeek(n, k, t) { const w0 = weekStart(t); let m = 0; for (const tid of ((n && n.srcParts) || [])[k] || []) for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === tid && e.t >= w0 && e.t <= t) m += (+e.a || 0) * unitScale(S.tasks[tid]); return m; }
-function trainCov(n, t) { const it = healthItem("ghTraini"), sets = partWeek(n, 0, t), zone = partWeek(n, 1, t); return { sets, zone, cov: Math.min(1, sets / it.parts[0].dose + zone / it.parts[1].dose) }; }
+function trainCov(n, t) { const it = healthItem("ghTraini"), sets = partWeek(n, 0, t), heat = typeof heatZone === "function" ? heatZone(t) : 0, zone = partWeek(n, 1, t) + heat; return { sets, zone, heat, cov: Math.min(1, sets / it.parts[0].dose + zone / it.parts[1].dose) }; }   // 2.57: Sauna/Bad bis 100 min als Zone 2
 function trainDoseAvg(n, now = Date.now()) {
   const ws = weekStart(now), end = k => ws - k * 7 * DAY + 7 * DAY - 1, ben = c => 1 - (1 - c) * (1 - c);
   const b = k => ben(trainCov(n, k === 0 ? now : end(k)).cov);
@@ -2126,8 +2128,8 @@ function healthSourceHtml(id) {
   const days = Math.round(healthDays(Date.now(), it.window || 28));
   if (it.agg === "wk") { const c = partCount(n.src, weekStart(Date.now()), Date.now()); return `<div class="small muted">Wochenziel: ${it.per}× pro Woche (Mo–So) mit „${esc(S.tasks[(n.src || [])[0]]?.name || it.name)}“. Wert = Anteil der erfüllten Wochen, Schnitt der letzten 4 Wochen (die laufende zählt, sobald sie erfüllt ist). Diese Woche: ${fmtAmt(c)}×. Erfüllte Woche = ${HEALTH_GOLD} Gold.</div>`; }
   if (it.agg === "tdose") { const c = trainCov(n, Date.now()), nm = k => ((n.srcParts || [])[k] || []).map(t => S.tasks[t]?.name).filter(Boolean).join(", ") || "keine Aufgabe";
-    return `<div class="small muted">Harte Sätze und Zone 2 ergänzen sich. Zusammen ergeben sie die Woche, zum Beispiel 20 Sätze und 150 min Zone 2 für 100 %. Verbundübungen zählen ×1, andere ×0,5. Wochenabdeckung = Sätze ÷ 40 + Minuten ÷ 300, höchstens 100 %; eines allein bringt höchstens 50 %. Nutzen = 1 − (1 − Abdeckung)², halbe Dosis = 75 %. Wert = Ø der letzten 4 Wochen.</div>
-    <div class="small num">Diese Woche: ${fmtAmt(c.sets)} Sätze (${esc(nm(0))}) · Zone 2 ${fmtAmt(c.zone)} min (${esc(nm(1))}) · Abdeckung ${fmt(c.cov * 100)} %</div>`; }
+    return `<div class="small muted">Harte Sätze und Zone 2 ergänzen sich. Zusammen ergeben sie die Woche, zum Beispiel 20 Sätze und 150 min Zone 2 für 100 %. Verbundübungen zählen ×1, andere ×0,5. Wochenabdeckung = Sätze ÷ 40 + Minuten ÷ 300, höchstens 100 %; eines allein bringt höchstens 50 %. Nutzen = 1 − (1 − Abdeckung)², halbe Dosis = 75 %. Wert = Ø der letzten 4 Wochen. Sauna oder heißes Bad zählt bis 100 min pro Woche als Zone 2.</div>
+    <div class="small num">Diese Woche: ${fmtAmt(c.sets)} Sätze (${esc(nm(0))}) · Zone 2 ${fmtAmt(c.zone)} min (${esc(nm(1))}${c.heat ? `, davon ${fmtAmt(c.heat)} aus Sauna/Bad` : ""}) · Abdeckung ${fmt(c.cov * 100)} %</div>`; }
   if (it.agg === "dose") return `<div class="small muted">Jede Aktivität deckt den Tagesbedarf allein, wenn du genug davon machst. Tagesabdeckung = Summe der Anteile, höchstens 100 % pro Tag. Tagesnutzen = 1 − (1 − Abdeckung)², also halbe Dosis = 75 % Nutzen. Wert = Ø Tagesnutzen der letzten ${days} Tage, Tage ohne Eintrag zählen 0 %.</div>
     <div class="small" style="display:grid;gap:4px">${it.parts.map((p, k) => `<div style="display:flex;justify-content:space-between;gap:10px"><span>${esc(p.name)} <span class="muted">(${((n.srcParts || [])[k] || []).map(tid => S.tasks[tid] ? esc(S.tasks[tid].name) : "").filter(Boolean).join(", ") || "keine Aufgabe"})</span></span><b class="num" style="flex:none">${fmtAmt(p.dose)} ${esc(p.unit)} = 100 %</b></div>`).join("")}</div>
     <div class="small muted">Ein voll gedeckter Tag = ${HEALTH_GOLD} Gold.</div>`;
@@ -2368,7 +2370,7 @@ function taskGroups() {
   const m = model(), live = id => { const i = m.info[id]; if (!i) return false; const root = i.path[0] || id; return (m.info[root]?.share || 0) > 0 || root === "ghMuskel"; };
   const sets = [], more = [], archive = [];
   for (const t of Object.values(S.tasks)) {
-    if (health.has(t.id) || t.ord || (typeof fastTid === "function" && t.id === fastTid())) continue;   // Ordnung hat eine eigene Karte (1.76), Wasserfasten eine eigene Zeile (2.45)
+    if (health.has(t.id) || t.ord || (typeof fastTid === "function" && t.id === fastTid()) || (typeof heatTid === "function" && t.id === heatTid())) continue;   // 2.57: Sauna/Bad steht in der Training-Karte   // Ordnung hat eine eigene Karte (1.76), Wasserfasten eine eigene Zeile (2.45)
     const sf = (t.links || []).some(l => l.sf > 0 && S.nodes[l.node]);
     if (sf) sets.push(t);
     else if (t.id === WORK_TASK || (t.links || []).some(l => S.nodes[l.node] && live(l.node))) more.push(t);
@@ -2442,10 +2444,11 @@ function viewTasks() {
     if (T && Ti) { const c = trainCov(T, Date.now()), ztid = ((T.srcParts || [])[1] || [])[0];
       b += goalRow("Wochendosis", `${fmt(c.cov * 100)} % · Sätze und Zone 2 ergänzen sich`, c.cov, "");
       const stid = ((T.srcParts || [])[0] || [])[0]; b += goalRow("Harte Sätze", `diese Woche ${fmtAmt(c.sets)} · Ziel 40, zusammen mit Zone 2 = 100 %<br>Verbundübungen ×1, andere ×0,5`, null, stid ? qBtn(stid, stepOf(stid), `+${fmtAmt(stepOf(stid))}`) + moreBtn(stid) : "");
-      if (ztid) b += goalRow("Zone 2", `diese Woche ${fmtAmt(c.zone)} min · Ziel 300, zusammen mit Sätzen = 100 %`, null, qBtn(ztid, stepOf(ztid), `+${fmtAmt(stepOf(ztid))}`) + moreBtn(ztid));
+      if (ztid) b += goalRow("Zone 2", `diese Woche ${fmtAmt(c.zone)} min${c.heat ? ` (davon ${fmtAmt(c.heat)} aus Sauna/Bad)` : ""} · Ziel 300, zusammen mit Sätzen = 100 %`, null, qBtn(ztid, stepOf(ztid), `+${fmtAmt(stepOf(ztid))}`) + moreBtn(ztid));
       const lymph = new Set((S.nodes.ghLymph1?.srcParts || []).flat());   // Trampolin steht schon bei Lymphe
       for (const jt of ((T.srcParts || [])[1] || []).slice(1)) if (S.tasks[jt] && !lymph.has(jt)) { const w = partCount([jt], weekStart(Date.now()), Date.now());
         b += goalRow(esc(S.tasks[jt].name), `diese Woche ${fmtAmt(w)} ${esc(S.tasks[jt].unit || "min")} · zählt als Zone 2`, null, qBtn(jt, stepOf(jt), `+${fmtAmt(stepOf(jt))}`) + moreBtn(jt)); } }
+    if (typeof heatRowHtml === "function") b += heatRowHtml();   // Sauna / heißes Bad (2.57)
     h += card("ghTraini", b);
   }
   /* Weitere und Archiv */
@@ -2544,7 +2547,7 @@ function targetLevels() {
   const m = model(), out = { char: 0, attr: {} };
   for (const r of m.roots) {
     const i = m.info[r.id]; let L = i.level;
-    if (r.id === HEALTH_ATTR && S.hprog) { const kids = m.kids[r.id] || [], tw = kids.reduce((a, c) => a + (m.info[c.id].share || 0), 0); L = tw ? kids.reduce((a, c) => a + (m.info[c.id].form ?? m.info[c.id].level) * (m.info[c.id].share || 0), 0) / tw : L; L = Math.min(100, L + (i.fast || 0)); }   // 2.45: Fasten-Bonus
+    if (r.id === HEALTH_ATTR && S.hprog) { const kids = m.kids[r.id] || [], tw = kids.reduce((a, c) => a + (m.info[c.id].share || 0), 0); L = tw ? kids.reduce((a, c) => a + (m.info[c.id].form ?? m.info[c.id].level) * (m.info[c.id].share || 0), 0) / tw : L; L = Math.min(100, L + (i.fast || 0) + (i.heat || 0)); }   // 2.45: Fasten-Bonus, 2.57: Wärme-Bonus
     if (r.id === "fdd59cf2" && typeof ordTargetDelta === "function") L = Math.max(0, L + ordTargetDelta(m));   // 2.25: Haus zählt im Ziel sofort, im Level als 7-Tage-Schnitt
     out.attr[r.id] = L; out.char += L * (i.share || 0);
   }
@@ -5912,6 +5915,70 @@ BADGES.push(
   { id: "fast1", icon: "◌", name: "Klarer Körper", desc: "Einmal 36 Stunden Wasserfasten", tier: 1, val: () => fastCount(36), goal: 1 },
   { id: "fast10", icon: "◌", name: "Fastenrhythmus", desc: "10 gezählte Fasten (ab 16 Stunden)", tier: 2, val: () => fastCount(), goal: 10 },
   { id: "fast36x25", icon: "◌", name: "Asket", desc: "25-mal 36 Stunden gefastet", tier: 3, val: () => fastCount(36), goal: 25 });
+
+/* ========== Wärme: Sauna und heißes Bad (2.57, Pauls Wunsch „für die Gesundheit und entsprechend der Studien auch als Cardio-Ersatz“) ==========
+   Evidenz (Stand 12/2026):
+   - Laukkanen et al., JAMA Intern Med 2015 (2.315 Männer, 20,7 Jahre, Beobachtung): 4–7 Saunagänge pro Woche gegenüber 1 →
+     plötzlicher Herztod HR 0,37, tödliche KHK 0,52, tödliche Herz-Kreislauf-Erkrankung 0,50, Gesamtsterblichkeit 0,60; 2–3× etwa ein Viertel weniger.
+     Sitzungen über 19 min besser als unter 11 min. Kunutsor et al. 2018: Wirkung zusätzlich zur Fitness, beides zusammen am besten.
+   - Ukai et al., Heart 2020 (30.076 Japaner, 20 Jahre, Beobachtung): fast tägliches heißes Wannenbad gegenüber 0–2× pro Woche →
+     Herz-Kreislauf HR 0,72, Schlaganfall 0,74; weniger Bluthochdruck.
+   - Brunt et al., J Physiol 2016 (kontrolliert): 8 Wochen heißes Bad 40,5 °C, 4–5× pro Woche → Gefäßfunktion (FMD 5,6 → 10,9 %),
+     weniger Gefäßsteifigkeit, niedrigerer Blutdruck – ähnlich wie bei Ausdauertraining Untrainierter.
+   - Ketelhut & Ketelhut 2019: 25 min Sauna heben Puls und Blutdruck so wie ≈ 100 W auf dem Rad (moderate Belastung).
+   - Lee et al., Am J Physiol 2022 (RCT): Training + 15 min Sauna 3× pro Woche verbessert Fitness, systolischen Blutdruck und Cholesterin
+     mehr als Training allein.
+   - Grenze: Wärme allein steigert die Ausdauerleistung (VO₂max) kaum (Meta-Analyse heißes Bad, Physiol Rep 2026: Daten dünn, uneinheitlich).
+   - Schlaf: Bad oder Dusche mit 40–42,5 °C 1–2 h vor dem Schlafen, ab 10 min → schneller eingeschlafen (Haghayegh et al., Sleep Med Rev 2019).
+   Umsetzung, immer Bonus und keine Pflicht:
+   - Aufgabe „Sauna / heißes Bad“ in Minuten in der Wärme (Sauna ≈ 80–90 °C oder Bad ≈ 40 °C bis zur Brust).
+   - Cardio-Ersatz: Wärme-Minuten zählen 1 : 1 als Zone 2, höchstens 100 min pro Woche (ein Drittel der 300 min) – Puls und Blutdruck wie
+     moderates Training, aber ohne Fitnessgewinn, darum gedeckelt. Wer die Trainingsdosis schon voll hat, bekommt hier nichts dazu.
+   - Gesundheit: eigener Bonus bis +2 Level (HEAT.max), weil die Wirkung in den Studien zusätzlich zur Fitness auftritt.
+     Tag zählt ab 10 min Wärme, voll ab 20 min (mehrere Gänge am Tag zählen zusammen); Woche = Summe der Tage ÷ 4, höchstens 1
+     (Finnland: 4–7× am besten, 2–3× etwa halb so viel); Bonus = 2 × Schnitt der letzten 4 Wochen (wie beim Fasten). */
+const HEAT = { max: 2, minMin: 10, fullMin: 20, perWeek: 4, zoneCap: 100, rx: /sauna|hei(ß|ss)es ?bad|warmbad|hot ?tub|whirlpool/i };
+const heatTid = () => { if (!S) return null; if (S.tasks.tghWaerme) return "tghWaerme"; const t = Object.values(S.tasks).find(x => HEAT.rx.test(x.name || "")); return t ? t.id : null; };
+let heatCache = { k: "" };
+/* Minuten je Kalendertag (Tagesanfang → Minuten) */
+function heatDays() {
+  const tid = heatTid(), key = `${ver}|${tid}`;
+  if (heatCache.k === key && heatCache.S === S) return heatCache.v;
+  const m = new Map();
+  if (tid) for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === tid && +e.a > 0) { const d = dayStart(e.t); m.set(d, (m.get(d) || 0) + +e.a); }
+  heatCache = { k: key, S, v: m };
+  return m;
+}
+const heatDayCredit = min => min < HEAT.minMin - 1e-9 ? 0 : Math.min(1, min / HEAT.fullMin);
+/* Wochenwert k Wochen zurück (0 = laufende Woche, bis now) */
+function heatWeek(k, now = Date.now()) {
+  const ws = weekAdd(weekStart(now), -k), we = weekAdd(ws, 1); let c = 0;
+  for (const [d, min] of heatDays()) if (d >= ws && d < we && d <= now) c += heatDayCredit(min);
+  return Math.min(1, c / HEAT.perWeek);
+}
+const heatVal = (now = Date.now()) => Math.min(1, (heatWeek(1, now) + heatWeek(2, now) + heatWeek(3, now) + Math.max(heatWeek(0, now), heatWeek(4, now))) / 4);
+const heatBonus = (now = Date.now()) => Math.round(HEAT.max * heatVal(now) * 100) / 100;
+/* Wärme-Minuten der Woche von t bis t (für die Zone-2-Anrechnung in trainCov) */
+function heatWeekMin(t = Date.now()) {   // aus dem Tages-Zwischenspeicher: schnell genug für die vielen Wochen-/Tagesrechnungen (Turnierform)
+  const w0 = weekStart(t); let m = 0;
+  for (const [d, min] of heatDays()) if (d >= w0 && d <= t) m += min;
+  return m;
+}
+const heatZone = (t = Date.now()) => Math.min(HEAT.zoneCap, heatWeekMin(t));
+/* Aufgabe anlegen, falls es noch keine gibt (Migration rulesV 48 und neue Charaktere) */
+function ensureHeatTask() {
+  if (!S || !S.tasks || heatTid()) return;
+  S.tasks.tghWaerme = { id: "tghWaerme", name: "Sauna / heißes Bad", unit: "min", step: 15, tag: "ohne", links: [], count: 0, desc: "Minuten in der Wärme: Sauna (≈ 80–90 °C) oder heißes Bad (≈ 40 °C, Wasser bis zur Brust). Mehrere Gänge am Tag einzeln oder zusammen eintragen." };
+}
+/* Zeile in der Training-Karte (Erledigen) */
+function heatRowHtml() {
+  const tid = heatTid(); if (!tid) return "";
+  const now = Date.now(), wm = heatWeekMin(now), hb = heatBonus(now), d0 = dayStart(now);
+  let days = 0; for (const [d, min] of heatDays()) if (d >= weekStart(now) && d <= now && min >= HEAT.minMin) days++;
+  const today = heatDays().get(d0) || 0;
+  const sub = `diese Woche ${fmtAmt(wm)} min · ${days} von 4 Tagen mit ≥ 10 min · Bonus jetzt <b class="num">+${fmt1(hb)}</b> Gesundheit (bis +2)<br>zählt als Zone 2 (höchstens ${HEAT.zoneCap} min pro Woche)${today ? ` · heute ${fmtAmt(today)} min` : ""} · freiwillig, kein Abzug`;
+  return goalRow(esc(S.tasks[tid].name), sub, heatVal(now), qBtn(tid, stepOf(tid), `+${fmtAmt(stepOf(tid))}`) + moreBtn(tid));
+}
 
 /* ========== Waffenkammer (2.48, Pauls Wunsch; Konzept grind-konzept-turnier-belohnungen.md) ==========
    Gold-Shop für Ausrüstung, Tränke und dauerhafte Stärkung. Grundsatz: wirkt nur im Kampf (Turnier und Rivalen-Duelle),

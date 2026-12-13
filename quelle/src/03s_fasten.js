@@ -134,3 +134,67 @@ BADGES.push(
   { id: "fast1", icon: "◌", name: "Klarer Körper", desc: "Einmal 36 Stunden Wasserfasten", tier: 1, val: () => fastCount(36), goal: 1 },
   { id: "fast10", icon: "◌", name: "Fastenrhythmus", desc: "10 gezählte Fasten (ab 16 Stunden)", tier: 2, val: () => fastCount(), goal: 10 },
   { id: "fast36x25", icon: "◌", name: "Asket", desc: "25-mal 36 Stunden gefastet", tier: 3, val: () => fastCount(36), goal: 25 });
+
+/* ========== Wärme: Sauna und heißes Bad (2.57, Pauls Wunsch „für die Gesundheit und entsprechend der Studien auch als Cardio-Ersatz“) ==========
+   Evidenz (Stand 12/2026):
+   - Laukkanen et al., JAMA Intern Med 2015 (2.315 Männer, 20,7 Jahre, Beobachtung): 4–7 Saunagänge pro Woche gegenüber 1 →
+     plötzlicher Herztod HR 0,37, tödliche KHK 0,52, tödliche Herz-Kreislauf-Erkrankung 0,50, Gesamtsterblichkeit 0,60; 2–3× etwa ein Viertel weniger.
+     Sitzungen über 19 min besser als unter 11 min. Kunutsor et al. 2018: Wirkung zusätzlich zur Fitness, beides zusammen am besten.
+   - Ukai et al., Heart 2020 (30.076 Japaner, 20 Jahre, Beobachtung): fast tägliches heißes Wannenbad gegenüber 0–2× pro Woche →
+     Herz-Kreislauf HR 0,72, Schlaganfall 0,74; weniger Bluthochdruck.
+   - Brunt et al., J Physiol 2016 (kontrolliert): 8 Wochen heißes Bad 40,5 °C, 4–5× pro Woche → Gefäßfunktion (FMD 5,6 → 10,9 %),
+     weniger Gefäßsteifigkeit, niedrigerer Blutdruck – ähnlich wie bei Ausdauertraining Untrainierter.
+   - Ketelhut & Ketelhut 2019: 25 min Sauna heben Puls und Blutdruck so wie ≈ 100 W auf dem Rad (moderate Belastung).
+   - Lee et al., Am J Physiol 2022 (RCT): Training + 15 min Sauna 3× pro Woche verbessert Fitness, systolischen Blutdruck und Cholesterin
+     mehr als Training allein.
+   - Grenze: Wärme allein steigert die Ausdauerleistung (VO₂max) kaum (Meta-Analyse heißes Bad, Physiol Rep 2026: Daten dünn, uneinheitlich).
+   - Schlaf: Bad oder Dusche mit 40–42,5 °C 1–2 h vor dem Schlafen, ab 10 min → schneller eingeschlafen (Haghayegh et al., Sleep Med Rev 2019).
+   Umsetzung, immer Bonus und keine Pflicht:
+   - Aufgabe „Sauna / heißes Bad“ in Minuten in der Wärme (Sauna ≈ 80–90 °C oder Bad ≈ 40 °C bis zur Brust).
+   - Cardio-Ersatz: Wärme-Minuten zählen 1 : 1 als Zone 2, höchstens 100 min pro Woche (ein Drittel der 300 min) – Puls und Blutdruck wie
+     moderates Training, aber ohne Fitnessgewinn, darum gedeckelt. Wer die Trainingsdosis schon voll hat, bekommt hier nichts dazu.
+   - Gesundheit: eigener Bonus bis +2 Level (HEAT.max), weil die Wirkung in den Studien zusätzlich zur Fitness auftritt.
+     Tag zählt ab 10 min Wärme, voll ab 20 min (mehrere Gänge am Tag zählen zusammen); Woche = Summe der Tage ÷ 4, höchstens 1
+     (Finnland: 4–7× am besten, 2–3× etwa halb so viel); Bonus = 2 × Schnitt der letzten 4 Wochen (wie beim Fasten). */
+const HEAT = { max: 2, minMin: 10, fullMin: 20, perWeek: 4, zoneCap: 100, rx: /sauna|hei(ß|ss)es ?bad|warmbad|hot ?tub|whirlpool/i };
+const heatTid = () => { if (!S) return null; if (S.tasks.tghWaerme) return "tghWaerme"; const t = Object.values(S.tasks).find(x => HEAT.rx.test(x.name || "")); return t ? t.id : null; };
+let heatCache = { k: "" };
+/* Minuten je Kalendertag (Tagesanfang → Minuten) */
+function heatDays() {
+  const tid = heatTid(), key = `${ver}|${tid}`;
+  if (heatCache.k === key && heatCache.S === S) return heatCache.v;
+  const m = new Map();
+  if (tid) for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === tid && +e.a > 0) { const d = dayStart(e.t); m.set(d, (m.get(d) || 0) + +e.a); }
+  heatCache = { k: key, S, v: m };
+  return m;
+}
+const heatDayCredit = min => min < HEAT.minMin - 1e-9 ? 0 : Math.min(1, min / HEAT.fullMin);
+/* Wochenwert k Wochen zurück (0 = laufende Woche, bis now) */
+function heatWeek(k, now = Date.now()) {
+  const ws = weekAdd(weekStart(now), -k), we = weekAdd(ws, 1); let c = 0;
+  for (const [d, min] of heatDays()) if (d >= ws && d < we && d <= now) c += heatDayCredit(min);
+  return Math.min(1, c / HEAT.perWeek);
+}
+const heatVal = (now = Date.now()) => Math.min(1, (heatWeek(1, now) + heatWeek(2, now) + heatWeek(3, now) + Math.max(heatWeek(0, now), heatWeek(4, now))) / 4);
+const heatBonus = (now = Date.now()) => Math.round(HEAT.max * heatVal(now) * 100) / 100;
+/* Wärme-Minuten der Woche von t bis t (für die Zone-2-Anrechnung in trainCov) */
+function heatWeekMin(t = Date.now()) {   // aus dem Tages-Zwischenspeicher: schnell genug für die vielen Wochen-/Tagesrechnungen (Turnierform)
+  const w0 = weekStart(t); let m = 0;
+  for (const [d, min] of heatDays()) if (d >= w0 && d <= t) m += min;
+  return m;
+}
+const heatZone = (t = Date.now()) => Math.min(HEAT.zoneCap, heatWeekMin(t));
+/* Aufgabe anlegen, falls es noch keine gibt (Migration rulesV 48 und neue Charaktere) */
+function ensureHeatTask() {
+  if (!S || !S.tasks || heatTid()) return;
+  S.tasks.tghWaerme = { id: "tghWaerme", name: "Sauna / heißes Bad", unit: "min", step: 15, tag: "ohne", links: [], count: 0, desc: "Minuten in der Wärme: Sauna (≈ 80–90 °C) oder heißes Bad (≈ 40 °C, Wasser bis zur Brust). Mehrere Gänge am Tag einzeln oder zusammen eintragen." };
+}
+/* Zeile in der Training-Karte (Erledigen) */
+function heatRowHtml() {
+  const tid = heatTid(); if (!tid) return "";
+  const now = Date.now(), wm = heatWeekMin(now), hb = heatBonus(now), d0 = dayStart(now);
+  let days = 0; for (const [d, min] of heatDays()) if (d >= weekStart(now) && d <= now && min >= HEAT.minMin) days++;
+  const today = heatDays().get(d0) || 0;
+  const sub = `diese Woche ${fmtAmt(wm)} min · ${days} von 4 Tagen mit ≥ 10 min · Bonus jetzt <b class="num">+${fmt1(hb)}</b> Gesundheit (bis +2)<br>zählt als Zone 2 (höchstens ${HEAT.zoneCap} min pro Woche)${today ? ` · heute ${fmtAmt(today)} min` : ""} · freiwillig, kein Abzug`;
+  return goalRow(esc(S.tasks[tid].name), sub, heatVal(now), qBtn(tid, stepOf(tid), `+${fmtAmt(stepOf(tid))}`) + moreBtn(tid));
+}
