@@ -69,7 +69,7 @@ function prReward(res, n, best) {
   const e = res && res.entry; if (!e || !best || !prBetter(n, e.to, best.v)) return;
   const d = Math.max(0, prLevel(n, e.to) - prLevel(n, best.v)), g = goldCfg();
   e.pr = { b: best.v, d: Math.round(d * 10) / 10 };
-  if (g.on) { const D = Math.max(10, rewardStats().avgDay || 0); e.g = (e.g || 0) + Math.round(D * clamp(0.25 + 0.5 * d, 0.25, 2.5));
+  if (g.on) { const D = Math.max(10, rewardStats().avgDay || 0); e.g = (e.g || 0) + Math.round(D * (clamp(0.25 + 0.5 * d, 0.25, 2.5) + perkV("rekord")));   // + Rekordjäger (2.53)
     if (g.chests && d >= 1) addChest(e, d >= 3 ? 2 : 1, `Rekord: ${n.name}`); }
   touch(); saveState(); saveLog(monthKey(e.t));
   res.badges = (res.badges || []).concat(checkBadges());
@@ -98,7 +98,7 @@ function cfReward(res, n, best) {
   const x = cfXp(n.id), root = rootOfNode(n.id); if (!(x > 0) || !root) return;
   e.cf = { b: best.v, x };
   e.xl = (e.xl || 0) + x; const xa = e.xa || []; const k = xa.find(a => a[0] === root); if (k) k[1] += x; else xa.push([root, x]); e.xa = xa;
-  const g = goldCfg(); if (g.on) { const D = Math.max(10, rewardStats().avgDay || 0); e.g = (e.g || 0) + Math.round(D * 0.15); }
+  const g = goldCfg(); if (g.on) { const D = Math.max(10, rewardStats().avgDay || 0); e.g = (e.g || 0) + Math.round(D * (0.15 + perkV("bestaetigt"))); }   // + Beständigkeit (2.53)
   touch(); saveState(); saveLog(monthKey(e.t));
   res.badges = (res.badges || []).concat(checkBadges());
 }

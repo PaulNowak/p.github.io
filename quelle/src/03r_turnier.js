@@ -151,6 +151,7 @@ function tourResolve(T, key, opp, t, day, kind) {
     if (kind === "g" && /^g(\d+):/.test(key) && +key.match(/^g(\d+):/)[1] >= 19) { const first = Object.entries(T.res).find(([k, x]) => k !== key && x.opp === opp && x.kind === "g" && !x.win); if (first && g.on) { e.g += Math.round(D * 0.1); e.rev = true; } }
     if (c.p < 0.25 && g.chests) { addChest(e, 2, "Turnier: Überraschungssieg"); e.upset = true; }
     if (g.on && /^kg/.test(key)) e.g += Math.round(300 * tourCls(T).prize); else if (g.on && /^ks/.test(key)) e.g += Math.round(100 * tourCls(T).prize);   // K.-o.-Siege (2.48), Klasse (2.49)
+    if (g.on && typeof perkV === "function" && perkV("siegpraemie")) e.g += Math.round(perkV("siegpraemie") * tourCls(T).prize);   // Siegprämie (2.53)
     const mk = monthKey(t); (LOGS[mk] = LOGS[mk] || []).push(e); saveLog(mk);
   }
   touch(); saveState();
@@ -233,7 +234,7 @@ function tourTick(now = Date.now()) {
   if (c.done && !T.paid) {
     const p = c.place || [65, 100], best = Math.min(...(S.tourLog || []).map(x => (x.pl || [999])[0]), 999);
     const tier = p[0] === 1 ? 5 : p[0] === 2 ? 4 : p[0] <= 4 ? 3 : p[0] <= 8 ? 3 : p[0] <= 32 ? 2 : p[0] === 33 ? 2 : p[0] <= 64 ? 1 : 0, mult = p[0] >= 3 && p[0] <= 4 ? 1.5 : p[0] >= 9 && p[0] <= 16 ? 2 : 1;
-    const e = { id: uid(), t: tourAt(T, TOUR.days, 1), k: "tour", his: true, name: `Turnier beendet: ${tourPlaceTxt(p)}`, g: goldCfg().on ? Math.round(tourPrize(p[0]) * tourCls(T).prize) : 0, fin: true };
+    const e = { id: uid(), t: tourAt(T, TOUR.days, 1), k: "tour", his: true, name: `Turnier beendet: ${tourPlaceTxt(p)}`, g: goldCfg().on ? Math.round(tourPrize(p[0]) * tourCls(T).prize * (1 + perkV("preisgeld") / 100)) : 0, fin: true };   // Preisgeld (2.53)
     if (tier && goldCfg().chests) addChest(e, tier, `Turnier: ${tourPlaceTxt(p)}`, mult);
     if (p[0] < best && (S.tourLog || []).length) { e.best = true; if (goldCfg().chests) addChest(e, 1, "Turnier: neue Bestplatzierung"); }
     const mk = monthKey(e.t); (LOGS[mk] = LOGS[mk] || []).push(e); saveLog(mk);

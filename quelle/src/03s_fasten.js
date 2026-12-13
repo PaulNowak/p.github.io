@@ -105,6 +105,9 @@ function logFast(s, e) {
   /* XP erst rechnen, solange das laufende Fasten noch gilt: Die Fastentage ruhen vorher wie nachher, die XP kommen nur aus dem Bonus. */
   const res = logTask(tid, h, e);
   if (res && S.fast) { delete S.fast.start; touch(); }
+  /* Asket (2.53): Gold je Fasten ab 24 h, wenn es für die Gesundheit zählt */
+  const en = res && res.entry, ak = perkV("asket");
+  if (en && ak && h >= 24 && goldCfg().on) { const f = fastList().find(x => x.id === en.id); if (f && f.c > 0) { en.g = (en.g || 0) + Math.round(dayGold() * ak); en.asket = true; touch(); saveLog(monthKey(en.t)); } }
   saveState();
   return res;
 }

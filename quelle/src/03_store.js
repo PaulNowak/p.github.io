@@ -164,6 +164,10 @@ function migrate() {
   if ((S.rulesV || 0) < 42) { ensureHealthNodes(); S.rulesV = 42; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }   // 2.29: Joggen zählt als Zone 2
   if ((S.rulesV || 0) < 43) { if (S.nodes.ghBettZt) S.nodes.ghBettZt.unit = "% (21–23 Uhr = 100)"; S.rulesV = 43; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }   // 2.30: Einschlafzeit 21–23 Uhr = 100
   if ((S.rulesV || 0) < 44) { if (!fastTid()) S.tasks.tghFasten = { id: "tghFasten", name: "Wasserfasten", unit: "h", tag: "ohne", links: [], count: 0 }; S.fast = S.fast || {}; S.rulesV = 44; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }   // 2.45: Wasserfasten
+  if ((S.rulesV || 0) < 45) {   // 2.53: dauerhafte Fähigkeiten aus der Waffenkammer werden Talente (S.boosts → S.perks)
+    if (S.boosts) { S.perks = S.perks || {}; for (const k in S.boosts) S.perks[k] = Math.max(S.perks[k] || 0, S.boosts[k] || 0); delete S.boosts; }
+    S.rulesV = 45; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
+  }
   if (S.pillarsV !== 1) {
     S.pillarsV = 1; touch();
     if (S.best) { const L = Math.floor(model().level); if (L > (S.best.__char ?? -1)) S.best.__char = L; }
