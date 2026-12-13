@@ -212,7 +212,8 @@ document.addEventListener("click", e => {
     case "tlday": { $("#tl-day").value = b.dataset.v; b.parentElement.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); updateTimePreview(); break; }
     case "step": { const t = S.tasks[sheetCtx.id], inp = $("#log-amt"); const v = Math.max(0, (parseNum(inp.value) || 0) + (+b.dataset.d) * (t.step || 1)); inp.value = fmtAmt(v); updateLogPreview(); break; }
     case "enstep": { const e = allEntries().find(x => x.id === sheetCtx.id), t = S.tasks[e?.task] || {}, inp = $("#en-amt"); const v = Math.max(0, (parseNum(inp.value) || 0) + (+b.dataset.d) * (t.step || 1)); inp.value = fmtAmt(v); break; }
-    case "undo": if (undoEntry(id)) { $("#toast")?.remove(); render(); toast("Rückgängig gemacht"); } break;
+    case "undo": if (undoEntry(id)) { $("#toast")?.remove(); render(); const u = UNDO_INFO || {};
+      toast(`Rückgängig gemacht${u.g < -0.5 ? ` · <span class="num">−${fmt(-u.g)}</span> Gold` : ""}${u.chests ? ` · ${u.chests === 1 ? "1 Truhe" : u.chests + " Truhen"} zurückgenommen` : ""}${u.bal < 0 ? `<br>Gold im Minus (<span class="num">−${fmt(-u.bal)}</span>): erst ausgleichen, dann wieder kaufen` : ""}`); } break;   // 2.59
     case "editentry": openEntrySheet(id); break;
     case "logopen": UI.logOpen = UI.logOpen === id ? null : id; render(); break;   // Verlauf kompakt (2.29)
     case "more": UI.logLimit += 100; render(); break;

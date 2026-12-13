@@ -38,7 +38,7 @@ function gateTick(now = Date.now()) {
   if (c && c.open) {
     const x = gateXp(c.aid, c.open, Math.min(now, c.end));
     if (x >= c.goal) { const w = gateReward(c), nm = gateName(c), red = c.red; G.n = (G.n || 0) + 1; if (red) G.red = (G.red || 0) + 1;
-      const chest = goldCfg().on ? addChest(S, w.tier, `${nm} geschlossen`, w.m) : null; done("ok");
+      const snap = JSON.parse(JSON.stringify(c)), chest = goldCfg().on ? addChest(S, w.tier, `${nm} geschlossen`, w.m) : null; if (chest) chest.re = { k: "gate", cur: snap }; done("ok");
       msgs.push(`<b>${red ? "Rotes Tor bezwungen!" : "Tor geschlossen"}</b><br>${esc(nm)}${chest ? `<br>Belohnung: ${esc(chestName(chest))}` : ""}`); }
     else if (now >= c.end) { const red = c.red, nm = gateName(c), goal = c.goal; done("fail");
       if (red && S.dq) { const day = dayStart(now) + DAY; S.dq.pen = { day, task: DQ_PEN[Math.floor(hashStr("gate" + day) * DQ_PEN.length)], done: false }; }
@@ -131,7 +131,7 @@ function secretTick() {
   S.secret = S.secret || {}; const got = [], tst = secretTests(), now = Date.now();
   for (const q of SECRETS) if (!S.secret[q.id] && tst[q.id]) { S.secret[q.id] = now; got.push(q); }
   if (!got.length) return null;
-  const msgs = got.map(q => { const c = goldCfg().on ? addChest(S, q.tier, `Geheime Quest: ${q.name}`) : null; return `<b>Geheime Quest abgeschlossen</b><br>„${esc(q.name)}“ – ${esc(q.desc)}${c ? `<br>Belohnung: ${esc(chestName(c))}` : ""}`; });
+  const msgs = got.map(q => { const c = goldCfg().on ? addChest(S, q.tier, `Geheime Quest: ${q.name}`) : null; if (c) c.re = { k: "sec", id: q.id }; return `<b>Geheime Quest abgeschlossen</b><br>„${esc(q.name)}“ – ${esc(q.desc)}${c ? `<br>Belohnung: ${esc(chestName(c))}` : ""}`; });
   saveState(); return msgs;
 }
 function secretTickToast() { try { const m = secretTick(); if (m) setTimeout(() => toast(m.join("<br><br>")), 2300); } catch (e) {} }

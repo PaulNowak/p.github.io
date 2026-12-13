@@ -54,8 +54,51 @@ function migrateRewards() {
 function addChest(holder, tier, why, mult) {
   const c = { id: uid(), tier: clamp(tier, 1, 5), why, t: Date.now() };
   if (mult > 1.001) c.m = Math.round(mult * 10) / 10;
+  if (holder === S && CHEST_CAUSE && Date.now() <= CHEST_CAUSE.until && !CAUSE_SKIP.test(why || "")) c.src = CHEST_CAUSE.id;   // Auslöser (2.59)
   (holder.ch = holder.ch || []).push(c);
   return c;
+}
+/* ---------- Rücknahme beim „Rückgängig“ (2.59, Pauls Wunsch: „erhaltenes Gold abziehen, geöffnete Truhen auch; kommt man ins Minus,
+   muss das erst ausgeglichen werden“) ----------
+   - Gold am Eintrag und Truhen am Eintrag (Rekord, Fund, Perfekter Tag, Schönes Haus, Blitz, Turnier) verschwinden mit ihm aus dem Kontostand,
+     auch wenn sie schon geöffnet waren (der Kontostand wird aus den Einträgen gerechnet).
+   - Truhen, die das System gleich danach vergibt (Abzeichen, Tägliche Quest, Rivale/Erzrivale überholt, Aufstieg, Tor, Geheime Quest, Prüfung),
+     merken sich den Auslöser (c.src, 20 s nach einem Eintrag) und wie der Erfolg wieder freigegeben wird (c.re). Beim Rückgängig gehen sie
+     samt Gold, Gutschein und Artefakt zurück; ist der Erfolg danach immer noch erreicht, vergibt das System ihn beim nächsten Öffnen neu.
+   - Zeitgebundene Truhen (Gesundheits-Zyklus, Wochenrennen, Startertruhe) hängen nie an einem Eintrag.
+   - Tägliche Quest: Ist sie nach dem Rückgängig nicht mehr erfüllt, geht ihre Truhe zurück, egal welcher Eintrag sie ausgelöst hat.
+   - Kontostand darf ins Minus fallen. Dann sind alle Käufe gesperrt (Belohnungen, Talente, Waffenkammer), bis er wieder bei 0 ist;
+     Zinsen gibt es nur auf Guthaben. Einträge und Truhen gleichen ihn aus. */
+let CHEST_CAUSE = null;
+const CAUSE_MS = 20000, CAUSE_SKIP = /^(Gesundheit: Zyklus|Wochenrennen|Startertruhe)/;
+function setChestCause(e) { CHEST_CAUSE = e && !e.his ? { id: e.id, until: Date.now() + CAUSE_MS } : null; }
+function chestRevertArt(c) { if (c && c.open && c.art && S.arts && S.arts[c.art]) { S.arts[c.art] = Math.max(0, S.arts[c.art] - 1); if (!S.arts[c.art]) delete S.arts[c.art]; } }
+function chestRearm(re, day) {
+  if (!re) return;
+  try { switch (re.k) {
+    case "badge": if (S.badges) delete S.badges[re.id]; break;
+    case "dq": if (S.dq) { delete S.dq.won[re.day]; if (S.dq.sd === re.day) { S.dq.sn = re.sn0; S.dq.sd = re.sd0; } } break;
+    case "rv": if (S.rivals && S.rivals.passed) for (const id of re.ids || []) delete S.rivals.passed[id]; break;
+    case "lg": if (S.rivals && S.rivals.league === re.li) S.rivals.league = re.li - 1; break;
+    case "arch": if (S.rivals && S.rivals.arch && S.rivals.arch.chest && S.rivals.arch.chest[re.id] === re.ws) delete S.rivals.arch.chest[re.id]; break;
+    case "sec": if (S.secret) delete S.secret[re.id]; if (typeof secretVer !== "undefined") secretVer = ""; break;
+    case "gate": { const G = S.gate; if (G && !G.cur && re.cur) { G.cur = re.cur; G.n = Math.max(0, (G.n || 1) - 1); if (re.cur.red) G.red = Math.max(0, (G.red || 1) - 1); const k = (G.log || []).map(l => l.res).lastIndexOf("ok"); if (k >= 0) G.log.splice(k, 1); } break; }
+    case "job": { const J = S.job; if (J && !J.act && re.act) { J.act = re.act; J.got[re.act.id] = re.got; J.title = re.title; J.next = re.next; } break; }
+  } } catch (err) {}
+}
+function revokeChestWhere(fn) {
+  const out = []; if (!S.ch) return out;
+  S.ch = S.ch.filter(c => { if (!fn(c)) return true; out.push(c); return false; });
+  for (const c of out) { chestRevertArt(c); chestRearm(c.re); }
+  return out;
+}
+const revokeChestsOf = id => revokeChestWhere(c => c.src === id);
+/* Tägliche Quest des Tages neu prüfen, nachdem ein Eintrag weg ist */
+function dqRecheck(day) {
+  if (!S.dq || !S.dq.won || !S.dq.won[day] || typeof dqState !== "function" || dqState(day).done) return [];
+  const gone = revokeChestWhere(c => (c.re && c.re.k === "dq" && c.re.day === day) || (!c.re && /^Tägliche Quest/.test(c.why || "") && dayStart(c.t) === day));
+  if (S.dq.won[day]) { delete S.dq.won[day]; if (S.dq.sd === day) { const n = dqStreakBefore(day); S.dq.sn = n; S.dq.sd = n ? day - DAY : undefined; } }
+  return gone;
 }
 const dropTier = () => { const u = rng(), v = typeof perkV === "function" ? perkV("glueck") : [0, 0]; return u < 0.03 + v[1] / 100 ? 3 : u < 0.2 + v[0] / 100 ? 2 : 1; };   // Glückspilz (1.83)
 
@@ -226,7 +269,7 @@ function checkBadges() {
   const st = badgeStats(), init = !S.badgesInit, out = [], g = goldCfg();
   for (const b of BADGES) if (!S.badges[b.id] && badgeDone(b, st)) {
     S.badges[b.id] = { t: Date.now() };
-    if (!init) { out.push(b); if (g.on && g.chests) addChest(S, b.tier, "Abzeichen: " + b.name); }
+    if (!init) { out.push(b); if (g.on && g.chests) addChest(S, b.tier, "Abzeichen: " + b.name).re = { k: "badge", id: b.id }; }
   }
   if (init) { S.badgesInit = true; if (g.on && g.chests) addChest(S, 3, "Startertruhe"); }
   if (init || out.length) saveState();
@@ -242,7 +285,8 @@ function viewLoot() {
   const st = rewardStats();
   h += `<div class="sheetcard goldcard"><div class="goldhead"><div><div class="eyebrow">Dein Gold</div><div class="goldbig num">${coin}${st.bal < 0 ? "−" : ""}${fmt(Math.abs(st.bal))}</div></div>
     <div class="small muted num" style="text-align:right">Heute ${goldTxt(st.today, true)}<br>Ø ${fmt(st.avgDay)} pro Tag</div></div>
-    <div class="small muted">Gold gibt es für jedes erreichte Tagesziel (10, anteilig), 1 je Eintrag und in Truhen. Es verändert keine Level.${lc ? ` Zufalls-XP: <b>${esc(lc.label)}</b> (${luckRangeText(lc)}, im Schnitt ×1).` : ""}</div></div>`;
+    ${st.bal < 0 ? `<div class="small" style="color:var(--warn)">Im Minus durch Rückgängig: Käufe sind gesperrt, bis dein Gold wieder bei 0 ist. Neue Einträge und Truhen gleichen es aus.</div>` : ""}
+    <div class="small muted">Gold gibt es für jedes erreichte Tagesziel (10, anteilig), 1 je Eintrag und in Truhen. Rückgängig nimmt Gold und Truhen eines Eintrags wieder mit. Es verändert keine Level.${lc ? ` Zufalls-XP: <b>${esc(lc.label)}</b> (${luckRangeText(lc)}, im Schnitt ×1).` : ""}</div></div>`;
   // Truhen
   h += `<section><div class="sechead"><h3>Truhen</h3>${st.closed.length > 1 ? `<button class="link" data-act="openall">Alle öffnen</button>` : ""}</div>`;
   if (st.closed.length) h += `<div class="list">${st.closed.map(({ c }) => `<div class="chestrow t${c.tier}">${chestSvg(c.tier)}<span class="main"><b>${esc(chestName(c))}</b><span class="small muted">${esc(c.why || "")} · ${esc(fmtDay(c.t))}</span></span><button class="btn gold" data-act="openchest" data-id="${esc(c.id)}">Öffnen</button></div>`).join("")}</div>`;

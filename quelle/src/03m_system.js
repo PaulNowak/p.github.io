@@ -160,9 +160,10 @@ function dqTick(now = Date.now()) {
     saveState();
   }
   if (!S.dq.won[today] && !dqPenOpen(now) && dqState(today).done) {
-    const n = dqStreakBefore(today) + 1, rw = dqReward(n);
+    const n = dqStreakBefore(today) + 1, rw = dqReward(n), sn0 = S.dq.sn, sd0 = S.dq.sd;
     S.dq.won[today] = 1; S.dq.sn = n; S.dq.sd = today;
     const c = goldCfg().on ? addChest(S, rw.tier, `Tägliche Quest · Tag ${n} in Folge`, rw.m) : null;
+    if (c) c.re = { k: "dq", day: today, sn0, sd0 };   // Rücknahme (2.59)
     msgs.push(`<b>Tägliche Quest abgeschlossen</b>${n > 1 ? `<br>Quest-Serie: <b class="num">${n}</b> Tage` : ""}${c ? `<br>Belohnung: ${esc(chestName(c))}` : ""}`); saveState();
   }
   return msgs.length ? msgs : null;
@@ -268,8 +269,9 @@ function jobTick(now = Date.now()) {
   if (J.act) {
     const A = J.act, r = jobXp(A.id, A.t0, Math.min(now, A.t1)), line = jobLine(A.ab);
     if (now >= A.t0 && r.x >= A.goal && r.days >= JOB_MINDAYS) {
+      const re = { k: "job", act: JSON.parse(JSON.stringify(A)), got: J.got[A.id] || 0, title: J.title, next: J.next };   // Rücknahme (2.59)
       J.got[A.id] = A.st + 1; J.title = `${A.id}:${A.st}`; J.act = null; J.next = dayStart(now) + DAY;
-      const rw = jobReward(A), c = goldCfg().on ? addChest(S, rw.tier, `Prüfung bestanden: ${line.t[A.st]}`, rw.m) : null;
+      const rw = jobReward(A), c = goldCfg().on ? addChest(S, rw.tier, `Prüfung bestanden: ${line.t[A.st]}`, rw.m) : null; if (c) c.re = re;
       msgs.push(`<b>Prüfung bestanden</b><br>Neuer Titel: <b>${esc(line.t[A.st])}</b> (${esc(A.ab)} ${ROMAN[A.st]})${c ? `<br>Belohnung: ${esc(chestName(c))}` : ""}`);
     } else if (now >= A.t1) {
       J.act = null; J.next = now + 3 * DAY;

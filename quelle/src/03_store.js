@@ -274,6 +274,7 @@ function logTask(taskId, amount, time, his) {
   if (luck && luck.m !== 1) { e.m = luck.m; if (luck.r) e.r = luck.r; }
   const mk = monthKey(time);
   (LOGS[mk] = LOGS[mk] || []).push(e);
+  if (typeof setChestCause === "function") setChestCause(e);   // Truhen, die gleich danach vergeben werden, hängen an diesem Eintrag (2.59)
   const tn = (t.links || []).filter(l => l.sf > 0).map(l => l.node);
   if (tn.length) resyncTrain(tn, [time]);   // Trainingsreiz: XP dieses Satzes und der Woche neu
   { const lx = levelXp(tb, mult); e.xl = lx.xl; if (lx.xa.length) e.xa = lx.xa; }   // XP aus Level-Einfluss (1.49), auch negativ (Mehrarbeit: Gehalt gegen Freizeit)
@@ -296,6 +297,7 @@ function setValue(nodeId, value, time, pre, extra) {
   n.cur = value; n.hist = (n.hist || []).concat([[time, value]]).slice(-80);
   const e = Object.assign({ id: uid(), t: time, k: "wert", node: nodeId, name: n.name, unit: n.unit || "", from, to: value }, extra || {});
   const mk = monthKey(time); (LOGS[mk] = LOGS[mk] || []).push(e);
+  if (typeof setChestCause === "function") setChestCause(e);   // 2.59
   { const lx = levelXp(tb); e.xl = lx.xl; if (lx.xa.length) e.xa = lx.xa; }   // XP aus Level-Einfluss (1.49)
   saveState(); saveLog(mk);
   return { entry: e, ups: detectLevelUps(before) };
@@ -342,7 +344,9 @@ function setEntryAmount(id, a) {
   return false;
 }
 
+let UNDO_INFO = null, UNDO_BONUS_CH = 0;   // was beim letzten Rückgängig abgezogen wurde (2.59)
 function undoEntry(id) {
+  UNDO_BONUS_CH = 0; UNDO_INFO = null;
   for (const mk in LOGS) {
     const i = LOGS[mk].findIndex(e => e.id === id);
     if (i < 0) continue;
@@ -359,10 +363,15 @@ function undoEntry(id) {
     undoPerk(e);   // Talent zurück (1.83)
     if (typeof undoGear === "function") undoGear(e);   // Waffenkammer (2.48)
     if (e.rec) undoRecords(e);   // Rekord-Level wieder freigeben, damit ein korrigierter Eintrag die Truhe erneut bringt
+    const g0 = typeof goldBalance === "function" ? goldBalance() : 0, chOwn = (e.ch || []).length;
+    for (const c of e.ch || []) if (typeof chestRevertArt === "function") chestRevertArt(c);   // Artefakt aus geöffneter Truhe zurück (2.59)
     LOGS[mk].splice(i, 1);
     if (e.k === "task") { const tn = [...(e.tx || []).map(p => p[0]), ...(S.tasks[e.task]?.links || []).filter(l => l.sf > 0).map(l => l.node)]; if (tn.length) resyncTrain(tn, [e.t]); }
     if (e.k === "task") syncBonuses(e.t);   // Bonus zurücknehmen, wenn das Tagesziel nicht mehr erreicht ist
-    saveState(); saveLog(mk);
+    let chSys = 0;
+    if (typeof revokeChestsOf === "function") { chSys += revokeChestsOf(e.id).length; if (e.k === "task") chSys += dqRecheck(dayStart(e.t)).length; if (CHEST_CAUSE && CHEST_CAUSE.id === e.id) CHEST_CAUSE = null; }   // 2.59
+    touch(); saveState(); saveLog(mk);
+    UNDO_INFO = { g: (typeof goldBalance === "function" ? goldBalance() : 0) - g0, chests: chOwn + chSys + (UNDO_BONUS_CH || 0), bal: typeof goldBalance === "function" ? goldBalance() : 0 }; UNDO_BONUS_CH = 0;
     return true;
   }
   return false;

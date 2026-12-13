@@ -50,7 +50,7 @@ function syncBonuses(time) {
   for (const e of list.filter(e => e.k === "bonus" && e.day === d0)) {
     const t = S.tasks[e.task];
     const valid = e.kind === "daily" ? !!t && dailyDone(t, d0) : perfectDay(d0);
-    if (!valid) { revertXp(e); list.splice(list.indexOf(e), 1); changed = true; }
+    if (!valid) { revertXp(e); if (typeof chestRevertArt === "function") { for (const c of e.ch || []) chestRevertArt(c); UNDO_BONUS_CH += (e.ch || []).length + revokeChestsOf(e.id).length; } list.splice(list.indexOf(e), 1); changed = true; }   // 2.59: Truhen des Bonus mit zurück
   }
   if (cfg.on) {
     const ds = dailiesOn(d0);

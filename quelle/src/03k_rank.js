@@ -494,7 +494,7 @@ function rankTick() {
     A.msg[id + (isAhead ? "b" : "a")] = day; changed = true;
     if (!isAhead) {   // du ziehst vorbei
       const tier = id === "rvA2" ? 3 : 1, ws = weekStart(now), gift = goldCfg().on && A.chest[id] !== ws;
-      if (gift) { A.chest[id] = ws; addChest(S, tier, `Erzrivale überholt: ${rivalName(r)}`); }
+      if (gift) { A.chest[id] = ws; addChest(S, tier, `Erzrivale überholt: ${rivalName(r)}`).re = { k: "arch", id, ws }; }
       out.msgs.push(`⚔ Du hast ${nm} überholt!${id === "rvA1" ? " Jetzt holt er auf – halte dein Tempo." : " Du warst schneller als je zuvor."}${gift ? `<br>${tier === 3 ? "Epische Truhe" : "Truhe"} gefunden.` : ""}`);
     } else out.msgs.push(id === "rvA1" ? `⚔ ${nm} ist wieder vor dir. Hol ihn dir zurück!` : `⚔ ${nm} hat dich überholt. Nur eine neue Bestwoche bringt dich wieder heran.`);
   }
@@ -502,13 +502,13 @@ function rankTick() {
     if (S.rivals.passed[r[0]]) continue; if (L > rivalLevel(r, now)) { S.rivals.passed[r[0]] = isNew && !fresh ? (S.rivals.init || now) : now; changed = true; if (!fresh && !isNew) { got.push(r); shadowCand(r[0], now); } } }   // Schatten-Kandidat (2.23)
   const li = leagueIdx(L);
   if (S.rivals.league == null) { S.rivals.league = li; changed = true; }
-  else if (li > S.rivals.league) { S.rivals.league = li; changed = true; if (!fresh) { if (goldCfg().on) addChest(S, 3, `Aufstieg: ${LEAGUES[li][1]}`); out.msgs.push(`⬆ Aufstieg in die ${LEAGUES[li][1]}!${goldCfg().on ? "<br>Epische Truhe gefunden." : ""}`); } }
+  else if (li > S.rivals.league) { S.rivals.league = li; changed = true; if (!fresh) { if (goldCfg().on) addChest(S, 3, `Aufstieg: ${LEAGUES[li][1]}`).re = { k: "lg", li }; out.msgs.push(`⬆ Aufstieg in die ${LEAGUES[li][1]}!${goldCfg().on ? "<br>Epische Truhe gefunden." : ""}`); } }
   try { shadowSeed(L, now); } catch (e) {}   // 2.23: bereits überholte Rivalen einmalig zum Erwecken anbieten
   const wm = weekTick(now); if (wm && !fresh) out.msgs.push(wm);
   if (fresh) { S.rivals.init = now; saveState(); return null; }
   if (got.length > 5) got.length = 0;   // Sprung (z. B. Backup geladen, Umbau): still einordnen statt Truhenflut
   if (got.length) { const top = got.slice().sort((a, b) => b[3] - a[3])[0], tL = rivalLevel(top, now), tier = tL >= 80 ? 3 : tL >= 55 ? 2 : 1;
-    if (goldCfg().on) addChest(S, tier, `Rivale überholt: ${rivalName(top)}`);
+    if (goldCfg().on) addChest(S, tier, `Rivale überholt: ${rivalName(top)}`).re = { k: "rv", ids: got.map(r => r[0]) };
     out.msgs.push(`⚔ Du hast ${got.map(r => esc(rivalName(r))).join(", ")} überholt!${goldCfg().on ? "<br>Truhe gefunden." : ""}${slOn("army") ? "<br>Bereit zum Erwecken: Rangliste → Armee" : ""}`); }
   if (changed || out.msgs.length) saveState();
   return out.msgs.length ? out : null;
