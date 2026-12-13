@@ -176,6 +176,7 @@ function migrate() {
   }
   if ((S.rulesV || 0) < 47) { if (S.ord) ensureOrd(); S.rulesV = 47; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }   // 2.56: „Ordnung machen“ je Etage (EG 4×, OG/DG 2× pro Woche, je 5 min)
   if ((S.rulesV || 0) < 48) { ensureHeatTask(); S.rulesV = 48; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }   // 2.57: Sauna / heißes Bad (Wärme-Bonus, bis 100 min als Zone 2)
+  const keep262 = (S.rulesV || 0) < 51 ? Object.fromEntries(testPerkEntries().map(([, e]) => [e.id, e.g])) : null;   // 2.62: Gold vor 2.60/2.61-Umrechnung festhalten
   if ((S.rulesV || 0) < 49) {   // 2.60: Talente günstiger – schon gekaufte Stufen auf den neuen Preis setzen, Differenz zurück
     let back = 0;
     for (const mk in LOGS) { let ch = false; for (const e of LOGS[mk]) if (e.k === "perk" && !e.g0) { const p = perkDef(e.perk), c = p && p.tiers[e.lv - 1] ? p.tiers[e.lv - 1][1] : null; if (c != null && -e.g > c) { e.g0 = e.g; back += -e.g - c; e.g = -c; ch = true; } } if (ch) saveLog(mk); }
@@ -188,6 +189,18 @@ function migrate() {
       if (c < -e.g0) { if (e.g !== -c) { e.g = -c; ch = true; } back += -e.g0 - c; } else { e.g = e.g0; delete e.g0; ch = true; } } if (ch) saveLog(mk); }
     S.refund260 = back || undefined;
     S.rulesV = 50; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
+  }
+  if ((S.rulesV || 0) < 51) {   // 2.62: erste drei Talentkäufe = Testphase → zurückgenommen, keine Erstattung, Kontostand bleibt wie angezeigt
+    S.perks = S.perks || {};
+    for (const [mk, e] of testPerkEntries()) {
+      if (keep262 && keep262[e.id] != null) e.g = keep262[e.id];
+      delete e.g0; e.back = 1;
+      S.perks[e.perk] = Math.max(0, (S.perks[e.perk] || 0) - 1);
+      for (const m2 in LOGS) { let ch = false; for (const x of LOGS[m2]) if (x.k === "perk" && x.perk === e.perk && !x.back && x.t > e.t && x.lv > 1) { x.lv--; x.name = `${perkDef(x.perk).name} Stufe ${x.lv}`; ch = true; } if (ch) saveLog(m2); }
+      saveLog(mk);
+    }
+    if (S.settings && S.settings.serie == null && typeof serieThr === "function") S.settings.serie = serieThr();   // Spiel-Einstellungen fest (GAME_LOCK): Standardwert ausdrücklich speichern
+    S.rulesV = 51; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
   if (S.pillarsV !== 1) {
     S.pillarsV = 1; touch();
@@ -364,6 +377,7 @@ function undoEntry(id) {
     const i = LOGS[mk].findIndex(e => e.id === id);
     if (i < 0) continue;
     const e = LOGS[mk][i];
+    if (e.back) return false;   // Testphase-Talent (2.62): nicht rückgängig, keine Erstattung
     if (e.k === "task") {
       for (const [nid, gain] of e.x || []) { const n = S.nodes[nid]; if (n) n.xp = Math.max(0, (n.xp || 0) - gain); }
       for (const [nid, idx, amt] of e.q || []) { const r = S.nodes[nid]?.reqs?.[idx]; if (r) r.done = Math.max(0, (r.done || 0) - amt); }

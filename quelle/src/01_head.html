@@ -39,6 +39,11 @@ html,body{height:100%;overflow:hidden}
 .gearrow{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:6px}
 .gearbuy{display:grid;gap:2px;text-align:left;padding:8px;border-radius:10px;border:1px solid var(--line);border-top:3px solid var(--gc);background:var(--raised);color:inherit;font:inherit;font-size:13px;min-width:0}
 .gearbuy:disabled{opacity:.55}
+.lockbox{display:grid;gap:2px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--gold-soft)}
+[data-panel="game"] :disabled{cursor:default}
+[data-panel="game"] .seg button:disabled{opacity:.45}[data-panel="game"] .seg button:disabled[aria-pressed="true"]{opacity:1}
+[data-panel="game"] .switch input:disabled{opacity:.6}
+[data-panel="game"] .input:disabled{opacity:1;color:var(--muted);-webkit-text-fill-color:var(--muted)}
 .gearbuy .small{overflow-wrap:anywhere}
 .gearline{margin-top:6px;overflow-wrap:anywhere}.bonusline{margin-top:6px;overflow-wrap:anywhere}
 #scroller{height:100%;overflow-y:auto;overflow-x:clip;-webkit-overflow-scrolling:touch;overscroll-behavior-y:contain}

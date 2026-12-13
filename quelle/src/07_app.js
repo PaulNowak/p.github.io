@@ -21,9 +21,10 @@ function openSettings(panel) {
     <div class="btnrow"><button type="button" class="btn" data-act="avatar">Profilbild wählen</button>${AVATAR ? `<button type="button" class="btn" data-act="rmavatar">Profilbild entfernen</button>` : ""}</div>
   </div>
   <div data-panel="game" style="display:grid;gap:14px" ${panel === "game" ? "" : "hidden"}>
-    <label class="switch"><span><b>Verfall aktiv</b><br><span class="small muted">Skills mit Verfall verlieren täglich anteilig XP.</span></span><input type="checkbox" id="st-decay" ${st.decay !== false ? "checked" : ""}></label>
+    ${GAME_LOCK ? `<div class="lockbox small"><b>🔒 Schreibgeschützt</b><span class="muted">Verfall, Serie, Zufalls-XP sowie Gold & Truhen bleiben fest auf den aktuellen Werten. Die Erinnerungen im Kalender kannst du weiter ändern.</span></div>` : ""}
+    <label class="switch"><span><b>Verfall aktiv</b><br><span class="small muted">Skills mit Verfall verlieren täglich anteilig XP.</span></span><input type="checkbox" id="st-decay" ${st.decay !== false ? "checked" : ""}${lockAttr()}></label>
     <p class="small muted" style="margin:0">XP: Jeder Eintrag bringt XP im Verhältnis zu seinem Einfluss auf dein Charakterlevel (1 Level = ${fmt(XP_PER_LEVEL)} XP). Bei Gesundheit zählt die Form, also sofort und nicht erst am Zyklusende.</p>
-    <div class="field"><span class="lbl">Serie: ein Tag zählt ab</span><div class="seg" role="group">${SERIE_OPTS.map(v => `<button type="button" data-act="serthr" data-v="${v}" aria-pressed="${serieThr() === v}">${fmt(v * 100)} %</button>`).join("")}</div><span class="hint">der Tagesziele (Durchschnitt). Alle 7 Tage gibt es einen Serienschutz, höchstens 2 auf Vorrat; er rettet einen verpassten Tag.</span></div>
+    <div class="field"><span class="lbl">Serie: ein Tag zählt ab</span><div class="seg" role="group">${SERIE_OPTS.map(v => `<button type="button" data-act="serthr" data-v="${v}" aria-pressed="${serieThr() === v}"${lockAttr()}>${fmt(v * 100)} %</button>`).join("")}</div><span class="hint">der Tagesziele (Durchschnitt). Alle 7 Tage gibt es einen Serienschutz, höchstens 2 auf Vorrat; er rettet einen verpassten Tag.</span></div>
     <button type="button" class="btn" data-act="remopen">🔔 Erinnerungen im Kalender</button>
     ${rewardSettingsHtml()}
     <div style="display:grid;gap:8px"><h3>Ränge & Klassen</h3>
@@ -277,7 +278,7 @@ document.addEventListener("submit", e => {
   else if (k === "node") saveNodeForm();
   else if (k === "reward") saveRewardForm();
   else if (k === "task") saveTaskForm();
-  else if (k === "settings") { S.character.name = $("#st-name").value.trim() || S.character.name; S.character.title = $("#st-title").value.trim(); S.character.startDate = $("#st-start").value; S.settings.decay = $("#st-decay").checked; readRewardSettings(); syncBonuses(Date.now()); saveState(); closeSheet(); render(); toast("Gespeichert"); }
+  else if (k === "settings") { S.character.name = $("#st-name").value.trim() || S.character.name; S.character.title = $("#st-title").value.trim(); S.character.startDate = $("#st-start").value; if (!GAME_LOCK) S.settings.decay = $("#st-decay").checked; readRewardSettings(); syncBonuses(Date.now()); saveState(); closeSheet(); render(); toast("Gespeichert"); }
   else if (k === "newchar") { const n = $("#ob-name").value.trim(); if (!n) return; S = emptyState(n); saveState(); render(); }
 });
 document.addEventListener("input", e => {

@@ -82,7 +82,15 @@ function learnPerk(id) {
   return e;
 }
 /* Rückgängig eines Talent-Kaufs: Stufe zurück (nur wenn es die letzte Stufe dieses Talents war) */
-function undoPerk(e) { if (e.k === "perk" && S.perks && S.perks[e.perk] === e.lv) S.perks[e.perk] = e.lv - 1; }
+function undoPerk(e) { if (e.k === "perk" && !e.back && S.perks && S.perks[e.perk] === e.lv) S.perks[e.perk] = e.lv - 1; }
+/* 2.62: Pauls erste drei Talentkäufe (Goldader, Ordnungsprämie, Sparbuch, je Stufe 1) waren die Testphase: auf seinen Wunsch
+   zurückgenommen, ohne Erstattung. Der Eintrag bleibt im Verlauf (e.back), sein Gold bleibt so, wie es vor dem Update angezeigt wurde. */
+const TEST_PERKS = ["goldader", "praemie", "zins"];
+function testPerkEntries() {
+  const first = {};
+  for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "perk" && e.lv === 1 && !e.back && TEST_PERKS.includes(e.perk) && (!first[e.perk] || e.t < first[e.perk][1].t)) first[e.perk] = [mk, e];
+  return Object.values(first);
+}
 
 /* ---------- Artefakte ----------
    S.arts = {id: Stufe 1–5}. Beim Öffnen einer Truhe: Chance gewöhnlich 4 %, selten 12 %, episch 35 % (+ Spürsinn).

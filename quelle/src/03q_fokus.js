@@ -345,6 +345,6 @@ document.addEventListener("click", ev => {
   else if (a === "wropen") openWeekReview(+b.dataset.ws || 0);
   else if (a === "remopen") openReminders();
   else if (a === "remshare") { remSave(); remDeliver(true); }
-  else if (a === "serthr") { S.settings.serie = +b.dataset.v; saveState(); touch(); render(); if (typeof openSettings === "function" && document.querySelector('[data-panel="game"]')) openSettings("game"); }
+  else if (a === "serthr") { if (GAME_LOCK) return; S.settings.serie = +b.dataset.v; saveState(); touch(); render(); if (typeof openSettings === "function" && document.querySelector('[data-panel="game"]')) openSettings("game"); }
 });
 document.addEventListener("submit", ev => { const f = ev.target.closest('form[data-form="rem"]'); if (!f) return; ev.preventDefault(); remSave(); remDeliver(false); });

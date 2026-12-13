@@ -342,20 +342,24 @@ function saveRewardForm() {
 }
 
 /* ---------- Einstellungen → Spiel ---------- */
+/* 2.62: Pauls Wunsch – Einstellungen „Spiel“ schreibgeschützt mit den aktuellen Werten (Verfall, Serie, Zufalls-XP, Gold & Truhen).
+   Nur die Erinnerungen im Kalender bleiben änderbar. Die Werte stehen weiter in S.settings, Speichern und Tippen ändern sie nicht mehr. */
+const GAME_LOCK = true;
+const lockAttr = () => GAME_LOCK ? " disabled" : "";
 function rewardSettingsHtml() {
-  const g = goldCfg(), cur = S.settings.luck || "off";
+  const g = goldCfg(), cur = S.settings.luck || "off", d = lockAttr();
   const rows = Object.entries(LUCK_LEVELS).map(([k, c]) => `<div><span>${esc(c.label)}</span><span class="num" style="text-align:right">${c.rolls.slice(1).map(r => `${nf0.format(r[0] * 100)} % ${fmtMult(r[1])}`).join(" · ")} · sonst ${fmtMult(c.rolls[0][1])}</span></div>`).join("");
   return `<div style="display:grid;gap:10px"><h3>Zufalls-XP</h3>
-    <div class="field"><label for="st-luck">Stärke</label><select class="input" id="st-luck"><option value="off" ${!LUCK_LEVELS[cur] ? "selected" : ""}>Aus</option>${Object.entries(LUCK_LEVELS).map(([k, c]) => `<option value="${k}" ${cur === k ? "selected" : ""}>${esc(c.label)}</option>`).join("")}</select>
+    <div class="field"><label for="st-luck">Stärke</label><select class="input" id="st-luck"${d}><option value="off" ${!LUCK_LEVELS[cur] ? "selected" : ""}>Aus</option>${Object.entries(LUCK_LEVELS).map(([k, c]) => `<option value="${k}" ${cur === k ? "selected" : ""}>${esc(c.label)}</option>`).join("")}</select>
       <span class="hint">Jeder neue Eintrag würfelt einen Faktor auf seine XP. Im Schnitt genau ×1, darum bleiben deine Gleichgewichte (Grundlagen, Trainingsreiz) gleich. Historische Einträge würfeln nicht.</span></div>
     <div class="preview">${rows}</div></div>
   <div style="display:grid;gap:10px"><h3>Gold & Truhen</h3>
-    <label class="switch"><span><b>Gold, Truhen und Belohnungen</b><br><span class="small muted">Eigene Währung für echte Belohnungen im Tab „Schatz“. Verändert keine Level.</span></span><input type="checkbox" id="st-gold" ${g.on ? "checked" : ""}></label>
-    <div class="field"><label for="st-grate">Gold pro 1.000 XP</label><input class="input num" id="st-grate" inputmode="decimal" value="${esc(fmtAmt(g.rate))}"><span class="hint">plus 1 Gold je Eintrag · zufällige Truhe fest ${fmtAmt(DROP_CHANCE)} % je Eintrag mit positiven XP</span></div>
-    <label class="switch"><span><b>Truhen</b><br><span class="small muted">Für neue Rekord-Level, perfekte Tage, Abzeichen und zufällige Funde.</span></span><input type="checkbox" id="st-gchest" ${g.chests ? "checked" : ""}></label></div>`;
+    <label class="switch"><span><b>Gold, Truhen und Belohnungen</b><br><span class="small muted">Eigene Währung für echte Belohnungen im Tab „Schatz“. Verändert keine Level.</span></span><input type="checkbox" id="st-gold" ${g.on ? "checked" : ""}${d}></label>
+    <div class="field"><label for="st-grate">Gold pro 1.000 XP</label><input class="input num" id="st-grate" inputmode="decimal" value="${esc(fmtAmt(g.rate))}"${d}><span class="hint">plus 1 Gold je Eintrag · zufällige Truhe fest ${fmtAmt(DROP_CHANCE)} % je Eintrag mit positiven XP</span></div>
+    <label class="switch"><span><b>Truhen</b><br><span class="small muted">Für neue Rekord-Level, perfekte Tage, Abzeichen und zufällige Funde.</span></span><input type="checkbox" id="st-gchest" ${g.chests ? "checked" : ""}${d}></label></div>`;
 }
 function readRewardSettings() {
-  if (!$("#st-luck")) return;
+  if (GAME_LOCK || !$("#st-luck")) return;
   S.settings.luck = $("#st-luck").value;
   const n = (id, def, max) => { const v = parseNum($(id).value); return isFinite(v) && v >= 0 ? Math.min(v, max) : def; };
   S.settings.gold = { on: $("#st-gold").checked, rate: n("#st-grate", 1, 1000), chests: $("#st-gchest").checked };
