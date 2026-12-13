@@ -198,3 +198,49 @@ function heatRowHtml() {
   const sub = `diese Woche ${fmtAmt(wm)} min · ${days} von 4 Tagen mit ≥ 10 min · Bonus jetzt <b class="num">+${fmt1(hb)}</b> Gesundheit (bis +2)<br>zählt als Zone 2 (höchstens ${HEAT.zoneCap} min pro Woche)${today ? ` · heute ${fmtAmt(today)} min` : ""} · freiwillig, kein Abzug`;
   return goalRow(esc(S.tasks[tid].name), sub, heatVal(now), qBtn(tid, stepOf(tid), `+${fmtAmt(stepOf(tid))}`) + moreBtn(tid));
 }
+
+/* ========== Level-Boni im Überblick (2.58, Pauls Wunsch „die Boni allgemein und aktuell durch Sauna und Fasten in der Gesamtübersicht erkennbar machen“) ==========
+   Boni kommen zusätzlich zur Form obendrauf, nie als Abzug. Bisher nur auf Gesundheit: Wasserfasten (bis +5) und Sauna/heißes Bad (bis +2).
+   Neue Boni hier eintragen, dann erscheinen sie überall: Held-Karte (bonusLineHtml), Gesundheitsseite (bonusBoxHtml), Charakter oben (charBonusLineHtml). */
+function levelBoni(id) {
+  if (id !== HEALTH_ATTR || !S) return [];
+  const now = Date.now(), out = [];
+  if (fastTid()) out.push({ k: "fast", name: "Wasserfasten", short: "Fasten", v: fastBonus(now), max: FAST.max, f: fastVal(now), at: fastBonus, how: "optimal 1× pro Woche 36 h, nach mindestens 36 h Essen", tab: "Erledigen → Ernährung" });
+  if (heatTid()) out.push({ k: "heat", name: "Sauna / heißes Bad", short: "Sauna/Bad", v: heatBonus(now), max: HEAT.max, f: heatVal(now), at: heatBonus, how: "4 Tage pro Woche mit mindestens 20 min (ab 10 min anteilig)", tab: "Erledigen → Training" });
+  return out;
+}
+const boniSum = B => B.reduce((a, b) => a + b.v, 0);
+/* Wie lange hält der Bonus ohne neue Einheit? (Pauls Frage: „Eine Woche fände ich wenig.“) Jede Einheit zählt 4–5 Wochen im Schnitt mit:
+   in ihrer Woche, den drei folgenden und als „5. Woche zurück“, solange die laufende Woche schwächer ist. Gerechnet an den kommenden Montagen. */
+function bonusHold(b, now = Date.now()) {
+  if (!(b.v >= 0.05)) return "";
+  const ws = weekStart(now); let drop = null, gone = null;
+  for (let k = 1; k <= 6; k++) { const t = weekAdd(ws, k) + 60000, v = b.at(t); if (drop == null && v < b.v - 0.01) drop = [t, v]; if (v < 0.05) { gone = t; break; } }
+  const dd = t => `${WD[wdOf(t)]} ${new Date(t).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" })}`;
+  if (!drop) return "hält ohne Neues mindestens 6 Wochen";
+  const until = t => `${WD[wdOf(t - DAY)]} ${new Date(t - DAY).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" })}`;   // letzter Tag davor (Sonntag)
+  if (drop[1] < 0.05) return `hält ohne Neues bis ${until(drop[0])}`;
+  return `ohne Neues ab ${dd(drop[0])} noch +${fmt1(drop[1])}${gone ? `, hält bis ${until(gone)}` : ""}`;
+}
+/* Zeile auf der Attribut-Karte (Held) – zeigt auch, welche Boni es gibt, wenn gerade keiner wirkt */
+function bonusLineHtml(id) {
+  const B = levelBoni(id); if (!B.length) return "";
+  const sum = boniSum(B), max = B.reduce((a, b) => a + b.max, 0), sh = (model().info[id] || {}).share || 0;
+  const parts = B.map(b => `${esc(b.short)} ${b.v >= 0.05 ? `<b class="num" style="color:var(--ink)">+${fmt1(b.v)}</b>` : `<span class="num">+0</span>`}<span class="num"> / ${fmt(b.max)}</span>`).join(" · ");
+  return `<div class="small muted bonusline">✚ Boni ${sum >= 0.05 ? `<b class="num" style="color:var(--gold)">+${fmt1(sum)}</b>` : `<span class="num">+0</span>`} von +${fmt(max)}: ${parts}${sum >= 0.05 && sh ? ` · Charakter <span class="num">+${fmt1(sum * sh)}</span>` : ""}</div>`;
+}
+/* Kasten auf der Attributseite: jeder Bonus mit Stand, Balken und wie man ihn bekommt */
+function bonusBoxHtml(id) {
+  const B = levelBoni(id); if (!B.length) return "";
+  const L = model().info[id].level, sum = boniSum(B);
+  return `<section><div class="sechead"><h3>Boni</h3><span class="small muted">zusätzlich zur Form · nie Abzug</span></div><div class="sheetcard" style="gap:12px">
+    ${B.map(b => `<div style="display:grid;gap:6px"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><b>${esc(b.name)}</b><span class="num"><b${b.v >= 0.05 ? ` style="color:var(--gold)"` : ""}>+${fmt1(b.v)}</b> <span class="small muted">von +${fmt(b.max)}</span></span></div>
+      ${bar(b.f, "thin")}<span class="small muted">${esc(b.how)} · jede Einheit zählt 4–5 Wochen mit${b.v >= 0.05 ? ` · ${esc(bonusHold(b))}` : ""} · eintragen unter ${esc(b.tab)}</span></div>`).join("")}
+    <div class="small num">Zusammen <b>+${fmt1(sum)}</b> Level ${sum >= 0.05 ? `· ohne Boni wäre ${esc(S.nodes[id].name)} bei <b>${fmt1(Math.max(0, L - sum))}</b> (jetzt ${fmt1(L)})` : "· gerade wirkt kein Bonus"}</div></div></section>`;
+}
+/* Kurze Zeile oben am Charakter, nur wenn ein Bonus wirkt */
+function charBonusLineHtml() {
+  const m = model(); let c = 0; const names = [];
+  for (const r of m.roots) { const B = levelBoni(r.id), s = boniSum(B); if (s >= 0.05) { c += s * (m.info[r.id].share || 0); B.filter(b => b.v >= 0.05).forEach(b => names.push(b.short)); } }
+  return c >= 0.05 ? `<div class="small muted bonusline">✚ Boni <b class="num" style="color:var(--gold)">+${fmt1(c)}</b> Level (${esc(names.join(", "))})</div>` : "";
+}

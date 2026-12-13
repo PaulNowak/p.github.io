@@ -77,7 +77,7 @@ function viewHome() {
         <span class="lvbadge num"${lvStyle(L)}>LVL ${Math.floor(L)}</span>
       </button>
       <div class="who"><div class="eyebrow">${esc(title)}</div><h1>${esc(S.character.name)}</h1>
-        ${leagueLineHtml()}${slOn("status") ? `<button class="sysstatusbtn" data-act="sysstatus">Status</button>` : ""}</div>
+        ${leagueLineHtml()}${typeof charBonusLineHtml === "function" ? charBonusLineHtml() : ""}${slOn("status") ? `<button class="sysstatusbtn" data-act="sysstatus">Status</button>` : ""}</div>
     </div>
     ${leagueHeroHtml()}
   </div>
@@ -162,7 +162,7 @@ function attrCard(id) {
     <button class="attr-head" data-act="open" data-id="${esc(id)}">${emblem(id)}
       <span class="main"><span class="eyebrow">${m.pillars ? (i.pillar ? `${pct(i.share)} · ${esc(i.pillar)}` : "Zählt nicht zum Level") : `${pct(i.share)} Gewicht`}</span><span class="title">${esc(n.name)}</span></span>
       <span class="lvbox"><b class="num"${lvStyle(L)}>${Math.floor(L)}</b>${clsBadge(L)}</span></button>
-    ${bar(L / 100, "seg")}${typeof gearLineHtml === "function" ? gearLineHtml(id) : ""}`;
+    ${bar(L / 100, "seg")}${typeof gearLineHtml === "function" ? gearLineHtml(id) : ""}${typeof bonusLineHtml === "function" ? bonusLineHtml(id) : ""}`;   // Boni (2.58)
   if (kids.length) h += `<div class="subs">${kids.map(c => subRow(c, id)).join("")}</div>`;
   else if (!i.group) h += `<div class="small muted">${nodeExtra(id)}</div>`;
   return h + `</div>`;
@@ -214,6 +214,7 @@ function viewNode(id) {
   if (n.desc) h += `<div class="desc">${esc(n.desc)}</div>`;
   h += `</div>`;
   if (id === "fdd59cf2" || id === "stLebSum") h += ordStatusBox();   // Haus & Garten (1.76)
+  if (typeof bonusBoxHtml === "function") h += bonusBoxHtml(id);   // Boni (2.58)
 
   if (i.group) {
     const kids = m.kids[via] || [], tw = kids.reduce((s, c) => s + effW(c), 0);
