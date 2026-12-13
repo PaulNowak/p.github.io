@@ -3,9 +3,11 @@
    nie auf Level oder XP; die Rangliste bleibt nach Level. Tränke nur im Turnier, höchstens einer pro Tag.
    Bewusst klein gehalten (Pauls Vorgabe „strenger“): Szenario Silber-Mittelfeld → +2,5 Level, Form +3 %, 1–2 Teile
    ≈ +4–5 Plätze, davon die Teile ≈ 1 Platz.
-   - Ausrüstung: 5 Plätze, je ein Attribut. Seltenheit Gewöhnlich +1 (1.500) · Selten +2 (4.500) · Episch +3 (12.000, ab einmal
-     Silber-K.-o.) · Legendär +5 (30.000, ab einmal Gold-K.-o.) · Mythisch +8 (75.000, ab einmal Halbfinale). Ein Kauf ersetzt das
-     alte Teil, das alte bringt 25 % seines Preises zurück.
+   - Ausrüstung: 5 Plätze, je ein Attribut. Seltenheit Gewöhnlich +1 (1.500) · Selten +2 (4.500) · Episch +4 (9.000, ab einmal
+     Silber-K.-o.) · Legendär +6 (20.000, ab einmal Gold-K.-o.) · Mythisch +9 (45.000, ab einmal Halbfinale). Ein Kauf ersetzt das
+     alte Teil, das alte bringt 50 % seines Preises zurück. (2.49: obere Stufen günstiger und stärker, vorher +3/12.000 · +5/30.000 ·
+     +8/75.000 bei 25 % – in 15 Turnieren kamen so nur +3,4 bis +4,1 Kampfwert zusammen, jetzt +5 bis +6,3.)
+     Der Laden zeigt die echte Wirkung auf den Kampfwert (je nach Rang des Attributs zählen 10–35 %).
    - Tränke: Kampfelixier +2 Kampfwert heute (600) · Konzentrationstrank +2 Formpunkte heute (800) · Heldentrank +3 Kampfwert
      im nächsten K.-o.-Kampf (2.500).
    - Dauerhaft: Kampferfahrung +0,5/+1/+2/+3 Kampfwert (8.000/20.000/45.000/100.000) · Turnierroutine +1/+2/+3 Formpunkte
@@ -20,10 +22,17 @@ const GEAR_SLOTS = [
 const GEAR_TIERS = [
   { name: "Gewöhnlich", b: 1, price: 1500, color: "#C8874A" },
   { name: "Selten", b: 2, price: 4500, color: "#4DA8FF" },
-  { name: "Episch", b: 3, price: 12000, color: "#A98BFF", need: 64, needTxt: "einmal Silber-K.-o." },
-  { name: "Legendär", b: 5, price: 30000, color: "#F2A93B", need: 32, needTxt: "einmal Gold-K.-o." },
-  { name: "Mythisch", b: 8, price: 75000, color: "#FF4F7B", need: 4, needTxt: "einmal Halbfinale" }
+  { name: "Episch", b: 4, price: 9000, color: "#A98BFF", need: 64, needTxt: "einmal Silber-K.-o." },
+  { name: "Legendär", b: 6, price: 20000, color: "#F2A93B", need: 32, needTxt: "einmal Gold-K.-o." },
+  { name: "Mythisch", b: 9, price: 45000, color: "#FF4F7B", need: 4, needTxt: "einmal Halbfinale" }
 ];
+const GEAR_REFUND = 0.5;
+/* Wirkung eines Teils auf den Kampfwert (mit allem, was schon angelegt ist) */
+function gearKwGain(slot, t) {
+  const st = sysStats(), base = DUEL_ORDER.map(ab => { const x = st.find(y => y.ab === ab); return x ? x.L : 1; }), s = gearSlot(slot), i = DUEL_ORDER.indexOf(s.ab);
+  const cur = DUEL_ORDER.map((ab, j) => combatL(ab, base[j])), nx = cur.slice(), d = GEAR_TIERS[t].b - (gearTier(slot) >= 0 ? GEAR_TIERS[gearTier(slot)].b : 0);
+  nx[i] = clamp(cur[i] + d, 1, 100); return duelF(nx) - duelF(cur);
+}
 const POTIONS = [
   { id: "elixier", name: "Kampfelixier", eff: "+2 Kampfwert in allen Turnierkämpfen heute", price: 600, T: 2 },
   { id: "fokus", name: "Konzentrationstrank", eff: "+2 Formpunkte in allen Turnierkämpfen heute", price: 800, W: 0.02 },
@@ -62,7 +71,7 @@ function tourRunning(now = Date.now()) { const T = S && S.tour; return !!T && no
 function gearLog(e) { const mk = monthKey(e.t); (LOGS[mk] = LOGS[mk] || []).push(e); touch(); saveState(); saveLog(mk); return e; }
 function buyGear(slot, t) {
   const s = gearSlot(slot), d = GEAR_TIERS[t], cur = gearTier(slot); if (!s || !d || t <= cur || !tierOpen(d.need)) return null;
-  const refund = cur >= 0 ? Math.round(GEAR_TIERS[cur].price * 0.25) : 0, cost = d.price - refund; if (goldBalance() < cost) return null;
+  const refund = cur >= 0 ? Math.round(GEAR_TIERS[cur].price * GEAR_REFUND) : 0, cost = d.price - refund; if (goldBalance() < cost) return null;
   S.gear = S.gear || {}; S.gear[slot] = t;
   return gearLog({ id: uid(), t: Date.now(), k: "gear", kind: "item", slot, tier: t, prev: cur, name: `${gearName(slot, t)} (${s.name}, ${d.name})`, g: -cost, his: true });
 }
@@ -101,11 +110,11 @@ function viewArmory() {
     <div class="small muted num" style="text-align:right">Ø ${fmt(D)} pro Tag<br>Kampfwert ${fmt1(kw0)} → <b style="color:var(--ink)">${fmt1(kw1)}</b></div></div>
     <div class="small muted">Wirkt nur im Kampf (Turnier und Rivalen-Duelle), nie auf Level oder XP. Höhere Seltenheiten gibt es erst nach Turnier-Erfolgen${tourBestPlace() < 999 ? ` (deine Bestplatzierung: Platz ${tourBestPlace()})` : ""}.</div></div>`;
   /* Ausrüstung */
-  h += `<section><div class="sechead"><h3>Ausrüstung</h3><span class="small muted">je Platz ein Teil · altes Teil bringt 25 % zurück</span></div><div class="list">`;
+  h += `<section><div class="sechead"><h3>Ausrüstung</h3><span class="small muted">je Platz ein Teil · altes Teil bringt 50 % zurück</span></div><div class="list">`;
   for (const s of GEAR_SLOTS) {
     const cur = gearTier(s.id), row = st.find(y => y.ab === s.ab);
-    const btns = GEAR_TIERS.map((d, t) => { if (t <= cur) return ""; const open = tierOpen(d.need), refund = cur >= 0 ? Math.round(GEAR_TIERS[cur].price * 0.25) : 0, cost = d.price - refund, can = open && bal >= cost;
-      return `<button class="gearbuy" style="--gc:${d.color}" data-act="gearbuy" data-id="${s.id}:${t}" ${can ? "" : "disabled"} aria-label="${esc(gearName(s.id, t))} kaufen für ${fmt(cost)} Gold"><b>${esc(d.name)} +${d.b}</b><span class="num">${fmt(cost)}</span><span class="small">${open ? (can ? "kaufen" : days(cost)) : "🔒 " + esc(d.needTxt)}</span></button>`; }).join("");
+    const btns = GEAR_TIERS.map((d, t) => { if (t <= cur) return ""; const open = tierOpen(d.need), refund = cur >= 0 ? Math.round(GEAR_TIERS[cur].price * GEAR_REFUND) : 0, cost = d.price - refund, can = open && bal >= cost, kg = gearKwGain(s.id, t);
+      return `<button class="gearbuy" style="--gc:${d.color}" data-act="gearbuy" data-id="${s.id}:${t}" ${can ? "" : "disabled"} aria-label="${esc(gearName(s.id, t))} kaufen für ${fmt(cost)} Gold, Kampfwert plus ${fmt1(kg)}"><b>${esc(d.name)} +${d.b}</b><span class="small num">≈ +${fmt1(kg)} Kampfwert</span><span class="num">${fmt(cost)}</span><span class="small">${open ? (can ? "kaufen" : days(cost)) : "🔒 " + esc(d.needTxt)}</span></button>`; }).join("");
     h += `<div class="sheetcard gearcard" style="gap:8px"><div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline"><b>${esc(s.name)} <span class="small muted">${esc(row ? row.name : s.ab)}</span></b>
       <span class="small">${cur >= 0 ? `<b style="color:${GEAR_TIERS[cur].color}">${esc(gearName(s.id, cur))}</b> +${GEAR_TIERS[cur].b}` : `<span class="muted">leer</span>`}</span></div>
       ${btns ? `<div class="gearrow">${btns}</div>` : `<div class="small muted">Höchste Stufe erreicht.</div>`}</div>`;

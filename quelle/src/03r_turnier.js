@@ -19,6 +19,18 @@ const TOUR = { days: 30, cycle: 35, groups: 5, direct: 6, silver: 12, silverPi: 
   pi: [[20, 0], [20, 1], [21, 0], [21, 1], [22, 0]], piPairs: [[0, 1, 2, 3], [0, 2, 3, 4], [0, 3, 1, 4], [0, 4, 1, 2], [1, 3, 2, 4]],
   ko: [[23, 1], [25, 1], [27, 1], [29, 1], [30, 1]], third: [30, 0], koNames: ["Sechzehntelfinale", "Achtelfinale", "Viertelfinale", "Halbfinale", "Finale"],
   w: { g: 0.55, tr: 0.2, ha: 0.25 }, pr: 0.25, cf: 0.1, bonusMax: 0.25, npcSd: 7.5, nPaul: 1000 };
+/* Turnierklasse (2.49, Pauls Wunsch „wenn man das erste Mal im Achtelfinale ist, ziehen die Gegner an“): dauerhaft nach der
+   Bestplatzierung, festgelegt bei der Auslosung. Rivalen bekommen im Turnier einen Zuschlag auf den Kampfwert (höchstens 100),
+   dafür steigen Prämie und K.-o.-Gold. Rangliste und Rivalen-Duelle bleiben unverändert. Sinkt nie wieder.
+   Simulation: Siegquote ganz oben ≈ 40–55 % statt ≈ 90 %, erster Sieg 1–4 Turniere später. */
+const TOUR_CLS = [
+  { name: "Normal", T: 0, need: 999, prize: 1 },
+  { name: "Herausforderer", T: 2, need: 16, prize: 1.1, why: "ersten Achtelfinale" },
+  { name: "Elite", T: 4, need: 4, prize: 1.2, why: "ersten Halbfinale" },
+  { name: "Meister", T: 6, need: 1, prize: 1.3, why: "ersten Turniersieg" }
+];
+const tourClassOf = best => { let k = 0; TOUR_CLS.forEach((c, i) => { if ((best || 999) <= c.need) k = i; }); return k; };
+const tourCls = T => TOUR_CLS[(T && T.cls) || 0];
 const TOUR_ORDER = [1, 32, 16, 17, 9, 24, 8, 25, 5, 28, 12, 21, 13, 20, 4, 29, 3, 30, 14, 19, 11, 22, 6, 27, 7, 26, 10, 23, 15, 18, 2, 31];
 const TOUR_GN = ["A", "B", "C", "D", "E", "F", "G", "H"];
 const tourFirst = () => new Date(2026, 11, 14).getTime();
@@ -47,7 +59,7 @@ function tourCreate(start) {
   for (let p = 0; p * G < list.length; p++) { const pot = list.slice(p * G, p * G + G), perm = [...Array(G).keys()].sort((a, b) => tourHash(seed, "pot", p, a) - tourHash(seed, "pot", p, b)); pot.forEach((x, i) => groups[perm[i]].push(x.id)); }
   for (let g = 0; g < G; g++) groups[g].sort((a, b) => tourHash(seed, "ord", a) - tourHash(seed, "ord", b));
   const mu = {}; for (const x of list) if (x.id !== "me") mu[x.id] = Math.round((tourHash(seed, "mu", x.id) - 0.5) * 0.12 * 1000) / 1000;
-  return { id, start, seed, lv, groups, mu, res: {}, seen: 0, paid: false };
+  return { id, start, seed, lv, groups, mu, res: {}, seen: 0, paid: false, cls: tourClassOf(S.tourBest) };
 }
 /* Aktuelles Turnier anlegen bzw. nach dem Ende (5 Tage vor dem nächsten Start) archivieren und neu auslosen */
 function tourEnsure(now = Date.now()) {
@@ -67,7 +79,7 @@ function tourNpcG(T, id, day) {
   while (a.length <= day) { const d = a.length; a.push(a[d - 1] * 0.6 + (tourHash(T.seed, "f", id, d) - 0.5) * 0.12); }
   return clamp((T.mu[id] || 0) + a[Math.max(0, day)], -0.3, 0.3);
 }
-const tourNpcT = (T, id, day) => { const L = T.lv[id] ?? 50; return L + (100 - L) * tourNpcG(T, id, day); };
+const tourNpcT = (T, id, day) => { const L = T.lv[id] ?? 50; return Math.min(100, L + (100 - L) * tourNpcG(T, id, day) + tourCls(T).T); };   // + Turnierklasse (2.49)
 const tourArrow = (T, id, day) => { const g = tourNpcG(T, id, day); return g > 0.03 ? "↑" : g < -0.03 ? "↓" : "→"; };
 
 /* ---------- Pauls Form ---------- */
@@ -137,7 +149,7 @@ function tourResolve(T, key, opp, t, day, kind) {
     const e = { id: uid(), t, k: "tour", his: true, name: `Turnier: Sieg gegen ${tourName(opp)}`, g: g.on ? Math.max(1, Math.round(D * 0.1)) : 0 };
     if (kind === "g" && /^g(\d+):/.test(key) && +key.match(/^g(\d+):/)[1] >= 19) { const first = Object.entries(T.res).find(([k, x]) => k !== key && x.opp === opp && x.kind === "g" && !x.win); if (first && g.on) { e.g += Math.round(D * 0.1); e.rev = true; } }
     if (c.p < 0.25 && g.chests) { addChest(e, 2, "Turnier: Überraschungssieg"); e.upset = true; }
-    if (g.on && /^kg/.test(key)) e.g += 300; else if (g.on && /^ks/.test(key)) e.g += 100;   // K.-o.-Siege (2.48)
+    if (g.on && /^kg/.test(key)) e.g += Math.round(300 * tourCls(T).prize); else if (g.on && /^ks/.test(key)) e.g += Math.round(100 * tourCls(T).prize);   // K.-o.-Siege (2.48), Klasse (2.49)
     const mk = monthKey(t); (LOGS[mk] = LOGS[mk] || []).push(e); saveLog(mk);
   }
   touch(); saveState();
@@ -220,12 +232,13 @@ function tourTick(now = Date.now()) {
   if (c.done && !T.paid) {
     const p = c.place || [65, 100], best = Math.min(...(S.tourLog || []).map(x => (x.pl || [999])[0]), 999);
     const tier = p[0] === 1 ? 5 : p[0] === 2 ? 4 : p[0] <= 4 ? 3 : p[0] <= 8 ? 3 : p[0] <= 32 ? 2 : p[0] === 33 ? 2 : p[0] <= 64 ? 1 : 0, mult = p[0] >= 3 && p[0] <= 4 ? 1.5 : p[0] >= 9 && p[0] <= 16 ? 2 : 1;
-    const e = { id: uid(), t: tourAt(T, TOUR.days, 1), k: "tour", his: true, name: `Turnier beendet: ${tourPlaceTxt(p)}`, g: goldCfg().on ? tourPrize(p[0]) : 0, fin: true };
+    const e = { id: uid(), t: tourAt(T, TOUR.days, 1), k: "tour", his: true, name: `Turnier beendet: ${tourPlaceTxt(p)}`, g: goldCfg().on ? Math.round(tourPrize(p[0]) * tourCls(T).prize) : 0, fin: true };
     if (tier && goldCfg().chests) addChest(e, tier, `Turnier: ${tourPlaceTxt(p)}`, mult);
     if (p[0] < best && (S.tourLog || []).length) { e.best = true; if (goldCfg().chests) addChest(e, 1, "Turnier: neue Bestplatzierung"); }
     const mk = monthKey(e.t); (LOGS[mk] = LOGS[mk] || []).push(e); saveLog(mk);
     T.paid = true; T.place = p[0]; T.pl = p; T.w = mine.filter(m => m.r && m.r.win).length; T.Wend = r3(tourWAt(now).W);
-    S.tourBest = Math.min(S.tourBest || 999, p[0]);
+    const c0 = tourClassOf(S.tourBest); S.tourBest = Math.min(S.tourBest || 999, p[0]); const c1 = tourClassOf(S.tourBest);
+    if (c1 > c0) { e.name += ` · neue Turnierklasse: ${TOUR_CLS[c1].name}`; e.cls = c1; setTimeout(() => toast(`⚔ Neue Turnierklasse: <b>${TOUR_CLS[c1].name}</b> – ab dem nächsten Turnier sind die Gegner +${TOUR_CLS[c1].T} stärker, die Prämien +${Math.round((TOUR_CLS[c1].prize - 1) * 100)} %.`), 900); }
     touch(); saveState(); checkBadges();
   }
   if (mine.length > (T.seen || 0)) { const nw = mine.slice(T.seen || 0); T.seen = mine.length; saveState();
@@ -260,7 +273,7 @@ function tourCardHtml() {
   let head, body = "";
   if (now < T.start) head = `Turnier ab ${tourTimeTxt(T.start).replace(/ 00:00$/, "")} · Gruppe ${TOUR_GN[gi]}`;
   else if (c.done) head = `Turnier beendet · ${tourPlaceTxt(c.place)}`;
-  else head = `Turnier · Tag ${Math.min(TOUR.days, day)}/${TOUR.days} · Gruppe ${TOUR_GN[gi]} · Platz ${row + 1}${me ? ` (${me.w}–${me.l})` : ""}`;
+  else head = `${T.cls ? tourCls(T).name + "-" : ""}Turnier · Tag ${Math.min(TOUR.days, day)}/${TOUR.days} · Gruppe ${TOUR_GN[gi]} · Platz ${row + 1}${me ? ` (${me.w}–${me.l})` : ""}`;
   const n = c.done ? null : tourNext(T, c, now) || (() => { const k = tourKoNext(T, c); return k ? Object.assign({ k: "next", kind: "k" }, k) : null; })();
   if (n && n.k !== "next") {
     const lv = tourLive(T, n), rk = tourRang(lv.c.Tp), today = dayStart(n.t) === dayStart(now);
@@ -286,7 +299,9 @@ function viewTour() {
   let h = topbar(`<div style="display:flex;align-items:center;gap:10px;min-width:0"><button class="iconbtn" data-act="tab" data-tab="held" aria-label="Zurück zu Held">${ICON.back}</button><h2 style="margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis">Turnier</h2></div>`);
   /* Form */
   const w = tourWAt(now), KW = duelF(tourMyVec()), bo = typeof tourBoosts === "function" ? tourBoosts(now, false, "") : { dW: 0, dT: 0 }, Tp = Math.min(100, tourT(KW, Math.min(1, w.W + bo.dW)) + bo.dT), rk = tourRang(Tp), sc = w.sc;
+  const cl = tourCls(T), ncl = TOUR_CLS[(T.cls || 0) + 1];
   h += `<section class="sheetcard" style="gap:10px"><div class="eyebrow">${esc(T.id.slice(1).split("-").reverse().join("."))} – ${fmtDate(dayAdd(T.start, TOUR.days - 1))} · Tag ${clamp(tourDayOf(T, now), 0, TOUR.days)}/${TOUR.days}</div>
+    <div class="small"><b>Turnierklasse: ${esc(cl.name)}</b>${cl.T ? ` <span class="muted">· Gegner +${cl.T} Kampfwert · Prämien +${Math.round((cl.prize - 1) * 100)} %</span>` : ""}${ncl ? `<span class="muted" style="display:block">Nächste Klasse „${esc(ncl.name)}“ nach dem ${esc(ncl.why)}: Gegner +${ncl.T}, Prämien +${Math.round((ncl.prize - 1) * 100)} %.</span>` : ""}</div>
     <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><div><div class="small muted">Deine Turnierform</div><div class="bignum num" style="font-size:36px;white-space:nowrap">${fmt(w.W * 100)} %</div></div>
       <div style="text-align:right"><div class="small muted">Turnier-Rang (vorübergehend)</div><div style="font-weight:800;font-size:22px;color:${rk[1]}">${rk[0]}</div><div class="small muted num">Kampfwert ${fmt1(Tp)} (ohne Form ${fmt1(KW)})</div>${bo.dW || bo.dT ? `<div class="small muted num">inkl. ${bo.dW ? `+${fmt(bo.dW * 100)} Formpunkte` : ""}${bo.dW && bo.dT ? " · " : ""}${bo.dT ? `+${fmtAmt(bo.dT)} Kampfwert` : ""} aus der Waffenkammer</div>` : ""}</div></div>
     ${bar(w.W)}
@@ -308,7 +323,7 @@ function viewTour() {
   for (const [br, title] of [[c.gold, "Gold-K.-o. · Plätze 1–32"], [c.silver, "Silber-K.-o. · Plätze 33–64"]]) { if (!br) continue;
     h += `<section><div class="sechead"><h3>${title}</h3></div>${br.rounds.map(rd => `<div class="small muted" style="margin:10px 0 4px">${esc(rd.name)} · ${tourTimeTxt(tourAt(T, rd.day, rd.slot))}</div><div class="rlist">${rd.pairs.map(p => `<div class="rrow${p.a === "me" || p.b === "me" ? " me" : ""}" style="display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)"><span style="min-width:0;overflow-wrap:anywhere;${p.x && p.x.w === p.a ? "font-weight:700" : ""}">${esc(tourName(p.a))}</span><span class="small muted">–</span><span style="min-width:0;overflow-wrap:anywhere;text-align:right;${p.x && p.x.w === p.b ? "font-weight:700" : ""}">${esc(tourName(p.b))}</span></div>`).join("")}</div>`).join("")}${br.third ? `<div class="small muted" style="margin:10px 0 4px">Spiel um Platz 3</div><div class="rlist"><div class="rrow" style="display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)"><span>${esc(tourName(br.third.a))}</span><span class="small muted">–</span><span style="text-align:right">${esc(tourName(br.third.b))}</span></div></div>` : ""}</section>`; }
   if (c.place) h += `<div class="sheetcard"><b>Dein Endplatz: ${tourPlaceTxt(c.place)}</b>${S.tourBest && S.tourBest < 999 ? `<span class="small muted">Bestplatzierung bisher: Platz ${S.tourBest}</span>` : ""}</div>`;
-  h += `<details class="duelhow" style="margin-top:12px"><summary class="small muted">Ablauf und Belohnungen</summary><p class="small muted">5 Gruppen à 20, jeder gegen jeden mit Hin- und Rückrunde, täglich um 12 und 21 Uhr (Tag 1–19). Platz 1–6 kommen ins Gold-K.-o. (Plätze 1–32), die fünf Siebten kämpfen jeder gegen jeden (Tag 20–22), die besten zwei kommen dazu. Ins Silber-K.-o. (Plätze 33–64) kommen die drei übrigen Siebten, Platz 8–12 jeder Gruppe und die besten vier der fünf Dreizehnten aus eigenen Entscheidungsduellen (ebenfalls Tag 20–22). Beide K.-o.-Runden ab Tag 23, jeweils 21 Uhr. Wer ausscheidet, wird nach der Gruppenphase eingeordnet (Plätze 65–100). Danach 5 Tage Pause, dann das nächste Turnier.</p><p class="small muted">Endplatz-Prämie: Silber 49–64 1.200 · 41–48 1.600 · 37–40 2.000 · 35–36 2.500 · 34 3.000 · Silber-Sieg 3.800 Gold. Gold-K.-o. 17–32 6.500 · Achtelfinale 10.000 · Viertelfinale 15.000 · Platz 4 20.000 · Platz 3 23.000 · Finale 30.000 · Sieg 40.000 Gold. Dazu Truhen nach Platz (Sieg mythisch … Plätze 34–64 gewöhnlich). Je Sieg Gold, K.-o.-Sieg Silber +100 und Gold +300, Überraschungssieg (Chance unter 25 %) eine seltene Truhe, gewonnene Revanche extra Gold. Keine XP.</p></details>`;
+  h += `<details class="duelhow" style="margin-top:12px"><summary class="small muted">Ablauf und Belohnungen</summary><p class="small muted">5 Gruppen à 20, jeder gegen jeden mit Hin- und Rückrunde, täglich um 12 und 21 Uhr (Tag 1–19). Platz 1–6 kommen ins Gold-K.-o. (Plätze 1–32), die fünf Siebten kämpfen jeder gegen jeden (Tag 20–22), die besten zwei kommen dazu. Ins Silber-K.-o. (Plätze 33–64) kommen die drei übrigen Siebten, Platz 8–12 jeder Gruppe und die besten vier der fünf Dreizehnten aus eigenen Entscheidungsduellen (ebenfalls Tag 20–22). Beide K.-o.-Runden ab Tag 23, jeweils 21 Uhr. Wer ausscheidet, wird nach der Gruppenphase eingeordnet (Plätze 65–100). Danach 5 Tage Pause, dann das nächste Turnier.</p><p class="small muted">Endplatz-Prämie: Silber 49–64 1.200 · 41–48 1.600 · 37–40 2.000 · 35–36 2.500 · 34 3.000 · Silber-Sieg 3.800 Gold. Gold-K.-o. 17–32 6.500 · Achtelfinale 10.000 · Viertelfinale 15.000 · Platz 4 20.000 · Platz 3 23.000 · Finale 30.000 · Sieg 40.000 Gold. Dazu Truhen nach Platz (Sieg mythisch … Plätze 34–64 gewöhnlich). Turnierklasse: nach dem ersten Achtelfinale „Herausforderer“ (Gegner +2, Prämien +10 %), nach dem ersten Halbfinale „Elite“ (+4, +20 %), nach dem ersten Sieg „Meister“ (+6, +30 %), jeweils ab dem nächsten Turnier und dauerhaft. Je Sieg Gold, K.-o.-Sieg Silber +100 und Gold +300, Überraschungssieg (Chance unter 25 %) eine seltene Truhe, gewonnene Revanche extra Gold. Keine XP.</p></details>`;
   return h;
 }
 function openTourDuel(k) {
