@@ -176,6 +176,12 @@ function migrate() {
   }
   if ((S.rulesV || 0) < 47) { if (S.ord) ensureOrd(); S.rulesV = 47; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }   // 2.56: „Ordnung machen“ je Etage (EG 4×, OG/DG 2× pro Woche, je 5 min)
   if ((S.rulesV || 0) < 48) { ensureHeatTask(); S.rulesV = 48; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }   // 2.57: Sauna / heißes Bad (Wärme-Bonus, bis 100 min als Zone 2)
+  if ((S.rulesV || 0) < 49) {   // 2.60: Talente günstiger – schon gekaufte Stufen auf den neuen Preis setzen, Differenz zurück
+    let back = 0;
+    for (const mk in LOGS) { let ch = false; for (const e of LOGS[mk]) if (e.k === "perk" && !e.g0) { const p = perkDef(e.perk), c = p && p.tiers[e.lv - 1] ? p.tiers[e.lv - 1][1] : null; if (c != null && -e.g > c) { e.g0 = e.g; back += -e.g - c; e.g = -c; ch = true; } } if (ch) saveLog(mk); }
+    if (back > 0) S.refund260 = back;
+    S.rulesV = 49; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
+  }
   if (S.pillarsV !== 1) {
     S.pillarsV = 1; touch();
     if (S.best) { const L = Math.floor(model().level); if (L > (S.best.__char ?? -1)) S.best.__char = L; }
@@ -450,7 +456,7 @@ function restoreBackup(obj) {
   else throw new Error("Das ist keine Grind-Datei.");
   if (!st || typeof st.nodes !== "object" || typeof st.tasks !== "object") throw new Error("Die Datei enthält keinen Charakter.");
   for (const k of store.keys()) if (k.startsWith(KEY_LOG)) store.del(k);
-  S = st; migrate(); LOGS = logs; AVATAR = av;
+  S = st; LOGS = logs; migrate(); AVATAR = av;   // 2.60: Einträge vor der Migration, damit Migrationen mit Einträgen (z. B. rulesV 49) die richtigen sehen
   if (!S.decayAt || obj.format === "grind-1") S.decayAt = Date.now();
   saveState(); for (const mk in LOGS) saveLog(mk); saveAvatar();
   if (obj && obj.rivals && typeof obj.rivals === "object") rivalEditSave(obj.rivals);   // 1.92

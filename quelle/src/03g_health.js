@@ -633,7 +633,7 @@ function openTimeSheet(tid, force) {
     <form data-form="timelog" data-id="${esc(tid)}" data-kind="${kind}" style="display:grid;gap:14px">
       <div class="field"><span class="lbl">${kind === "bed" ? "Nacht" : "Tag"}</span><div class="chiprow" role="group">${days.map(([v, l], k) => `<button type="button" data-act="tlday" data-v="${v}" aria-pressed="${k === 0}">${l}</button>`).join("")}</div><input type="hidden" id="tl-day" value="0"></div>
       ${kind === "caf" ? `<div class="field"><span class="lbl">Was</span><div class="chiprow" role="group">${CAF_DOSES.map(([v, l]) => `<button type="button" data-act="tlamt" data-v="${v}" aria-pressed="${v === 1}">${l}</button>`).join("")}</div><input type="hidden" id="tl-amt" value="1"></div>` : ""}
-      <div class="field"><label for="tl-time">${kind === "bed" ? "Eingeschlafen um" : kind === "wake" ? "Aufgewacht um" : "Getrunken um"}</label><input class="input num" type="time" id="tl-time" value="${def}" step="300"></div>
+      <div class="field"><label for="tl-time">${kind === "bed" ? "Eingeschlafen um" : kind === "wake" ? "Aufgewacht um" : "Getrunken um"}</label><input class="input num" type="time" id="tl-time" value="${def}" step="60"></div>
       <div id="tl-prev" class="preview"></div>
       <button class="btn primary" type="submit">Eintragen</button>
     </form>`, { kind: "timelog", id: tid });

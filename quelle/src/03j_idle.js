@@ -5,42 +5,46 @@
    S.perks = {id: Stufe}. Lernen kostet Gold (Eintrag k:"perk", g: −Preis, his → zählt nicht für Serie/Woche, rückgängig möglich).
    Ab 1.85 (Pauls Wunsch „wirklich verdient“): jede Stufe hat einen eigenen Wert und Preis (tiers = [[Wert, Preis], …]).
    Die erste Stufe ist klein und in ein paar Tagen erreichbar, die letzten kosten Monate an Gold (bei ≈ 150 Gold pro Tag).
+   2.60 (Pauls Rückmeldung „4–8 Monate bis sich ein Invest lohnt ist zäh“, „Abhängigkeit innerhalb der Kategorien aufheben“):
+   Preise so, dass sich Gold-Talente mit Pauls Zahlen (≈ 150 Gold/Tag, 4.500/Monat aus Einträgen, 650 aus Haus, 430 Einträge) in
+   ≈ 1 / 1½ / 2 / 3 / 4 Monaten bezahlt machen (Stufe 1 … 5). Keine Abhängigkeiten mehr, nur Nervenstärke bleibt an den ersten Gold-K.-o. gebunden.
+   Kampf-Talente unverändert (Turnier-Balance). Schon gekaufte Stufen werden auf den neuen Preis gesetzt, die Differenz kommt zurück (rulesV 49).
    2.53: Goldader 2/5/10/15/25 % → 5/15/30/55/90 % und Ordnungsprämie 5/10/20/35 % (bis 20.000) → 20/50/90/150 % (600 bis 12.000):
    mit Pauls echten Zahlen zahlten sie sich erst nach 19 bis 70 Monaten aus, jetzt die ersten Stufen in 3–6 Monaten.
    Ein Talent braucht das vorherige im selben Ast (mindestens Stufe 1). */
 const PERKS = [
-  { id: "goldader", s: v => `+${fmtAmt(v)} %`, ast: "Gold", name: "Goldader", tiers: [[5, 750], [15, 2500], [30, 7500], [55, 20000], [90, 50000]], eff: v => `+${fmtAmt(v)} % Gold auf alle Einträge`, gain: (v, x) => ({ g: v / 100 * x.taskMo, note: `bei ${fmt(x.taskMo)} Gold im Monat aus Einträgen` }) },
-  { id: "zins", s: v => `${fmtAmt(v[0])} %`, ast: "Gold", need: "goldader", name: "Sparbuch", tiers: [[[0.1, 10], 1200], [[0.25, 25], 4000], [[0.5, 50], 12000], [[1, 100], 30000]], eff: v => `${fmtAmt(v[0])} % Zinsen pro Tag auf dein Gold (höchstens ${v[1]} am Tag)`, gain: (v, x) => ({ g: Math.min(v[1], Math.max(0, x.bal) * v[0] / 100) * 30.4, note: `bei deinem Kontostand von ${fmt(x.bal)}`, alt: x.bal < 10000 ? { g: Math.min(v[1], 10000 * v[0] / 100) * 30.4, label: "mit 10.000 auf dem Konto" } : null }) },
-  { id: "feilschen", s: v => `−${fmtAmt(v)} %`, ast: "Gold", need: "zins", name: "Feilschen", tiers: [[3, 1800], [7, 6000], [12, 15000], [20, 40000]], eff: v => `Belohnungen ${fmtAmt(v)} % günstiger` },
-  { id: "fund", s: v => `+${fmtAmt(v)}`, ast: "Truhen", name: "Schatzsucher", tiers: [[0.5, 900], [1, 3000], [2, 9000], [3, 25000]], eff: v => `Zufallsfund ${fmtAmt(3 + v)} % statt 3 % je Eintrag` },
-  { id: "glueck", s: v => `+${v[0]}/${v[1]}`, ast: "Truhen", need: "fund", name: "Glückspilz", tiers: [[[2, 1], 1800], [[5, 2], 6000], [[10, 4], 18000]], eff: v => `seltene Truhen ${20 + v[0]} % statt 20 %, epische ${3 + v[1]} % statt 3 %` },
-  { id: "spuersinn", s: v => `+${v}`, ast: "Truhen", need: "glueck", name: "Spürsinn", tiers: [[1, 1500], [3, 5000], [6, 15000]], eff: v => `+${v} Prozentpunkte Chance auf ein Artefakt je Truhe` },
-  { id: "praemie", s: v => `+${v} %`, ast: "Haus", name: "Ordnungsprämie", tiers: [[20, 600], [50, 2000], [90, 5000], [150, 12000]], eff: v => `+${v} % Gold auf Haus-Aufgaben`, gain: (v, x) => ({ g: v / 100 * x.houseMo, note: `bei ${fmt(x.houseMo)} Gold im Monat aus Haus-Aufgaben` }) },
-  { id: "blitz", s: v => `+${v} min`, ast: "Haus", need: "praemie", name: "Langer Blitz", tiers: [[3, 900], [5, 3000], [10, 9000]], eff: v => `Blitz dauert ${15 + v} statt 15 Minuten` },
-  { id: "rueckblick", s: v => "alle", ast: "Haus", need: "blitz", name: "Hausmeister-Bericht", tiers: [[1, 1200]], eff: v => "„Während du weg warst“ zeigt alle fälligen Haus-Aufgaben" },
+  { id: "goldader", s: v => `+${fmtAmt(v)} %`, ast: "Gold", name: "Goldader", tiers: [[5, 250], [15, 700], [30, 1400], [55, 3500], [90, 6500]], eff: v => `+${fmtAmt(v)} % Gold auf alle Einträge`, gain: (v, x) => ({ g: v / 100 * x.taskMo, note: `bei ${fmt(x.taskMo)} Gold im Monat aus Einträgen` }) },
+  { id: "zins", s: v => `${fmtAmt(v[0])} %`, ast: "Gold", name: "Sparbuch", tiers: [[[0.1, 10], 200], [[0.25, 25], 400], [[0.5, 50], 800], [[1, 100], 2300]], eff: v => `${fmtAmt(v[0])} % Zinsen pro Tag auf dein Gold (höchstens ${v[1]} am Tag)`, gain: (v, x) => ({ g: Math.min(v[1], Math.max(0, x.bal) * v[0] / 100) * 30.4, note: `bei deinem Kontostand von ${fmt(x.bal)}`, alt: x.bal < 10000 ? { g: Math.min(v[1], 10000 * v[0] / 100) * 30.4, label: "mit 10.000 auf dem Konto" } : null }) },
+  { id: "feilschen", s: v => `−${fmtAmt(v)} %`, ast: "Gold", name: "Feilschen", tiers: [[3, 400], [7, 1200], [12, 3000], [20, 7500]], eff: v => `Belohnungen ${fmtAmt(v)} % günstiger` },
+  { id: "fund", s: v => `+${fmtAmt(v)}`, ast: "Truhen", name: "Schatzsucher", tiers: [[0.5, 150], [1, 250], [2, 550], [3, 850]], eff: v => `Zufallsfund ${fmtAmt(3 + v)} % statt 3 % je Eintrag`, gain: (v, x) => ({ g: v / 100 * x.entMo * CHEST_EV * x.D, note: `bei ${fmt(x.entMo)} Einträgen im Monat` }) },
+  { id: "glueck", s: v => `+${v[0]}/${v[1]}`, ast: "Truhen", name: "Glückspilz", tiers: [[[5, 2], 150], [[12, 5], 250], [[25, 10], 550]], eff: v => `seltene Truhen ${20 + v[0]} % statt 20 %, epische ${3 + v[1]} % statt 3 %`, gain: (v, x) => ({ g: (3 + perkV("fund")) / 100 * x.entMo * (v[0] / 100 * 0.425 + v[1] / 100 * 1.575) * x.D, note: `bei ${fmt1((3 + perkV("fund")) / 100 * x.entMo)} Zufallsfunden im Monat` }) },
+  { id: "spuersinn", s: v => `+${v}`, ast: "Truhen", name: "Spürsinn", tiers: [[1, 300], [3, 900], [6, 2000]], eff: v => `+${v} Prozentpunkte Chance auf ein Artefakt je Truhe` },
+  { id: "praemie", s: v => `+${v} %`, ast: "Haus", name: "Ordnungsprämie", tiers: [[20, 150], [50, 300], [90, 500], [150, 1200]], eff: v => `+${v} % Gold auf Haus-Aufgaben`, gain: (v, x) => ({ g: v / 100 * x.houseMo, note: `bei ${fmt(x.houseMo)} Gold im Monat aus Haus-Aufgaben` }) },
+  { id: "blitz", s: v => `+${v} min`, ast: "Haus", name: "Langer Blitz", tiers: [[3, 300], [5, 800], [10, 2000]], eff: v => `Blitz dauert ${15 + v} statt 15 Minuten` },
+  { id: "rueckblick", s: v => "alle", ast: "Haus", name: "Hausmeister-Bericht", tiers: [[1, 400]], eff: v => "„Während du weg warst“ zeigt alle fälligen Haus-Aufgaben" },
   /* 2.53 (Pauls Wunsch: Talentbaum mit den bisherigen Erkenntnissen füllen, Turnier und Fähigkeiten, Gold soll mehr Sinn haben).
      Erfolge: echte, seltene Leistungen (Fasten wöchentlich, Rekorde 2–3 im Monat, Bestätigungen) bringen Gold in „Tagesgold“
      (Ø Gold pro Tag der letzten 14 Tage, wie bei Rekord und Bestätigung). */
-  { id: "asket", ast: "Erfolge", name: "Asket", s: v => `+${fmtAmt(v)}`, tiers: [[0.5, 1500], [1, 5000], [1.5, 12000]],
+  { id: "asket", ast: "Erfolge", name: "Asket", s: v => `+${fmtAmt(v)}`, tiers: [[0.5, 350], [1, 500], [1.5, 700]],
     what: "Ein Wasserfasten ab 24 Stunden bringt zusätzlich Gold. Es zählt, wenn das Fasten auch für die Gesundheit zählt (mindestens 36 h nach dem letzten).",
     eff: v => `+${fmtAmt(v)} Tagesgold je Fasten ab 24 h (≈ +${fmt(v * dayGold())})`, gain: (v, x) => ({ g: v * x.D * x.fastMo, note: x.fastNote }) },
-  { id: "rekord", ast: "Erfolge", need: "asket", name: "Rekordjäger", s: v => `+${fmtAmt(v)}`, tiers: [[1, 1200], [2, 4000], [3, 12000]],
+  { id: "rekord", ast: "Erfolge", name: "Rekordjäger", s: v => `+${fmtAmt(v)}`, tiers: [[1, 300], [2, 450], [3, 600]],
     what: "Jeder neue Rekord bei einem Kraft- oder Ausdauer-Test bringt zusätzlich Gold (bisher ¼ bis 2½ Tagesgold je nach Sprung).",
     eff: v => `+${fmtAmt(v)} Tagesgold je Rekord (≈ +${fmt(v * dayGold())})`, gain: (v, x) => ({ g: v * x.D * x.prMo, note: x.prNote }) },
-  { id: "bestaetigt", ast: "Erfolge", need: "rekord", name: "Beständigkeit", s: v => `+${fmtAmt(v)}`, tiers: [[0.5, 1500], [1, 5000]],
+  { id: "bestaetigt", ast: "Erfolge", name: "Beständigkeit", s: v => `+${fmtAmt(v)}`, tiers: [[0.5, 300], [1, 450]],
     what: "Eine Bestwert-Bestätigung (Test fast so gut wie dein Rekord) bringt zusätzlich Gold (bisher 0,15 Tagesgold).",
     eff: v => `+${fmtAmt(v)} Tagesgold je Bestätigung (≈ +${fmt(v * dayGold())})`, gain: (v, x) => ({ g: v * x.D * x.cfMo, note: x.cfNote }) },
   /* Turnier: Gold aus dem Turnier und günstiger aufrüsten. Preisgeld lohnt sich umso mehr, je weiter man kommt. */
-  { id: "siegpraemie", ast: "Turnier", name: "Siegprämie", s: v => `+${v}`, tiers: [[25, 1500], [60, 5000], [120, 15000]],
+  { id: "siegpraemie", ast: "Turnier", name: "Siegprämie", s: v => `+${v}`, tiers: [[25, 350], [60, 700], [120, 1500]],
     what: "Jeder gewonnene Turnierkampf bringt zusätzlich Gold (mit dem Zuschlag deiner Turnierklasse).",
     eff: v => `+${v} Gold je Sieg im Turnier`, gain: (v, x) => ({ g: v * x.wins * x.cls, per: "Turnier", note: x.winNote }) },
-  { id: "preisgeld", ast: "Turnier", need: "siegpraemie", name: "Preisgeld", s: v => `+${v} %`, tiers: [[10, 2500], [20, 8000], [35, 20000], [50, 50000]],
+  { id: "preisgeld", ast: "Turnier", name: "Preisgeld", s: v => `+${v} %`, tiers: [[10, 200], [20, 300], [35, 500], [50, 800]],
     what: "Die Prämie für deinen Endplatz steigt. Je weiter du kommst, desto mehr lohnt es sich: Platz 40 bekommt 2.000, das Gold-K.-o. 6.500, der Sieg 40.000.",
     eff: v => `+${v} % Preisgeld für den Endplatz`, gain: (v, x) => ({ g: v / 100 * x.prize, per: "Turnier", note: x.prizeNote }) },
-  { id: "alchemie", ast: "Turnier", need: "preisgeld", name: "Alchemist", s: v => `−${v} %`, tiers: [[20, 2000], [35, 6000]],
+  { id: "alchemie", ast: "Turnier", name: "Alchemist", s: v => `−${v} %`, tiers: [[20, 600], [35, 1500]],
     what: "Tränke in der Waffenkammer werden günstiger (Kampfelixier, Konzentrationstrank, Heldentrank).",
     eff: v => `Tränke ${v} % günstiger` },
-  { id: "schmied", ast: "Turnier", need: "alchemie", name: "Schmied", s: v => `${v} %`, tiers: [[60, 3000], [70, 9000], [80, 25000]],
+  { id: "schmied", ast: "Turnier", name: "Schmied", s: v => `${v} %`, tiers: [[60, 800], [70, 2000], [80, 5000]],
     what: "Beim Aufrüsten bringt das alte Ausrüstungsteil mehr Gold zurück. Ein Mythisch-Teil kostet so bis zu 6.000 weniger.",
     eff: v => `altes Teil bringt ${v} % statt 50 % zurück` },
   /* Kampf (bis 2.52 „Dauerhafte Stärkung“ in der Waffenkammer, S.boosts): ohne Reihenfolge, frei wählbar. */
@@ -54,8 +58,10 @@ const PERKS = [
 ];
 PERKS.forEach(p => p.max = p.tiers.length);
 const PERK_ASTE = [["Gold", "Mehr Gold und Zinsen"], ["Truhen", "Mehr und bessere Truhen"], ["Haus", "Ordnung lohnt sich mehr"],
-  ["Erfolge", "Fasten, Rekorde und Bestätigungen bringen mehr Gold"], ["Turnier", "Mehr Gold aus dem Turnier, günstiger aufrüsten"], ["Kampf", "Fähigkeiten für Turnier und Rivalen-Duelle · frei wählbar"]];
+  ["Erfolge", "Fasten, Rekorde und Bestätigungen bringen mehr Gold"], ["Turnier", "Mehr Gold aus dem Turnier, günstiger aufrüsten"], ["Kampf", "Fähigkeiten für Turnier und Rivalen-Duelle"]];
 const dayGold = () => Math.max(10, rewardStats().avgDay || 0);
+/* Ø Wert einer Zufallstruhe in Tagesgold: gewöhnlich 77 % × 0,275 + selten 20 % × 0,7 + episch 3 % × 1,85 ≈ 0,41 (2.60) */
+const CHEST_EV = 0.41;
 const perkDef = id => PERKS.find(p => p.id === id);
 const perkL = id => { const p = perkDef(id); return Math.min((S && S.perks && S.perks[id]) || 0, p ? p.max : 0); };
 const perkV = id => { const p = perkDef(id), L = perkL(id); return L ? p.tiers[L - 1][0] : (Array.isArray(p?.tiers[0][0]) ? [0, 0] : 0); };
@@ -166,6 +172,7 @@ function perkStats() {
   x.taskMo = D * 30.4 / (1 + perkV("goldader") / 100);
   let ho = 0, g0 = Infinity; const f30 = now - 30 * DAY;
   for (const mk in LOGS) for (const e of LOGS[mk]) { if (e.k !== "task" || e.his || !(e.g > 0)) continue; g0 = Math.min(g0, e.t); if (e.t >= f30 && S.tasks[e.task] && S.tasks[e.task].ord) ho += e.g; }
+  { let ne = 0; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && !e.his && e.t >= f30) ne++; x.entMo = ne * 30.4 / clamp((now - g0) / DAY, 7, 30); }   // Einträge im Monat (Zufallsfunde)
   x.houseMo = ho * 30.4 / clamp((now - g0) / DAY, 7, 30) / (1 + perkV("praemie") / 100 + artBonus("haus"));   // Gold gibt es bei manchen erst seit Kurzem: ab dem ersten Gold-Eintrag rechnen
   const per = (n, real, unit, ass, nom) => n > 0 ? [real, `bei ${fmt1(real)} ${unit} im Monat`] : [ass, `angenommen ${fmt1(ass)} ${nom || unit} im Monat`];
   [x.prMo, x.prNote] = per(pr, pr / mo, "Rekorden", 2, "Rekorde");
@@ -181,10 +188,14 @@ function perkStats() {
 function perkGainHtml(p, L, c, x) {
   if (!p.gain) return "";
   const v = k => k ? p.tiers[k - 1][0] : (Array.isArray(p.tiers[0][0]) ? [0, 0] : 0), a = p.gain(v(L), x), b = p.gain(v(L + 1), x), d = b.g - a.g; if (!(d > 0.5) && !(b.alt && b.alt.g > (a.alt ? a.alt.g : a.g))) return "";
-  const per = b.per === "Turnier" ? "je Turnier" : "im Monat", n = c / d, pay = b.per === "Turnier" ? `${fmt1(n)} Turnieren` : n < 1 ? "unter einem Monat" : `${fmt1(n)} Monaten`;
-  if (b.alt && a.alt !== undefined) { const d2 = b.alt.g - (a.alt ? a.alt.g : a.g), n2 = c / d2;
-    return `<br><span class="muted">≈ +${fmt(d)} Gold ${per} (${esc(b.note)})${d2 > d ? ` · ${esc(b.alt.label)} ≈ +${fmt(d2)}, bezahlt nach ≈ ${n2 < 1 ? "unter einem Monat" : `${fmt1(n2)} Monaten`}` : ` · bezahlt sich nach ≈ ${pay}`}</span>`; }
-  return `<br><span class="muted">≈ +${fmt(d)} Gold ${per} (${esc(b.note)}) · bezahlt sich nach ≈ ${pay}</span>`;
+  const per = b.per === "Turnier" ? "je Turnier" : "im Monat";
+  /* Amortisation als Text (2.60: „nach ≈ 1 Monaten“ → „nach ≈ einem Monat“) */
+  const payTxt = (n, tour) => tour ? (n <= 1.05 ? "bezahlt sich nach einem Turnier" : `bezahlt sich nach ≈ ${fmt1(n)} Turnieren`)
+    : n < 0.95 ? "bezahlt sich in unter einem Monat" : n <= 1.05 ? "bezahlt sich nach ≈ einem Monat" : `bezahlt sich nach ≈ ${fmt1(n)} Monaten`;
+  const pay = payTxt(c / d, b.per === "Turnier");
+  if (b.alt && a.alt !== undefined) { const d2 = b.alt.g - (a.alt ? a.alt.g : a.g);
+    return `<br><span class="muted">≈ +${fmt(d)} Gold ${per} (${esc(b.note)})${d2 > d ? ` · ${esc(b.alt.label)} ≈ +${fmt(d2)}, ${payTxt(c / d2, false).replace("bezahlt sich", "bezahlt")}` : ` · ${pay}`}</span>`; }
+  return `<br><span class="muted">≈ +${fmt(d)} Gold ${per} (${esc(b.note)}) · ${pay}</span>`;
 }
 function perkFightHtml(p, L) {
   if (!p.fight || typeof boostKw !== "function") return "";
@@ -208,9 +219,9 @@ function perkCardHtml(p, bal, days, x) {
 function viewPerks() {
   const bal = goldBalance(), D = dayGold(), x = perkStats();
   const days = c => { const d = Math.max(0, c - bal) / D; return d < 1 ? "jetzt" : d < 60 ? `≈ ${Math.ceil(d)} Tage Gold` : `≈ ${fmt1(d / 30.4)} Monate Gold`; };
-  let h = `<div class="small muted" style="margin-bottom:12px">Talente wirken dauerhaft, nie auf Level oder XP: auf Gold, Truhen, Komfort und im Kampf. Jede Stufe ersetzt die vorige. Ein Talent braucht das vorherige im selben Ast, nur im Ast Kampf ist die Wahl frei. Bei Gold-Talenten steht, was sie mit deinen echten Zahlen bringen und wann sie sich bezahlt haben. Gerechnet mit ${fmt(D)} Gold pro Tag (Tagesgold).</div>`;
+  let h = `<div class="small muted" style="margin-bottom:12px">Talente wirken dauerhaft, nie auf Level oder XP: auf Gold, Truhen, Komfort und im Kampf. Jede Stufe ersetzt die vorige. Alle Talente sind frei wählbar, in jeder Reihenfolge. Bei Gold-Talenten steht, was sie mit deinen echten Zahlen bringen und wann sie sich bezahlt haben. Gerechnet mit ${fmt(D)} Gold pro Tag (Tagesgold).</div>`;
   for (const [ast, sub] of PERK_ASTE) {
-    const free = ast === "Kampf";
+    const free = true;   // 2.60: keine Abhängigkeiten mehr
     h += `<section><div class="sechead"><h3>${esc(ast)}</h3><span class="small muted">${esc(sub)}</span></div><div class="perktree${free ? " free" : ""}">`;
     for (const p of PERKS.filter(y => y.ast === ast)) h += perkCardHtml(p, bal, days, x);
     h += `</div></section>`;

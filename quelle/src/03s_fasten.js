@@ -79,9 +79,9 @@ function openFastSheet() {
   const r = fastRun(), now = Date.now();
   const s0 = r || (new Date(now).getHours() >= 12 ? now : dayStart(now) - 4 * 3600e3);   // ohne laufendes Fasten: jetzt bzw. gestern 20 Uhr
   openSheet(`${sheetHead("Wasserfasten", r ? "läuft – beenden oder Zeiten ändern" : "starten oder nachtragen")}
-    <form data-form="fast" style="display:grid;gap:14px">
-      <div class="field"><label for="fa-start">Beginn (letzte Mahlzeit)</label><input class="input num" type="datetime-local" id="fa-start" value="${dtLocal(s0)}" step="300"></div>
-      <div class="field"><label for="fa-end">Ende (erste Mahlzeit)${r ? "" : " – leer lassen, wenn es noch läuft"}</label><input class="input num" type="datetime-local" id="fa-end" value="${r ? dtLocal(now) : ""}" step="300"></div>
+    <form data-form="fast" novalidate style="display:grid;gap:14px">
+      <div class="field"><label for="fa-start">Beginn (letzte Mahlzeit)</label><input class="input num" type="datetime-local" id="fa-start" value="${dtLocal(s0)}" step="60"></div>
+      <div class="field"><label for="fa-end">Ende (erste Mahlzeit)${r ? "" : " – leer lassen, wenn es noch läuft"}</label><input class="input num" type="datetime-local" id="fa-end" value="${r ? dtLocal(now) : ""}" step="60"></div>
       <div id="fa-prev" class="preview"></div>
       <button class="btn primary" type="submit">${r ? "Beenden und eintragen" : "Übernehmen"}</button>
       ${r ? `<button class="btn" type="button" data-act="fastsetstart">Nur Beginn ändern</button><button class="btn danger" type="button" data-act="fastcancel">Fasten abbrechen (nichts eintragen)</button>` : ""}
