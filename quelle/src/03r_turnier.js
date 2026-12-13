@@ -15,7 +15,7 @@
      Rivale gegen Rivale: Normalverteilung des Abstands (σ = 7,5 Level, wie der Rundenkampf im Mittel).
    - Belohnungen: je Sieg Gold, Überraschungssieg (Chance < 25 %) seltene Truhe, gewonnene Revanche Gold, Endplatz Truhe (nie XP). */
 const TOUR = { days: 30, cycle: 35, groups: 5, direct: 6, silver: 12, silverPi: 4, slots: [12, 21], alpha: 0.2,
-  gm: [[0.3, -0.15], [0.5, 0], [0.6, 0.15], [0.7, 0.35], [0.8, 0.55], [0.9, 0.72], [0.95, 0.82], [1, 0.94]],
+  gm: [[0.3, -0.1], [0.5, 0], [0.6, 0.08], [0.7, 0.17], [0.8, 0.27], [0.9, 0.5], [0.95, 0.74], [1, 0.94]],   // 2.48 strenger in der Mitte (Pauls Vorgabe: Szenario +3–5 Plätze)
   pi: [[20, 0], [20, 1], [21, 0], [21, 1], [22, 0]], piPairs: [[0, 1, 2, 3], [0, 2, 3, 4], [0, 3, 1, 4], [0, 4, 1, 2], [1, 3, 2, 4]],
   ko: [[23, 1], [25, 1], [27, 1], [29, 1], [30, 1]], third: [30, 0], koNames: ["Sechzehntelfinale", "Achtelfinale", "Viertelfinale", "Halbfinale", "Finale"],
   w: { g: 0.55, tr: 0.2, ha: 0.25 }, pr: 0.25, cf: 0.1, bonusMax: 0.25, npcSd: 7.5, nPaul: 1000 };
@@ -117,24 +117,27 @@ function tourWAt(t, sOverride) {
   const sc = sOverride || tourScore(d0, t);
   return { W: Math.min(1, Wp + TOUR.alpha * Math.max(0, sc.s - Wp)), Wp, sc };
 }
-function tourMyVec() { const st = sysStats(); return DUEL_ORDER.map(ab => { const x = st.find(y => y.ab === ab); return x ? clamp(x.L, 1, 100) : 1; }); }
+function tourMyVec() { const st = sysStats(); return DUEL_ORDER.map(ab => { const x = st.find(y => y.ab === ab); return x ? (typeof combatL === "function" ? combatL(ab, x.L) : clamp(x.L, 1, 100)) : 1; }); }   // inkl. Ausrüstung (2.48)
 function tourShift(v, T) { let sh = 0; for (let k = 0; k < 14; k++) { const w = v.map(x => clamp(x + sh, 1, 100)); sh += T - duelF(w); } return v.map(x => clamp(x + sh, 1, 100)); }
 /* Siegchance Paul gegen opp an Tag day mit Form W */
-function tourChance(T, key, opp, day, W) {
-  const v = tourMyVec(), KW = duelF(v), Tp = tourT(KW, W), To = tourNpcT(T, opp, day);
+function tourChance(T, key, opp, day, W, t) {
+  const bo = typeof tourBoosts === "function" && t ? tourBoosts(t, /^k/.test(key), key) : { dW: 0, dT: 0 };   // Waffenkammer (2.48)
+  const v = tourMyVec(), KW = duelF(v), Tp = Math.min(100, tourT(KW, Math.min(1, W + bo.dW)) + bo.dT), To = tourNpcT(T, opp, day);
   const A = tourShift(v, Tp), B = duelFit(RIVAL_PROFILE[opp] || [6, 6, 6, 6, 6], To);
-  return { p: duelChance(A, B, Math.floor(tourHash(T.seed, key) * 4294967296), TOUR.nPaul), A, B, Tp, To, KW };
+  return { p: duelChance(A, B, Math.floor(tourHash(T.seed, key) * 4294967296), TOUR.nPaul), A, B, Tp, To, KW, bo };
 }
 const r1 = x => Math.round(x * 10) / 10, r3 = x => Math.round(x * 1000) / 1000;
 function tourResolve(T, key, opp, t, day, kind) {
-  const w = tourWAt(t), c = tourChance(T, key, opp, day, w.W), u = tourHash(T.seed, "u", key), win = u < c.p;
-  const r = { t, opp, kind, p: r3(c.p), u: r3(u), win, W: r3(w.W), Tp: r1(c.Tp), To: r1(c.To), A: c.A.map(r1), B: c.B.map(r1), sc: [w.sc.g, w.sc.tr, w.sc.ha, w.sc.b].map(x => Math.round(x * 100) / 100) };
+  const w = tourWAt(t), c = tourChance(T, key, opp, day, w.W, t), u = tourHash(T.seed, "u", key), win = u < c.p;
+  if (c.bo && c.bo.held) c.bo.held.used = key;   // Heldentrank verbraucht
+  const r = { t, opp, kind, p: r3(c.p), u: r3(u), win, W: r3(w.W), Tp: r1(c.Tp), To: r1(c.To), A: c.A.map(r1), B: c.B.map(r1), sc: [w.sc.g, w.sc.tr, w.sc.ha, w.sc.b].map(x => Math.round(x * 100) / 100), bW: r3(c.bo.dW || 0), bT: r1(c.bo.dT || 0) };
   T.res[key] = r;
   if (win) {   // Belohnung je Sieg (nie XP)
     const D = Math.max(10, rewardStats().avgDay || 0), g = goldCfg();
     const e = { id: uid(), t, k: "tour", his: true, name: `Turnier: Sieg gegen ${tourName(opp)}`, g: g.on ? Math.max(1, Math.round(D * 0.1)) : 0 };
     if (kind === "g" && /^g(\d+):/.test(key) && +key.match(/^g(\d+):/)[1] >= 19) { const first = Object.entries(T.res).find(([k, x]) => k !== key && x.opp === opp && x.kind === "g" && !x.win); if (first && g.on) { e.g += Math.round(D * 0.1); e.rev = true; } }
     if (c.p < 0.25 && g.chests) { addChest(e, 2, "Turnier: Überraschungssieg"); e.upset = true; }
+    if (g.on && /^kg/.test(key)) e.g += 300; else if (g.on && /^ks/.test(key)) e.g += 100;   // K.-o.-Siege (2.48)
     const mk = monthKey(t); (LOGS[mk] = LOGS[mk] || []).push(e); saveLog(mk);
   }
   touch(); saveState();
@@ -217,7 +220,7 @@ function tourTick(now = Date.now()) {
   if (c.done && !T.paid) {
     const p = c.place || [65, 100], best = Math.min(...(S.tourLog || []).map(x => (x.pl || [999])[0]), 999);
     const tier = p[0] === 1 ? 5 : p[0] === 2 ? 4 : p[0] <= 4 ? 3 : p[0] <= 8 ? 3 : p[0] <= 32 ? 2 : p[0] === 33 ? 2 : p[0] <= 64 ? 1 : 0, mult = p[0] >= 3 && p[0] <= 4 ? 1.5 : p[0] >= 9 && p[0] <= 16 ? 2 : 1;
-    const e = { id: uid(), t: tourAt(T, TOUR.days, 1), k: "tour", his: true, name: `Turnier beendet: ${tourPlaceTxt(p)}`, g: 0, fin: true };
+    const e = { id: uid(), t: tourAt(T, TOUR.days, 1), k: "tour", his: true, name: `Turnier beendet: ${tourPlaceTxt(p)}`, g: goldCfg().on ? tourPrize(p[0]) : 0, fin: true };
     if (tier && goldCfg().chests) addChest(e, tier, `Turnier: ${tourPlaceTxt(p)}`, mult);
     if (p[0] < best && (S.tourLog || []).length) { e.best = true; if (goldCfg().chests) addChest(e, 1, "Turnier: neue Bestplatzierung"); }
     const mk = monthKey(e.t); (LOGS[mk] = LOGS[mk] || []).push(e); saveLog(mk);
@@ -230,6 +233,9 @@ function tourTick(now = Date.now()) {
     if (r && typeof toast === "function") setTimeout(() => toast(`⚔ ${last.label}: ${r.win ? "Sieg" : "Niederlage"} gegen ${esc(tourName(last.opp))} (Chance ${Math.round(r.p * 100)} %)${nw.length > 1 ? ` · ${nw.length} neue Ergebnisse` : ""}`), 300); }
   return c;
 }
+/* Endplatz-Prämie in Gold (2.48, Pauls Wunsch: lohnt ab Silber-K.-o., steigt im Gold-K.-o. gravierend) */
+const TOUR_PRIZE = [[1, 40000], [2, 30000], [3, 23000], [4, 20000], [8, 15000], [16, 10000], [32, 6500], [33, 3800], [34, 3000], [36, 2500], [40, 2000], [48, 1600], [64, 1200]];
+const tourPrize = place => { for (const [p, g] of TOUR_PRIZE) if (place <= p) return g; return 0; };
 const tourPlaceTxt = p => !p ? "–" : p[0] === p[1] ? `Platz ${p[0]}` : `Platz ${p[0]}–${p[1]}`;
 
 /* ---------- Anzeige ---------- */
@@ -242,7 +248,7 @@ let tourLiveMem = { k: "" };
 function tourLive(T, n) {   // Chance jetzt und mit allen Tageszielen
   const now = Date.now(), key = `${ver}|${n.k}|${Math.floor(now / 60000)}`; if (tourLiveMem.k === key && tourLiveMem.S === S) return tourLiveMem.v;
   const t = Math.min(now, n.t), w = tourWAt(t), sMax = Object.assign({}, w.sc, { g: 1 }); sMax.s = TOUR.w.g + TOUR.w.tr * w.sc.tr + TOUR.w.ha * w.sc.ha + w.sc.b;
-  const wm = tourWAt(t, sMax), c = tourChance(T, n.k, n.opp, n.day, w.W), cm = tourChance(T, n.k, n.opp, n.day, wm.W);
+  const wm = tourWAt(t, sMax), c = tourChance(T, n.k, n.opp, n.day, w.W, n.t), cm = tourChance(T, n.k, n.opp, n.day, wm.W, n.t);
   const v = { w, c, cm, wm }; tourLiveMem = { k: key, S, v }; return v;
 }
 const tourRang = Tv => tierOf(Tv);
@@ -277,15 +283,15 @@ function tourLineHtml() {   // Startseite (Liga-Box)
 function viewTour() {
   const T = tourEnsure(); if (!T) return topbar(`<h2>Turnier</h2>`);
   const c = tourCalc(T), now = Date.now(), gi = c.grpOf.me;
-  let h = topbar(`<button class="iconbtn" data-act="tab" data-tab="held" aria-label="Zurück">‹</button><h2 style="margin:0">Turnier</h2>`);
+  let h = topbar(`<div style="display:flex;align-items:center;gap:10px;min-width:0"><button class="iconbtn" data-act="tab" data-tab="held" aria-label="Zurück zu Held">${ICON.back}</button><h2 style="margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis">Turnier</h2></div>`);
   /* Form */
-  const w = tourWAt(now), KW = duelF(tourMyVec()), Tp = tourT(KW, w.W), rk = tourRang(Tp), sc = w.sc;
+  const w = tourWAt(now), KW = duelF(tourMyVec()), bo = typeof tourBoosts === "function" ? tourBoosts(now, false, "") : { dW: 0, dT: 0 }, Tp = Math.min(100, tourT(KW, Math.min(1, w.W + bo.dW)) + bo.dT), rk = tourRang(Tp), sc = w.sc;
   h += `<section class="sheetcard" style="gap:10px"><div class="eyebrow">${esc(T.id.slice(1).split("-").reverse().join("."))} – ${fmtDate(dayAdd(T.start, TOUR.days - 1))} · Tag ${clamp(tourDayOf(T, now), 0, TOUR.days)}/${TOUR.days}</div>
     <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><div><div class="small muted">Deine Turnierform</div><div class="bignum num" style="font-size:36px;white-space:nowrap">${fmt(w.W * 100)} %</div></div>
-      <div style="text-align:right"><div class="small muted">Turnier-Rang (vorübergehend)</div><div style="font-weight:800;font-size:22px;color:${rk[1]}">${rk[0]}</div><div class="small muted num">Kampfwert ${fmt1(Tp)} (ohne Form ${fmt1(KW)})</div></div></div>
+      <div style="text-align:right"><div class="small muted">Turnier-Rang (vorübergehend)</div><div style="font-weight:800;font-size:22px;color:${rk[1]}">${rk[0]}</div><div class="small muted num">Kampfwert ${fmt1(Tp)} (ohne Form ${fmt1(KW)})</div>${bo.dW || bo.dT ? `<div class="small muted num">inkl. ${bo.dW ? `+${fmt(bo.dW * 100)} Formpunkte` : ""}${bo.dW && bo.dT ? " · " : ""}${bo.dT ? `+${fmtAmt(bo.dT)} Kampfwert` : ""} aus der Waffenkammer</div>` : ""}</div></div>
     ${bar(w.W)}
     <div class="small muted">Heute bisher: Tagesziele ${fmt(sc.g * 100)} % · Training ${fmt(sc.tr * 100)} % · Haus ${fmt(sc.ha * 100)} %${sc.b ? ` · Erfolge +${fmt(sc.b * 100)} %` : ""} → Tageswertung ${fmt(sc.s * 100)} % (gestern abgerechnet ${fmt(w.Wp * 100)} %)</div>
-    <details class="duelhow"><summary class="small muted">So entsteht die Form</summary><p class="small muted">Jeden Tag: 55 % Tagesziele + 20 % Training (Wochendosis bis heute) + 25 % Haus (Zustand ÷ 90 %). Ein neuer Rekord zählt +25 %, eine Bestwert-Bestätigung +10 % (höchstens +25 % am Tag). Die Form ist der gleitende Schnitt: jeder Tag zählt etwa ein Fünftel. Am Kampftag zählt der Tag bis zur Kampfzeit nur, wenn er die Form hebt – abgerechnet wird um Mitternacht. Die Form schließt einen Teil des Abstands zu 100: 50 % = dein Kampfwert, 70 % ≈ A-Rang, 90 % ≈ S-Rang, ab ≈ 93 % Legende.</p></details></section>`;
+    <details class="duelhow"><summary class="small muted">So entsteht die Form</summary><p class="small muted">Jeden Tag: 55 % Tagesziele + 20 % Training (Wochendosis bis heute) + 25 % Haus (Zustand ÷ 90 %). Ein neuer Rekord zählt +25 %, eine Bestwert-Bestätigung +10 % (höchstens +25 % am Tag). Die Form ist der gleitende Schnitt: jeder Tag zählt etwa ein Fünftel. Am Kampftag zählt der Tag bis zur Kampfzeit nur, wenn er die Form hebt – abgerechnet wird um Mitternacht. Die Form schließt einen Teil des Abstands zu 100: 50 % = dein Kampfwert, 70 % → 17 %, 80 % → 27 %, 90 % → 50 %, 95 % → 74 %, 100 % → 94 % des Abstands. In der Mitte lohnt jeder Prozentpunkt wenig, ganz oben viel. Ausrüstung und Kampferfahrung heben den Kampfwert, Turnierroutine und Tränke die Turnierform (Schatz → Waffenkammer).</p></details></section>`;
   /* Pauls Kämpfe */
   const nx = tourNext(T, c, now);
   const all = c.mine.slice().sort((a, b) => a.t - b.t), row = m => { const r = m.r || T.res[m.k], fut = !m.x;
@@ -302,7 +308,7 @@ function viewTour() {
   for (const [br, title] of [[c.gold, "Gold-K.-o. · Plätze 1–32"], [c.silver, "Silber-K.-o. · Plätze 33–64"]]) { if (!br) continue;
     h += `<section><div class="sechead"><h3>${title}</h3></div>${br.rounds.map(rd => `<div class="small muted" style="margin:10px 0 4px">${esc(rd.name)} · ${tourTimeTxt(tourAt(T, rd.day, rd.slot))}</div><div class="rlist">${rd.pairs.map(p => `<div class="rrow${p.a === "me" || p.b === "me" ? " me" : ""}" style="display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)"><span style="min-width:0;overflow-wrap:anywhere;${p.x && p.x.w === p.a ? "font-weight:700" : ""}">${esc(tourName(p.a))}</span><span class="small muted">–</span><span style="min-width:0;overflow-wrap:anywhere;text-align:right;${p.x && p.x.w === p.b ? "font-weight:700" : ""}">${esc(tourName(p.b))}</span></div>`).join("")}</div>`).join("")}${br.third ? `<div class="small muted" style="margin:10px 0 4px">Spiel um Platz 3</div><div class="rlist"><div class="rrow" style="display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)"><span>${esc(tourName(br.third.a))}</span><span class="small muted">–</span><span style="text-align:right">${esc(tourName(br.third.b))}</span></div></div>` : ""}</section>`; }
   if (c.place) h += `<div class="sheetcard"><b>Dein Endplatz: ${tourPlaceTxt(c.place)}</b>${S.tourBest && S.tourBest < 999 ? `<span class="small muted">Bestplatzierung bisher: Platz ${S.tourBest}</span>` : ""}</div>`;
-  h += `<details class="duelhow" style="margin-top:12px"><summary class="small muted">Ablauf und Belohnungen</summary><p class="small muted">5 Gruppen à 20, jeder gegen jeden mit Hin- und Rückrunde, täglich um 12 und 21 Uhr (Tag 1–19). Platz 1–6 kommen ins Gold-K.-o. (Plätze 1–32), die fünf Siebten kämpfen jeder gegen jeden (Tag 20–22), die besten zwei kommen dazu. Ins Silber-K.-o. (Plätze 33–64) kommen die drei übrigen Siebten, Platz 8–12 jeder Gruppe und die besten vier der fünf Dreizehnten aus eigenen Entscheidungsduellen (ebenfalls Tag 20–22). Beide K.-o.-Runden ab Tag 23, jeweils 21 Uhr. Wer ausscheidet, wird nach der Gruppenphase eingeordnet (Plätze 65–100). Danach 5 Tage Pause, dann das nächste Turnier.</p><p class="small muted">Je Sieg Gold, Überraschungssieg (Chance unter 25 %) eine seltene Truhe, gewonnene Revanche extra Gold. Endplatz: Sieg mythische Truhe, Finale legendär, Halbfinale episch ×1,5, Viertelfinale episch, Achtelfinale selten ×2, Gold-K.-o. selten, Silber-Sieg selten, Plätze 34–64 gewöhnlich. Keine XP.</p></details>`;
+  h += `<details class="duelhow" style="margin-top:12px"><summary class="small muted">Ablauf und Belohnungen</summary><p class="small muted">5 Gruppen à 20, jeder gegen jeden mit Hin- und Rückrunde, täglich um 12 und 21 Uhr (Tag 1–19). Platz 1–6 kommen ins Gold-K.-o. (Plätze 1–32), die fünf Siebten kämpfen jeder gegen jeden (Tag 20–22), die besten zwei kommen dazu. Ins Silber-K.-o. (Plätze 33–64) kommen die drei übrigen Siebten, Platz 8–12 jeder Gruppe und die besten vier der fünf Dreizehnten aus eigenen Entscheidungsduellen (ebenfalls Tag 20–22). Beide K.-o.-Runden ab Tag 23, jeweils 21 Uhr. Wer ausscheidet, wird nach der Gruppenphase eingeordnet (Plätze 65–100). Danach 5 Tage Pause, dann das nächste Turnier.</p><p class="small muted">Endplatz-Prämie: Silber 49–64 1.200 · 41–48 1.600 · 37–40 2.000 · 35–36 2.500 · 34 3.000 · Silber-Sieg 3.800 Gold. Gold-K.-o. 17–32 6.500 · Achtelfinale 10.000 · Viertelfinale 15.000 · Platz 4 20.000 · Platz 3 23.000 · Finale 30.000 · Sieg 40.000 Gold. Dazu Truhen nach Platz (Sieg mythisch … Plätze 34–64 gewöhnlich). Je Sieg Gold, K.-o.-Sieg Silber +100 und Gold +300, Überraschungssieg (Chance unter 25 %) eine seltene Truhe, gewonnene Revanche extra Gold. Keine XP.</p></details>`;
   return h;
 }
 function openTourDuel(k) {

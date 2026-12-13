@@ -713,9 +713,10 @@ function duelFit(prof, L) { const raw = prof.map(x => x * 10); let sh = 0, v = r
 function rivalLv(r, t = Date.now()) { return isArch(r) ? archLevel(r[0], t) : rivalLevel(r, t); }
 function duelStats(r, now = Date.now()) {
   const m = model(), me = sysStats(now), L = rivalLv(r, now), prof = RIVAL_PROFILE[r[0]];
-  if (prof) { const v = duelFit(prof, L); return { L, prof: true, rows: me.map(s => ({ ab: s.ab, name: s.name, me: s.L, rv: v[Math.max(0, DUEL_ORDER.indexOf(s.ab))] })) }; }
+  const cl = s => typeof combatL === "function" ? combatL(s.ab, s.L) : s.L;   // Ausrüstung und Kampferfahrung (2.48)
+  if (prof) { const v = duelFit(prof, L); return { L, prof: true, rows: me.map(s => ({ ab: s.ab, name: s.name, me: cl(s), rv: v[Math.max(0, DUEL_ORDER.indexOf(s.ab))] })) }; }
   const typ = DUEL_TYPE[(rivalEditLoad()[r[0]] || {}).t || r[8]] || null;
-  const rows = me.map(s => { let o = (hashStr(r[0] + ":" + s.ab) - 0.5) * 16; if (typ) o += s.ab === typ ? 9 : -2.25; return { ab: s.ab, name: s.name, me: s.L, o, w: m.info[s.id]?.share || 0 }; });
+  const rows = me.map(s => { let o = (hashStr(r[0] + ":" + s.ab) - 0.5) * 16; if (typ) o += s.ab === typ ? 9 : -2.25; return { ab: s.ab, name: s.name, me: cl(s), o, w: m.info[s.id]?.share || 0 }; });
   const W = rows.reduce((a, x) => a + x.w, 0) || 1, mean = rows.reduce((a, x) => a + x.o * x.w, 0) / W;
   for (const x of rows) x.rv = clamp(L + x.o - mean, 1, 100);
   return { L, rows };

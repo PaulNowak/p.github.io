@@ -1,0 +1,133 @@
+/* ========== Waffenkammer (2.48, Pauls Wunsch; Konzept grind-konzept-turnier-belohnungen.md) ==========
+   Gold-Shop für Ausrüstung, Tränke und dauerhafte Stärkung. Grundsatz: wirkt nur im Kampf (Turnier und Rivalen-Duelle),
+   nie auf Level oder XP; die Rangliste bleibt nach Level. Tränke nur im Turnier, höchstens einer pro Tag.
+   Bewusst klein gehalten (Pauls Vorgabe „strenger“): Szenario Silber-Mittelfeld → +2,5 Level, Form +3 %, 1–2 Teile
+   ≈ +4–5 Plätze, davon die Teile ≈ 1 Platz.
+   - Ausrüstung: 5 Plätze, je ein Attribut. Seltenheit Gewöhnlich +1 (1.500) · Selten +2 (4.500) · Episch +3 (12.000, ab einmal
+     Silber-K.-o.) · Legendär +5 (30.000, ab einmal Gold-K.-o.) · Mythisch +8 (75.000, ab einmal Halbfinale). Ein Kauf ersetzt das
+     alte Teil, das alte bringt 25 % seines Preises zurück.
+   - Tränke: Kampfelixier +2 Kampfwert heute (600) · Konzentrationstrank +2 Formpunkte heute (800) · Heldentrank +3 Kampfwert
+     im nächsten K.-o.-Kampf (2.500).
+   - Dauerhaft: Kampferfahrung +0,5/+1/+2/+3 Kampfwert (8.000/20.000/45.000/100.000) · Turnierroutine +1/+2/+3 Formpunkte
+     (10.000/25.000/60.000) · Nervenstärke +1/+2 im K.-o. (12.000/35.000, ab einmal Gold-K.-o.). */
+const GEAR_SLOTS = [
+  { id: "waffe", ab: "STR", name: "Waffe", names: ["Holzschwert", "Stahlklinge", "Runenschwert", "Drachenzahn", "Klinge des Monarchen"] },
+  { id: "stiefel", ab: "AGI", name: "Stiefel", names: ["Lederstiefel", "Läuferstiefel", "Windschritt", "Schattenschritt", "Blitzschritt"] },
+  { id: "ruestung", ab: "VIT", name: "Rüstung", names: ["Lederwams", "Kettenhemd", "Plattenpanzer", "Drachenschuppen", "Rüstung des Unbeugsamen"] },
+  { id: "amulett", ab: "INT", name: "Amulett", names: ["Kupferamulett", "Silberamulett", "Amulett der Weitsicht", "Auge des Strategen", "Siegel des Herrschers"] },
+  { id: "ring", ab: "PER", name: "Ring", names: ["Eisenring", "Jadering", "Ring der Sinne", "Ring des Jägers", "Ring der Freiheit"] }
+];
+const GEAR_TIERS = [
+  { name: "Gewöhnlich", b: 1, price: 1500, color: "#C8874A" },
+  { name: "Selten", b: 2, price: 4500, color: "#4DA8FF" },
+  { name: "Episch", b: 3, price: 12000, color: "#A98BFF", need: 64, needTxt: "einmal Silber-K.-o." },
+  { name: "Legendär", b: 5, price: 30000, color: "#F2A93B", need: 32, needTxt: "einmal Gold-K.-o." },
+  { name: "Mythisch", b: 8, price: 75000, color: "#FF4F7B", need: 4, needTxt: "einmal Halbfinale" }
+];
+const POTIONS = [
+  { id: "elixier", name: "Kampfelixier", eff: "+2 Kampfwert in allen Turnierkämpfen heute", price: 600, T: 2 },
+  { id: "fokus", name: "Konzentrationstrank", eff: "+2 Formpunkte in allen Turnierkämpfen heute", price: 800, W: 0.02 },
+  { id: "held", name: "Heldentrank", eff: "+3 Kampfwert im nächsten K.-o.-Kampf", price: 2500, T: 3, ko: true }
+];
+const BOOSTS = [
+  { id: "erfahrung", name: "Kampferfahrung", s: v => `+${fmtAmt(v)}`, eff: v => `+${fmtAmt(v)} Kampfwert in allen Kämpfen`, tiers: [[0.5, 8000], [1, 20000], [2, 45000], [3, 100000]] },
+  { id: "routine", name: "Turnierroutine", s: v => `+${v} %`, eff: v => `+${v} Formpunkte in Turnierkämpfen`, tiers: [[1, 10000], [2, 25000], [3, 60000]] },
+  { id: "nerven", name: "Nervenstärke", need: 32, needTxt: "einmal Gold-K.-o.", s: v => `+${v}`, eff: v => `+${v} Kampfwert in K.-o.-Kämpfen`, tiers: [[1, 12000], [2, 35000]] }
+];
+const gearSlot = id => GEAR_SLOTS.find(s => s.id === id);
+const gearTier = slot => { const t = S && S.gear ? S.gear[slot] : null; return t == null ? -1 : t; };
+const gearOfAb = ab => GEAR_SLOTS.find(s => s.ab === ab);
+const gearBonus = ab => { const s = gearOfAb(ab), t = s ? gearTier(s.id) : -1; return t >= 0 ? GEAR_TIERS[t].b : 0; };
+const gearName = (slot, t) => gearSlot(slot).names[t];
+const boostDef = id => BOOSTS.find(b => b.id === id);
+const boostL = id => { const b = boostDef(id); return Math.min((S && S.boosts && S.boosts[id]) || 0, b ? b.tiers.length : 0); };
+const boostV = id => { const L = boostL(id); return L ? boostDef(id).tiers[L - 1][0] : 0; };
+const tourBestPlace = () => (S && S.tourBest) || 999;
+const tierOpen = need => !need || tourBestPlace() <= need;
+/* Kampf-Attribut mit Ausrüstung und Kampferfahrung (für Rivalen-Duell und Turnier) */
+const combatL = (ab, L) => clamp(L + gearBonus(ab) + boostV("erfahrung"), 1, 100);
+/* Turnier-Zuschläge für einen Kampf: Formpunkte und Kampfwert (Tränke, Routine, Nervenstärke, Heldentrank) */
+function tourBoosts(t, ko, key) {
+  const day = dayStart(t), P = (S && S.potions) || [];
+  let dW = boostV("routine") / 100, dT = 0, held = null;
+  for (const p of P) if (p.day === day) { const d = POTIONS.find(x => x.id === p.id); if (!d || d.ko) continue; dW += d.W || 0; dT += d.T || 0; }
+  if (ko) { dT += boostV("nerven"); held = P.find(p => p.id === "held" && p.t <= t && (!p.used || p.used === key)); if (held) dT += POTIONS.find(x => x.id === "held").T; }
+  return { dW, dT, held };
+}
+const potionToday = () => ((S && S.potions) || []).find(p => p.day === dayStart(Date.now()));
+const potionHeldOpen = () => ((S && S.potions) || []).find(p => p.id === "held" && !p.used);
+function tourRunning(now = Date.now()) { const T = S && S.tour; return !!T && now >= T.start && now < tourAt(T, TOUR.days, 1); }
+
+/* ---------- Kaufen ---------- */
+function gearLog(e) { const mk = monthKey(e.t); (LOGS[mk] = LOGS[mk] || []).push(e); touch(); saveState(); saveLog(mk); return e; }
+function buyGear(slot, t) {
+  const s = gearSlot(slot), d = GEAR_TIERS[t], cur = gearTier(slot); if (!s || !d || t <= cur || !tierOpen(d.need)) return null;
+  const refund = cur >= 0 ? Math.round(GEAR_TIERS[cur].price * 0.25) : 0, cost = d.price - refund; if (goldBalance() < cost) return null;
+  S.gear = S.gear || {}; S.gear[slot] = t;
+  return gearLog({ id: uid(), t: Date.now(), k: "gear", kind: "item", slot, tier: t, prev: cur, name: `${gearName(slot, t)} (${s.name}, ${d.name})`, g: -cost, his: true });
+}
+function buyBoost(id) {
+  const b = boostDef(id), L = boostL(id); if (!b || L >= b.tiers.length || !tierOpen(b.need)) return null;
+  const cost = b.tiers[L][1]; if (goldBalance() < cost) return null;
+  S.boosts = S.boosts || {}; S.boosts[id] = L + 1;
+  return gearLog({ id: uid(), t: Date.now(), k: "gear", kind: "boost", boost: id, lv: L + 1, name: `${b.name} Stufe ${L + 1}`, g: -cost, his: true });
+}
+function buyPotion(id) {
+  const d = POTIONS.find(x => x.id === id); if (!d || potionToday() || !tourRunning() || (d.ko && potionHeldOpen())) return null;
+  if (goldBalance() < d.price) return null;
+  const now = Date.now(); S.potions = (S.potions || []).filter(p => p.t > now - 90 * DAY || (p.id === "held" && !p.used)).concat([{ id, t: now, day: dayStart(now) }]);
+  return gearLog({ id: uid(), t: now, k: "gear", kind: "potion", potion: id, name: d.name, g: -d.price, his: true });
+}
+/* Rückgängig (aus undoEntry) */
+function undoGear(e) {
+  if (e.k !== "gear") return;
+  if (e.kind === "item" && S.gear && S.gear[e.slot] === e.tier) { if (e.prev >= 0) S.gear[e.slot] = e.prev; else delete S.gear[e.slot]; }
+  else if (e.kind === "boost" && S.boosts && S.boosts[e.boost] === e.lv) S.boosts[e.boost] = e.lv - 1;
+  else if (e.kind === "potion" && S.potions) { const i = S.potions.findIndex(p => p.id === e.potion && Math.abs(p.t - e.t) < 2000 && !p.used); if (i >= 0) S.potions.splice(i, 1); }
+}
+
+/* ---------- Anzeige ---------- */
+function gearLineHtml(rootId) {   // Attribut-Karte auf der Startseite
+  const n = S.nodes[rootId]; if (!n) return "";
+  const st = STAT_MAP.find(x => x[0].test(n.name || "")), ab = st && st[1], s = ab && gearOfAb(ab), t = s ? gearTier(s.id) : -1, ex = boostV("erfahrung");
+  if (t < 0) return "";   // nur bei angelegter Ausrüstung
+  return `<div class="small muted gearline">⚔ <b style="color:${GEAR_TIERS[t].color}">${esc(gearName(s.id, t))}</b> +${GEAR_TIERS[t].b}${ex ? ` · Kampferfahrung +${fmtAmt(ex)}` : ""} → im Kampf <b class="num">${fmt1(combatL(ab, model().info[rootId].level))}</b></div>`;
+}
+function viewArmory() {
+  const bal = goldBalance(), D = Math.max(10, rewardStats().avgDay || 0), now = Date.now();
+  const days = c => { const d = Math.max(0, c - bal) / D; return d < 1 ? "jetzt" : d < 60 ? `≈ ${Math.ceil(d)} Tage Gold` : `≈ ${fmt1(d / 30.4)} Monate Gold`; };
+  const st = sysStats(), base = DUEL_ORDER.map(ab => { const x = st.find(y => y.ab === ab); return x ? x.L : 1; }), kw0 = duelF(base.map(x => clamp(x, 1, 100))), kw1 = duelF(DUEL_ORDER.map((ab, i) => combatL(ab, base[i])));
+  let h = `<div class="sheetcard goldcard"><div class="goldhead"><div><div class="eyebrow">Dein Gold</div><div class="goldbig num">${coin}${fmt(bal)}</div></div>
+    <div class="small muted num" style="text-align:right">Ø ${fmt(D)} pro Tag<br>Kampfwert ${fmt1(kw0)} → <b style="color:var(--ink)">${fmt1(kw1)}</b></div></div>
+    <div class="small muted">Wirkt nur im Kampf (Turnier und Rivalen-Duelle), nie auf Level oder XP. Höhere Seltenheiten gibt es erst nach Turnier-Erfolgen${tourBestPlace() < 999 ? ` (deine Bestplatzierung: Platz ${tourBestPlace()})` : ""}.</div></div>`;
+  /* Ausrüstung */
+  h += `<section><div class="sechead"><h3>Ausrüstung</h3><span class="small muted">je Platz ein Teil · altes Teil bringt 25 % zurück</span></div><div class="list">`;
+  for (const s of GEAR_SLOTS) {
+    const cur = gearTier(s.id), row = st.find(y => y.ab === s.ab);
+    const btns = GEAR_TIERS.map((d, t) => { if (t <= cur) return ""; const open = tierOpen(d.need), refund = cur >= 0 ? Math.round(GEAR_TIERS[cur].price * 0.25) : 0, cost = d.price - refund, can = open && bal >= cost;
+      return `<button class="gearbuy" style="--gc:${d.color}" data-act="gearbuy" data-id="${s.id}:${t}" ${can ? "" : "disabled"} aria-label="${esc(gearName(s.id, t))} kaufen für ${fmt(cost)} Gold"><b>${esc(d.name)} +${d.b}</b><span class="num">${fmt(cost)}</span><span class="small">${open ? (can ? "kaufen" : days(cost)) : "🔒 " + esc(d.needTxt)}</span></button>`; }).join("");
+    h += `<div class="sheetcard gearcard" style="gap:8px"><div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline"><b>${esc(s.name)} <span class="small muted">${esc(row ? row.name : s.ab)}</span></b>
+      <span class="small">${cur >= 0 ? `<b style="color:${GEAR_TIERS[cur].color}">${esc(gearName(s.id, cur))}</b> +${GEAR_TIERS[cur].b}` : `<span class="muted">leer</span>`}</span></div>
+      ${btns ? `<div class="gearrow">${btns}</div>` : `<div class="small muted">Höchste Stufe erreicht.</div>`}</div>`;
+  }
+  h += `</div></section>`;
+  /* Tränke */
+  const run = tourRunning(now), pt = potionToday(), ho = potionHeldOpen();
+  h += `<section><div class="sechead"><h3>Tränke</h3><span class="small muted">nur im Turnier · höchstens einer pro Tag</span></div><div class="list">${POTIONS.map(d => { const can = run && !pt && !(d.ko && ho) && bal >= d.price;
+      const why = !run ? "nur während eines Turniers" : pt ? `heute schon: ${esc(POTIONS.find(x => x.id === pt.id).name)}` : d.ko && ho ? "wartet schon auf den nächsten K.-o.-Kampf" : bal < d.price ? days(d.price) : "";
+      return `<div class="task reward"><div class="main"><div class="title">${esc(d.name)}</div><div class="sub">${esc(d.eff)} · ${goldTxt(d.price)}${why ? ` · <span class="muted">${why}</span>` : ""}</div></div><button class="btn${can ? " gold" : ""}" data-act="potionbuy" data-id="${d.id}" ${can ? "" : "disabled"}>Trinken</button></div>`; }).join("")}</div></section>`;
+  /* Dauerhaft */
+  h += `<section><div class="sechead"><h3>Dauerhafte Stärkung</h3></div><div class="list">${BOOSTS.map(b => { const L = boostL(b.id), open = tierOpen(b.need), nx = L < b.tiers.length ? b.tiers[L] : null, can = open && nx && bal >= nx[1];
+      return `<div class="task reward"><div class="main"><div class="title">${esc(b.name)}${L ? ` <span class="small muted">Stufe ${L}</span>` : ""}</div><div class="sub">${L ? esc(b.eff(b.tiers[L - 1][0])) : "noch nicht gelernt"}${nx ? ` · nächste: ${esc(b.s(nx[0]))} für ${goldTxt(nx[1])}${open ? (can ? "" : ` · <span class="muted">${days(nx[1])}</span>`) : ` · <span class="muted">🔒 ${esc(b.needTxt)}</span>`}` : " · höchste Stufe"}</div></div>${nx ? `<button class="btn${can ? " gold" : ""}" data-act="boostbuy" data-id="${b.id}" ${can ? "" : "disabled"}>Lernen</button>` : ""}</div>`; }).join("")}</div></section>`;
+  return h;
+}
+document.addEventListener("click", ev => {
+  const b = ev.target.closest("[data-act]"); if (!b || !S) return;
+  const a = b.dataset.act, id = b.dataset.id;
+  if (a === "gearbuy") { const [slot, t] = id.split(":"), d = GEAR_TIERS[+t]; if (!armed(b, `${gearName(slot, +t)} kaufen?`)) return;
+    const e = buyGear(slot, +t); if (!e) { toast("Nicht genug Gold oder noch gesperrt."); return; } render(); toast(`⚔ ${esc(e.name)} angelegt · ${goldTxt(e.g)}`, e.id); }
+  else if (a === "boostbuy") { const bd = boostDef(id); if (!armed(b, `${bd.name} lernen?`)) return;
+    const e = buyBoost(id); if (!e) { toast("Nicht genug Gold oder noch gesperrt."); return; } render(); toast(`✚ ${esc(e.name)} · ${goldTxt(e.g)}`, e.id); }
+  else if (a === "potionbuy") { const d = POTIONS.find(x => x.id === id); if (!armed(b, `${d.name} trinken?`)) return;
+    const e = buyPotion(id); if (!e) { toast("Heute schon ein Trank, kein Turnier oder nicht genug Gold."); return; } render(); toast(`🧪 ${esc(d.name)}: ${esc(d.eff)} · ${goldTxt(e.g)}`, e.id); }
+});

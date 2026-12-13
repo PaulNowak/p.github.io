@@ -162,7 +162,7 @@ function attrCard(id) {
     <button class="attr-head" data-act="open" data-id="${esc(id)}">${emblem(id)}
       <span class="main"><span class="eyebrow">${m.pillars ? (i.pillar ? `${pct(i.share)} · ${esc(i.pillar)}` : "Zählt nicht zum Level") : `${pct(i.share)} Gewicht`}</span><span class="title">${esc(n.name)}</span></span>
       <span class="lvbox"><b class="num"${lvStyle(L)}>${Math.floor(L)}</b>${clsBadge(L)}</span></button>
-    ${bar(L / 100, "seg")}`;
+    ${bar(L / 100, "seg")}${typeof gearLineHtml === "function" ? gearLineHtml(id) : ""}`;
   if (kids.length) h += `<div class="subs">${kids.map(c => subRow(c, id)).join("")}</div>`;
   else if (!i.group) h += `<div class="small muted">${nodeExtra(id)}</div>`;
   return h + `</div>`;
