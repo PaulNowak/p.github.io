@@ -246,7 +246,7 @@ input[type=datetime-local].input,input[type=time].input,input[type=date].input{-
 .perk{display:flex;align-items:center;gap:12px;padding:12px;border-radius:var(--r-m);border:1px solid var(--line);background:var(--raised);position:relative}
 .perk::before{content:"";position:absolute;left:-14px;top:50%;width:12px;border-top:2px solid var(--line)}
 .perk.on{border-color:color-mix(in srgb,var(--gold) 55%,var(--line))}.perk.on::before{border-color:var(--gold)}
-.perk.locked{opacity:.55}.perk .btn{flex:none;padding:9px 12px;width:auto}
+.perk.solo::before{display:none}.perk.locked{opacity:.55}.perk .btn{flex:none;padding:9px 12px;width:auto}
 .perk-main{flex:1;min-width:0;display:grid;gap:3px}
 .ptiers{display:flex;gap:4px;flex-wrap:wrap}.pt{display:grid;justify-items:center;gap:1px;min-width:50px;padding:5px 6px;border-radius:8px;border:1px solid var(--line);font-size:11px;color:var(--muted)}.pt b{font-size:13px;color:var(--ink)}.pt.on{border-color:var(--gold);background:color-mix(in srgb,var(--gold) 14%,transparent);color:var(--gold)}.pt.next{border-style:dashed;border-color:var(--gold)}
 .perk-next{display:flex;gap:10px;align-items:center;justify-content:space-between}.perk-next .btn{flex:none;padding:9px 12px;width:auto}
