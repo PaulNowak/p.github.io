@@ -168,6 +168,12 @@ function migrate() {
     if (S.boosts) { S.perks = S.perks || {}; for (const k in S.boosts) S.perks[k] = Math.max(S.perks[k] || 0, S.boosts[k] || 0); delete S.boosts; }
     S.rulesV = 45; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
+  if ((S.rulesV || 0) < 46) {   // 2.55: neue Rivalen-Level (RIVAL_BASE_255) auch im schon ausgelosten Turnier, solange noch kein Kampf entschieden ist
+    const T = S.tour;
+    if (T && T.lv && !Object.keys(T.res || {}).length && typeof RIVAL_BASE_255 !== "undefined")
+      for (const id in RIVAL_BASE_255) { const r = RIVALS.find(x => x[0] === id); if (r && T.lv[id] != null) T.lv[id] = Math.round(rivalLv(r, Math.min(Date.now(), T.start)) * 100) / 100; }
+    S.rulesV = 46; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
+  }
   if (S.pillarsV !== 1) {
     S.pillarsV = 1; touch();
     if (S.best) { const L = Math.floor(model().level); if (L > (S.best.__char ?? -1)) S.best.__char = L; }

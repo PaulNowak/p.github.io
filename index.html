@@ -479,7 +479,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "2.54";
+const APP_VERSION = "2.55";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -955,6 +955,12 @@ function migrate() {
   if ((S.rulesV || 0) < 45) {   // 2.53: dauerhafte Fähigkeiten aus der Waffenkammer werden Talente (S.boosts → S.perks)
     if (S.boosts) { S.perks = S.perks || {}; for (const k in S.boosts) S.perks[k] = Math.max(S.perks[k] || 0, S.boosts[k] || 0); delete S.boosts; }
     S.rulesV = 45; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
+  }
+  if ((S.rulesV || 0) < 46) {   // 2.55: neue Rivalen-Level (RIVAL_BASE_255) auch im schon ausgelosten Turnier, solange noch kein Kampf entschieden ist
+    const T = S.tour;
+    if (T && T.lv && !Object.keys(T.res || {}).length && typeof RIVAL_BASE_255 !== "undefined")
+      for (const id in RIVAL_BASE_255) { const r = RIVALS.find(x => x[0] === id); if (r && T.lv[id] != null) T.lv[id] = Math.round(rivalLv(r, Math.min(Date.now(), T.start)) * 100) / 100; }
+    S.rulesV = 46; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
   if (S.pillarsV !== 1) {
     S.pillarsV = 1; touch();
@@ -3724,6 +3730,26 @@ for (const r of RIVALS) if (RIVAL_BASE_243[r[0]] != null) r[3] = RIVAL_BASE_243[
   /* 2.11 (Pauls Wunsch): Die Top 3 starten 2 Level tiefer und wachsen in etwa einem Jahr wieder hinein (+2 Level / 52 Wochen) */
   for (const r of RIVALS) if (["rv52", "rv01", "rv53"].includes(r[0])) { r[4] = 2 / 52; r[7] = r[3] + 2; }   // 2.12: Deckel = alter Wert, nicht darüber hinaus
 })();
+/* 2.55 (Pauls Wunsch, 13.12.2026): Duelle der Rivalen innerhalb ihrer Welt sollen realistisch ausgehen, z. B. soll Thomas Andre gegen
+   andere aus Solo Leveling fast immer gewinnen – aber spannend bleiben. Rivalen kämpfen im Turnier mit Φ(ΔKampfwert / 7,5) plus kleiner
+   Tagesform (±1–2): 5 Level Abstand ≈ 75 %, 10 ≈ 91 %. Durchgespielt (Kanon-Paare je Welt, jetzt und in einem Jahr):
+   - Solo Leveling: die vier an der Spitze lagen in 1,6 Level (Thomas gegen Liu, Reed, Ameisenkönig 53–58 %). Nach Werk Thomas klar Nr. 1
+     der Welt, Liu Nr. 2 (knapp dahinter), Reed Nr. 3. Neu: Thomas S (86,5), Nationale Jäger S− (80–81) wie in der Regel von 2.43.
+     Thomas: gegen Liu ≈ 77 %, Reed/Ameisenkönig ≈ 80 %, alle S-Rang-Jäger ≥ 95 %. Korea: Go Gunhee (früher Koreas Stärkster) vor Cha Hae-In,
+     dann Choi Jong-In ≈ Baek Yoonho.
+   - Hunter x Hunter: Meruem gegen Netero nur 63 % – Netero konnte ihm im Werk nichts anhaben. Meruem 93,5, Netero 87,5 → ≈ 79 %,
+     Netero bleibt vor Neferpitou (≈ 67 %) und Chrollo (≈ 71 %).
+   - Jujutsu Kaisen: Kashimo (Kampf auf Augenhöhe mit Hakari) war gleichauf mit Nanami → Nanami 69,5 (Kashimo ≈ 62 %).
+   - Die übrigen Welten passten (Gojō gegen Yuta 90 %, All Might gegen alle ≥ 97 %, Aizen gegen Urahara 63 %, Whitebeard gegen Zoro 94 %,
+     Frieza gegen Vegeta 82 %, Yujiro gegen Oliva 100 %).
+   Trends ab Level 60 auf ein Drittel (höchstens ±0,5 Level im Jahr): Mit vollen Trends kippte die Ordnung in ein bis zwei Jahren
+   (z. B. Choi schlägt Cha 64 %, Go Gunhee rückt an die Nationalen heran, Todoroki fällt Richtung Kirishima). Gefestigte Figuren bewegen sich langsamer;
+   die ruhige Schwankung bleibt. Die Top 3 behalten ihr Wachstum (2.11). Pauls Platz ändert sich nicht (alle Geänderten stehen weit über ihm). */
+const RIVAL_BASE_255 = { rv71: 86.5, rv75: 81, rv67: 80.5, rv79: 80, rv06: 75, rv48: 73, rv07: 72, rv25: 71.5, rv10: 71, rv57: 93.5, rv60: 87.5, rv76: 69.5 };
+for (const r of RIVALS) {
+  if (RIVAL_BASE_255[r[0]] != null) r[3] = RIVAL_BASE_255[r[0]];
+  if (r[3] >= 60 && !["rv52", "rv01", "rv53"].includes(r[0])) r[4] /= 3;
+}
 
 /* ---------- Erzrivalen (ab 2.02, Pauls Wunsch) ----------
    Zwei Rivalen, die auf dich reagieren statt einer festen Kurve zu folgen. Namen im Code neutral;
