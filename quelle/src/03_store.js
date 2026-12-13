@@ -182,6 +182,13 @@ function migrate() {
     if (back > 0) S.refund260 = back;
     S.rulesV = 49; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
+  if ((S.rulesV || 0) < 50) {   // 2.61: Preise wieder höher – Erstattung aus 2.60 neu rechnen: bezahlt wird höchstens, was damals bezahlt wurde
+    let back = 0;
+    for (const mk in LOGS) { let ch = false; for (const e of LOGS[mk]) if (e.k === "perk" && e.g0) { const p = perkDef(e.perk), c = p && p.tiers[e.lv - 1] ? p.tiers[e.lv - 1][1] : null; if (c == null) continue;
+      if (c < -e.g0) { if (e.g !== -c) { e.g = -c; ch = true; } back += -e.g0 - c; } else { e.g = e.g0; delete e.g0; ch = true; } } if (ch) saveLog(mk); }
+    S.refund260 = back || undefined;
+    S.rulesV = 50; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
+  }
   if (S.pillarsV !== 1) {
     S.pillarsV = 1; touch();
     if (S.best) { const L = Math.floor(model().level); if (L > (S.best.__char ?? -1)) S.best.__char = L; }
