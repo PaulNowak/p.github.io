@@ -8,10 +8,10 @@
      alte Teil, das alte bringt 50 % seines Preises zurück. (2.49: obere Stufen günstiger und stärker, vorher +3/12.000 · +5/30.000 ·
      +8/75.000 bei 25 % – in 15 Turnieren kamen so nur +3,4 bis +4,1 Kampfwert zusammen, jetzt +5 bis +6,3.)
      Der Laden zeigt die echte Wirkung auf den Kampfwert (je nach Rang des Attributs zählen 10–35 %).
-   - Tränke: Kampfelixier +2 Kampfwert heute (600) · Konzentrationstrank +2 Formpunkte heute (800) · Heldentrank +3 Kampfwert
+   - Tränke: Kampfelixier +2 Kampfwert heute (600) · Konzentrationstrank Form holt 12 % des Abstands zu 100 % auf (800; bis 2.51 +2 Formpunkte) · Heldentrank +3 Kampfwert
      im nächsten K.-o.-Kampf (2.500).
-   - Dauerhaft: Kampferfahrung +0,5/+1/+2/+3 Kampfwert (8.000/20.000/45.000/100.000) · Turnierroutine +1/+2/+3 Formpunkte
-     (10.000/25.000/60.000) · Nervenstärke +1/+2 im K.-o. (12.000/35.000, ab einmal Gold-K.-o.). */
+   - Dauerhaft: Kampferfahrung +0,5/+1/+2/+3 Kampfwert (8.000/20.000/45.000/100.000) · Turnierroutine 5/10/15 % des Abstands zu 100 % Form
+     (10.000/25.000/60.000; bis 2.51 +1/+2/+3 Formpunkte) · Nervenstärke +1/+2 im K.-o. (12.000/35.000, ab einmal Gold-K.-o.). */
 const GEAR_SLOTS = [
   { id: "waffe", ab: "STR", name: "Waffe", names: ["Holzschwert", "Stahlklinge", "Runenschwert", "Drachenzahn", "Klinge des Monarchen"] },
   { id: "stiefel", ab: "AGI", name: "Stiefel", names: ["Lederstiefel", "Läuferstiefel", "Windschritt", "Schattenschritt", "Blitzschritt"] },
@@ -35,13 +35,13 @@ function gearKwGain(slot, t) {
 }
 const POTIONS = [
   { id: "elixier", name: "Kampfelixier", eff: "+2 Kampfwert in allen Turnierkämpfen heute", price: 600, T: 2 },
-  { id: "fokus", name: "Konzentrationstrank", eff: "Form +2 % in allen Turnierkämpfen heute (z. B. 70 % → 72 %)", price: 800, W: 0.02 },
+  { id: "fokus", name: "Konzentrationstrank", eff: "Form holt heute in allen Turnierkämpfen 12 % des Abstands zu 100 % auf (z. B. 70 % → 73,6 %)", price: 800, gap: 0.12 },
   { id: "held", name: "Heldentrank", eff: "+3 Kampfwert im nächsten K.-o.-Kampf", price: 2500, T: 3, ko: true }
 ];
 /* 2.51 (Pauls Wunsch „uneindeutig erklärt“): what = was es tut, eff = Gesamtwert einer Stufe; Stufen ersetzen sich, sie addieren sich nicht. */
 const BOOSTS = [
   { id: "erfahrung", name: "Kampferfahrung", what: "Alle fünf Attribute zählen im Kampf höher. Gilt im Turnier und in Rivalen-Duellen.", w: "im Turnier und in Rivalen-Duellen", s: v => `+${fmtAmt(v)}`, eff: v => `+${fmtAmt(v)} Kampfwert`, tiers: [[0.5, 8000], [1, 20000], [2, 45000], [3, 100000]] },
-  { id: "routine", name: "Turnierroutine", what: "Deine Form zählt in jedem Turnierkampf höher, als sie ist (z. B. 70 % wie 71 %). Je besser deine Form, desto mehr bringt das.", w: "in jedem Turnierkampf", s: v => `+${v} %`, eff: v => `Form +${v} %`, tiers: [[1, 10000], [2, 25000], [3, 60000]] },
+  { id: "routine", name: "Turnierroutine", what: "Deine Form zählt im Turnier näher an der Bestform: Jede Stufe holt einen Teil des Abstands zu 100 % auf (Stufe 1: 5 %, also 70 % → 71,5 % und 90 % → 90,5 %). Weil oben jeder Prozentpunkt mehr zählt, bringt das bei jeder Form etwa gleich viel.", w: "in jedem Turnierkampf", s: v => `${v} %`, eff: v => `${v} % des Abstands zur Bestform`, tiers: [[5, 10000], [10, 25000], [15, 60000]] },
   { id: "nerven", name: "Nervenstärke", need: 32, needTxt: "frei nach einmal Gold-K.-o.", what: "Extra-Kampfwert in jedem K.-o.-Kampf des Turniers (Gold- und Silber-K.-o.), nicht in der Gruppenphase.", w: "in jedem K.-o.-Kampf des Turniers", s: v => `+${v}`, eff: v => `+${v} Kampfwert`, tiers: [[1, 12000], [2, 35000]] }
 ];
 /* Wirkung in Kampfwert und als Siegchance in einem engen Kampf (2.51). DUEL_EVEN_SD aus der Kampf-Simulation:
@@ -56,7 +56,7 @@ function boostCtx() {
 /* Gesamtwirkung von Stufe L (1-basiert, 0 = nicht gelernt) in Kampfwert; Turnierroutine bei der aktuellen Form */
 function boostKw(b, L, ctx) {
   const v = L ? b.tiers[L - 1][0] : 0;
-  return b.id === "routine" ? (100 - ctx.KW) * (tourG(Math.min(1, ctx.W + v / 100)) - tourG(ctx.W)) : v;
+  return b.id === "routine" ? (100 - ctx.KW) * (tourG(tourWb(ctx.W, v / 100)) - tourG(ctx.W)) : v;
 }
 const gearSlot = id => GEAR_SLOTS.find(s => s.id === id);
 const gearTier = slot => { const t = S && S.gear ? S.gear[slot] : null; return t == null ? -1 : t; };
@@ -70,13 +70,17 @@ const tourBestPlace = () => (S && S.tourBest) || 999;
 const tierOpen = need => !need || tourBestPlace() <= need;
 /* Kampf-Attribut mit Ausrüstung und Kampferfahrung (für Rivalen-Duell und Turnier) */
 const combatL = (ab, L) => clamp(L + gearBonus(ab) + boostV("erfahrung"), 1, 100);
-/* Turnier-Zuschläge für einen Kampf: Formpunkte und Kampfwert (Tränke, Routine, Nervenstärke, Heldentrank) */
+/* Form mit Zuschlag (2.52): holt den Anteil gap des Abstands zu 100 % auf. Vorher +x Prozentpunkte – das brachte bei Form 50–70 %
+   kaum etwas (+1 % ≈ +0,4 Kampfwert) und ab 90 % sehr viel (+3 % ≈ +6,7), weil die Form-Kurve oben steil ist. So bleibt die Wirkung
+   bei jeder Form etwa gleich (Stufe 1 ≈ +0,7 bis +1,1 Kampfwert bei Kampfwert 53). */
+const tourWb = (W, gap) => Math.min(1, W + (gap || 0) * (1 - W));
+/* Turnier-Zuschläge für einen Kampf: Form-Anteil und Kampfwert (Tränke, Routine, Nervenstärke, Heldentrank) */
 function tourBoosts(t, ko, key) {
   const day = dayStart(t), P = (S && S.potions) || [];
-  let dW = boostV("routine") / 100, dT = 0, held = null;
-  for (const p of P) if (p.day === day) { const d = POTIONS.find(x => x.id === p.id); if (!d || d.ko) continue; dW += d.W || 0; dT += d.T || 0; }
+  let gap = boostV("routine") / 100, dT = 0, held = null;
+  for (const p of P) if (p.day === day) { const d = POTIONS.find(x => x.id === p.id); if (!d || d.ko) continue; gap += d.gap || 0; dT += d.T || 0; }
   if (ko) { dT += boostV("nerven"); held = P.find(p => p.id === "held" && p.t <= t && (!p.used || p.used === key)); if (held) dT += POTIONS.find(x => x.id === "held").T; }
-  return { dW, dT, held };
+  return { gap, dT, held };
 }
 const potionToday = () => ((S && S.potions) || []).find(p => p.day === dayStart(Date.now()));
 const potionHeldOpen = () => ((S && S.potions) || []).find(p => p.id === "held" && !p.used);

@@ -133,8 +133,9 @@ function tourMyVec() { const st = sysStats(); return DUEL_ORDER.map(ab => { cons
 function tourShift(v, T) { let sh = 0; for (let k = 0; k < 14; k++) { const w = v.map(x => clamp(x + sh, 1, 100)); sh += T - duelF(w); } return v.map(x => clamp(x + sh, 1, 100)); }
 /* Siegchance Paul gegen opp an Tag day mit Form W */
 function tourChance(T, key, opp, day, W, t) {
-  const bo = typeof tourBoosts === "function" && t ? tourBoosts(t, /^k/.test(key), key) : { dW: 0, dT: 0 };   // Waffenkammer (2.48)
-  const v = tourMyVec(), KW = duelF(v), Tp = Math.min(100, tourT(KW, Math.min(1, W + bo.dW)) + bo.dT), To = tourNpcT(T, opp, day);
+  const bo = typeof tourBoosts === "function" && t ? tourBoosts(t, /^k/.test(key), key) : { gap: 0, dT: 0 };   // Waffenkammer (2.48)
+  const v = tourMyVec(), KW = duelF(v), Wb = typeof tourWb === "function" ? tourWb(W, bo.gap) : W, Tp = Math.min(100, tourT(KW, Wb) + bo.dT), To = tourNpcT(T, opp, day);
+  bo.dW = Wb - W;
   const A = tourShift(v, Tp), B = duelFit(RIVAL_PROFILE[opp] || [6, 6, 6, 6, 6], To);
   return { p: duelChance(A, B, Math.floor(tourHash(T.seed, key) * 4294967296), TOUR.nPaul), A, B, Tp, To, KW, bo };
 }
@@ -298,12 +299,12 @@ function viewTour() {
   const c = tourCalc(T), now = Date.now(), gi = c.grpOf.me;
   let h = topbar(`<div style="display:flex;align-items:center;gap:10px;min-width:0"><button class="iconbtn" data-act="tab" data-tab="held" aria-label="Zurück zu Held">${ICON.back}</button><h2 style="margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis">Turnier</h2></div>`);
   /* Form */
-  const w = tourWAt(now), KW = duelF(tourMyVec()), bo = typeof tourBoosts === "function" ? tourBoosts(now, false, "") : { dW: 0, dT: 0 }, Tp = Math.min(100, tourT(KW, Math.min(1, w.W + bo.dW)) + bo.dT), rk = tourRang(Tp), sc = w.sc;
+  const w = tourWAt(now), KW = duelF(tourMyVec()), bo = typeof tourBoosts === "function" ? tourBoosts(now, false, "") : { gap: 0, dT: 0 }, Wb = typeof tourWb === "function" ? tourWb(w.W, bo.gap) : w.W, Tp = Math.min(100, tourT(KW, Wb) + bo.dT), rk = tourRang(Tp), sc = w.sc;
   const cl = tourCls(T), ncl = TOUR_CLS[(T.cls || 0) + 1];
   h += `<section class="sheetcard" style="gap:10px"><div class="eyebrow">${esc(T.id.slice(1).split("-").reverse().join("."))} – ${fmtDate(dayAdd(T.start, TOUR.days - 1))} · Tag ${clamp(tourDayOf(T, now), 0, TOUR.days)}/${TOUR.days}</div>
     <div class="small"><b>Turnierklasse: ${esc(cl.name)}</b>${cl.T ? ` <span class="muted">· Gegner +${cl.T} Kampfwert · Prämien +${Math.round((cl.prize - 1) * 100)} %</span>` : ""}${ncl ? `<span class="muted" style="display:block">Nächste Klasse „${esc(ncl.name)}“ nach dem ${esc(ncl.why)}: Gegner +${ncl.T}, Prämien +${Math.round((ncl.prize - 1) * 100)} %.</span>` : ""}</div>
     <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><div><div class="small muted">Deine Turnierform</div><div class="bignum num" style="font-size:36px;white-space:nowrap">${fmt(w.W * 100)} %</div></div>
-      <div style="text-align:right"><div class="small muted">Turnier-Rang (vorübergehend)</div><div style="font-weight:800;font-size:22px;color:${rk[1]}">${rk[0]}</div><div class="small muted num">Kampfwert ${fmt1(Tp)} (ohne Form ${fmt1(KW)})</div>${bo.dW || bo.dT ? `<div class="small muted num">inkl. ${bo.dW ? `Form +${fmt(bo.dW * 100)} %` : ""}${bo.dW && bo.dT ? " · " : ""}${bo.dT ? `+${fmtAmt(bo.dT)} Kampfwert` : ""} aus der Waffenkammer</div>` : ""}</div></div>
+      <div style="text-align:right"><div class="small muted">Turnier-Rang (vorübergehend)</div><div style="font-weight:800;font-size:22px;color:${rk[1]}">${rk[0]}</div><div class="small muted num">Kampfwert ${fmt1(Tp)} (ohne Form ${fmt1(KW)})</div>${bo.gap || bo.dT ? `<div class="small muted num">inkl. ${bo.gap ? `Form ${fmt(w.W * 100)} → ${fmt(Wb * 100)} %` : ""}${bo.gap && bo.dT ? " · " : ""}${bo.dT ? `+${fmtAmt(bo.dT)} Kampfwert` : ""} aus der Waffenkammer</div>` : ""}</div></div>
     ${bar(w.W)}
     <div class="small muted">Heute bisher: Tagesziele ${fmt(sc.g * 100)} % · Training ${fmt(sc.tr * 100)} % · Haus ${fmt(sc.ha * 100)} %${sc.b ? ` · Erfolge +${fmt(sc.b * 100)} %` : ""} → Tageswertung ${fmt(sc.s * 100)} % (gestern abgerechnet ${fmt(w.Wp * 100)} %)</div>
     <details class="duelhow"><summary class="small muted">So entsteht die Form</summary><p class="small muted">Jeden Tag: 55 % Tagesziele + 20 % Training (Wochendosis bis heute) + 25 % Haus (Zustand ÷ 90 %). Ein neuer Rekord zählt +25 %, eine Bestwert-Bestätigung +10 % (höchstens +25 % am Tag). Die Form ist der gleitende Schnitt: jeder Tag zählt etwa ein Fünftel. Am Kampftag zählt der Tag bis zur Kampfzeit nur, wenn er die Form hebt – abgerechnet wird um Mitternacht. Die Form schließt einen Teil des Abstands zu 100: 50 % = dein Kampfwert, 70 % → 17 %, 80 % → 27 %, 90 % → 50 %, 95 % → 74 %, 100 % → 94 % des Abstands. In der Mitte lohnt jeder Prozentpunkt wenig, ganz oben viel. Ausrüstung und Kampferfahrung heben den Kampfwert, Turnierroutine und Tränke die Turnierform (Schatz → Waffenkammer).</p></details></section>`;
