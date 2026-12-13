@@ -736,6 +736,9 @@ function duelStats(r, now = Date.now()) {
    3 Level dahinter ≈ 30–39 %, 5 ≈ 22–27 %, 10 ≈ 6–11 %, 15 ≈ 2–3,5 %, 20 ≈ 0,4–1,4 %, 30 ≈ 0 %. Bis 2.41 waren es bei 30 Level Abstand noch ≈ 4 %.
    Zufall mit festem Startwert je Rivale und Tag → die Chance springt nicht beim erneuten Öffnen. */
 const DUEL_ROLE = ["Wucht", "Tempo", "Härte", "Taktik", "Instinkt"], DUEL_CTR = [2, 1, 0, 4, 3];
+/* 2.54 (Pauls Wunsch): Im Spiel (Duelle, Turnier, Statusfenster, Waffenkammer) nur STR/AGI/VIT/INT/PER und die Kampfrolle,
+   nie die echten Attributnamen (Kraft, Freiheit …). Die stehen nur noch auf der echten Seite (Held, Werte, Prüfungs-Ziel). */
+const duelRole = ab => DUEL_ROLE[DUEL_ORDER.indexOf(ab)] || "";
 const DUEL_P = { hb: 30, hv: 0.2, ini: 40, sc: 12, be: 0.4, tau: 15, tac: 250, crit: 400, n: 1000 };
 function duelRng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 function duelPlan(v) { const o = [0, 1, 2, 3, 4].sort((a, b) => v[b] - v[a]), p = [0, 0, 0, 0, 0]; o.forEach((i, r) => { p[i] = DUEL_W[r]; }); return p; }
@@ -773,9 +776,9 @@ function duelSim(r, d, now = Date.now()) {
 }
 const DUEL_HOW = ["mit voller Wucht", "mit Tempo", "mit Dauerdruck", "mit einem taktischen Zug", "aus dem Instinkt"];
 function duelReport(log, rows, rname) {
-  const nm = ab => (rows.find(y => y.ab === ab) || {}).name || ab, R = esc(rname);
+  const R = esc(rname);
   const line = e => { const pct = Math.round(Math.min(1, e.p) * 100);
-    if (e.t === 0) { const w = `mit ${esc(nm(DUEL_ORDER[e.i]))} (${DUEL_ROLE[e.i]})`;
+    if (e.t === 0) { const w = `mit ${DUEL_ROLE[e.i]} (${DUEL_ORDER[e.i]})`;
       return `Zug ${e.r}: ${e.crit ? `Du landest einen Volltreffer ${w}` : e.tac ? `Du findest eine Lücke und triffst ${w}` : `Du triffst ${w}`} – ${R} verliert ${pct} % der Lebenspunkte.`; }
     const w = DUEL_HOW[e.i];
     return `Zug ${e.r}: ${e.crit ? `${R} landet einen Volltreffer ${w}` : e.tac ? `${R} findet deine Lücke und trifft ${w}` : `${R} trifft ${w}`} – du verlierst ${pct} % deiner Lebenspunkte.`; };
@@ -801,12 +804,11 @@ function openDuel(id) {
     fc = rel != null && rel > 0.005 ? `Bei deinem Tempo der letzten 4 Wochen (${t.my >= 0 ? "+" : "−"}${fmt1(Math.abs(t.my))} Level/Woche) holst du ${esc(rn)} in der Rangliste in etwa <b class="num">${fmt(Math.ceil(gap / rel))} ${Math.ceil(gap / rel) === 1 ? "Woche" : "Wochen"}</b> ein.`
       : t.my == null ? `In der Rangliste fehlen dir <b class="num">${fmt1(gap)} Level</b> ≈ ${fmt(Math.ceil(gap * XP_PER_LEVEL))} XP.` : `Bei deinem Tempo der letzten 4 Wochen holst du ${esc(rn)} in der Rangliste nicht ein. Dir fehlen <b class="num">${fmt1(gap)} Level</b> ≈ ${fmt(Math.ceil(gap * XP_PER_LEVEL))} XP.`; }
   else fc = `In der Rangliste liegst du <b class="num">${fmt1(-gap)} Level</b> vorn${t.my != null && t.rv > t.my + 0.005 ? `, aber ${esc(rn)} ist gerade schneller (${fmt1(t.rv)} gegen ${fmt1(Math.max(0, t.my))} Level/Woche)` : ""}.`;
-  const lv = sim.lever, lvRow = lv ? d.rows.find(y => y.ab === lv.ab) : null;
-  const lvTxt = lv ? `Bester Hebel: <b style="color:var(--ink)">${esc(lvRow ? lvRow.name : lv.ab)} +5</b> → Siegchance <b class="num" style="color:var(--ink)">${Math.round(lv.q * 100)} %</b> (${DUEL_ROLE[lv.i]}).` : sim.p < 0.995 ? "Kein einzelnes Attribut +5 bringt hier spürbar mehr – hier zählt dein Gesamtlevel." : "";
+  const lv = sim.lever;
+  const lvTxt = lv ? `Bester Hebel: <b style="color:var(--ink)">${esc(lv.ab)} +5</b> → Siegchance <b class="num" style="color:var(--ink)">${Math.round(lv.q * 100)} %</b> (${DUEL_ROLE[lv.i]}).` : sim.p < 0.995 ? "Kein einzelnes Attribut +5 bringt hier spürbar mehr – hier zählt dein Gesamtlevel." : "";
   const rep = duelReport(sim.log, d.rows, rn);
-  const nm = ab => (d.rows.find(y => y.ab === ab) || {}).name || ab;
   const bars = x => { const mc = x.me >= x.rv ? "var(--ok)" : "var(--muted)", rc = x.rv > x.me ? tr[1] : "var(--muted)", role = DUEL_ROLE[DUEL_ORDER.indexOf(x.ab)];
-    return `<div class="duelrow"><span class="duelname"><b style="color:var(--ink)">${esc(x.ab)}</b><span>${esc(x.name)}${role ? " · " + role : ""}</span></span><span class="num" style="color:${x.me >= x.rv ? "var(--ok)" : "inherit"}">${Math.floor(x.me)}</span>
+    return `<div class="duelrow"><span class="duelname"><b style="color:var(--ink)">${esc(x.ab)}</b><span>${role}</span></span><span class="num" style="color:${x.me >= x.rv ? "var(--ok)" : "inherit"}">${Math.floor(x.me)}</span>
       <span class="duelbars"><i class="l"><b style="width:${x.me.toFixed(1)}%;background:${mc}"></b></i><i><b style="width:${x.rv.toFixed(1)}%;background:${rc}"></b></i></span><span class="num r" style="color:${x.rv > x.me ? tr[1] : "inherit"}">${Math.floor(x.rv)}</span></div>`; };
   openSheet(`${sheetHead("Duell", `${tr[0]}${w.w || r[9] ? " · " + (w.w || r[9]) : ""}`)}
     <div class="duel">
@@ -819,7 +821,7 @@ function openDuel(id) {
       <div class="sheetcard duelfc" style="gap:6px">${lvTxt ? `<span class="small">${lvTxt}</span>` : ""}<span class="small muted">${fc}</span></div>
       <details class="duelhow"><summary class="small muted">So wird gerechnet</summary>
         <p class="small muted">Ihr kämpft Zug um Zug, 1.000-mal – daraus kommt die Siegchance (am selben Tag gleich). Beide kämpfen mit ihren Stärken: das beste Attribut kommt in 35 % der Aktionen zum Einsatz, dann 25, 18, 12 und 10 %. Nach derselben Gewichtung entsteht der Kampfwert.</p>
-        <p class="small muted">${esc(nm("STR"))} = Wucht (gegen Härte) · ${esc(nm("AGI"))} = Tempo (erster Schlag, gegen Tempo) · ${esc(nm("VIT"))} = Härte (Lebenspunkte, Druck gegen Wucht) · ${esc(nm("INT"))} = Taktik (sucht die größte Lücke, gegen Instinkt) · ${esc(nm("PER"))} = Instinkt (Volltreffer, gegen Taktik).</p>
+        <p class="small muted">STR = Wucht (gegen Härte) · AGI = Tempo (erster Schlag, gegen Tempo) · VIT = Härte (Lebenspunkte, Druck gegen Wucht) · INT = Taktik (sucht die größte Lücke, gegen Instinkt) · PER = Instinkt (Volltreffer, gegen Taktik).</p>
         <p class="small muted">Die Skala endet bei 100 – niemand ist „doppelt so gut“. Entscheidend ist der Abstand: etwa 15 Level trennen den Durchschnitt von den besten 12 %. Ein Treffer gelingt eher und trifft härter, je weiter Angriff über der Abwehr liegt (Kampfwert plus 40 % der Stärke oder Schwäche im eingesetzten Wert). Faustregel: 5 Level dahinter ≈ 25 %, 10 ≈ 8 %, 20 ≈ 1 %, ab 30 praktisch chancenlos. Die Rangliste zählt weiter nach Level.</p></details>
       <div class="btnrow"><button class="btn" data-act="rivaledit" data-id="${esc(id)}" style="flex:1">Name und Bild ändern</button></div>
     </div>`, { kind: "duel", id });

@@ -479,7 +479,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "2.53";
+const APP_VERSION = "2.54";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -4181,6 +4181,9 @@ function duelStats(r, now = Date.now()) {
    3 Level dahinter ≈ 30–39 %, 5 ≈ 22–27 %, 10 ≈ 6–11 %, 15 ≈ 2–3,5 %, 20 ≈ 0,4–1,4 %, 30 ≈ 0 %. Bis 2.41 waren es bei 30 Level Abstand noch ≈ 4 %.
    Zufall mit festem Startwert je Rivale und Tag → die Chance springt nicht beim erneuten Öffnen. */
 const DUEL_ROLE = ["Wucht", "Tempo", "Härte", "Taktik", "Instinkt"], DUEL_CTR = [2, 1, 0, 4, 3];
+/* 2.54 (Pauls Wunsch): Im Spiel (Duelle, Turnier, Statusfenster, Waffenkammer) nur STR/AGI/VIT/INT/PER und die Kampfrolle,
+   nie die echten Attributnamen (Kraft, Freiheit …). Die stehen nur noch auf der echten Seite (Held, Werte, Prüfungs-Ziel). */
+const duelRole = ab => DUEL_ROLE[DUEL_ORDER.indexOf(ab)] || "";
 const DUEL_P = { hb: 30, hv: 0.2, ini: 40, sc: 12, be: 0.4, tau: 15, tac: 250, crit: 400, n: 1000 };
 function duelRng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 function duelPlan(v) { const o = [0, 1, 2, 3, 4].sort((a, b) => v[b] - v[a]), p = [0, 0, 0, 0, 0]; o.forEach((i, r) => { p[i] = DUEL_W[r]; }); return p; }
@@ -4218,9 +4221,9 @@ function duelSim(r, d, now = Date.now()) {
 }
 const DUEL_HOW = ["mit voller Wucht", "mit Tempo", "mit Dauerdruck", "mit einem taktischen Zug", "aus dem Instinkt"];
 function duelReport(log, rows, rname) {
-  const nm = ab => (rows.find(y => y.ab === ab) || {}).name || ab, R = esc(rname);
+  const R = esc(rname);
   const line = e => { const pct = Math.round(Math.min(1, e.p) * 100);
-    if (e.t === 0) { const w = `mit ${esc(nm(DUEL_ORDER[e.i]))} (${DUEL_ROLE[e.i]})`;
+    if (e.t === 0) { const w = `mit ${DUEL_ROLE[e.i]} (${DUEL_ORDER[e.i]})`;
       return `Zug ${e.r}: ${e.crit ? `Du landest einen Volltreffer ${w}` : e.tac ? `Du findest eine Lücke und triffst ${w}` : `Du triffst ${w}`} – ${R} verliert ${pct} % der Lebenspunkte.`; }
     const w = DUEL_HOW[e.i];
     return `Zug ${e.r}: ${e.crit ? `${R} landet einen Volltreffer ${w}` : e.tac ? `${R} findet deine Lücke und trifft ${w}` : `${R} trifft ${w}`} – du verlierst ${pct} % deiner Lebenspunkte.`; };
@@ -4246,12 +4249,11 @@ function openDuel(id) {
     fc = rel != null && rel > 0.005 ? `Bei deinem Tempo der letzten 4 Wochen (${t.my >= 0 ? "+" : "−"}${fmt1(Math.abs(t.my))} Level/Woche) holst du ${esc(rn)} in der Rangliste in etwa <b class="num">${fmt(Math.ceil(gap / rel))} ${Math.ceil(gap / rel) === 1 ? "Woche" : "Wochen"}</b> ein.`
       : t.my == null ? `In der Rangliste fehlen dir <b class="num">${fmt1(gap)} Level</b> ≈ ${fmt(Math.ceil(gap * XP_PER_LEVEL))} XP.` : `Bei deinem Tempo der letzten 4 Wochen holst du ${esc(rn)} in der Rangliste nicht ein. Dir fehlen <b class="num">${fmt1(gap)} Level</b> ≈ ${fmt(Math.ceil(gap * XP_PER_LEVEL))} XP.`; }
   else fc = `In der Rangliste liegst du <b class="num">${fmt1(-gap)} Level</b> vorn${t.my != null && t.rv > t.my + 0.005 ? `, aber ${esc(rn)} ist gerade schneller (${fmt1(t.rv)} gegen ${fmt1(Math.max(0, t.my))} Level/Woche)` : ""}.`;
-  const lv = sim.lever, lvRow = lv ? d.rows.find(y => y.ab === lv.ab) : null;
-  const lvTxt = lv ? `Bester Hebel: <b style="color:var(--ink)">${esc(lvRow ? lvRow.name : lv.ab)} +5</b> → Siegchance <b class="num" style="color:var(--ink)">${Math.round(lv.q * 100)} %</b> (${DUEL_ROLE[lv.i]}).` : sim.p < 0.995 ? "Kein einzelnes Attribut +5 bringt hier spürbar mehr – hier zählt dein Gesamtlevel." : "";
+  const lv = sim.lever;
+  const lvTxt = lv ? `Bester Hebel: <b style="color:var(--ink)">${esc(lv.ab)} +5</b> → Siegchance <b class="num" style="color:var(--ink)">${Math.round(lv.q * 100)} %</b> (${DUEL_ROLE[lv.i]}).` : sim.p < 0.995 ? "Kein einzelnes Attribut +5 bringt hier spürbar mehr – hier zählt dein Gesamtlevel." : "";
   const rep = duelReport(sim.log, d.rows, rn);
-  const nm = ab => (d.rows.find(y => y.ab === ab) || {}).name || ab;
   const bars = x => { const mc = x.me >= x.rv ? "var(--ok)" : "var(--muted)", rc = x.rv > x.me ? tr[1] : "var(--muted)", role = DUEL_ROLE[DUEL_ORDER.indexOf(x.ab)];
-    return `<div class="duelrow"><span class="duelname"><b style="color:var(--ink)">${esc(x.ab)}</b><span>${esc(x.name)}${role ? " · " + role : ""}</span></span><span class="num" style="color:${x.me >= x.rv ? "var(--ok)" : "inherit"}">${Math.floor(x.me)}</span>
+    return `<div class="duelrow"><span class="duelname"><b style="color:var(--ink)">${esc(x.ab)}</b><span>${role}</span></span><span class="num" style="color:${x.me >= x.rv ? "var(--ok)" : "inherit"}">${Math.floor(x.me)}</span>
       <span class="duelbars"><i class="l"><b style="width:${x.me.toFixed(1)}%;background:${mc}"></b></i><i><b style="width:${x.rv.toFixed(1)}%;background:${rc}"></b></i></span><span class="num r" style="color:${x.rv > x.me ? tr[1] : "inherit"}">${Math.floor(x.rv)}</span></div>`; };
   openSheet(`${sheetHead("Duell", `${tr[0]}${w.w || r[9] ? " · " + (w.w || r[9]) : ""}`)}
     <div class="duel">
@@ -4264,7 +4266,7 @@ function openDuel(id) {
       <div class="sheetcard duelfc" style="gap:6px">${lvTxt ? `<span class="small">${lvTxt}</span>` : ""}<span class="small muted">${fc}</span></div>
       <details class="duelhow"><summary class="small muted">So wird gerechnet</summary>
         <p class="small muted">Ihr kämpft Zug um Zug, 1.000-mal – daraus kommt die Siegchance (am selben Tag gleich). Beide kämpfen mit ihren Stärken: das beste Attribut kommt in 35 % der Aktionen zum Einsatz, dann 25, 18, 12 und 10 %. Nach derselben Gewichtung entsteht der Kampfwert.</p>
-        <p class="small muted">${esc(nm("STR"))} = Wucht (gegen Härte) · ${esc(nm("AGI"))} = Tempo (erster Schlag, gegen Tempo) · ${esc(nm("VIT"))} = Härte (Lebenspunkte, Druck gegen Wucht) · ${esc(nm("INT"))} = Taktik (sucht die größte Lücke, gegen Instinkt) · ${esc(nm("PER"))} = Instinkt (Volltreffer, gegen Taktik).</p>
+        <p class="small muted">STR = Wucht (gegen Härte) · AGI = Tempo (erster Schlag, gegen Tempo) · VIT = Härte (Lebenspunkte, Druck gegen Wucht) · INT = Taktik (sucht die größte Lücke, gegen Instinkt) · PER = Instinkt (Volltreffer, gegen Taktik).</p>
         <p class="small muted">Die Skala endet bei 100 – niemand ist „doppelt so gut“. Entscheidend ist der Abstand: etwa 15 Level trennen den Durchschnitt von den besten 12 %. Ein Treffer gelingt eher und trifft härter, je weiter Angriff über der Abwehr liegt (Kampfwert plus 40 % der Stärke oder Schwäche im eingesetzten Wert). Faustregel: 5 Level dahinter ≈ 25 %, 10 ≈ 8 %, 20 ≈ 1 %, ab 30 praktisch chancenlos. Die Rangliste zählt weiter nach Level.</p></details>
       <div class="btnrow"><button class="btn" data-act="rivaledit" data-id="${esc(id)}" style="flex:1">Name und Bild ändern</button></div>
     </div>`, { kind: "duel", id });
@@ -4372,7 +4374,7 @@ function sysStats(now = Date.now()) {
 }
 const sysDelta = d => d == null || Math.abs(d) < 0.1 ? "" : `<span class="small" style="color:${d > 0 ? "#6CF0B0" : "#FF9A7A"}" title="${d > 0 ? "steigt" : "sinkt"} (7 Tage)">${d > 0 ? "▲" : "▼"}</span>`;
 function sysStatsHtml() {
-  return `<div class="sysstats">${sysStats().map(s => `<div class="sysstat"><span><b>${esc(s.ab)}</b><span class="small muted" style="display:block">${esc(s.name)}</span></span><span class="num" style="font-size:24px;font-weight:800;white-space:nowrap">${sysDelta(s.d7)} ${Math.floor(s.L)}</span></div>`).join("")}</div>`;
+  return `<div class="sysstats">${sysStats().map(s => `<div class="sysstat"><span><b>${esc(s.ab)}</b><span class="small muted" style="display:block">${esc(typeof duelRole === "function" && duelRole(s.ab) || s.ab)}</span></span><span class="num" style="font-size:24px;font-weight:800;white-space:nowrap">${sysDelta(s.d7)} ${Math.floor(s.L)}</span></div>`).join("")}</div>`;
 }
 
 /* ---------- Statusfenster ---------- */
@@ -4570,7 +4572,7 @@ const JOB_LINES = {
   AGI: { t: ["Läufer", "Späher", "Assassine", "Schattenläufer", "Sturmläufer"], q: "Ausdauer" },
   VIT: { t: ["Zäher", "Wächter", "Paladin", "Unzerstörbarer", "Unsterblicher"], q: "Gesundheit" },
   INT: { t: ["Magier", "Stratege", "Erzmagier", "Großmeister", "Weiser"], q: "Status" },
-  PER: { t: ["Wanderer", "Fährtenleser", "Jäger", "Meisterjäger", "Herr der Freiheit"], q: "Freiheit" }
+  PER: { t: ["Wanderer", "Fährtenleser", "Jäger", "Meisterjäger", "Herr der Jagd"], q: "Freiheit" }
 };
 const JOB_COL = ["#C8874A", "#C9D3DE", "#E3AE4A", "#A98BFF", "#45C4FF"];
 const jobLine = ab => JOB_LINES[ab] || { t: ["Novize", "Adept", "Experte", "Meister", "Großmeister"], q: ab };
@@ -4612,7 +4614,7 @@ function jobTick(now = Date.now()) {
     if (now >= A.t0 && r.x >= A.goal && r.days >= JOB_MINDAYS) {
       J.got[A.id] = A.st + 1; J.title = `${A.id}:${A.st}`; J.act = null; J.next = dayStart(now) + DAY;
       const rw = jobReward(A), c = goldCfg().on ? addChest(S, rw.tier, `Prüfung bestanden: ${line.t[A.st]}`, rw.m) : null;
-      msgs.push(`<b>Prüfung bestanden</b><br>Neuer Titel: <b>${esc(line.t[A.st])}</b> (${esc(line.q)} ${ROMAN[A.st]})${c ? `<br>Belohnung: ${esc(chestName(c))}` : ""}`);
+      msgs.push(`<b>Prüfung bestanden</b><br>Neuer Titel: <b>${esc(line.t[A.st])}</b> (${esc(A.ab)} ${ROMAN[A.st]})${c ? `<br>Belohnung: ${esc(chestName(c))}` : ""}`);
     } else if (now >= A.t1) {
       J.act = null; J.next = now + 3 * DAY;
       msgs.push(`<b>Prüfung nicht bestanden</b><br>${esc(line.t[A.st])}: ${fmt(Math.max(0, r.x))} von ${fmt(A.goal)} XP, ${r.days} von ${JOB_MINDAYS} Tagen.<br>Das System stellt frühestens in 3 Tagen eine neue Prüfung.`);
@@ -4623,7 +4625,7 @@ function jobTick(now = Date.now()) {
     if (c) {
       const t0 = dayStart(now) + DAY, line = jobLine(c.a.ab);
       J.act = { id: c.a.id, ab: c.a.ab, st: c.st, t0, t1: t0 + JOB_DAYS * DAY, goal: jobGoal(c.a.id, c.st, now), at: now, norm: Math.max(0, jobXp(c.a.id, now - 28 * DAY, now).x / 4) };
-      msgs.push(`<b>Prüfungsquest</b><br>Der Weg zum Titel <b>${esc(line.t[c.st])}</b> (${esc(line.q)} ${ROMAN[c.st]}).<br>Beginnt morgen · 7 Tage · ${fmt(J.act.goal)} XP in ${esc(line.q)}${goldCfg().on ? `<br>Belohnung: ${esc(jobRewardName(J.act))}` : ""}`);
+      msgs.push(`<b>Prüfungsquest</b><br>Der Weg zum Titel <b>${esc(line.t[c.st])}</b> (${esc(c.a.ab)} ${ROMAN[c.st]}).<br>Beginnt morgen · 7 Tage · ${fmt(J.act.goal)} XP in ${esc(line.q)}${goldCfg().on ? `<br>Belohnung: ${esc(jobRewardName(J.act))}` : ""}`);
     }
   }
   if (msgs.length) saveState();
@@ -4634,7 +4636,7 @@ function jobActHtml(full) {
   const A = S.job && S.job.act; if (!A) return "";
   const now = Date.now(), line = jobLine(A.ab), r = jobXp(A.id, A.t0, Math.min(now, A.t1)), started = now >= A.t0;
   const px = clamp(r.x / A.goal, 0, 1), pd = clamp(r.days / JOB_MINDAYS, 0, 1), left = Math.max(0, A.t1 - now);
-  return `<div style="display:flex;align-items:center;gap:12px;margin-bottom:10px">${jobEmblem(A.ab, A.st, 44)}<div><div class="small muted">Prüfung · ${esc(line.q)} ${ROMAN[A.st]}</div><b style="font-size:18px">${esc(line.t[A.st])}</b></div></div>
+  return `<div style="display:flex;align-items:center;gap:12px;margin-bottom:10px">${jobEmblem(A.ab, A.st, 44)}<div><div class="small muted">Prüfung · ${esc(A.ab)} ${ROMAN[A.st]}</div><b style="font-size:18px">${esc(line.t[A.st])}</b></div></div>
     <div style="display:grid;gap:10px"><div><div style="display:flex;justify-content:space-between;gap:10px"><span>XP in ${esc(line.q)}</span><span class="num">${fmt(Math.max(0, r.x))} / ${fmt(A.goal)}</span></div><div class="sysbar"><i style="width:${(px * 100).toFixed(1)}%"></i></div></div>
       <div><div style="display:flex;justify-content:space-between;gap:10px"><span>Aktive Tage</span><span class="num">${r.days} / ${JOB_MINDAYS}</span></div><div class="sysbar"><i style="width:${(pd * 100).toFixed(1)}%"></i></div></div></div>
     <div class="small" style="margin-top:10px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><span>${started ? `Noch <b class="num">${Math.floor(left / DAY)} Tage ${Math.floor(left % DAY / 3600e3)} h</b>` : "Beginnt morgen um 0 Uhr"}</span>${goldCfg().on ? `<span class="muted">Belohnung: <b style="color:${CHEST_TIERS[jobReward(A).tier].color}">${esc(jobRewardName(A))}</b></span>` : ""}</div>
@@ -4647,7 +4649,7 @@ function openJob() {
   h += J.act ? jobActHtml(true) + `<div class="sysline"></div>` : `<p class="small muted" style="margin:0 0 12px">${J.next > Date.now() ? "Das System stellt die nächste Prüfung frühestens am " + esc(fmtShort(J.next)).replace(/\.$/, "") + "." : "Erreicht ein Attribut Level 40, 55, 65, 80 oder 90, stellt das System die nächste Prüfung."}</p>`;
   h += `<div style="display:grid;gap:12px">${attrs.map(a => {
     const line = jobLine(a.ab), got = J.got[a.id] || 0;
-    return `<div><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><b>${esc(a.ab)} · ${esc(a.name)}</b><span class="small muted num">Level ${Math.floor(a.L)}</span></div>
+    return `<div><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><b>${esc(a.ab)}${typeof duelRole === "function" && duelRole(a.ab) ? " · " + duelRole(a.ab) : ""}</b><span class="small muted num">Level ${Math.floor(a.L)}</span></div>
       <div class="jobrow">${line.t.map((t, k) => { const own = k < got, active = J.act && J.act.id === a.id && J.act.st === k, worn = cur && cur.id === a.id && cur.st === k;
         return `<button class="jobstep${own ? " own" : ""}${worn ? " worn" : ""}" ${own ? `data-act="jobwear" data-id="${esc(a.id)}:${k}"` : "disabled"} aria-label="${esc(t)}${own ? (worn ? ", getragen" : ", tragen") : `, ab Level ${JOB_AT[k]}`}">${jobEmblem(a.ab, k, 34, !own && !active)}<span>${esc(t)}</span><small>${own ? (worn ? "getragen" : "tragen") : active ? "Prüfung" : "ab " + JOB_AT[k]}</small></button>`; }).join("")}</div></div>`; }).join("")}</div>`;
   h += `<p class="small muted" style="margin:12px 0 0">Bestandene Titel bleiben für immer. Tippe auf einen, um ihn zu tragen; er steht dann über deinem Namen.${goldCfg().on ? " Truhen: Stufe I–II episch, III–IV legendär, V mythisch, je härter das Ziel, desto wertvoller (bis ×3)." : ""}</p><button class="sysbtn block" style="margin-top:14px" data-act="close">Schließen</button></div>`;
@@ -5901,7 +5903,7 @@ const GEAR_SLOTS = [
   { id: "stiefel", ab: "AGI", name: "Stiefel", names: ["Lederstiefel", "Läuferstiefel", "Windschritt", "Schattenschritt", "Blitzschritt"] },
   { id: "ruestung", ab: "VIT", name: "Rüstung", names: ["Lederwams", "Kettenhemd", "Plattenpanzer", "Drachenschuppen", "Rüstung des Unbeugsamen"] },
   { id: "amulett", ab: "INT", name: "Amulett", names: ["Kupferamulett", "Silberamulett", "Amulett der Weitsicht", "Auge des Strategen", "Siegel des Herrschers"] },
-  { id: "ring", ab: "PER", name: "Ring", names: ["Eisenring", "Jadering", "Ring der Sinne", "Ring des Jägers", "Ring der Freiheit"] }
+  { id: "ring", ab: "PER", name: "Ring", names: ["Eisenring", "Jadering", "Ring der Sinne", "Ring des Jägers", "Ring des Sehers"] }
 ];
 const GEAR_TIERS = [
   { name: "Gewöhnlich", b: 1, price: 1500, color: "#C8874A" },
@@ -6010,7 +6012,7 @@ function viewArmory() {
     const cur = gearTier(s.id), row = st.find(y => y.ab === s.ab);
     const btns = GEAR_TIERS.map((d, t) => { if (t <= cur) return ""; const open = tierOpen(d.need), refund = gearRefund(cur), cost = d.price - refund, can = open && bal >= cost, kg = gearKwGain(s.id, t);
       return `<button class="gearbuy" style="--gc:${d.color}" data-act="gearbuy" data-id="${s.id}:${t}" ${can ? "" : "disabled"} aria-label="${esc(gearName(s.id, t))} kaufen für ${fmt(cost)} Gold, Kampfwert plus ${fmt1(kg)}"><b>${esc(d.name)} +${d.b}</b><span class="small num">≈ +${fmt1(kg)} Kampfwert</span><span class="num">${fmt(cost)}</span><span class="small">${open ? (can ? "kaufen" : days(cost)) : "🔒 " + esc(d.needTxt)}</span></button>`; }).join("");
-    h += `<div class="sheetcard gearcard" style="gap:8px"><div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline"><b>${esc(s.name)} <span class="small muted">${esc(row ? row.name : s.ab)}</span></b>
+    h += `<div class="sheetcard gearcard" style="gap:8px"><div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline"><b>${esc(s.name)} <span class="small muted">${esc(s.ab)} · ${esc(duelRole(s.ab))}</span></b>
       <span class="small">${cur >= 0 ? `<b style="color:${GEAR_TIERS[cur].color}">${esc(gearName(s.id, cur))}</b> +${GEAR_TIERS[cur].b}` : `<span class="muted">leer</span>`}</span></div>
       ${btns ? `<div class="gearrow">${btns}</div>` : `<div class="small muted">Höchste Stufe erreicht.</div>`}</div>`;
   }
@@ -6039,7 +6041,7 @@ function rewardItemsHtml(bal) {
     const aff = open.filter(k => bal >= costOf(k));
     let t = aff.length ? aff[aff.length - 1] : open.length ? open[0] : cur + 1; const locked = !open.length; if (t >= GEAR_TIERS.length) continue;
     const d = GEAR_TIERS[t], refund = gearRefund(cur), cost = d.price - refund, can = !locked && bal >= cost;
-    h += row(`⚔ ${esc(gearName(s.id, t))} <span class="small" style="color:${d.color}">${esc(d.name)}</span>`, `${esc(s.name)} · ${esc((sysStats().find(y => y.ab === s.ab) || {}).name || s.ab)} +${d.b} ≈ +${fmt1(gearKwGain(s.id, t))} Kampfwert · ${goldTxt(cost)}${locked ? ` · 🔒 ${esc(d.needTxt)}` : days(cost)}`, cost, "gearbuy", `${s.id}:${t}`, "Kaufen", can, locked ? null : bal / cost);
+    h += row(`⚔ ${esc(gearName(s.id, t))} <span class="small" style="color:${d.color}">${esc(d.name)}</span>`, `${esc(s.name)} · ${esc(s.ab)} +${d.b} ≈ +${fmt1(gearKwGain(s.id, t))} Kampfwert · ${goldTxt(cost)}${locked ? ` · 🔒 ${esc(d.needTxt)}` : days(cost)}`, cost, "gearbuy", `${s.id}:${t}`, "Kaufen", can, locked ? null : bal / cost);
   }
   for (const d of POTIONS) { const pr = potionPrice(d), can = run && !pt && !(d.ko && ho) && bal >= pr, why = !run ? " · nur während eines Turniers" : pt ? " · heute schon ein Trank" : d.ko && ho ? " · wartet schon auf den K.-o.-Kampf" : days(pr);
     h += row(`🧪 ${esc(d.name)}`, `${esc(d.eff)} · ${goldTxt(pr)}${why}`, pr, "potionbuy", d.id, "Trinken", can, null); }

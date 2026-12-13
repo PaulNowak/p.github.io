@@ -17,7 +17,7 @@ const GEAR_SLOTS = [
   { id: "stiefel", ab: "AGI", name: "Stiefel", names: ["Lederstiefel", "Läuferstiefel", "Windschritt", "Schattenschritt", "Blitzschritt"] },
   { id: "ruestung", ab: "VIT", name: "Rüstung", names: ["Lederwams", "Kettenhemd", "Plattenpanzer", "Drachenschuppen", "Rüstung des Unbeugsamen"] },
   { id: "amulett", ab: "INT", name: "Amulett", names: ["Kupferamulett", "Silberamulett", "Amulett der Weitsicht", "Auge des Strategen", "Siegel des Herrschers"] },
-  { id: "ring", ab: "PER", name: "Ring", names: ["Eisenring", "Jadering", "Ring der Sinne", "Ring des Jägers", "Ring der Freiheit"] }
+  { id: "ring", ab: "PER", name: "Ring", names: ["Eisenring", "Jadering", "Ring der Sinne", "Ring des Jägers", "Ring des Sehers"] }
 ];
 const GEAR_TIERS = [
   { name: "Gewöhnlich", b: 1, price: 1500, color: "#C8874A" },
@@ -126,7 +126,7 @@ function viewArmory() {
     const cur = gearTier(s.id), row = st.find(y => y.ab === s.ab);
     const btns = GEAR_TIERS.map((d, t) => { if (t <= cur) return ""; const open = tierOpen(d.need), refund = gearRefund(cur), cost = d.price - refund, can = open && bal >= cost, kg = gearKwGain(s.id, t);
       return `<button class="gearbuy" style="--gc:${d.color}" data-act="gearbuy" data-id="${s.id}:${t}" ${can ? "" : "disabled"} aria-label="${esc(gearName(s.id, t))} kaufen für ${fmt(cost)} Gold, Kampfwert plus ${fmt1(kg)}"><b>${esc(d.name)} +${d.b}</b><span class="small num">≈ +${fmt1(kg)} Kampfwert</span><span class="num">${fmt(cost)}</span><span class="small">${open ? (can ? "kaufen" : days(cost)) : "🔒 " + esc(d.needTxt)}</span></button>`; }).join("");
-    h += `<div class="sheetcard gearcard" style="gap:8px"><div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline"><b>${esc(s.name)} <span class="small muted">${esc(row ? row.name : s.ab)}</span></b>
+    h += `<div class="sheetcard gearcard" style="gap:8px"><div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline"><b>${esc(s.name)} <span class="small muted">${esc(s.ab)} · ${esc(duelRole(s.ab))}</span></b>
       <span class="small">${cur >= 0 ? `<b style="color:${GEAR_TIERS[cur].color}">${esc(gearName(s.id, cur))}</b> +${GEAR_TIERS[cur].b}` : `<span class="muted">leer</span>`}</span></div>
       ${btns ? `<div class="gearrow">${btns}</div>` : `<div class="small muted">Höchste Stufe erreicht.</div>`}</div>`;
   }
@@ -155,7 +155,7 @@ function rewardItemsHtml(bal) {
     const aff = open.filter(k => bal >= costOf(k));
     let t = aff.length ? aff[aff.length - 1] : open.length ? open[0] : cur + 1; const locked = !open.length; if (t >= GEAR_TIERS.length) continue;
     const d = GEAR_TIERS[t], refund = gearRefund(cur), cost = d.price - refund, can = !locked && bal >= cost;
-    h += row(`⚔ ${esc(gearName(s.id, t))} <span class="small" style="color:${d.color}">${esc(d.name)}</span>`, `${esc(s.name)} · ${esc((sysStats().find(y => y.ab === s.ab) || {}).name || s.ab)} +${d.b} ≈ +${fmt1(gearKwGain(s.id, t))} Kampfwert · ${goldTxt(cost)}${locked ? ` · 🔒 ${esc(d.needTxt)}` : days(cost)}`, cost, "gearbuy", `${s.id}:${t}`, "Kaufen", can, locked ? null : bal / cost);
+    h += row(`⚔ ${esc(gearName(s.id, t))} <span class="small" style="color:${d.color}">${esc(d.name)}</span>`, `${esc(s.name)} · ${esc(s.ab)} +${d.b} ≈ +${fmt1(gearKwGain(s.id, t))} Kampfwert · ${goldTxt(cost)}${locked ? ` · 🔒 ${esc(d.needTxt)}` : days(cost)}`, cost, "gearbuy", `${s.id}:${t}`, "Kaufen", can, locked ? null : bal / cost);
   }
   for (const d of POTIONS) { const pr = potionPrice(d), can = run && !pt && !(d.ko && ho) && bal >= pr, why = !run ? " · nur während eines Turniers" : pt ? " · heute schon ein Trank" : d.ko && ho ? " · wartet schon auf den K.-o.-Kampf" : days(pr);
     h += row(`🧪 ${esc(d.name)}`, `${esc(d.eff)} · ${goldTxt(pr)}${why}`, pr, "potionbuy", d.id, "Trinken", can, null); }

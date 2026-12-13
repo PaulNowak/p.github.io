@@ -30,7 +30,7 @@ function sysStats(now = Date.now()) {
 }
 const sysDelta = d => d == null || Math.abs(d) < 0.1 ? "" : `<span class="small" style="color:${d > 0 ? "#6CF0B0" : "#FF9A7A"}" title="${d > 0 ? "steigt" : "sinkt"} (7 Tage)">${d > 0 ? "▲" : "▼"}</span>`;
 function sysStatsHtml() {
-  return `<div class="sysstats">${sysStats().map(s => `<div class="sysstat"><span><b>${esc(s.ab)}</b><span class="small muted" style="display:block">${esc(s.name)}</span></span><span class="num" style="font-size:24px;font-weight:800;white-space:nowrap">${sysDelta(s.d7)} ${Math.floor(s.L)}</span></div>`).join("")}</div>`;
+  return `<div class="sysstats">${sysStats().map(s => `<div class="sysstat"><span><b>${esc(s.ab)}</b><span class="small muted" style="display:block">${esc(typeof duelRole === "function" && duelRole(s.ab) || s.ab)}</span></span><span class="num" style="font-size:24px;font-weight:800;white-space:nowrap">${sysDelta(s.d7)} ${Math.floor(s.L)}</span></div>`).join("")}</div>`;
 }
 
 /* ---------- Statusfenster ---------- */
@@ -228,7 +228,7 @@ const JOB_LINES = {
   AGI: { t: ["Läufer", "Späher", "Assassine", "Schattenläufer", "Sturmläufer"], q: "Ausdauer" },
   VIT: { t: ["Zäher", "Wächter", "Paladin", "Unzerstörbarer", "Unsterblicher"], q: "Gesundheit" },
   INT: { t: ["Magier", "Stratege", "Erzmagier", "Großmeister", "Weiser"], q: "Status" },
-  PER: { t: ["Wanderer", "Fährtenleser", "Jäger", "Meisterjäger", "Herr der Freiheit"], q: "Freiheit" }
+  PER: { t: ["Wanderer", "Fährtenleser", "Jäger", "Meisterjäger", "Herr der Jagd"], q: "Freiheit" }
 };
 const JOB_COL = ["#C8874A", "#C9D3DE", "#E3AE4A", "#A98BFF", "#45C4FF"];
 const jobLine = ab => JOB_LINES[ab] || { t: ["Novize", "Adept", "Experte", "Meister", "Großmeister"], q: ab };
@@ -270,7 +270,7 @@ function jobTick(now = Date.now()) {
     if (now >= A.t0 && r.x >= A.goal && r.days >= JOB_MINDAYS) {
       J.got[A.id] = A.st + 1; J.title = `${A.id}:${A.st}`; J.act = null; J.next = dayStart(now) + DAY;
       const rw = jobReward(A), c = goldCfg().on ? addChest(S, rw.tier, `Prüfung bestanden: ${line.t[A.st]}`, rw.m) : null;
-      msgs.push(`<b>Prüfung bestanden</b><br>Neuer Titel: <b>${esc(line.t[A.st])}</b> (${esc(line.q)} ${ROMAN[A.st]})${c ? `<br>Belohnung: ${esc(chestName(c))}` : ""}`);
+      msgs.push(`<b>Prüfung bestanden</b><br>Neuer Titel: <b>${esc(line.t[A.st])}</b> (${esc(A.ab)} ${ROMAN[A.st]})${c ? `<br>Belohnung: ${esc(chestName(c))}` : ""}`);
     } else if (now >= A.t1) {
       J.act = null; J.next = now + 3 * DAY;
       msgs.push(`<b>Prüfung nicht bestanden</b><br>${esc(line.t[A.st])}: ${fmt(Math.max(0, r.x))} von ${fmt(A.goal)} XP, ${r.days} von ${JOB_MINDAYS} Tagen.<br>Das System stellt frühestens in 3 Tagen eine neue Prüfung.`);
@@ -281,7 +281,7 @@ function jobTick(now = Date.now()) {
     if (c) {
       const t0 = dayStart(now) + DAY, line = jobLine(c.a.ab);
       J.act = { id: c.a.id, ab: c.a.ab, st: c.st, t0, t1: t0 + JOB_DAYS * DAY, goal: jobGoal(c.a.id, c.st, now), at: now, norm: Math.max(0, jobXp(c.a.id, now - 28 * DAY, now).x / 4) };
-      msgs.push(`<b>Prüfungsquest</b><br>Der Weg zum Titel <b>${esc(line.t[c.st])}</b> (${esc(line.q)} ${ROMAN[c.st]}).<br>Beginnt morgen · 7 Tage · ${fmt(J.act.goal)} XP in ${esc(line.q)}${goldCfg().on ? `<br>Belohnung: ${esc(jobRewardName(J.act))}` : ""}`);
+      msgs.push(`<b>Prüfungsquest</b><br>Der Weg zum Titel <b>${esc(line.t[c.st])}</b> (${esc(c.a.ab)} ${ROMAN[c.st]}).<br>Beginnt morgen · 7 Tage · ${fmt(J.act.goal)} XP in ${esc(line.q)}${goldCfg().on ? `<br>Belohnung: ${esc(jobRewardName(J.act))}` : ""}`);
     }
   }
   if (msgs.length) saveState();
@@ -292,7 +292,7 @@ function jobActHtml(full) {
   const A = S.job && S.job.act; if (!A) return "";
   const now = Date.now(), line = jobLine(A.ab), r = jobXp(A.id, A.t0, Math.min(now, A.t1)), started = now >= A.t0;
   const px = clamp(r.x / A.goal, 0, 1), pd = clamp(r.days / JOB_MINDAYS, 0, 1), left = Math.max(0, A.t1 - now);
-  return `<div style="display:flex;align-items:center;gap:12px;margin-bottom:10px">${jobEmblem(A.ab, A.st, 44)}<div><div class="small muted">Prüfung · ${esc(line.q)} ${ROMAN[A.st]}</div><b style="font-size:18px">${esc(line.t[A.st])}</b></div></div>
+  return `<div style="display:flex;align-items:center;gap:12px;margin-bottom:10px">${jobEmblem(A.ab, A.st, 44)}<div><div class="small muted">Prüfung · ${esc(A.ab)} ${ROMAN[A.st]}</div><b style="font-size:18px">${esc(line.t[A.st])}</b></div></div>
     <div style="display:grid;gap:10px"><div><div style="display:flex;justify-content:space-between;gap:10px"><span>XP in ${esc(line.q)}</span><span class="num">${fmt(Math.max(0, r.x))} / ${fmt(A.goal)}</span></div><div class="sysbar"><i style="width:${(px * 100).toFixed(1)}%"></i></div></div>
       <div><div style="display:flex;justify-content:space-between;gap:10px"><span>Aktive Tage</span><span class="num">${r.days} / ${JOB_MINDAYS}</span></div><div class="sysbar"><i style="width:${(pd * 100).toFixed(1)}%"></i></div></div></div>
     <div class="small" style="margin-top:10px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><span>${started ? `Noch <b class="num">${Math.floor(left / DAY)} Tage ${Math.floor(left % DAY / 3600e3)} h</b>` : "Beginnt morgen um 0 Uhr"}</span>${goldCfg().on ? `<span class="muted">Belohnung: <b style="color:${CHEST_TIERS[jobReward(A).tier].color}">${esc(jobRewardName(A))}</b></span>` : ""}</div>
@@ -305,7 +305,7 @@ function openJob() {
   h += J.act ? jobActHtml(true) + `<div class="sysline"></div>` : `<p class="small muted" style="margin:0 0 12px">${J.next > Date.now() ? "Das System stellt die nächste Prüfung frühestens am " + esc(fmtShort(J.next)).replace(/\.$/, "") + "." : "Erreicht ein Attribut Level 40, 55, 65, 80 oder 90, stellt das System die nächste Prüfung."}</p>`;
   h += `<div style="display:grid;gap:12px">${attrs.map(a => {
     const line = jobLine(a.ab), got = J.got[a.id] || 0;
-    return `<div><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><b>${esc(a.ab)} · ${esc(a.name)}</b><span class="small muted num">Level ${Math.floor(a.L)}</span></div>
+    return `<div><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><b>${esc(a.ab)}${typeof duelRole === "function" && duelRole(a.ab) ? " · " + duelRole(a.ab) : ""}</b><span class="small muted num">Level ${Math.floor(a.L)}</span></div>
       <div class="jobrow">${line.t.map((t, k) => { const own = k < got, active = J.act && J.act.id === a.id && J.act.st === k, worn = cur && cur.id === a.id && cur.st === k;
         return `<button class="jobstep${own ? " own" : ""}${worn ? " worn" : ""}" ${own ? `data-act="jobwear" data-id="${esc(a.id)}:${k}"` : "disabled"} aria-label="${esc(t)}${own ? (worn ? ", getragen" : ", tragen") : `, ab Level ${JOB_AT[k]}`}">${jobEmblem(a.ab, k, 34, !own && !active)}<span>${esc(t)}</span><small>${own ? (worn ? "getragen" : "tragen") : active ? "Prüfung" : "ab " + JOB_AT[k]}</small></button>`; }).join("")}</div></div>`; }).join("")}</div>`;
   h += `<p class="small muted" style="margin:12px 0 0">Bestandene Titel bleiben für immer. Tippe auf einen, um ihn zu tragen; er steht dann über deinem Namen.${goldCfg().on ? " Truhen: Stufe I–II episch, III–IV legendär, V mythisch, je härter das Ziel, desto wertvoller (bis ×3)." : ""}</p><button class="sysbtn block" style="margin-top:14px" data-act="close">Schließen</button></div>`;
