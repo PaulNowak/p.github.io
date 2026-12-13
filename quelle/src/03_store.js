@@ -208,6 +208,10 @@ function migrate() {
     if (S.nodes.ghHautHa) S.nodes.ghHautHa.desc = HEALTH.find(t => t.id === "ghHautHa").desc;
     S.rulesV = 52; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
+  if ((S.rulesV || 0) < 53) {   // 2.64: Creatin in der Nahrungsergänzung (einfach gewichtet)
+    ensureCreatin();
+    S.rulesV = 53; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
+  }
   if (S.pillarsV !== 1) {
     S.pillarsV = 1; touch();
     if (S.best) { const L = Math.floor(model().level); if (L > (S.best.__char ?? -1)) S.best.__char = L; }

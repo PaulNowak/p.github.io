@@ -248,7 +248,7 @@ function saveTaskForm() {
     Object.assign(S.tasks[ctx.id], data);
     if (delta) applyRebase(ctx.id, delta);
     resyncTrainTask(ctx.id, oldTrain);
-  } else { const id = uid(); S.tasks[id] = Object.assign({ id, order: Object.keys(S.tasks).length }, data); }
+  } else { const id = uid(); S.tasks[id] = Object.assign({ id, order: Object.keys(S.tasks).length, since: Date.now() }, data); }   // since: zählt in Gesundheits-Schnitten erst ab heute (2.64)
   syncBonuses(Date.now());
   saveState(); closeSheet(); render(); toast("Gespeichert");
 }

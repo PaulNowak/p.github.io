@@ -484,7 +484,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "2.63";
+const APP_VERSION = "2.64";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -1001,6 +1001,10 @@ function migrate() {
     for (const n of Object.values(S.nodes)) if (n.src) { n.src = n.src.filter(x => S.tasks[x]); if (n.srcParts) n.srcParts = n.srcParts.map(p => p.filter(x => S.tasks[x])); }   // Verweise auf gelöschte Aufgaben weg
     if (S.nodes.ghHautHa) S.nodes.ghHautHa.desc = HEALTH.find(t => t.id === "ghHautHa").desc;
     S.rulesV = 52; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
+  }
+  if ((S.rulesV || 0) < 53) {   // 2.64: Creatin in der Nahrungsergänzung (einfach gewichtet)
+    ensureCreatin();
+    S.rulesV = 53; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
   if (S.pillarsV !== 1) {
     S.pillarsV = 1; touch();
@@ -2011,7 +2015,7 @@ const HEALTH = [
         desc: "Stark verarbeitetes Essen in halben Portionen à etwa 300 kcal (1 Portion ≈ 600 kcal). ½: kleine Pommes, 6 Nuggets, 1 Currywurst ohne Pommes, ½ Pizza, 1 kleine Tüte Chips (50 g), 1 Stück Fertig-Lasagne klein, 1 Croissant mit Nutella. 1: Burger, Döner, Currywurst mit Pommes, 1 Fertiggericht, 1 große Tüte Chips (175 g). 1½: Burger-Menü mit Pommes, ganze Pizza groß. 2: Burger-Menü groß mit Nachtisch." },
       { name: "Alkohol", unit: "Gläser", find: /^alkohol\b/i, make: ["Alkohol", "Gläser", 1], hint: "1 Glas = 0,25 l Bier · 0,1 l Wein · 3 cl Schnaps",
         desc: "1 Glas = 10 g reiner Alkohol (ml × Vol-% × 0,8 ÷ 100). Bier 5 %: 0,25 l = 1, 0,33 l = 1,3, 0,5 l = 2. Wein 12 %: 0,1 l = 1, 0,2 l = 2, Flasche 0,75 l = 7. Sekt 11 %: 0,1 l = 1. Schnaps 40 %: 2 cl = 0,6, 3 cl = 1, 4 cl = 1,3. Cocktail meist 1,5–2. Radler 0,5 l ≈ 1." } ] },
-    { id: "ghVitami", fastNeutral: true, name: "Nahrungsergänzung", unit: "Tage/Woche", agg: "days", ref: 0, goal: 7, curve: "linear", w: 10, find: /vitamin|zink|omega|fisch[öo]l|algen[öo]l|^bor\b|probiot|magnes/i, not: /^vitamine (morgens|abends)/i, multi: true, avgTasks: true, every: [[/vitamin ?d/i, 5]],   /* ab 1.56: D3 reicht alle 5 Tage */
+    { id: "ghVitami", fastNeutral: true, name: "Nahrungsergänzung", unit: "Tage/Woche", agg: "days", ref: 0, goal: 7, curve: "linear", w: 10, find: /vitamin|zink|omega|fisch[öo]l|algen[öo]l|^bor\b|probiot|magnes|[ck]reatin/i, not: /^vitamine (morgens|abends)/i, multi: true, avgTasks: true, every: [[/vitamin ?d/i, 5]],   /* ab 1.56: D3 reicht alle 5 Tage */
       ensure: [[/omega|fisch[öo]l|algen[öo]l/i, "Omega-3", "Mal"], [/^bor\b/i, "Bor", "Mal"], [/probiot/i, "Probiotikum", "Mal"], [/magnes/i, "Magnesium", "Mal"]],   /* ab 1.55: einzelne Präparate statt „Vitamine morgens/abends“ */ make: ["Vitamine", "Mal"] } ] },
   /* ab 1.48: Haut & Haare – Wochenziele (Dermaroller 1× pro Woche Gesicht, 1× Haare). Wert = Ø Erfüllung der letzten 4 Wochen. */
   { id: "ghHautHa", name: "Haut & Haare", w: 5, desc: "Pflege mit festem Wochenrhythmus, z. B. Dermaroller einmal pro Woche. Zeilen, die du nicht mehr brauchst, entfernst du, indem du ihre Aufgabe löschst.", items: [
@@ -2045,6 +2049,18 @@ const healthItem = id => HEALTH_ITEMS.find(i => i.id === id);
 /* 2.63: Gesundheits-Zeile und Aufgabe sind gekoppelt. Wird die letzte Aufgabe einer Zeile gelöscht, ist die Zeile aus (S.hoff):
    Knoten weg, zählt nicht mehr zur Form, wird bei Updates nicht neu angelegt. „Wieder aufnehmen“ legt Zeile und Aufgabe neu an. */
 const hOff = id => !!(S && S.hoff && S.hoff[id]);
+/* 2.64: Creatin (Pauls Wunsch, einfach gewichtet wie jedes andere Mittel). Evidenz: mit Krafttraining mehr Kraft in Grundübungen
+   (Meta-Analyse Nutrients 2025: Kniebeuge +5,6 kg, Bankdrücken +1,4 kg gegenüber Placebo), Gedächtnis leicht (Front Nutr 2024, mittlere Sicherheit),
+   sicher und gut verträglich (ISSN 2017), 3–5 g täglich. Die Kraftwirkung zeigt sich über die Krafttests, darum hier keine Extra-Gewichtung. */
+function ensureCreatin() {
+  if (hOff("ghVitami") || !S.nodes.ghVitami) return null;
+  let t = Object.values(S.tasks).find(x => /[ck]reatin/i.test(x.name || ""));
+  if (!t) { t = S.tasks.tghCreatin = { id: "tghCreatin", name: "Creatin", unit: "Mal", tag: "ohne", links: [], count: 0, since: Date.now(), desc: "5 g täglich, auch an trainingsfreien Tagen. Mit Wasser, Zeitpunkt egal." }; }
+  const src = S.nodes.ghVitami.src = S.nodes.ghVitami.src || [];
+  if (!t.since && !t.count) t.since = Date.now();
+  if (!src.includes(t.id)) src.push(t.id);
+  return t.id;
+}
 const hRowItem = id => { const i = healthItem(id); return i && i.talent !== HEALTH_ATTR ? i : null; };   // Zeilen in Talenten, nicht die Dosis-Talente selbst
 function healthRowsOfTask(tid) { return HEALTH_ITEMS.filter(i => hRowItem(i.id) && !hOff(i.id) && (S.nodes[i.id]?.src || []).includes(tid) && !(S.nodes[i.id].src || []).some(x => x !== tid && S.tasks[x])); }
 function healthOffRow(id) { (S.hoff = S.hoff || {})[id] = 1; delete S.nodes[id]; if (S.best) delete S.best[id]; }
@@ -2138,9 +2154,21 @@ function healthValue(id, now = Date.now()) {
   }
   /* Tage pro Woche: bei avgTasks Schnitt der Aufgaben, sonst Tage mit irgendeiner der Aufgaben. Mit Intervall (every) deckt eine Einnahme k Tage */
   const hit = tid => { const t = S.tasks[tid], k = everyOf(it, tid), m = taskDays(tid, from - (k - 1) * DAY, now), set = new Set(); for (const d in m) { const g = dailyTarget(t, +d); if (m[d] >= (g != null ? g : 1e-9) - 1e-9 && m[d] > 0) for (let i = 0; i < k; i++) { const x = dayStart(+d + i * DAY + 3 * 3600e3); if (x >= dayStart(from) && x <= now) set.add(String(x)); } } return set; };
-  if (it.avgTasks && src.length && it.fastNeutral && typeof fastDaySet === "function") { const fz = fastDaySet(from, Math.min(now, from + days * DAY - 1));   // Fastentage ruhen, wenn nichts genommen (2.45)
-    if (fz.size) return src.reduce((s, tid) => { if (timedOf(it, tid)) return s + timedSum(it, tid, from, now) / (days / 7); const h = hit(tid); let miss = 0; for (const d of fz) if (!h.has(String(d))) miss++; return s + h.size / (Math.max(1, days - miss) / 7); }, 0) / src.length; }
-  if (it.avgTasks && src.length) return src.reduce((s, tid) => s + (timedOf(it, tid) ? timedSum(it, tid, from, now) : hit(tid).size), 0) / src.length / (days / 7);
+  /* Schnitt der Aufgaben. Fastentage ruhen, wenn nichts genommen (2.45). Neue Aufgaben (t.since, 2.64) zählen erst ab dem Tag, an dem sie dazukamen,
+     sonst drückt z. B. ein neu aufgenommenes Mittel die Zeile rückwirkend für Wochen. */
+  if (it.avgTasks && src.length) {
+    const f0 = dayStart(from), fz = it.fastNeutral && typeof fastDaySet === "function" ? fastDaySet(from, Math.min(now, from + days * DAY - 1)) : null;
+    let s = 0, n = 0;
+    for (const tid of src) {
+      const sc = S.tasks[tid]?.since, d0 = sc ? Math.max(f0, dayStart(sc)) : f0, dd = days - Math.max(0, Math.round((d0 - f0) / DAY));
+      if (dd <= 0) continue;
+      if (timedOf(it, tid)) { s += timedSum(it, tid, Math.max(from, d0), now) / (dd / 7); n++; continue; }
+      const h = hit(tid); let cnt = 0, miss = 0; for (const d of h) if (+d >= d0) cnt++;
+      if (fz) for (const d of fz) if (+d >= d0 && !h.has(String(d))) miss++;
+      s += cnt / (Math.max(1, dd - miss) / 7); n++;
+    }
+    return n ? s / n : 0;
+  }
   const all = new Set(); for (const tid of src) for (const d of hit(tid)) all.add(d);
   return all.size / (days / 7);
 }
@@ -6944,7 +6972,7 @@ function saveTaskForm() {
     Object.assign(S.tasks[ctx.id], data);
     if (delta) applyRebase(ctx.id, delta);
     resyncTrainTask(ctx.id, oldTrain);
-  } else { const id = uid(); S.tasks[id] = Object.assign({ id, order: Object.keys(S.tasks).length }, data); }
+  } else { const id = uid(); S.tasks[id] = Object.assign({ id, order: Object.keys(S.tasks).length, since: Date.now() }, data); }   // since: zählt in Gesundheits-Schnitten erst ab heute (2.64)
   syncBonuses(Date.now());
   saveState(); closeSheet(); render(); toast("Gespeichert");
 }
