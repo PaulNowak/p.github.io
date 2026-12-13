@@ -51,7 +51,7 @@ const HEALTH = [
     { id: "ghVitami", fastNeutral: true, name: "Nahrungsergänzung", unit: "Tage/Woche", agg: "days", ref: 0, goal: 7, curve: "linear", w: 10, find: /vitamin|zink|omega|fisch[öo]l|algen[öo]l|^bor\b|probiot|magnes/i, not: /^vitamine (morgens|abends)/i, multi: true, avgTasks: true, every: [[/vitamin ?d/i, 5]],   /* ab 1.56: D3 reicht alle 5 Tage */
       ensure: [[/omega|fisch[öo]l|algen[öo]l/i, "Omega-3", "Mal"], [/^bor\b/i, "Bor", "Mal"], [/probiot/i, "Probiotikum", "Mal"], [/magnes/i, "Magnesium", "Mal"]],   /* ab 1.55: einzelne Präparate statt „Vitamine morgens/abends“ */ make: ["Vitamine", "Mal"] } ] },
   /* ab 1.48: Haut & Haare – Wochenziele (Dermaroller 1× pro Woche Gesicht, 1× Haare). Wert = Ø Erfüllung der letzten 4 Wochen. */
-  { id: "ghHautHa", name: "Haut & Haare", w: 5, desc: "Pflege mit festem Wochenrhythmus: Dermaroller einmal pro Woche fürs Gesicht und einmal für die Haare.", items: [
+  { id: "ghHautHa", name: "Haut & Haare", w: 5, desc: "Pflege mit festem Wochenrhythmus, z. B. Dermaroller einmal pro Woche. Zeilen, die du nicht mehr brauchst, entfernst du, indem du ihre Aufgabe löschst.", items: [
     { id: "ghDermGe", name: "Dermaroller Gesicht", unit: "% der Wochen", agg: "wk", per: 1, ref: 0, goal: 100, curve: "linear", w: 50, find: /dermaroller.*gesicht|gesicht.*dermaroller/i, make: ["Dermaroller Gesicht", "Mal"] },
     { id: "ghDermHa", name: "Dermaroller Haare", unit: "% der Wochen", agg: "wk", per: 1, ref: 0, goal: 100, curve: "linear", w: 50, find: /dermaroller.*(haar|kopf)|(haar|kopf).*dermaroller/i, make: ["Dermaroller Haare", "Mal"] } ] },
   /* ab 1.44: Training additiv wie Lymphe, aber pro WOCHE: harte Sätze und Zone 2 können den Wochenbedarf jeweils allein decken.
@@ -79,6 +79,13 @@ function healthForm(it, v) {
 const HEALTH_ITEMS = HEALTH.flatMap(t => t.dose ? [Object.assign({ id: t.id, name: t.name, talent: HEALTH_ATTR, agg: "dose" }, t.dose)] : t.items.map(i => Object.assign({ talent: t.id }, i)));
 const HEALTH_OBSOLETE = ["ghSchrit", "ghTrampo", "ghAtemMo", "ghLymRou", "ghKopfPf", "ghKopf01", "ghZaehne", "ghSchZei", "ghReiz01", "ghZone21"];   // Lymph-Einzelwerte bis 1.33, Kopf & Pflege bis 1.37
 const healthItem = id => HEALTH_ITEMS.find(i => i.id === id);
+/* 2.63: Gesundheits-Zeile und Aufgabe sind gekoppelt. Wird die letzte Aufgabe einer Zeile gelöscht, ist die Zeile aus (S.hoff):
+   Knoten weg, zählt nicht mehr zur Form, wird bei Updates nicht neu angelegt. „Wieder aufnehmen“ legt Zeile und Aufgabe neu an. */
+const hOff = id => !!(S && S.hoff && S.hoff[id]);
+const hRowItem = id => { const i = healthItem(id); return i && i.talent !== HEALTH_ATTR ? i : null; };   // Zeilen in Talenten, nicht die Dosis-Talente selbst
+function healthRowsOfTask(tid) { return HEALTH_ITEMS.filter(i => hRowItem(i.id) && !hOff(i.id) && (S.nodes[i.id]?.src || []).includes(tid) && !(S.nodes[i.id].src || []).some(x => x !== tid && S.tasks[x])); }
+function healthOffRow(id) { (S.hoff = S.hoff || {})[id] = 1; delete S.nodes[id]; if (S.best) delete S.best[id]; }
+function healthOnRow(id) { if (S.hoff) delete S.hoff[id]; ensureHealthNodes(); touch(); saveState(); }
 LOCKS[HEALTH_ATTR] = Object.fromEntries(HEALTH.map(t => [t.id, t.w]));
 for (const t of HEALTH) if (!t.dose) LOCKS[t.id] = Object.fromEntries(t.items.map(i => [i.id, i.w]));
 FROZEN.push(HEALTH_ATTR);
@@ -328,6 +335,7 @@ function ensureHealthNodes() {
     return src; };
   const legacy = { 0: "ghSchrit", 1: "ghTrampo", 2: "ghAtemMo", 3: "ghLymRou" };   // in 1.33 angelegte Aufgaben weiter nutzen
   for (const it of HEALTH_ITEMS) {
+    if (hOff(it.id)) { delete S.nodes[it.id]; continue; }   // vom Nutzer entfernt (2.63)
     let src = [], extra = {};
     if (it.parts) { const sp = it.parts.map((p, k) => { const f = findTasks(p, legacy[k] && it.id === "ghLymph1" ? legacy[k] : it.id + k); return p.alsoSets ? [...new Set(f.concat(Object.values(S.tasks).filter(t => SET_UNIT_RX.test(t.unit || "")).map(t => t.id)))] : f; }); extra = { srcParts: sp }; src = [...new Set(sp.flat())]; }
     else src = findTasks(it, it.makeId || it.id);
@@ -362,8 +370,8 @@ function talentForm(tid, t) {
   const T = HEALTH.find(x => x.id === tid); if (!T) return 0;
   const lv = it => S.nodes[it.id] ? healthForm(it, healthValue(it.id, t)) : 0;
   if (T.dose) return lv(HEALTH_ITEMS.find(i => i.id === T.id));
-  const items = HEALTH_ITEMS.filter(i => i.talent === tid), tw = items.reduce((s, i) => s + i.w, 0);
-  return items.reduce((s, i) => s + lv(i) * i.w, 0) / tw;
+  const items = HEALTH_ITEMS.filter(i => i.talent === tid && !hOff(i.id)), tw = items.reduce((s, i) => s + i.w, 0);   // entfernte Zeilen zählen nicht (2.63)
+  return tw ? items.reduce((s, i) => s + lv(i) * i.w, 0) / tw : 0;
 }
 const hpLevel = tid => S.hprog?.t?.[tid]?.L ?? HPROG.start;
 const hpCycleEnd = k => S.hprog.start + k * HPROG.cycle * DAY;   // Ende von Zyklus k (1, 2, …)
@@ -527,7 +535,7 @@ function viewTasks() {
   const done = goals.filter(g => g[1] >= 1 - 1e-9).length, left = Math.round(goals.filter(g => g[0] !== "ghKoffe1").reduce((s, g) => s + HEALTH_GOLD * (1 - g[1]), 0));   // Koffein gibt kein Gold
   h += `<div class="sheetcard" style="gap:8px"><div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline"><h3 style="margin:0">Heute · ${esc(WD[wdOf(Date.now())])}</h3><span class="small muted num">${done} / ${goals.length} Tagesziele</span></div>${bar(goals.length ? done / goals.length : 0)}
     <div class="small muted">${done === goals.length && goals.length ? "Perfekter Tag geschafft!" : `Noch bis zu ${coin}${left} Gold heute. Alle Tagesziele = perfekter Tag mit Truhe.`}</div>${serieLineHtml()}${ms.line}</div>` + ms.card;   // 2.40: Serie, Messungen
-  const card = (tid, body) => { const i = m.info[tid]; return `<section class="sheetcard" style="gap:14px;--pc:${colorOf(tid)}"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><h3 style="margin:0">${esc(S.nodes[tid]?.name || "")}</h3><button class="link small" data-act="open" data-id="${esc(tid)}" data-tab="held">Level ${Math.floor(i?.level || 0)} · Form ${Math.floor(i?.form ?? 0)}</button></div>${body}</section>`; };
+  const card = (tid, body) => { const i = m.info[tid]; return `<section class="sheetcard" style="gap:14px;--pc:${colorOf(tid)}"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><h3 style="margin:0">${esc(S.nodes[tid]?.name || "")}</h3><button class="link small" data-act="open" data-id="${esc(tid)}" data-tab="held">Level ${Math.floor(i?.level || 0)} · Form ${Math.floor(i?.form ?? 0)}</button></div>${body}${HEALTH_ITEMS.filter(x => x.talent === tid && hOff(x.id)).map(x => `<div class="small muted">Entfernt: ${esc(x.name)} · <button class="link small" data-act="hon" data-id="${esc(x.id)}">wieder aufnehmen</button></div>`).join("")}</section>`; };
   /* Lymphe & Bewegung */
   const L = S.nodes.ghLymph1, Li = healthItem("ghLymph1");
   if (L && Li) {

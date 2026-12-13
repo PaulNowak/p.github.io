@@ -202,6 +202,12 @@ function migrate() {
     if (S.settings && S.settings.serie == null && typeof serieThr === "function") S.settings.serie = serieThr();   // Spiel-Einstellungen fest (GAME_LOCK): Standardwert ausdrücklich speichern
     S.rulesV = 51; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
+  if ((S.rulesV || 0) < 52) {   // 2.63: Zeilen, deren Aufgabe schon gelöscht wurde (Dermaroller Gesicht), entfernen
+    for (const i of HEALTH_ITEMS) { const n = S.nodes[i.id]; if (!n || !hRowItem(i.id) || !(n.src || []).length) continue; if (!n.src.some(x => S.tasks[x])) healthOffRow(i.id); }
+    for (const n of Object.values(S.nodes)) if (n.src) { n.src = n.src.filter(x => S.tasks[x]); if (n.srcParts) n.srcParts = n.srcParts.map(p => p.filter(x => S.tasks[x])); }   // Verweise auf gelöschte Aufgaben weg
+    if (S.nodes.ghHautHa) S.nodes.ghHautHa.desc = HEALTH.find(t => t.id === "ghHautHa").desc;
+    S.rulesV = 52; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
+  }
   if (S.pillarsV !== 1) {
     S.pillarsV = 1; touch();
     if (S.best) { const L = Math.floor(model().level); if (L > (S.best.__char ?? -1)) S.best.__char = L; }
@@ -463,8 +469,12 @@ function deleteNode(id) {
   saveState();
 }
 function deleteTask(id) {
+  const rows = typeof healthRowsOfTask === "function" ? healthRowsOfTask(id) : [];   // 2.63: Gesundheits-Zeilen, die nur an dieser Aufgabe hängen, gehen mit
   delete S.tasks[id];
   for (const n of Object.values(S.nodes)) if (n.reqs) n.reqs = n.reqs.filter(r => r.task !== id);
+  for (const n of Object.values(S.nodes)) if (n.src && n.src.includes(id)) { n.src = n.src.filter(x => x !== id); if (n.srcParts) n.srcParts = n.srcParts.map(p => p.filter(x => x !== id)); }
+  for (const i of rows) healthOffRow(i.id);
+  touch();
   saveState();
 }
 
