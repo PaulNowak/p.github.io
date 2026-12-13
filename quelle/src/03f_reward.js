@@ -255,7 +255,9 @@ function viewLoot() {
       const v = st.vouch[r.id] || 0, P = effPrice(r), can = st.bal >= P;
       return `<div class="task reward"><button class="main" data-act="editreward" data-id="${esc(r.id)}"><div class="title">${esc(r.name)}</div><div class="sub">${goldTxt(P)}${P < r.price ? ` <s class="muted num">${fmt(r.price)}</s>` : ""}${v > 0 ? ` · <span class="tag xp">${v} ${v === 1 ? "Gutschein" : "Gutscheine"}</span>` : can ? "" : ` · noch ${fmt(P - st.bal)}`}</div>${!v ? bar(st.bal / P, "thin xp") : ""}</button>
         <button class="btn${v || can ? " gold" : ""}" data-act="buy" data-id="${esc(r.id)}" ${v || can ? "" : "disabled"}>${v ? "Einlösen" : "Kaufen"}</button></div>`; }).join("")}</div>`;
+  else if (typeof rewardItemsHtml === "function") h += `<div class="small muted" style="margin-bottom:8px">Eigene Belohnungen mit Gold-Preis, z. B. „Kaffee auswärts“: <button class="link" data-act="examplerewards">Beispiele anlegen</button></div>`;
   else h += `<div class="empty">Lege echte Belohnungen mit einem Gold-Preis an, z. B. „Kaffee auswärts“. Gold verdienst du mit jeder Aufgabe.<br><br><button class="btn" data-act="examplerewards">Beispiele anlegen</button></div>`;
+  if (typeof rewardItemsHtml === "function") h += rewardItemsHtml(st.bal);   // Turnier-Gegenstände (2.50)
   h += `</section>`;
   // Abzeichen
   const bs = badgeStats(), got = BADGES.filter(b => S.badges[b.id]).length;

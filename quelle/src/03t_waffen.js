@@ -130,6 +130,28 @@ function viewArmory() {
       return `<div class="task reward"><div class="main"><div class="title">${esc(b.name)}${L ? ` <span class="small muted">Stufe ${L}</span>` : ""}</div><div class="sub">${L ? esc(b.eff(b.tiers[L - 1][0])) : "noch nicht gelernt"}${nx ? ` · nächste: ${esc(b.s(nx[0]))} für ${goldTxt(nx[1])}${open ? (can ? "" : ` · <span class="muted">${days(nx[1])}</span>`) : ` · <span class="muted">🔒 ${esc(b.needTxt)}</span>`}` : " · höchste Stufe"}</div></div>${nx ? `<button class="btn${can ? " gold" : ""}" data-act="boostbuy" data-id="${b.id}" ${can ? "" : "disabled"}>Lernen</button>` : ""}</div>`; }).join("")}</div></section>`;
   return h;
 }
+/* Turnier-Gegenstände als Belohnungen im Schatz (2.50, Pauls Wunsch): je Platz die nächste Stufe, Tränke, nächste Stufe der Boosts.
+   Gleiche Knöpfe wie in der Waffenkammer (zweimal tippen). */
+function rewardItemsHtml(bal) {
+  const D = Math.max(10, rewardStats().avgDay || 0), run = tourRunning(), pt = potionToday(), ho = potionHeldOpen();
+  const days = c => { const d = Math.max(0, c - bal) / D; return d < 1 ? "" : d < 60 ? ` · noch ≈ ${Math.ceil(d)} Tage Gold` : ` · noch ≈ ${fmt1(d / 30.4)} Monate Gold`; };
+  const row = (title, sub, cost, act, id, label, can, frac) => `<div class="task reward"><div class="main"><div class="title">${title}</div><div class="sub">${sub}</div>${frac != null ? bar(clamp(frac, 0, 1), "thin xp") : ""}</div><button class="btn${can ? " gold" : ""}" data-act="${act}" data-id="${esc(id)}" ${can ? "" : "disabled"}>${label}</button></div>`;
+  let h = "";
+  for (const s of GEAR_SLOTS) {
+    /* angezeigt wird die beste freigeschaltete Stufe, die man sich leisten kann, sonst die nächste – Stufen lassen sich überspringen */
+    const cur = gearTier(s.id), costOf = k => GEAR_TIERS[k].price - (cur >= 0 ? Math.round(GEAR_TIERS[cur].price * GEAR_REFUND) : 0);
+    const open = []; for (let k = cur + 1; k < GEAR_TIERS.length; k++) if (tierOpen(GEAR_TIERS[k].need)) open.push(k);
+    const aff = open.filter(k => bal >= costOf(k));
+    let t = aff.length ? aff[aff.length - 1] : open.length ? open[0] : cur + 1; const locked = !open.length; if (t >= GEAR_TIERS.length) continue;
+    const d = GEAR_TIERS[t], refund = cur >= 0 ? Math.round(GEAR_TIERS[cur].price * GEAR_REFUND) : 0, cost = d.price - refund, can = !locked && bal >= cost;
+    h += row(`⚔ ${esc(gearName(s.id, t))} <span class="small" style="color:${d.color}">${esc(d.name)}</span>`, `${esc(s.name)} · ${esc((sysStats().find(y => y.ab === s.ab) || {}).name || s.ab)} +${d.b} ≈ +${fmt1(gearKwGain(s.id, t))} Kampfwert · ${goldTxt(cost)}${locked ? ` · 🔒 ${esc(d.needTxt)}` : days(cost)}`, cost, "gearbuy", `${s.id}:${t}`, "Kaufen", can, locked ? null : bal / cost);
+  }
+  for (const d of POTIONS) { const can = run && !pt && !(d.ko && ho) && bal >= d.price, why = !run ? " · nur während eines Turniers" : pt ? " · heute schon ein Trank" : d.ko && ho ? " · wartet schon auf den K.-o.-Kampf" : days(d.price);
+    h += row(`🧪 ${esc(d.name)}`, `${esc(d.eff)} · ${goldTxt(d.price)}${why}`, d.price, "potionbuy", d.id, "Trinken", can, null); }
+  for (const b of BOOSTS) { const L = boostL(b.id), nx = L < b.tiers.length ? b.tiers[L] : null; if (!nx) continue; const open = tierOpen(b.need), can = open && bal >= nx[1];
+    h += row(`✚ ${esc(b.name)} <span class="small muted">Stufe ${L + 1}</span>`, `${esc(b.eff(nx[0]))} · ${goldTxt(nx[1])}${open ? days(nx[1]) : ` · 🔒 ${esc(b.needTxt)}`}`, nx[1], "boostbuy", b.id, "Lernen", can, open ? bal / nx[1] : null); }
+  return `<div class="eyebrow" style="margin:14px 0 6px">Für das Turnier · wirkt nur im Kampf</div><div class="list">${h}</div><button class="link small" style="margin-top:8px" data-act="loottab" data-id="waffen">Alle Stufen in der Waffenkammer ›</button>`;
+}
 document.addEventListener("click", ev => {
   const b = ev.target.closest("[data-act]"); if (!b || !S) return;
   const a = b.dataset.act, id = b.dataset.id;
