@@ -221,7 +221,7 @@ function heatRowHtml() {
 
 /* ========== Level-Boni im Überblick (2.58, Pauls Wunsch „die Boni allgemein und aktuell durch Sauna und Fasten in der Gesamtübersicht erkennbar machen“) ==========
    Boni kommen zusätzlich zur Form obendrauf, nie als Abzug. Bisher nur auf Gesundheit: Fasten (bis +10 ab 2.74, nur Saft bis +7,5) und Sauna/heißes Bad (bis +2).
-   Neue Boni hier eintragen, dann erscheinen sie überall: Held-Karte (bonusLineHtml), Gesundheitsseite (bonusBoxHtml), Charakter oben (charBonusLineHtml). */
+   Neue Boni hier eintragen, dann erscheinen sie überall: Held-Karte (bonusLineHtml, ab 2.75 nur die Summe), Gesundheitsseite (bonusBoxHtml), Charakter oben (charBonusLineHtml). */
 function levelBoni(id) {
   if (id !== HEALTH_ATTR || !S) return [];
   const now = Date.now(), out = [];
@@ -242,12 +242,12 @@ function bonusHold(b, now = Date.now()) {
   if (drop[1] < 0.05) return `hält ohne Neues bis ${until(drop[0])}`;
   return `ohne Neues ab ${dd(drop[0])} noch +${fmt1(drop[1])}${gone ? `, hält bis ${until(gone)}` : ""}`;
 }
-/* Zeile auf der Attribut-Karte (Held) – zeigt auch, welche Boni es gibt, wenn gerade keiner wirkt */
+/* Zeile auf der Attribut-Karte (Held): ab 2.75 nur der aktuelle Bonus (Pauls Wunsch), die Einzelheiten stehen im Kasten auf der Attributseite.
+   Ohne wirkenden Bonus keine Zeile. */
 function bonusLineHtml(id) {
   const B = levelBoni(id); if (!B.length) return "";
-  const sum = boniSum(B), max = B.reduce((a, b) => a + b.max, 0), sh = (model().info[id] || {}).share || 0;
-  const parts = B.map(b => `${esc(b.short)} ${b.v >= 0.05 ? `<b class="num" style="color:var(--ink)">+${fmt1(b.v)}</b>` : `<span class="num">+0</span>`}<span class="num"> / ${fmt(b.max)}</span>`).join(" · ");
-  return `<div class="small muted bonusline">✚ Boni ${sum >= 0.05 ? `<b class="num" style="color:var(--gold)">+${fmt1(sum)}</b>` : `<span class="num">+0</span>`} von +${fmt(max)}: ${parts}${sum >= 0.05 && sh ? ` · Charakter <span class="num">+${fmt1(sum * sh)}</span>` : ""}</div>`;
+  const sum = boniSum(B);
+  return sum >= 0.05 ? `<div class="small muted bonusline">✚ Bonus <b class="num" style="color:var(--gold)">+${fmt1(sum)}</b> Level</div>` : "";
 }
 /* Kasten auf der Attributseite: jeder Bonus mit Stand, Balken und wie man ihn bekommt */
 function bonusBoxHtml(id) {
