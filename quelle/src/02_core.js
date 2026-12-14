@@ -1,6 +1,6 @@
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "2.85";
+const APP_VERSION = "2.86";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -93,7 +93,7 @@ function model() {
     } else {
       i.group = false;
       if (AUTO_WERT[n.id]) { const v = AUTO_WERT[n.id](); if (v != null) { n.cur = Math.round(v * 10) / 10; i.auto = true; } else if (typeof healthItem === "function" && healthItem(n.id)) n.cur = null; }
-      if (AUTO_WERT[n.id] && n.autoSkip && !i.auto) i.skip = true;   // Entwicklungszeit ohne Arbeitstage (2.85)
+      if (AUTO_WERT[n.id] && n.autoSkip && !i.auto) i.skip = true;   // Softwareanalyse ohne Arbeitstage (2.85)
       if (n.kind === "koerper") { const sc = typeof markScore === "function" ? markScore() : null; i.level = sc ?? 0; if (sc == null) i.skip = true; }   // Körperwerte (2.65): Punkte sofort, ohne Zyklen
       else if (n.kind === "wert") i.level = typeof healthItem === "function" && healthItem(n.id) ? healthForm(healthItem(n.id), n.cur) : levelForValue(n);   // Gesundheit: Form-Kurve (ab 1.37)
       else if (n.kind === "quest") { const q = questProgress(n); i.level = q * 100; i.quest = q; }
@@ -136,7 +136,7 @@ const LOCKS = {
   "27c9c37e": { "7f675a15": 30, "fd91e183": 30, "284c52b5": 20, "51c9f91f": 20 },  // Wasser · Lebensmittel · Strom · Heizung
   /* Status (ab 1.26, materialistisch): Einkommen 40 · Vermögen 40 · Lebensstandard 20. Level 30 = Median Ost, Level 100 = Top 10 % Ost */
   /* ab 1.30 gestrafft: die Talente sind direkt die Messwerte */
-  "fdd59cf2": { "stBrutto": 35, "stNetto1": 35, "stLebSum": 17.5, "stLeist1": 12.5 }   // 2.85: + Entwicklungszeit 12,5 % (Pauls Wunsch: berufliche Leistung, 10–15 %); ohne Daten zählt sie nicht (skip), dann wie bisher 40/40/20   // Einkommen (Jahresbrutto inkl. Mehrarbeit) · Vermögen (netto, Log) · Lebensstandard (Haus + Auto + Ausstattung, Log; genutzt zählt)
+  "fdd59cf2": { "stBrutto": 35, "stNetto1": 35, "stLebSum": 17.5, "stLeist1": 12.5 }   // 2.85: + Softwareanalyse 12,5 % (Pauls Wunsch: berufliche Leistung, 10–15 %); ohne Daten zählt sie nicht (skip), dann wie bisher 40/40/20   // Einkommen (Jahresbrutto inkl. Mehrarbeit) · Vermögen (netto, Log) · Lebensstandard (Haus + Auto + Ausstattung, Log; genutzt zählt)
 };
 
 /* Automatische Messwerte (ab 1.21; Arbeitsvertrag am Talent ab 1.23): Wert wird aus dem Verlauf berechnet, nicht eingetippt.

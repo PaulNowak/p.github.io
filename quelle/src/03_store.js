@@ -239,15 +239,21 @@ function migrate() {
     const n = S.nodes.fpassiv1; if (n) n.desc = "Passives Einkommen ÷ monatliche Ausgaben. Passiv = Einspeisevergütung PV + sonstiges. Ausgaben = 2.152 € Grundkosten + Strom + Heizung + Kreditrate (aus den Krediten, sinkt mit jedem abbezahlten Kredit). Du trägst nur Euro-Beträge ein.";
     S.rulesV = 59; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
-  if ((S.rulesV || 0) < 61) {   // 2.85: Entwicklungszeit als Status-Messwert (12,5 %) + Aufgabe „Entwicklung“ + Frei-Tage
-    if (!S.nodes.stLeist1 && S.nodes.fdd59cf2) S.nodes.stLeist1 = { id: "stLeist1", name: "Entwicklungszeit", parent: "fdd59cf2", weight: 0, order: 3, xp: 0, kind: "wert", ref: 3, goal: 7, unit: "h/Tag", autoSkip: true, desc: "Berufliche Leistung: Stunden an entwicklungsbezogenen Aufgaben pro Arbeitstag (ohne Austausch, Termine, Boards, Sprintplanung), Schnitt der letzten 28 Tage. 4 h = mittelmäßig, 6 h = Ziel, 7 h = 100 %. Mo–Fr ohne „Frei“; Wochenend-Stunden kommen dazu.", hist: [] };
-    if (!S.tasks.tStEntw1) S.tasks.tStEntw1 = { id: "tStEntw1", name: "Entwicklung", unit: "h", step: 0.5, links: [], count: 0, since: Date.now(), desc: "Nur entwicklungsbezogene Arbeit an Stories/Tasks: Analyse, Umsetzung, Tests, Doku. Austausch, Termine, Probleme klären, Boards prüfen und Sprintplanung zählen nicht." };
-    if (!S.devStart) S.devStart = Date.now(); S.workOff = S.workOff || {};
-    S.rulesV = 61; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
-  }
   if ((S.rulesV || 0) < 60) {   // 2.74: „Wasserfasten“ heißt „Fasten“ (Wasser oder 🥕 Saft), Bonus bis +10
     const ft = S.tasks[fastTid() || ""]; if (ft && /^wasserfasten$/i.test(ft.name || "")) ft.name = "Fasten";
     S.rulesV = 60; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
+  }
+  if ((S.rulesV || 0) < 61) {   // 2.85: Softwareanalyse als Status-Messwert (12,5 %) + Aufgabe + Frei-Tage
+    if (!S.nodes.stLeist1 && S.nodes.fdd59cf2) S.nodes.stLeist1 = { id: "stLeist1", name: "Softwareanalyse", parent: "fdd59cf2", weight: 0, order: 3, xp: 0, kind: "wert", ref: 3, goal: 7, unit: "h/Tag", autoSkip: true, desc: "Berufliche Leistung: Stunden Softwareanalyse an Stories/Tasks pro Arbeitstag (ohne Austausch, Termine, Boards, Sprintplanung), Schnitt der letzten 28 Tage. 4 h = mittelmäßig, 6 h = Ziel, 7 h = 100 %. Mo–Fr ohne „Frei“; Wochenend-Stunden kommen dazu.", hist: [] };
+    if (!S.tasks.tStEntw1) S.tasks.tStEntw1 = { id: "tStEntw1", name: "Softwareanalyse", unit: "h", step: 0.5, links: [], count: 0, since: Date.now(), desc: "Nur Softwareanalyse an Stories/Tasks: Analyse, Umsetzung, Tests, Doku. Austausch, Termine, Probleme klären, Boards prüfen und Sprintplanung zählen nicht." };
+    if (!S.devStart) S.devStart = Date.now(); S.workOff = S.workOff || {};
+    S.rulesV = 61; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
+  }
+  if ((S.rulesV || 0) < 62) {   // 2.86: Begriff „Softwareanalyse“ statt „Entwicklung“ (Pauls Wunsch)
+    const n = S.nodes.stLeist1; if (n) { if (n.name === "Entwicklungszeit") n.name = "Softwareanalyse"; if (n.desc) n.desc = n.desc.replace("Stunden an entwicklungsbezogenen Aufgaben", "Stunden Softwareanalyse an Stories/Tasks"); }
+    const t = S.tasks.tStEntw1; if (t) { if (t.name === "Entwicklung") t.name = "Softwareanalyse"; if (t.desc) t.desc = t.desc.replace("Nur entwicklungsbezogene Arbeit an Stories/Tasks:", "Nur Softwareanalyse an Stories/Tasks:"); }
+    { const ft = S.tasks[fastTid() || ""]; if (ft && /^wasserfasten$/i.test(ft.name || "")) ft.name = "Fasten"; }   // 2.85 hatte die Reihenfolge 61 vor 60 vertauscht
+    S.rulesV = 62; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
   if (S.pillarsV !== 1) {
     S.pillarsV = 1; touch();

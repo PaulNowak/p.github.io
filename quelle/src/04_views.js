@@ -229,7 +229,7 @@ function viewNode(id) {
   } else if (isContainer(n)) {
     h += `<section><div class="sechead"><h3>${i.depth === 0 ? "Talente" : "Skills"}</h3></div><div class="empty">Hier ist noch nichts. Das Level ergibt sich aus den ${i.depth === 0 ? "Talenten" : "Skills"} darunter.<br><br><button class="btn primary" data-act="addnode" data-parent="${esc(id)}">${i.depth === 0 ? "Talent" : "Skill"} hinzufügen</button></div></section>`;
   } else if (typeof DEV !== "undefined" && id === DEV.node) {
-    h += devPageHtml();   // Entwicklungszeit (2.85)
+    h += devPageHtml();   // Softwareanalyse (2.85)
   } else if (n.kind === "koerper") {
     h += koerperCardHtml();   // Körperwerte (2.65)
   } else if (n.kind === "wert") {

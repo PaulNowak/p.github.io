@@ -388,15 +388,15 @@ document.addEventListener("click", ev => {
 });
 document.addEventListener("submit", ev => { const f = ev.target.closest('form[data-form="rem"]'); if (!f) return; ev.preventDefault(); remSave(); remDeliver(false); });
 
-/* ========== Berufliche Leistung: Entwicklungszeit (2.85, Pauls Wunsch) ==========
-   Status misst bisher nur Ergebnisse (€). Dazu kommt die eigentliche Arbeit als Softwareanalyst: Stunden an entwicklungsbezogenen Aufgaben
+/* ========== Berufliche Leistung: Softwareanalyse (2.85, Pauls Wunsch; Begriff ab 2.86 „Softwareanalyse“ statt „Entwicklung“) ==========
+   Status misst bisher nur Ergebnisse (€). Dazu kommt die eigentliche Arbeit als Softwareanalyst: Stunden Softwareanalyse an Stories/Tasks
    (ohne Austausch, Termine, Probleme, Boards, Sprintplanung). 4 h = recht mittelmäßig, 6 h = Ziel, 7 h = realistisches Maximum = 100 %.
-   - Messwert „Entwicklungszeit“ (stLeist1, 12,5 % von Status): Schnitt h pro Arbeitstag der letzten 28 Tage, Referenz 3 h = Level 30, 7 h = Level 100
+   - Messwert „Softwareanalyse“ (stLeist1, 12,5 % von Status): Schnitt h pro Arbeitstag der letzten 28 Tage, Referenz 3 h = Level 30, 7 h = Level 100
      (4 h ≈ 47,5 · 5 h ≈ 65 · 6 h ≈ 82,5). Arbeitstage = Mo–Fr ohne „Frei“; Samstag/Sonntag sind freiwillig: ihre Stunden kommen dazu, ohne einen Tag zu zählen.
      Heute zählt nur, wenn es den Schnitt hebt (so gibt ein halber Tag nie Minus-XP); vorbei zählt jeder Arbeitstag, auch mit 0 h (dann „Frei“ setzen).
      Je Tag höchstens 7 h. Bis zum ersten abgeschlossenen Arbeitstag zählt der Messwert nicht (Status wie bisher). Der Starttag zählt nur mit Eintrag.
    - Frei (Urlaub, krank, Feiertag): S.workOff[Tagesbeginn] = 1, der Tag zählt nirgends.
-   - Turnier-Tageswertung: an Arbeitstagen 25 % Entwicklungszeit (h ÷ 7), die übrigen Teile rücken auf 75 % (Tagesziele 41,25 · Training 15 · Haus 18,75);
+   - Turnier-Tageswertung: an Arbeitstagen 25 % Softwareanalyse (h ÷ 7), die übrigen Teile rücken auf 75 % (Tagesziele 41,25 · Training 15 · Haus 18,75);
      freie Tage und Wochenende wie bisher (55/20/25). Samstag zählt nur, wenn es den Tag hebt. */
 const DEV = { node: "stLeist1", task: "tStEntw1", full: 7, goal: 6, mid: 4, days: 28, w: 0.25 };
 const devTid = () => S && S.tasks && S.tasks[DEV.task] ? DEV.task : null;
@@ -437,8 +437,8 @@ function devCardHtml() {
   const chip = `<span class="lchips"><button type="button" class="lchip" data-act="devoff" data-id="${t0}" aria-pressed="${off}" aria-label="Heute frei (Urlaub, krank, Feiertag)" title="Frei">🏖</button><span>${off ? "heute frei · zählt nirgends" : "frei? (Urlaub, krank, Feiertag)"}</span></span>`;
   const sub = off ? `heute frei${h ? ` · ${fmtAmt(h)} h eingetragen, zählen nicht` : ""}` : `${h ? `heute ${fmtAmt(h)} h · ${fmt(frac * 100)} %` : "heute noch nichts"} · 4 h mittel · 6 h Ziel · 7 h = 100 %${opt ? "<br>Samstag freiwillig: zählt, wenn es hilft" : ""}`;
   const a = devAvg(), i = model().info[DEV.node];
-  const row = goalRow("💻 Entwicklung", sub + chip, off ? null : frac, off ? "" : qBtn(tid, 0.5, "+½ h") + qBtn(tid, 1, "+1 h") + moreBtn(tid));
-  return `<section class="sheetcard" style="gap:12px;--pc:${colorOf("fdd59cf2")}"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><h3 style="margin:0">Arbeit</h3><button class="link small" data-act="open" data-id="${DEV.node}">${a ? `Ø ${fmtAmt(Math.round(a.v * 10) / 10)} h · Level ${fmt1(i.level)}` : "Entwicklungszeit ›"}</button></div>${row}<div class="small muted">Nur Entwicklung: Analyse, Umsetzung, Tests, Doku an Stories. Austausch, Termine, Boards und Sprintplanung zählen nicht.</div></section>`;
+  const row = goalRow("💻 Softwareanalyse", sub + chip, off ? null : frac, off ? "" : qBtn(tid, 0.5, "+½ h") + qBtn(tid, 1, "+1 h") + moreBtn(tid));
+  return `<section class="sheetcard" style="gap:12px;--pc:${colorOf("fdd59cf2")}"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><h3 style="margin:0">Arbeit</h3><button class="link small" data-act="open" data-id="${DEV.node}">${a ? `Ø ${fmtAmt(Math.round(a.v * 10) / 10)} h · Level ${fmt1(i.level)}` : "Softwareanalyse ›"}</button></div>${row}<div class="small muted">Nur Softwareanalyse: Analyse, Umsetzung, Tests, Doku an Stories. Austausch, Termine, Boards und Sprintplanung zählen nicht.</div></section>`;
 }
 /* Messwert-Seite */
 function devPageHtml() {
@@ -447,7 +447,7 @@ function devPageHtml() {
     rows += `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span class="small"><b>${WD[wdOf(d)]} ${new Date(d).getDate()}.${new Date(d).getMonth() + 1}.</b> <span class="muted">${off ? "frei" : wd < 5 ? "Arbeitstag" : "freiwillig"}</span></span><span class="small num" style="white-space:nowrap">${h ? fmtAmt(h) + " h" : "–"} <button type="button" class="lchip" data-act="devoff" data-id="${d}" aria-pressed="${off}" aria-label="${off ? "Frei aufheben" : "Als frei markieren"}" title="Frei">🏖</button></span></div>`; }
   return `<section><div class="sechead"><h3>Messwert</h3></div><div class="sheetcard" style="gap:12px">
     <div class="kv"><div class="stat"><b class="num">${a ? fmtAmt(Math.round(a.v * 10) / 10) : "–"}</b><span>Ø h pro Arbeitstag</span></div><div class="stat"><b class="num">3</b><span>Referenz = Lvl 30</span></div><div class="stat"><b class="num">7</b><span>Ziel = Lvl 100</span></div></div>
-    <div class="small muted">${a ? `Letzte 28 Tage: ${a.n} Arbeitstage, ${fmtAmt(Math.round((a.sum + a.extra) * 10) / 10)} h${a.extra ? ` (davon ${fmtAmt(a.extra)} h am Wochenende)` : ""}.` : "Noch kein abgeschlossener Arbeitstag – der Messwert zählt ab dem ersten vorbeigegangenen Arbeitstag mit Eintrag, Status rechnet bis dahin wie bisher."} 4 h ≈ Level 47,5 · 5 h ≈ 65 · 6 h (Ziel) ≈ 82,5 · 7 h = 100. Mo–Fr zählen als Arbeitstage, außer „Frei“. Wochenend-Stunden kommen dazu, ohne einen Tag zu zählen. Heute zählt, sobald es den Schnitt hebt. Im Turnier zählt die Entwicklungszeit an Arbeitstagen 25 % der Tageswertung.</div>
+    <div class="small muted">${a ? `Letzte 28 Tage: ${a.n} Arbeitstage, ${fmtAmt(Math.round((a.sum + a.extra) * 10) / 10)} h${a.extra ? ` (davon ${fmtAmt(a.extra)} h am Wochenende)` : ""}.` : "Noch kein abgeschlossener Arbeitstag – der Messwert zählt ab dem ersten vorbeigegangenen Arbeitstag mit Eintrag, Status rechnet bis dahin wie bisher."} 4 h ≈ Level 47,5 · 5 h ≈ 65 · 6 h (Ziel) ≈ 82,5 · 7 h = 100. Mo–Fr zählen als Arbeitstage, außer „Frei“. Wochenend-Stunden kommen dazu, ohne einen Tag zu zählen. Heute zählt, sobald es den Schnitt hebt. Im Turnier zählt die Softwareanalyse an Arbeitstagen 25 % der Tageswertung.</div>
     <div style="display:grid;gap:6px">${rows}</div>
     <div class="small muted">🏖 = frei (Urlaub, krank, Feiertag): Der Tag zählt weder im Schnitt noch im Turnier. Eintragen unter Erledigen → Arbeit.</div></div></section>`;
 }
