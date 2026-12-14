@@ -485,7 +485,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "2.87";
+const APP_VERSION = "2.88";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -6001,7 +6001,7 @@ function devAction(a, b) {
 }
 
 /* ========== Turnier (2.46, Pauls Wunsch; Konzept grind-konzept-turnier.md) ==========
-   30 Tage, alle 100 (Paul + 99 Rivalen). Start Mo 14.12.2026, danach alle 35 Tage (30 Tage Turnier + 5 Tage Pause).
+   30 Tage, alle 100 (Paul + 99 Rivalen). Start Mo 14.12.2026, danach alle 35 Tage (30 Tage Turnier + 5 Tage Pause); ab 2.88 ohne Pause: das nächste beginnt am Tag nach dem Ende (alle 30 Tage, Pauls Wunsch).
    - Auslosung: 20 Töpfe à 5 nach Level, jede der 5 Gruppen (A–E) bekommt aus jedem Topf einen → 5 Gruppen à 20.
    - Gruppenphase Tag 1–19: täglich zwei Kämpfe, 12 und 21 Uhr. Jeder gegen jeden, Hin- und Rückrunde (38 Kämpfe, Rückrunde = Revanche).
    - Platz 1–6 jeder Gruppe kommen sicher weiter (30). Die fünf Siebten kämpfen jeder gegen jeden (Tag 20–22), die besten 2 kommen dazu → 32.
@@ -6016,7 +6016,7 @@ function devAction(a, b) {
    - Pauls Kämpfe: Siegchance aus dem Rundenkampf (2.42, 1.000 Kämpfe), Ergebnis = fester Zufallswert u < Chance. Mehr Einsatz schadet nie.
      Rivale gegen Rivale: Normalverteilung des Abstands (σ = 7,5 Level, wie der Rundenkampf im Mittel).
    - Belohnungen: je Sieg Gold, Überraschungssieg (Chance < 25 %) seltene Truhe, gewonnene Revanche Gold, Endplatz Truhe (nie XP). */
-const TOUR = { days: 30, cycle: 35, groups: 5, direct: 6, silver: 12, silverPi: 4, slots: [12, 21], alpha: 0.2,
+const TOUR = { days: 30, cycle: 30, groups: 5, direct: 6, silver: 12, silverPi: 4, slots: [12, 21], alpha: 0.2,
   gm: [[0.3, -0.1], [0.5, 0], [0.6, 0.08], [0.7, 0.17], [0.8, 0.27], [0.9, 0.38], [0.95, 0.45], [1, 0.5]],   // 2.48 strenger in der Mitte; 2.84 ab 80 % flacher, höchstens +50 % des Abstands (bis 2.83: 90 → 0,5, 95 → 0,74, 100 → 0,94), damit das Level ganz oben mitentscheidet
   pi: [[20, 0], [20, 1], [21, 0], [21, 1], [22, 0]], piPairs: [[0, 1, 2, 3], [0, 2, 3, 4], [0, 3, 1, 4], [0, 4, 1, 2], [1, 3, 2, 4]],
   ko: [[23, 1], [25, 1], [27, 1], [29, 1], [30, 1]], third: [30, 0], koNames: ["Sechzehntelfinale", "Achtelfinale", "Viertelfinale", "Halbfinale", "Finale"],
@@ -6365,7 +6365,7 @@ function viewTour() {
   for (const [br, title] of [[c.gold, "Gold-K.-o. · Plätze 1–32"], [c.silver, "Silber-K.-o. · Plätze 33–64"]]) { if (!br) continue;
     h += `<section><div class="sechead"><h3>${title}</h3></div>${br.rounds.map(rd => `<div class="small muted" style="margin:10px 0 4px">${esc(rd.name)} · ${tourTimeTxt(tourAt(T, rd.day, rd.slot))}</div><div class="rlist">${rd.pairs.map(p => `<div class="rrow${p.a === "me" || p.b === "me" ? " me" : ""}" style="display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)"><span style="min-width:0;overflow-wrap:anywhere;${p.x && p.x.w === p.a ? "font-weight:700" : ""}">${esc(tourName(p.a))}</span><span class="small muted">–</span><span style="min-width:0;overflow-wrap:anywhere;text-align:right;${p.x && p.x.w === p.b ? "font-weight:700" : ""}">${esc(tourName(p.b))}</span></div>`).join("")}</div>`).join("")}${br.third ? `<div class="small muted" style="margin:10px 0 4px">Spiel um Platz 3</div><div class="rlist"><div class="rrow" style="display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)"><span>${esc(tourName(br.third.a))}</span><span class="small muted">–</span><span style="text-align:right">${esc(tourName(br.third.b))}</span></div></div>` : ""}</section>`; }
   if (c.place) h += `<div class="sheetcard"><b>Dein Endplatz: ${tourPlaceTxt(c.place)}</b>${S.tourBest && S.tourBest < 999 ? `<span class="small muted">Bestplatzierung bisher: Platz ${S.tourBest}</span>` : ""}</div>`;
-  h += `<details class="duelhow" style="margin-top:12px"><summary class="small muted">Ablauf und Belohnungen</summary><p class="small muted">5 Gruppen à 20, jeder gegen jeden mit Hin- und Rückrunde, täglich um 12 und 21 Uhr (Tag 1–19). Platz 1–6 kommen ins Gold-K.-o. (Plätze 1–32), die fünf Siebten kämpfen jeder gegen jeden (Tag 20–22), die besten zwei kommen dazu. Ins Silber-K.-o. (Plätze 33–64) kommen die drei übrigen Siebten, Platz 8–12 jeder Gruppe und die besten vier der fünf Dreizehnten aus eigenen Entscheidungsduellen (ebenfalls Tag 20–22). Beide K.-o.-Runden ab Tag 23, jeweils 21 Uhr. Wer ausscheidet, wird nach der Gruppenphase eingeordnet (Plätze 65–100). Danach 5 Tage Pause, dann das nächste Turnier.</p><p class="small muted">Endplatz-Prämie: Silber 49–64 1.200 · 41–48 1.600 · 37–40 2.000 · 35–36 2.500 · 34 3.000 · Silber-Sieg 3.800 Gold. Gold-K.-o. 17–32 6.500 · Achtelfinale 10.000 · Viertelfinale 15.000 · Platz 4 20.000 · Platz 3 23.000 · Finale 30.000 · Sieg 40.000 Gold. Dazu Truhen nach Platz (Sieg mythisch … Plätze 34–64 gewöhnlich). Turnierklasse: nach dem ersten Achtelfinale „Herausforderer“ (Gegner +2, Prämien +10 %), nach dem ersten Halbfinale „Elite“ (+4, +20 %), nach dem ersten Sieg „Meister“ (+6, +30 %), jeweils ab dem nächsten Turnier und dauerhaft. Je Sieg Gold, K.-o.-Sieg Silber +100 und Gold +300, Überraschungssieg (Chance unter 25 %) eine seltene Truhe, gewonnene Revanche extra Gold. Keine XP.</p></details>`;
+  h += `<details class="duelhow" style="margin-top:12px"><summary class="small muted">Ablauf und Belohnungen</summary><p class="small muted">5 Gruppen à 20, jeder gegen jeden mit Hin- und Rückrunde, täglich um 12 und 21 Uhr (Tag 1–19). Platz 1–6 kommen ins Gold-K.-o. (Plätze 1–32), die fünf Siebten kämpfen jeder gegen jeden (Tag 20–22), die besten zwei kommen dazu. Ins Silber-K.-o. (Plätze 33–64) kommen die drei übrigen Siebten, Platz 8–12 jeder Gruppe und die besten vier der fünf Dreizehnten aus eigenen Entscheidungsduellen (ebenfalls Tag 20–22). Beide K.-o.-Runden ab Tag 23, jeweils 21 Uhr. Wer ausscheidet, wird nach der Gruppenphase eingeordnet (Plätze 65–100). Am Tag nach dem Finale beginnt das nächste Turnier.</p><p class="small muted">Endplatz-Prämie: Silber 49–64 1.200 · 41–48 1.600 · 37–40 2.000 · 35–36 2.500 · 34 3.000 · Silber-Sieg 3.800 Gold. Gold-K.-o. 17–32 6.500 · Achtelfinale 10.000 · Viertelfinale 15.000 · Platz 4 20.000 · Platz 3 23.000 · Finale 30.000 · Sieg 40.000 Gold. Dazu Truhen nach Platz (Sieg mythisch … Plätze 34–64 gewöhnlich). Turnierklasse: nach dem ersten Achtelfinale „Herausforderer“ (Gegner +2, Prämien +10 %), nach dem ersten Halbfinale „Elite“ (+4, +20 %), nach dem ersten Sieg „Meister“ (+6, +30 %), jeweils ab dem nächsten Turnier und dauerhaft. Je Sieg Gold, K.-o.-Sieg Silber +100 und Gold +300, Überraschungssieg (Chance unter 25 %) eine seltene Truhe, gewonnene Revanche extra Gold. Keine XP.</p></details>`;
   return h;
 }
 function openTourDuel(k) {
