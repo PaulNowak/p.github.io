@@ -218,6 +218,10 @@ function migrate() {
     S.markStart = S.markStart || Date.now();
     S.rulesV = 54; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
+  if ((S.rulesV || 0) < 55) {   // 2.66: Tageslicht als Dosis – Aufgaben „bewölkt“ und „am Fenster“, Schnellknopf +15
+    ensureLightTasks();
+    S.rulesV = 55; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
+  }
   if (S.pillarsV !== 1) {
     S.pillarsV = 1; touch();
     if (S.best) { const L = Math.floor(model().level); if (L > (S.best.__char ?? -1)) S.best.__char = L; }

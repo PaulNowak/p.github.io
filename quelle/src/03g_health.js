@@ -15,6 +15,23 @@ const JOG_RX = /jogg|dauerlauf|^laufen\b|running/i;
    (Wachheit, Stimmung, abends mehr eigenes Melatonin), ab dem frühen Abend kaum noch. Ab 1.67 steiler: Die innere Uhr stellt vor allem Licht in den ersten Stunden nach dem Aufwachen,
    später zählt nur noch die allgemeine Lichtmenge. bis 9 Uhr 100 · 10 Uhr 90 · 11 Uhr 75 · 12 Uhr 60 · 14 Uhr 40 · 16 Uhr 25 · ab 18 Uhr 0 */
 const LIGHT_CURVE = [[9, 100], [10, 90], [11, 75], [12, 60], [14, 40], [16, 25], [18, 0]];
+/* 2.66 (Pauls Frage „Eine Minute Tageslicht bringt genauso viel wie 10 min?“): Tageslicht ist jetzt eine Dosis statt ja/nein.
+   Gewertete Minuten = Minuten × Uhrzeit-Faktor (LIGHT_CURVE) × Lichtfaktor; draußen hell 1, draußen stark bewölkt ¾, am Fenster ½.
+   Tageswert = 1 − (1 − min(1, Minuten/30))² wie bei Mengen: 30 min = 100 %, 15 = 75 %, 10 = 56 %, 5 = 31 %, 1 ≈ 7 %.
+   Begründung: Wirkung steigt mit der Dauer, aber nicht linear (12 min wirken pro Minute > 5× so stark wie 4 h, J Physiol 2012); 30 min helles
+   Morgenlicht verschieben die innere Uhr wirksam (2015); Dauer zählt mehr als Helligkeit (2.000 vs. 8.000 lux gleich, Sleep 2011) – darum bewölkt
+   nur leicht abgewertet (draußen bewölkt ≈ 10.000 lux, Büro ≈ 200 lux); am Fenster je nach Abstand nur noch ein Bruchteil. */
+const LIGHT_DOSE = 30, LIGHT_EXTRA = [[/fenster/i, 0.5, "Tageslicht am Fenster", "tghLichtFe"], [/bew[öo]lkt|grau/i, 0.75, "Tageslicht bewölkt", "tghLichtBw"]];
+const lightW = tid => { const nm = S.tasks[tid]?.name || ""; for (const [rx, w] of LIGHT_EXTRA) if (rx.test(nm)) return w; return 1; };
+const lightExtraTids = () => Object.values(S.tasks).filter(t => /tageslicht/i.test(t.name || "") && LIGHT_EXTRA.some(([rx]) => rx.test(t.name || ""))).sort((a, b) => lightW(b.id) - lightW(a.id)).map(t => t.id);
+const isLightExtra = tid => /tageslicht/i.test(S.tasks[tid]?.name || "") && lightW(tid) < 1;
+const lightDose = m => { const x = Math.min(1, m / LIGHT_DOSE); return 1 - (1 - x) * (1 - x); };
+/* gewertete Minuten je Tag (Haupt-Aufgabe + bewölkt + Fenster) */
+function lightMinutes(tid, from, to) { const ids = new Set([tid, ...lightExtraTids()]), out = {}; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && ids.has(e.task) && +e.a > 0 && e.t >= from && e.t <= to) { const d = dayStart(e.t); out[d] = (out[d] || 0) + (+e.a) * unitScale(S.tasks[e.task]) * lightW(e.task) * curveAt(LIGHT_CURVE, hourOf(e.t)) / 100; } return out; }
+function ensureLightTasks() {
+  for (const [rx, w, nm, id] of LIGHT_EXTRA) if (!Object.values(S.tasks).some(t => /tageslicht/i.test(t.name || "") && rx.test(t.name || ""))) S.tasks[id] = { id, name: nm, unit: "Min", step: 15, tag: "ohne", links: [], count: 0, since: Date.now(), desc: w === 0.5 ? "Direkt am Fenster mit Blick nach draußen, am besten offen. Zählt halb." : "Draußen bei grauem, stark bewölktem Himmel. Zählt ¾." };
+  const main = (S.nodes.ghLicht1?.src || []).find(t => /tageslicht/i.test(S.tasks[t]?.name || "") && !isLightExtra(t)); if (main && (S.tasks[main].step || 1) < 15) S.tasks[main].step = 15;
+}
 const HEALTH = [
   /* ab 1.34: Lymphe & Bewegung ist EIN Messwert. Jede Aktivität kann den Tagesbedarf allein decken, braucht dafür aber
      unterschiedlich viel. Tagesabdeckung = Summe (Menge ÷ Tagesdosis), höchstens 100 %. Wert = Ø Abdeckung pro Tag. */
@@ -32,7 +49,7 @@ const HEALTH = [
     /* ab 1.39: Einschlafzeit und Regelmäßigkeit aus der Uhrzeit des Eintrags „Ins Bett“ (Nacht = 12 Uhr bis 12 Uhr) */
     { id: "ghBettZt", name: "Einschlafzeit", unit: "% (21–23 Uhr = 100)", agg: "bed", ref: 0, goal: 100, curve: "linear", w: 20, find: /ins bett|zu bett|eingeschlafen/i, make: ["Ins Bett", "Mal"], makeId: "ghBettZt" },
     { id: "ghRegel1", name: "Regelmäßigkeit", unit: "min Streuung", agg: "bedsd", ref: 90, goal: 30, curve: "linear", w: 20, find: /ins bett|zu bett|eingeschlafen/i, make: ["Ins Bett", "Mal"], makeId: "ghBettZt" },
-    { id: "ghLicht1", name: "Licht & Bildschirm", unit: "Tage/Woche", agg: "days", ref: 0, goal: 7, curve: "linear", w: 15, find: /tageslicht|bildschirm/i, multi: true, avgTasks: true, make: ["Tageslicht", "Mal"], timed: [[/tageslicht/i, LIGHT_CURVE]] },
+    { id: "ghLicht1", name: "Licht & Bildschirm", unit: "Tage/Woche", agg: "days", ref: 0, goal: 7, curve: "linear", w: 15, find: /tageslicht|bildschirm/i, not: /fenster|bew[öo]lkt|grau/i, multi: true, avgTasks: true, make: ["Tageslicht", "Mal"], timed: [[/tageslicht/i, LIGHT_CURVE]] },
     /* ab 1.43: Koffein-Grenze 14 Uhr (≈ 8,8 h vor 22:30–23 Uhr; Gardiner et al., Sleep Med Rev 2023). Eintrag „Koffein“ beim Trinken. */
     { id: "ghKoffe1", name: "Koffein-Grenze", unit: "% Tage (bis 13:30)", agg: "caf", ref: 0, goal: 100, curve: "linear", w: 15, find: /^(koffein|kaffee|espresso)/i, multi: true, make: ["Koffein", "Mal"] } ] },
   { id: "ghErnaeh", name: "Ernährung", w: 25, desc: "Viel Obst & Gemüse, genug Eiweiß und Ballaststoffe, kein Junk Food und Alkohol, dazu Nahrungsergänzung (D3, Zink, Omega-3, Bor, Magnesium, Probiotikum) sowie Wasser.", items: [
@@ -152,7 +169,8 @@ const unitScale = t => (/tsd|1\.?000|\bk\b/i.test(t?.unit || "") ? 1000 : 1) * s
 /* Aufgaben, die nach Uhrzeit zählen (Tageslicht): je Tag der beste Eintrag, Anteil 0–1 */
 function timedOf(it, tid) { const nm = S.tasks[tid]?.name || ""; for (const [rx, c] of (it && it.timed) || []) if (rx.test(nm)) return c; return null; }
 const hourOf = t => (t - dayStart(t)) / 3600e3;
-function timedDays(it, tid, from, to) { const c = timedOf(it, tid), out = {}; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === tid && +e.a > 0 && e.t >= from && e.t <= to) { const d = dayStart(e.t), v = curveAt(c, hourOf(e.t)) / 100; if (!(out[d] >= v)) out[d] = v; } return out; }
+function timedDays(it, tid, from, to) { if (it && it.id === "ghLicht1") { const m = lightMinutes(tid, from, to), o = {}; for (const d in m) o[d] = lightDose(m[d]); return o; }   // Tageslicht als Dosis (2.66)
+  const c = timedOf(it, tid), out = {}; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === tid && +e.a > 0 && e.t >= from && e.t <= to) { const d = dayStart(e.t), v = curveAt(c, hourOf(e.t)) / 100; if (!(out[d] >= v)) out[d] = v; } return out; }
 const timedSum = (it, tid, from, to) => Object.values(timedDays(it, tid, from, to)).reduce((a, b) => a + b, 0);
 function everyOf(it, tid) { const nm = S.tasks[tid]?.name || ""; for (const [rx, k] of (it && it.every) || []) if (rx.test(nm)) return k; return 1; }
 /* noch gedeckte Tage ab heute (0 = heute fällig) */
@@ -538,7 +556,7 @@ function taskGroups() {
   const m = model(), live = id => { const i = m.info[id]; if (!i) return false; const root = i.path[0] || id; return (m.info[root]?.share || 0) > 0 || root === "ghMuskel"; };
   const sets = [], more = [], archive = [];
   for (const t of Object.values(S.tasks)) {
-    if (health.has(t.id) || t.ord || (typeof fastTid === "function" && t.id === fastTid()) || (typeof heatTid === "function" && t.id === heatTid())) continue;   // 2.57: Sauna/Bad steht in der Training-Karte   // Ordnung hat eine eigene Karte (1.76), Wasserfasten eine eigene Zeile (2.45)
+    if (health.has(t.id) || isLightExtra(t.id) || t.ord || (typeof fastTid === "function" && t.id === fastTid()) || (typeof heatTid === "function" && t.id === heatTid())) continue;   // 2.57: Sauna/Bad steht in der Training-Karte   // Ordnung hat eine eigene Karte (1.76), Wasserfasten eine eigene Zeile (2.45)
     const sf = (t.links || []).some(l => l.sf > 0 && S.nodes[l.node]);
     if (sf) sets.push(t);
     else if (t.id === WORK_TASK || (t.links || []).some(l => S.nodes[l.node] && live(l.node))) more.push(t);
@@ -577,8 +595,9 @@ function viewTasks() {
     const sl = S.nodes.ghSchDau; if (sl) { const tid = firstSrc("ghSchDau"), v = todaySum(sl.src, t0); b += goalRow("Schlafdauer letzte Nacht", v ? `${fmtAmt(v)} ${esc(S.tasks[tid]?.unit || "h")} · ideal 9 h` : `morgens eintragen${wk && wk.h >= 2 ? " oder „Aufgewacht“" : ""} · ideal 9 h`, gmap.ghSchDau ?? 0, qBtn(tid, stepOf(tid, "ghSchDau"), `+${fmtAmt(stepOf(tid, "ghSchDau"))}`) + moreBtn(tid)); }
     const kf = S.nodes.ghKoffe1; if (kf) { const tid = firstSrc("ghKoffe1"), l = lastCaf(kf, t0), ef = cafEff(kf, t0); b += goalRow("Koffein", (l != null ? `heute zuletzt ${fmtClock(l)} Uhr · Tageswert ${fmt(cafScore(ef))}` : "heute noch keins") + "<br>Kaffee bis 13:30 · Pre-Workout bis 9:00", cafScore(ef) / 100, qBtn(tid, stepOf(tid), "Jetzt") + moreBtn(tid)); }
     for (const id of ["ghLicht1"]) if (S.nodes[id]) { const li = healthItem(id); for (const tid of S.nodes[id].src || []) { const v = todaySum([tid], t0), c = timedOf(li, tid);
-      if (c) { const got = timedDays(li, tid, t0, Date.now())[t0] || 0, now = Math.round(curveAt(c, hourOf(Date.now())));
-        b += goalRow(esc(S.tasks[tid].name), (v ? `heute ${fmt(got * 100)} %` : "heute offen") + ` · jetzt zählt es ${now} %<br>bis 9 Uhr 100 · 10 Uhr 90 · 11 Uhr 75 · 12 Uhr 60 · 14 Uhr 40 · 16 Uhr 25`, got, got < 1 ? qBtn(tid, stepOf(tid), "✓") + moreBtn(tid) : moreBtn(tid)); }
+      if (c) { const mins = lightMinutes(tid, t0, Date.now())[t0] || 0, got = lightDose(mins), now = Math.round(curveAt(c, hourOf(Date.now())));
+        b += goalRow(esc(S.tasks[tid].name), `${mins > 0 ? `heute ${fmt(got * 100)} % · ${fmtAmt(Math.round(mins * 10) / 10)} von ${LIGHT_DOSE} min gewertet` : "heute offen · 30 min draußen = 100 %"}<br>jetzt zählt eine Minute ${now} % · bis 9 Uhr 100 · 10 Uhr 90 · 11 Uhr 75 · 12 Uhr 60 · 14 Uhr 40 · 16 Uhr 25`, got, (got < 1 ? qBtn(tid, stepOf(tid), `+${fmtAmt(stepOf(tid))}`) : "") + moreBtn(tid));
+        for (const xt of lightExtraTids()) { const xm = todaySum([xt], t0); b += goalRow(esc(S.tasks[xt].name), `${xm ? `heute ${fmtAmt(xm)} min · ` : ""}zählt ${lightW(xt) === 0.5 ? "halb" : "¾"}`, null, (got < 1 ? qBtn(xt, stepOf(xt), `+${fmtAmt(stepOf(xt))}`) : "") + moreBtn(xt)); } }
       else b += goalRow(esc(S.tasks[tid].name), v ? "heute erledigt" : "heute offen", v ? 1 : 0, v ? "" : qBtn(tid, stepOf(tid), "✓")); } }
     h += card("ghSchlaf", b);
   }

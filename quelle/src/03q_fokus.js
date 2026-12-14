@@ -199,7 +199,7 @@ function nextStepCalc(now) {
     const sp = ((L.srcParts || [])[0] || [])[0]; if (sp && S.tasks[sp]) cands.push({ id: "ghLymph1", tid: sp, a: 2000, min: 20, txt: "2.000 Schritte (≈ 20 Minuten gehen)" });
     const tr = (L.srcParts || []).flat().find(t => /trampolin/i.test(S.tasks[t]?.name || "")); if (tr) cands.push({ id: "ghLymph1", tid: tr, a: 5, min: 5, txt: "5 Minuten Trampolin" }); }
   if (S.nodes.ghLicht1 && h >= 6 && h < 16) { const li = healthItem("ghLicht1");
-    for (const tid of S.nodes.ghLicht1.src || []) { if (!S.tasks[tid] || !timedOf(li, tid)) continue; const got = timedDays(li, tid, t0, now)[t0] || 0; if (got < 0.99) cands.push({ id: "ghLicht1", tid, a: 10, min: 10, txt: `10 Minuten Tageslicht (zählt jetzt ${Math.round(curveAt(timedOf(li, tid), h))} %)` }); } }
+    for (const tid of S.nodes.ghLicht1.src || []) { if (!S.tasks[tid] || !timedOf(li, tid)) continue; const got = timedDays(li, tid, t0, now)[t0] || 0; if (got < 0.99) cands.push({ id: "ghLicht1", tid, a: 15, min: 15, txt: `15 Minuten Tageslicht (zählt jetzt ${Math.round(curveAt(timedOf(li, tid), h))} %)` }); } }
   if (S.nodes.ghVitami && !(typeof fastRun === "function" && fastRun())) { const vi = healthItem("ghVitami"); const tid = (S.nodes.ghVitami.src || []).find(t => S.tasks[t] && !(todaySum([t], t0) > 0 || coverLeft(vi, t, t0) > 0)); if (tid) cands.push({ id: "ghVitami", tid, a: 1, min: 1, txt: `${S.tasks[tid].name} nehmen` }); }
   const T = S.nodes.ghTraini; if (T && h >= 6 && h < 21 && trainCov(T, now).cov < 1) { const st = ((T.srcParts || [])[0] || [])[0], zt = ((T.srcParts || [])[1] || [])[0];
     if (st && S.tasks[st]) cands.push({ id: "ghTraini", tid: st, a: 3, min: 15, txt: "3 harte Sätze" });
@@ -287,7 +287,7 @@ function openWeekReview(ws) {
 
 /* ---------- 6. Erinnerungen als Kalender-Datei ---------- */
 const REM_DEFS = [
-  { id: "light", name: "Tageslicht", when: "täglich", t: "08:00", on: true, sum: "Raus ins Tageslicht", desc: "10 Minuten draußen. Bis 9 Uhr zählt es in Grind 100 %." },
+  { id: "light", name: "Tageslicht", when: "täglich", t: "08:00", on: true, sum: "Raus ins Tageslicht", desc: "30 Minuten draußen, bei grauem Himmel 40. Bis 9 Uhr zählt jede Minute voll." },
   { id: "caf", name: "Letzter Kaffee", when: "täglich", t: "13:00", on: true, sum: "Letzter Kaffee bis 13:30", desc: "Danach kein Koffein mehr, dann bleibt der Tageswert 100." },
   { id: "bed", name: "Ins Bett", when: "täglich", t: "21:30", on: true, sum: "Ab ins Bett", desc: "Ideal 21–23 Uhr. In Grind „Ins Bett“ tippen." },
   { id: "wr", name: "Wochenrückblick", when: "montags", t: "07:30", on: true, sum: "Grind: Wochenrückblick", desc: "Wie lief die Woche? Der Rückblick steht in Erledigen." },
