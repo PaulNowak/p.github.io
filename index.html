@@ -485,7 +485,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "2.76";
+const APP_VERSION = "2.77";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -6260,10 +6260,11 @@ BADGES.push(
    Evidenz: Stekovic et al., Cell Metab 2019 – 36 h fasten / 12 h essen über 4 Wochen bei gesunden Normalgewichtigen:
    sicher, weniger Bauchfett, bessere Herz-Kreislauf-Marker. Längeres Fasten (> 72 h) nur mit ärztlicher Begleitung.
    2.74 (Pauls Wunsch): Bonus bis +10 statt +5. Saftfasten 🥕 (frische Gemüse- und Obstsäfte, Gemüsebrühe; Menge frei, Pauls Wahl)
-   zählt ×0,75 der gleichen Dauer – die Belege für 36 h stammen vom reinen Wasserfasten, Saft liefert Zucker und bremst den Wechsel in die Ketose.
-   Grenze: nur Saft höchstens +7,5; jedes Wasserfasten im Zeitraum (laufende + 4 Wochen) hebt sie anteilig nach Anzahl bis +10.
+   zählt ×0,5 der gleichen Dauer (2.77, Paul; 2.74: ×0,5) – die Belege für 36 h stammen vom reinen Wasserfasten, Saft liefert Zucker und bremst
+   den Wechsel in die Ketose, und Saftfasten ist flexibler (lässt sich länger am Stück machen).
+   Grenze: nur Saft höchstens +5; jedes Wasserfasten im Zeitraum (laufende + 4 Wochen) hebt sie anteilig nach Anzahl bis +10.
    Der Schalter 🥕 bleibt eingestellt (S.fast.juice) und gilt für das laufende bzw. nächste Fasten; Einträge tragen e.juice. */
-const FAST = { max: 10, juice: 0.75, gap: 36, minH: 16, dayH: 16, curve: [[16, 0.3], [24, 0.6], [36, 1]], weekCap: 1.5, extra: 0.5, long: 72, rx: /^(wasser ?)?fasten\b/i };
+const FAST = { max: 10, juice: 0.5, gap: 36, minH: 16, dayH: 16, curve: [[16, 0.3], [24, 0.6], [36, 1]], weekCap: 1.5, extra: 0.5, long: 72, rx: /^(wasser ?)?fasten\b/i };
 const FAST_NEUTRAL = ["ghEiweis", "ghBallas", "ghObstGe", "ghVitami"];
 const fastTid = () => { if (!S) return null; if (S.tasks.tghFasten) return "tghFasten"; const t = Object.values(S.tasks).find(x => FAST.rx.test(x.name || "")); return t ? t.id : null; };
 const fastCredit = h => h < FAST.minH - 1e-9 ? 0 : h >= 36 ? 1 : curveAt(FAST.curve, h);
@@ -6289,7 +6290,7 @@ function fastWeek(k, now = Date.now()) {
   if (!cs.length) return 0;
   return Math.min(FAST.weekCap, cs[0] + FAST.extra * cs.slice(1).reduce((a, b) => a + b, 0));
 }
-/* Grenze des Schnitts: 0,75 bei reinem Saftfasten, 1 bei reinem Wasserfasten, dazwischen nach Anzahl der gezählten Fasten */
+/* Grenze des Schnitts: FAST.juice (0,5) bei reinem Saftfasten, 1 bei reinem Wasserfasten, dazwischen nach Anzahl der gezählten Fasten */
 function fastCap(now = Date.now()) {
   const from = weekAdd(weekStart(now), -4); let w = 0, j = 0;
   for (const f of fastList()) if (f.c > 0 && f.e >= from && f.e <= now) { if (f.j) j++; else w++; }
@@ -6299,7 +6300,7 @@ const fastJuice = () => !!(S && S.fast && S.fast.juice);
 const fastFac = j => j ? FAST.juice : 1;
 let fastJuiceNext = false;   // logFast → logTask: Eintrag als Saftfasten markieren, bevor die XP gerechnet werden
 function fastTag(e) { if (fastJuiceNext && e.task === fastTid()) e.juice = 1; }
-const fastChip = () => `<button type="button" class="lchip" data-act="fastjuice" aria-pressed="${fastJuice()}" aria-label="Saftfasten: frische Gemüse- und Obstsäfte, zählt ×0,75" title="Saftfasten">🥕</button>`;
+const fastChip = () => `<button type="button" class="lchip" data-act="fastjuice" aria-pressed="${fastJuice()}" aria-label="Saftfasten: frische Gemüse- und Obstsäfte, zählt ×0,5" title="Saftfasten">🥕</button>`;
 const fastVal = (now = Date.now()) => Math.min(fastCap(now), (fastWeek(1, now) + fastWeek(2, now) + fastWeek(3, now) + Math.max(fastWeek(0, now), fastWeek(4, now))) / 4);
 const fastBonus = (now = Date.now()) => Math.round(FAST.max * fastVal(now) * 100) / 100;
 /* Stunden eines Kalendertags, die gefastet wurden */
@@ -6331,11 +6332,11 @@ function fastRowHtml() {
   const more = `<button class="iconbtn" style="flex:none" data-act="fastsheet" aria-label="Fasten: Zeiten wählen oder nachtragen">…</button>`;
   if (r) {
     const h = (now - r) / 3600e3, c = fastCredit(h) * fastFac(fastJuice()), close = last && r - last.e < FAST.gap * 3600e3 - 60000;
-    const sub = `seit ${fastWhen(r)} Uhr · 36 h erreicht ${fastWhen(r + 36 * 3600e3)} Uhr<br>${close ? "zählt nicht: weniger als 36 h Essen seit dem letzten Fasten" : h < FAST.minH ? `zählt ab 16 h (${fastWhen(r + FAST.minH * 3600e3)} Uhr)` : `jetzt beenden = ${fmt(c * 100)} % einer Fastenwoche`}${fastGoalDay(dayStart(now), now) ? " · heute Tagesziel ✓" : ""}${h > FAST.long ? "<br>Über 72 h nur mit ärztlicher Begleitung." : ""}<span class="lchips">${fastChip()}<span>${fastJuice() ? "mit Saft · zählt ×0,75" : "nur Wasser · 🥕 für Saftfasten"}</span></span>`;
+    const sub = `seit ${fastWhen(r)} Uhr · 36 h erreicht ${fastWhen(r + 36 * 3600e3)} Uhr<br>${close ? "zählt nicht: weniger als 36 h Essen seit dem letzten Fasten" : h < FAST.minH ? `zählt ab 16 h (${fastWhen(r + FAST.minH * 3600e3)} Uhr)` : `jetzt beenden = ${fmt(c * 100)} % einer Fastenwoche`}${fastGoalDay(dayStart(now), now) ? " · heute Tagesziel ✓" : ""}${h > FAST.long ? "<br>Über 72 h nur mit ärztlicher Begleitung." : ""}<span class="lchips">${fastChip()}<span>${fastJuice() ? "mit Saft · zählt ×0,5" : "nur Wasser · 🥕 für Saftfasten"}</span></span>`;
     return goalRow(`${fastJuice() ? "Saftfasten" : "Wasserfasten"} läuft · <span class="num">${fastFmtH(h)}</span>`, sub, Math.min(1, h / 36), btn("faststop", "Beenden") + more);
   }
   const nx = last ? last.e + FAST.gap * 3600e3 : null;
-  const sub = `Bonus jetzt <b class="num">+${fmt1(fb)}</b> Gesundheit (bis +${fmt(FAST.max)}, nur Saft bis +${fmt1(FAST.max * FAST.juice)}) · optimal 1× pro Woche 36 h<br>${last ? `zuletzt ${fastFmtH(last.h)}${last.j ? " 🥕" : ""} bis ${fastWhen(last.e)} Uhr` : "noch nie gefastet"}${nx && nx > now ? ` · nächstes zählt bei Start ab ${fastWhen(nx)} Uhr` : ""}${fastGoalDay(dayStart(now), now) ? " · heute Tagesziel ✓" : ""} · Fastentag und Endtag zählen als Tagesziel · freiwillig, kein Abzug<span class="lchips">${fastChip()}<span>${fastJuice() ? "nächstes Fasten mit Saft · ×0,75" : "🥕 = Saftfasten, zählt ×0,75"}</span></span>`;
+  const sub = `Bonus jetzt <b class="num">+${fmt1(fb)}</b> Gesundheit (bis +${fmt(FAST.max)}, nur Saft bis +${fmt1(FAST.max * FAST.juice)}) · optimal 1× pro Woche 36 h<br>${last ? `zuletzt ${fastFmtH(last.h)}${last.j ? " 🥕" : ""} bis ${fastWhen(last.e)} Uhr` : "noch nie gefastet"}${nx && nx > now ? ` · nächstes zählt bei Start ab ${fastWhen(nx)} Uhr` : ""}${fastGoalDay(dayStart(now), now) ? " · heute Tagesziel ✓" : ""} · Fastentag und Endtag zählen als Tagesziel · freiwillig, kein Abzug<span class="lchips">${fastChip()}<span>${fastJuice() ? "nächstes Fasten mit Saft · ×0,5" : "🥕 = Saftfasten, zählt ×0,5"}</span></span>`;
   return goalRow("Fasten", sub, fastVal(now), btn("faststart", "Starten") + more);
 }
 /* Blatt: Startzeit wählen, Fasten nachtragen oder beenden */
@@ -6348,7 +6349,7 @@ function openFastSheet() {
     <form data-form="fast" novalidate style="display:grid;gap:14px">
       <div class="field"><label for="fa-start">Beginn (letzte Mahlzeit)</label><input class="input num" type="datetime-local" id="fa-start" value="${dtLocal(s0)}" step="60"></div>
       <div class="field"><label for="fa-end">Ende (erste Mahlzeit)${r ? "" : " – leer lassen, wenn es noch läuft"}</label><input class="input num" type="datetime-local" id="fa-end" value="${r ? dtLocal(now) : ""}" step="60"></div>
-      <label class="switch"><span><b>🥕 Saftfasten</b><br><span class="small muted">frische Gemüse- und Obstsäfte, Gemüsebrühe · zählt ×0,75</span></span><input type="checkbox" id="fa-juice" ${fastJuice() ? "checked" : ""}></label>
+      <label class="switch"><span><b>🥕 Saftfasten</b><br><span class="small muted">frische Gemüse- und Obstsäfte, Gemüsebrühe · zählt ×0,5</span></span><input type="checkbox" id="fa-juice" ${fastJuice() ? "checked" : ""}></label>
       <div id="fa-prev" class="preview"></div>
       <button class="btn primary" type="submit">${r ? "Beenden und eintragen" : "Übernehmen"}</button>
       ${r ? `<button class="btn" type="button" data-act="fastsetstart">Nur Beginn ändern</button><button class="btn danger" type="button" data-act="fastcancel">Fasten abbrechen (nichts eintragen)</button>` : ""}
@@ -6363,7 +6364,7 @@ function updateFastPreview() {
   if (s > now + 60000 || (e != null && e > now + 60000)) { el.innerHTML = `<div class="muted">Dieser Zeitpunkt liegt in der Zukunft.</div>`; return; }
   if (e != null && e <= s) { el.innerHTML = `<div class="muted">Das Ende liegt vor dem Beginn.</div>`; return; }
   const h = ((e ?? now) - s) / 3600e3, last = fastLastCounted(s), close = last && s - last.e < FAST.gap * 3600e3 - 60000, jz = !!$("#fa-juice")?.checked, c = close ? 0 : fastCredit(h) * fastFac(jz);
-  el.innerHTML = `<div><span>${e == null ? "läuft seit" : "Dauer"}</span><b class="num">${fastFmtH(h)}</b></div><div class="muted"><span>${close ? `zählt nicht: letztes Fasten endete ${fastWhen(last.e)} Uhr (weniger als 36 h Essen dazwischen)` : h < FAST.minH ? "unter 16 h zählt noch nicht" : `${fmt(c * 100)} % einer Fastenwoche${jz ? " (Saft ×0,75)" : ""}${h > 36 ? " (mehr als 36 h zählt nicht extra)" : ""}`}</span></div>${h > FAST.long ? `<div class="muted">Über 72 h nur mit ärztlicher Begleitung.</div>` : ""}`;
+  el.innerHTML = `<div><span>${e == null ? "läuft seit" : "Dauer"}</span><b class="num">${fastFmtH(h)}</b></div><div class="muted"><span>${close ? `zählt nicht: letztes Fasten endete ${fastWhen(last.e)} Uhr (weniger als 36 h Essen dazwischen)` : h < FAST.minH ? "unter 16 h zählt noch nicht" : `${fmt(c * 100)} % einer Fastenwoche${jz ? " (Saft ×0,5)" : ""}${h > 36 ? " (mehr als 36 h zählt nicht extra)" : ""}`}</span></div>${h > FAST.long ? `<div class="muted">Über 72 h nur mit ärztlicher Begleitung.</div>` : ""}`;
 }
 function logFast(s, e, juice = fastJuice()) {
   const tid = fastTid(); if (!tid) return null;
@@ -6390,7 +6391,7 @@ function saveFastForm() {
 function fastAction(act, b) {
   const now = Date.now();
   if (act === "faststart") { S.fast = Object.assign(S.fast || {}, { start: now }); touch(); saveState(); render(); toast(`${fastJuice() ? "🥕 Saftfasten" : "Wasserfasten"} gestartet · 36 h erreicht ${fastWhen(now + 36 * 3600e3)} Uhr`); return true; }
-  if (act === "fastjuice") { S.fast = Object.assign(S.fast || {}, { juice: !fastJuice() }); touch(); saveState(); render(); toast(fastJuice() ? `🥕 Saftfasten${fastRun() ? " für dieses Fasten" : " für das nächste Fasten"} · zählt ×0,75` : `Wasserfasten${fastRun() ? " für dieses Fasten" : ""} · zählt voll`); return true; }
+  if (act === "fastjuice") { S.fast = Object.assign(S.fast || {}, { juice: !fastJuice() }); touch(); saveState(); render(); toast(fastJuice() ? `🥕 Saftfasten${fastRun() ? " für dieses Fasten" : " für das nächste Fasten"} · zählt ×0,5` : `Wasserfasten${fastRun() ? " für dieses Fasten" : ""} · zählt voll`); return true; }
   if (act === "faststop") { const r = fastRun(); if (!r) return true; if ((now - r) / 3600e3 < FAST.minH && !armed(b, "Unter 16 h – trotzdem beenden?")) return true; afterLog(logFast(r, now)); return true; }
   if (act === "fastsheet") { openFastSheet(); return true; }
   if (act === "fastsetstart") { const s = dtParse($("#fa-start")?.value); if (s == null || s > now + 60000) { toast("Bitte den Beginn prüfen."); return true; } S.fast = Object.assign(S.fast || {}, { start: s, juice: !!$("#fa-juice")?.checked }); touch(); saveState(); closeSheet(); render(); toast(`Beginn: ${fastWhen(s)} Uhr`); return true; }
@@ -6471,12 +6472,12 @@ function heatRowHtml() {
 }
 
 /* ========== Level-Boni im Überblick (2.58, Pauls Wunsch „die Boni allgemein und aktuell durch Sauna und Fasten in der Gesamtübersicht erkennbar machen“) ==========
-   Boni kommen zusätzlich zur Form obendrauf, nie als Abzug. Bisher nur auf Gesundheit: Fasten (bis +10 ab 2.74, nur Saft bis +7,5) und Sauna/heißes Bad (bis +2).
+   Boni kommen zusätzlich zur Form obendrauf, nie als Abzug. Bisher nur auf Gesundheit: Fasten (bis +10 ab 2.74, nur Saft bis +5 ab 2.77) und Sauna/heißes Bad (bis +2).
    Neue Boni hier eintragen, dann erscheinen sie überall: Held-Karte (bonusLineHtml, ab 2.75 nur die Summe), Gesundheitsseite (bonusBoxHtml), Charakter oben (charBonusLineHtml). */
 function levelBoni(id) {
   if (id !== HEALTH_ATTR || !S) return [];
   const now = Date.now(), out = [];
-  if (fastTid()) out.push({ k: "fast", name: "Fasten", short: "Fasten", v: fastBonus(now), max: FAST.max, f: fastVal(now), at: fastBonus, how: `optimal 1× pro Woche 36 h Wasser, nach mindestens 36 h Essen; 🥕 Saftfasten zählt ×0,75, nur Saft bis +${fmt1(FAST.max * FAST.juice)}`, tab: "Erledigen → Ernährung" });
+  if (fastTid()) out.push({ k: "fast", name: "Fasten", short: "Fasten", v: fastBonus(now), max: FAST.max, f: fastVal(now), at: fastBonus, how: `optimal 1× pro Woche 36 h Wasser, nach mindestens 36 h Essen; 🥕 Saftfasten zählt ×0,5, nur Saft bis +${fmt1(FAST.max * FAST.juice)}`, tab: "Erledigen → Ernährung" });
   if (heatTid()) out.push({ k: "heat", name: "Sauna / heißes Bad", short: "Sauna/Bad", v: heatBonus(now), max: HEAT.max, f: heatVal(now), at: heatBonus, how: "4 Tage pro Woche mit mindestens 20 min (ab 10 min anteilig)", tab: "Erledigen → Training" });
   return out;
 }
@@ -7018,7 +7019,7 @@ function viewLog() {
     const d = dayStart(e.t);
     if (d !== lastDay) { h += `<div class="eyebrow" style="margin:14px 0 2px">${esc(fmtDay(e.t))}</div>`; lastDay = d; }
     const xp = xpOf(e), xpc = xp ? ` · <span class="xpchip">${xp > 0 ? "+" : "−"}${fmt(Math.abs(xp))} XP</span>` : "";
-    const extra = (e.k === "task" && typeof TIME_KIND === "function" && TIME_KIND(e.task) === "caf" && cafLabel(+e.a) ? ` · ${cafLabel(+e.a)}` : "") + (e.juice ? " · 🥕 Saft ×0,75" : "") + (e.run ? " · 🏃 Joggen" : "") + (e.hi ? " · 🔥 intensiv ×2" : "") + (e.cl ? " · ☁️ bewölkt" : "") + (e.win ? " · 🪟 am Fenster" : "") + (e.g > 0 ? " · " + goldTxt(e.g, true) : "") + (e.ch || []).map(c => ` · <span class="tag xp">${c.open ? "Truhe geöffnet" : "Truhe"}</span>`).join("");
+    const extra = (e.k === "task" && typeof TIME_KIND === "function" && TIME_KIND(e.task) === "caf" && cafLabel(+e.a) ? ` · ${cafLabel(+e.a)}` : "") + (e.juice ? " · 🥕 Saft ×0,5" : "") + (e.run ? " · 🏃 Joggen" : "") + (e.hi ? " · 🔥 intensiv ×2" : "") + (e.cl ? " · ☁️ bewölkt" : "") + (e.win ? " · 🪟 am Fenster" : "") + (e.g > 0 ? " · " + goldTxt(e.g, true) : "") + (e.ch || []).map(c => ` · <span class="tag xp">${c.open ? "Truhe geöffnet" : "Truhe"}</span>`).join("");
     if (e.k === "bonus") { h += logRow(e, "bonus", e.kind === "perfect" ? "🔥 Perfekter Tag" : "Tagesziel: " + esc(e.name), `Bonus +${fmt1(e.pct)} % · <span class="xpchip">+${fmt(xp)} XP</span>${extra}`, [], "automatisch"); continue; }
     if (e.k === "tour") { h += logRow(e, "bonus", `⚔ ${esc(e.name)}`, `${e.g ? goldTxt(e.g, true) : "Turnier"}${e.upset ? " · Überraschungssieg" : ""}${e.rev ? " · Revanche" : ""}${extra.replace(" · " + goldTxt(e.g, true), "")}`, [], "automatisch"); continue; }   // Turnier (2.46)
     if (e.k === "gear") { h += logRow(e, "buy", `⚔ ${esc(e.name)}`, `Waffenkammer · ${goldTxt(e.g, true)}`, ["undo"], ""); continue; }   // Waffenkammer (2.48)
