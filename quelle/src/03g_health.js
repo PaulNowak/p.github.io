@@ -21,15 +21,31 @@ const LIGHT_CURVE = [[9, 100], [10, 90], [11, 75], [12, 60], [14, 40], [16, 25],
    Begründung: Wirkung steigt mit der Dauer, aber nicht linear (12 min wirken pro Minute > 5× so stark wie 4 h, J Physiol 2012); 30 min helles
    Morgenlicht verschieben die innere Uhr wirksam (2015); Dauer zählt mehr als Helligkeit (2.000 vs. 8.000 lux gleich, Sleep 2011) – darum bewölkt
    nur leicht abgewertet (draußen bewölkt ≈ 10.000 lux, Büro ≈ 200 lux); am Fenster je nach Abstand nur noch ein Bruchteil. */
-const LIGHT_DOSE = 30, LIGHT_EXTRA = [[/fenster/i, 0.5, "Tageslicht am Fenster", "tghLichtFe"], [/bew[öo]lkt|grau/i, 0.75, "Tageslicht bewölkt", "tghLichtBw"]];
+/* 2.67 (Pauls Wunsch): nur noch eine Aufgabe Tageslicht; Schalter ☁️ (bewölkt ×¾) und 🪟 (am Fenster ×½) gelten für den Tag und kommen an jeden
+   neuen Eintrag (e.cl, e.win); beide zusammen ×⅜. Die Extra-Aufgaben aus 2.66 werden in Tageslicht übernommen (rulesV 56). */
+const LIGHT_DOSE = 30, LIGHT_CL = 0.75, LIGHT_WIN = 0.5, LIGHT_EXTRA = [[/fenster/i, 0.5, "Tageslicht am Fenster", "tghLichtFe"], [/bew[öo]lkt|grau/i, 0.75, "Tageslicht bewölkt", "tghLichtBw"]];
+const entryLightW = e => (e.cl ? LIGHT_CL : 1) * (e.win ? LIGHT_WIN : 1) * lightW(e.task);
+const lightMainTid = () => (S.nodes.ghLicht1?.src || []).find(t => /tageslicht/i.test(S.tasks[t]?.name || "") && !isLightExtra(t)) || null;
+function lightMode() { const m = S.lightMode; return m && m.d === dayStart(Date.now()) ? m : { d: dayStart(Date.now()), cl: false, win: false }; }
+function lightToggle(k) { const m = Object.assign({}, lightMode()); m[k] = !m[k]; S.lightMode = m; saveState(); }
+function lightTag(e) { if (e.k !== "task" || e.task !== lightMainTid()) return; const m = lightMode(); if (dayStart(e.t) !== m.d) return; if (m.cl) e.cl = 1; if (m.win) e.win = 1; }
+const lightFactorTxt = m => { const f = (m.cl ? LIGHT_CL : 1) * (m.win ? LIGHT_WIN : 1); return f === 1 ? "draußen, hell: zählt voll" : `${m.cl && m.win ? "bewölkt + Fenster" : m.cl ? "bewölkt" : "am Fenster"}: zählt ${f === 0.75 ? "¾" : f === 0.5 ? "½" : "⅜"}`; };
+function mergeLightTasks() {
+  const main = lightMainTid(); if (!main) return;
+  const extra = Object.values(S.tasks).filter(t => t.id !== main && /tageslicht/i.test(t.name || "") && LIGHT_EXTRA.some(([rx]) => rx.test(t.name || "")));
+  if (!extra.length) return;
+  for (const mk in LOGS) { let ch = false; for (const e of LOGS[mk]) { const x = extra.find(t => t.id === e.task); if (!x || e.k !== "task") continue;
+    if (/fenster/i.test(x.name)) e.win = 1; if (/bew[öo]lkt|grau/i.test(x.name)) e.cl = 1; e.task = main; e.name = S.tasks[main].name; S.tasks[main].count = (S.tasks[main].count || 0) + (+e.a || 0); ch = true; } if (ch) saveLog(mk); }
+  for (const x of extra) delete S.tasks[x.id];
+}
 const lightW = tid => { const nm = S.tasks[tid]?.name || ""; for (const [rx, w] of LIGHT_EXTRA) if (rx.test(nm)) return w; return 1; };
 const lightExtraTids = () => Object.values(S.tasks).filter(t => /tageslicht/i.test(t.name || "") && LIGHT_EXTRA.some(([rx]) => rx.test(t.name || ""))).sort((a, b) => lightW(b.id) - lightW(a.id)).map(t => t.id);
 const isLightExtra = tid => /tageslicht/i.test(S.tasks[tid]?.name || "") && lightW(tid) < 1;
 const lightDose = m => { const x = Math.min(1, m / LIGHT_DOSE); return 1 - (1 - x) * (1 - x); };
 /* gewertete Minuten je Tag (Haupt-Aufgabe + bewölkt + Fenster) */
-function lightMinutes(tid, from, to) { const ids = new Set([tid, ...lightExtraTids()]), out = {}; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && ids.has(e.task) && +e.a > 0 && e.t >= from && e.t <= to) { const d = dayStart(e.t); out[d] = (out[d] || 0) + (+e.a) * unitScale(S.tasks[e.task]) * lightW(e.task) * curveAt(LIGHT_CURVE, hourOf(e.t)) / 100; } return out; }
+function lightMinutes(tid, from, to) { const ids = new Set([tid, ...lightExtraTids()]), out = {}; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && ids.has(e.task) && +e.a > 0 && e.t >= from && e.t <= to) { const d = dayStart(e.t); out[d] = (out[d] || 0) + (+e.a) * unitScale(S.tasks[e.task]) * entryLightW(e) * curveAt(LIGHT_CURVE, hourOf(e.t)) / 100; } return out; }
 function ensureLightTasks() {
-  for (const [rx, w, nm, id] of LIGHT_EXTRA) if (!Object.values(S.tasks).some(t => /tageslicht/i.test(t.name || "") && rx.test(t.name || ""))) S.tasks[id] = { id, name: nm, unit: "Min", step: 15, tag: "ohne", links: [], count: 0, since: Date.now(), desc: w === 0.5 ? "Direkt am Fenster mit Blick nach draußen, am besten offen. Zählt halb." : "Draußen bei grauem, stark bewölktem Himmel. Zählt ¾." };
+  if (false) for (const [rx, w, nm, id] of LIGHT_EXTRA) if (!Object.values(S.tasks).some(t => /tageslicht/i.test(t.name || "") && rx.test(t.name || ""))) S.tasks[id] = { id, name: nm, unit: "Min", step: 15, tag: "ohne", links: [], count: 0, since: Date.now(), desc: w === 0.5 ? "Direkt am Fenster mit Blick nach draußen, am besten offen. Zählt halb." : "Draußen bei grauem, stark bewölktem Himmel. Zählt ¾." };
   const main = (S.nodes.ghLicht1?.src || []).find(t => /tageslicht/i.test(S.tasks[t]?.name || "") && !isLightExtra(t)); if (main && (S.tasks[main].step || 1) < 15) S.tasks[main].step = 15;
 }
 const HEALTH = [
@@ -596,8 +612,8 @@ function viewTasks() {
     const kf = S.nodes.ghKoffe1; if (kf) { const tid = firstSrc("ghKoffe1"), l = lastCaf(kf, t0), ef = cafEff(kf, t0); b += goalRow("Koffein", (l != null ? `heute zuletzt ${fmtClock(l)} Uhr · Tageswert ${fmt(cafScore(ef))}` : "heute noch keins") + "<br>Kaffee bis 13:30 · Pre-Workout bis 9:00", cafScore(ef) / 100, qBtn(tid, stepOf(tid), "Jetzt") + moreBtn(tid)); }
     for (const id of ["ghLicht1"]) if (S.nodes[id]) { const li = healthItem(id); for (const tid of S.nodes[id].src || []) { const v = todaySum([tid], t0), c = timedOf(li, tid);
       if (c) { const mins = lightMinutes(tid, t0, Date.now())[t0] || 0, got = lightDose(mins), now = Math.round(curveAt(c, hourOf(Date.now())));
-        b += goalRow(esc(S.tasks[tid].name), `${mins > 0 ? `heute ${fmt(got * 100)} % · ${fmtAmt(Math.round(mins * 10) / 10)} von ${LIGHT_DOSE} min gewertet` : "heute offen · 30 min draußen = 100 %"}<br>jetzt zählt eine Minute ${now} % · bis 9 Uhr 100 · 10 Uhr 90 · 11 Uhr 75 · 12 Uhr 60 · 14 Uhr 40 · 16 Uhr 25`, got, (got < 1 ? qBtn(tid, stepOf(tid), `+${fmtAmt(stepOf(tid))}`) : "") + moreBtn(tid));
-        for (const xt of lightExtraTids()) { const xm = todaySum([xt], t0); b += goalRow(esc(S.tasks[xt].name), `${xm ? `heute ${fmtAmt(xm)} min · ` : ""}zählt ${lightW(xt) === 0.5 ? "halb" : "¾"}`, null, (got < 1 ? qBtn(xt, stepOf(xt), `+${fmtAmt(stepOf(xt))}`) : "") + moreBtn(xt)); } }
+        const lm = lightMode(), chip = (k, ic, lbl) => `<button type="button" class="lchip" data-act="lightmode" data-k="${k}" aria-pressed="${!!lm[k]}" aria-label="${lbl}" title="${lbl}">${ic}</button>`;
+        b += goalRow(esc(S.tasks[tid].name), `${mins > 0 ? `heute ${fmt(got * 100)} % · ${fmtAmt(Math.round(mins * 10) / 10)} von ${LIGHT_DOSE} min gewertet` : "heute offen · 30 min draußen = 100 %"}<br>jetzt zählt eine Minute ${now} % · bis 9 Uhr 100 · 10 Uhr 90 · 11 Uhr 75 · 12 Uhr 60 · 14 Uhr 40 · 16 Uhr 25<span class="lchips">${chip("cl", "☁️", "Bewölkt")}${chip("win", "🪟", "Am Fenster")}<span>${lightFactorTxt(lm)}</span></span>`, got, (got < 1 ? qBtn(tid, stepOf(tid), `+${fmtAmt(stepOf(tid))}`) : "") + moreBtn(tid)); }
       else b += goalRow(esc(S.tasks[tid].name), v ? "heute erledigt" : "heute offen", v ? 1 : 0, v ? "" : qBtn(tid, stepOf(tid), "✓")); } }
     h += card("ghSchlaf", b);
   }

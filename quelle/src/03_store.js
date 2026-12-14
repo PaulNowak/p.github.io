@@ -218,9 +218,13 @@ function migrate() {
     S.markStart = S.markStart || Date.now();
     S.rulesV = 54; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
-  if ((S.rulesV || 0) < 55) {   // 2.66: Tageslicht als Dosis – Aufgaben „bewölkt“ und „am Fenster“, Schnellknopf +15
+  if ((S.rulesV || 0) < 55) {   // 2.66: Tageslicht als Dosis, Schnellknopf +15 (Extra-Aufgaben seit 2.67 nicht mehr)
     ensureLightTasks();
     S.rulesV = 55; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
+  }
+  if ((S.rulesV || 0) < 56) {   // 2.67: eine Aufgabe Tageslicht mit Schaltern ☁️/🪟 – Einträge aus „bewölkt“/„am Fenster“ übernehmen
+    mergeLightTasks();
+    S.rulesV = 56; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
   if (S.pillarsV !== 1) {
     S.pillarsV = 1; touch();
@@ -316,6 +320,7 @@ function logTask(taskId, amount, time, his) {
   }
   t.count = (t.count || 0) + amount;
   const e = { id: uid(), t: time, k: "task", task: taskId, name: t.name, unit: t.unit, a: amount, x, q };
+  if (typeof lightTag === "function") lightTag(e);   // Tageslicht: ☁️/🪟 des Tages am Eintrag merken (2.67)
   if (his) e.his = true;
   if (luck && luck.m !== 1) { e.m = luck.m; if (luck.r) e.r = luck.r; }
   const mk = monthKey(time);
