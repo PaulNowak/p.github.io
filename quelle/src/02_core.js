@@ -1,6 +1,6 @@
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "2.64";
+const APP_VERSION = "2.65";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -82,14 +82,9 @@ function model() {
     const i = { id: n.id, depth, path, children: ch.map(c => c.id) };
     info[n.id] = i;
     if (ch.length) {
-      const tw = ch.reduce((s, c) => s + effW(c), 0);
+      const cis = ch.map(c => calc(c, depth + 1, path.concat(n.id))), ws = ch.map((c, k) => cis[k].skip ? 0 : effW(c)), tw = ws.reduce((s, w) => s + w, 0);   // skip: zählt (noch) nicht mit, z. B. Körperwerte ohne Messung (2.65)
       let L = 0, W = 0;
-      for (const c of ch) {
-        const ci = calc(c, depth + 1, path.concat(n.id));
-        const w = effW(c);
-        ci.share = norm ? (tw ? w / tw : 0) : w / 100;
-        L += ci.level * ci.share; W += ci.week * ci.share;
-      }
+      ch.forEach((c, k) => { const ci = cis[k], w = ws[k]; ci.share = norm ? (tw ? w / tw : 0) : w / 100; L += ci.level * ci.share; W += ci.week * ci.share; });
       i.level = L; i.week = W; i.group = true;
       if (n.id === "fdd59cf2" && typeof ordMalus === "function") { i.base = L; i.malus = ordMalus(); i.level = Math.max(0, L - i.malus); }   // Unordnung kostet Status direkt (1.80)
       if (S.hprog && isHealthTalent(n.id)) { i.form = L; i.level = hpLevel(n.id); }   // Gesundheit: Level folgt der Form in Zyklen (ab 1.35)
@@ -98,7 +93,8 @@ function model() {
     } else {
       i.group = false;
       if (AUTO_WERT[n.id]) { const v = AUTO_WERT[n.id](); if (v != null) { n.cur = Math.round(v * 10) / 10; i.auto = true; } else if (typeof healthItem === "function" && healthItem(n.id)) n.cur = null; }
-      if (n.kind === "wert") i.level = typeof healthItem === "function" && healthItem(n.id) ? healthForm(healthItem(n.id), n.cur) : levelForValue(n);   // Gesundheit: Form-Kurve (ab 1.37)
+      if (n.kind === "koerper") { const sc = typeof markScore === "function" ? markScore() : null; i.level = sc ?? 0; if (sc == null) i.skip = true; }   // Körperwerte (2.65): Punkte sofort, ohne Zyklen
+      else if (n.kind === "wert") i.level = typeof healthItem === "function" && healthItem(n.id) ? healthForm(healthItem(n.id), n.cur) : levelForValue(n);   // Gesundheit: Form-Kurve (ab 1.37)
       else if (n.kind === "quest") { const q = questProgress(n); i.level = q * 100; i.quest = q; }
       else i.level = Math.min(100, levelForXp(n.xp || 0));   // ab 1.21 höchstens 100
       i.week = wxp[n.id] || 0;

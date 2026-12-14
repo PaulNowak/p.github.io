@@ -212,6 +212,12 @@ function migrate() {
     ensureCreatin();
     S.rulesV = 53; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
+  if ((S.rulesV || 0) < 54) {   // 2.65: Talent Körperwerte (25 % der Gesundheit), Messungen als Verlaufseinträge k:"mark"
+    if (S.nodes[HEALTH_ATTR] && !S.nodes[KOERPER]) S.nodes[KOERPER] = { id: KOERPER, name: "Körperwerte", parent: HEALTH_ATTR, kind: "koerper", weight: 0, order: 9, xp: 0,
+      desc: "Messwerte statt Verhalten: Blutdruck, Taille ÷ Größe, Blutfette (Non-HDL) und Blutzucker, je 0–100 Punkte nach dem Life's Essential 8 der American Heart Association (Taille nach NICE), gleich gewichtet. 25 % der Gesundheit, zählt sofort. Blutdruck und Taille monatlich, Blutwerte jährlich. Ohne neue Messung verblassen gute Werte langsam auf 50." };
+    S.markStart = S.markStart || Date.now();
+    S.rulesV = 54; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
+  }
   if (S.pillarsV !== 1) {
     S.pillarsV = 1; touch();
     if (S.best) { const L = Math.floor(model().level); if (L > (S.best.__char ?? -1)) S.best.__char = L; }

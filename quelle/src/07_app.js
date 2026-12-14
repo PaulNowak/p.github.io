@@ -231,7 +231,8 @@ document.addEventListener("click", e => {
     case "addlink": { const leaf = Object.values(S.nodes).find(isXpLeaf); $("#te-links").insertAdjacentHTML("beforeend", linkRow({ node: leaf?.id, xp: 0, units: 0 })); updateLinkHint(); break; }
     case "rmrow": b.parentElement.remove(); updateLinkHint(); break;
     case "delnode": { if ([id, ...descendants(id)].some(x => isLockedNode(S.nodes[x]) || (model().pillars && model().pillars.byId[x]))) { toast("Gehört zum festen Regelwerk und lässt sich nicht löschen."); return; } const cnt = descendants(id).length; if (!armed(b, cnt ? `Mit ${cnt} Unterpunkten löschen?` : "Wirklich löschen?")) return; deleteNode(id); closeSheet(); UI.stack = UI.stack.filter(x => S.nodes[x]); render(); toast("Gelöscht"); break; }
-    case "hon": healthOnRow(id); render(); toast("Wieder aufgenommen"); break;   // Gesundheits-Zeile zurück (2.63)
+    case "hon": healthOnRow(id); render(); toast("Wieder aufgenommen"); break;
+    case "markopen": openMarkSheet(id); break;   // Körperwerte (2.65)   // Gesundheits-Zeile zurück (2.63)
     case "deltask": { const hr = typeof healthRowsOfTask === "function" ? healthRowsOfTask(id) : []; if (!armed(b, hr.length ? `Mit Zeile „${hr.map(i => i.name).join(", ")}“ löschen?` : "Wirklich löschen?")) return; } deleteTask(id); closeSheet(); render(); toast("Aufgabe gelöscht"); break;
     case "theme": S.settings.theme = b.dataset.theme; b.parentElement.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); applyTheme(); saveState(); refreshUiPanel(); break;
     case "settab": UI.setTab = b.dataset.tab; b.parentElement.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); document.querySelectorAll("[data-panel]").forEach(p => p.hidden = p.dataset.panel !== b.dataset.tab); break;
@@ -251,6 +252,7 @@ document.addEventListener("submit", e => {
   e.preventDefault();
   const k = f.dataset.form;
   if (k === "fast") { saveFastForm(); return; }   // Wasserfasten (2.45)
+  if (k === "mark") { saveMarkForm(f); return; }   // Körperwerte (2.65)
   if (k === "timelog") { const t = timeSheetTs(); if (!(t <= Date.now() + 60000)) { toast("Dieser Zeitpunkt liegt in der Zukunft."); return; } if (f.dataset.kind === "wake") { const r = logWake(Math.min(t, Date.now())); if (r) { closeSheet(); afterLog(r); } return; } const res = logTask(sheetCtx.id, +($("#tl-amt")?.value) || 1, Math.min(t, Date.now()), Date.now() - t > 2 * DAY); closeSheet(); afterLog(res); return; }
   if (k === "log") { const a = parseNum($("#log-amt").value), tv = $("#log-time").value; const t = tv ? new Date(tv).getTime() : Date.now(); if (!(a > 0)) { toast("Bitte gib eine Menge größer als 0 ein."); return; } const res = logTask(sheetCtx.id, a, Math.min(t, Date.now()), $("#log-his")?.checked); closeSheet(); afterLog(res); }
   else if (k === "fin") {

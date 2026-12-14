@@ -619,6 +619,7 @@ function viewTasks() {
     if (typeof heatRowHtml === "function") b += heatRowHtml();   // Sauna / heißes Bad (2.57)
     h += card("ghTraini", b);
   }
+  h += koerperCardHtml();   // Körperwerte (2.65)
   /* Weitere und Archiv */
   const more = [...G.sets, ...G.more];   // Übungen mit Muskel-Verknüpfung, aber ohne Einheit „Sätze“, landen hier
   if (more.length) h += `<section><div class="sechead"><h3>Weitere</h3><button class="link" data-act="newtask">+ Aufgabe</button></div><div class="list">${more.map(t => taskRow(t)).join("")}</div></section>`;
@@ -727,3 +728,138 @@ function levelXp(before, mult = 1) {
   return { xa, xl: xa.reduce((a, v) => a + v[1], 0) };
 }
 const xpOf = e => e.xl || 0;
+
+/* ========== Körperwerte (2.65) ==========
+   Pauls Wunsch: offensichtliche Gesundheitsmarker ergänzen und zyklisch messen. Grundlage: Life's Essential 8 der American Heart Association
+   (Verhalten + Werte, je 0–100 Punkte, ungewichteter Schnitt); Taille ÷ Größe nach NICE statt BMI (Muskelmasse). Punkte gleitend zwischen den Stufen.
+   Talent „Körperwerte“ = 25 % der Gesundheit, zählt sofort (ohne Zyklen). Gemessen wird per Verlaufseintrag k:"mark".
+   Alterung: bis 14 Tage nach der fälligen Messung voll, danach verblassen gute Werte über einen Zyklus auf 50, schlechte bleiben.
+   Nie gemessen: neutral, nach 4 Wochen (Blutdruck, Taille) bzw. 3 Monaten (Blutwerte) ab Einführung 50 Punkte.
+   Blutzucker: HbA1c (Labor/Einsendetest) oder Nüchtern-Schnitt; Sensor-Schätzwert (GMI) zählt nur unter 5,7 % (überschätzt bei Gesunden, Pauls Regel). */
+const KOERPER = "ghKoerpe", KOERPER_W = 95 / 3;   // die übrigen Gesundheits-Talente wiegen zusammen 95 → Körperwerte = 25 %
+LOCKS[HEALTH_ATTR][KOERPER] = KOERPER_W;
+const plin = (x, A) => { if (x <= A[0][0]) return A[0][1]; for (let k = 1; k < A.length; k++) if (x <= A[k][0]) { const [a, pa] = A[k - 1], [b, pb] = A[k]; return pa + (pb - pa) * (x - a) / (b - a); } return A[A.length - 1][1]; };
+const MK_BP_S = [[119, 100], [124.5, 75], [134.5, 50], [149.5, 25], [160, 0]], MK_BP_D = [[79, 100], [84.5, 50], [94.5, 25], [100, 0]];
+const MK_WHTR = [[0.5, 100], [0.55, 70], [0.6, 30], [0.65, 15], [0.7, 0]];
+const MK_NHDL = [[129, 100], [144.5, 60], [174.5, 40], [204.5, 20], [220, 0]];
+const MK_A1C = [[5.6, 100], [6.05, 60], [6.5, 40], [7.45, 30], [8.45, 20], [9.45, 10], [10, 0]], MK_FBG = [[99, 100], [112.5, 60], [126, 40], [200, 0]];
+const MK_GRACE = 14;
+const MARKS = [
+  { k: "bp", name: "Blutdruck", every: 30, wait: 28, scale: "unter 120/80 = 100 · 120–129 = 75 · 130–139 oder 80–89 = 50 · 140–159 oder 90–99 = 25 · ab 160 oder 100 = 0 (der schlechtere Wert zählt)",
+    how: "Zu Hause am Oberarm nach 5 Minuten Sitzen: an 3–7 Tagen morgens und abends je 2 Messungen, den Schnitt eintragen." },
+  { k: "waist", name: "Taille ÷ Größe", every: 30, wait: 28, scale: "bis 0,50 = 100 · 0,55 = 70 · 0,60 = 30 · 0,65 = 15 · ab 0,70 = 0",
+    how: "Morgens, entspannt ausgeatmet: Maßband waagerecht in der Mitte zwischen unterster Rippe und oberem Beckenrand." },
+  { k: "lipid", name: "Blutfette (Non-HDL)", every: 365, wait: 90, scale: "unter 130 mg/dl = 100 · 130–159 = 60 · 160–189 = 40 · 190–219 = 20 · ab 220 = 0",
+    how: "Non-HDL = Gesamtcholesterin minus HDL, z. B. aus einem Einsendetest mit Blutfetten und HbA1c. Werte in mmol/l werden umgerechnet." },
+  { k: "glu", name: "Blutzucker", every: 365, wait: 90, scale: "HbA1c unter 5,7 % bzw. nüchtern unter 100 mg/dl = 100 · 5,7–6,4 % bzw. 100–125 = 60 · darüber Diabetes-Bereich (40 und weniger, bitte ärztlich abklären)",
+    how: "Am besten HbA1c aus einem Einsendetest. Ersatz: Schnitt aus mindestens 5 Nüchternmessungen. Ein Sensor-Schätzwert (GMI) zählt nur unter 5,7 %, darüber ist er bei Gesunden nicht aussagekräftig." }
+];
+const MARKS_INFO = [
+  { k: "kfa", name: "Körperfett", unit: "%", how: "Waage oder Caliper, immer gleich messen (morgens, nüchtern). Nur für den Verlauf." },
+  { k: "rhr", name: "Ruhepuls", unit: "/min", how: "Morgens vor dem Aufstehen oder Wochenschnitt der Uhr. Nur für den Verlauf." },
+  { k: "testo", name: "Testosteron", unit: "ng/dl", lab: true, how: "Aus dem Labor, morgens abgenommen. Normbereich steht auf dem Befund. Nur für den Verlauf." },
+  { k: "vitd", name: "Vitamin D (25-OH)", unit: "ng/ml", lab: true, how: "Aus dem Labor oder Einsendetest. Normbereich steht auf dem Befund. Nur für den Verlauf." }
+];
+const markDef = k => MARKS.find(x => x.k === k) || MARKS_INFO.find(x => x.k === k) || null;
+const mkWhen = (t, d) => d && d.every >= 365 ? new Date(t).toLocaleDateString("de-DE", { month: "short", year: "numeric" }) : fmtShort(t);   // jährliche Werte mit Jahr
+const dec = (x, d = 1) => (Math.round(x * 10 ** d) / 10 ** d).toFixed(d).replace(".", ",");
+function markPts(e) {
+  const v = e.v || [];
+  if (e.m === "bp") return Math.min(plin(v[0], MK_BP_S), plin(v[1], MK_BP_D));
+  if (e.m === "waist") return v[1] > 0 ? plin(v[0] / v[1], MK_WHTR) : null;
+  if (e.m === "lipid") return plin(v[0], MK_NHDL);
+  if (e.m === "glu") return e.src === "gmi" ? (v[0] < 5.7 ? 100 : null) : e.src === "fbg" ? plin(v[0], MK_FBG) : plin(v[0], MK_A1C);
+  return null;
+}
+function markFmt(e) {
+  const v = e.v || [], d = markDef(e.m);
+  if (e.m === "bp") return `${v[0]}/${v[1]} mmHg`;
+  if (e.m === "waist") return `${fmtAmt(v[0])} cm bei ${fmtAmt(v[1])} cm · ${dec(v[0] / v[1], 2)}`;
+  if (e.m === "lipid") return `Non-HDL ${fmtAmt(v[0])} mg/dl`;
+  if (e.m === "glu") return e.src === "gmi" ? `Sensor (GMI) ${dec(v[0])} %` : e.src === "fbg" ? `nüchtern ${fmtAmt(v[0])} mg/dl` : `HbA1c ${dec(v[0])} %`;
+  return `${fmtAmt(v[0])} ${d ? d.unit : ""}${e.inRange == null ? "" : e.inRange ? " · im Normbereich" : " · außerhalb des Normbereichs"}`;
+}
+let MARK_C = null;
+function markEntries() { if (MARK_C && MARK_C.v === ver) return MARK_C.l; const l = []; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "mark") l.push(e); l.sort((a, b) => b.t - a.t); MARK_C = { v: ver, l }; return l; }
+function markEval(k, now = Date.now()) {
+  const d = markDef(k), all = markEntries().filter(e => e.m === k && e.t <= now), last = all[0] || null;
+  if (!d || !d.every) return { d, last, cnt: null, pts: null };
+  const cnt = all.find(e => markPts(e) != null) || null;
+  if (!cnt) { const from = (S.markStart || now) + d.wait * DAY; return { d, last, cnt: null, pts: now >= from ? 50 : null, from, due: true, state: now >= from ? "fehlt" : "neu" }; }
+  const p0 = markPts(cnt), dueAt = cnt.t + d.every * DAY, fullTo = dueAt + MK_GRACE * DAY;
+  let p = p0; if (now > fullTo && p0 > 50) p = p0 - (p0 - 50) * Math.min(1, (now - fullTo) / (d.every * DAY));
+  return { d, last, cnt, p0, pts: p, dueAt, fullTo, due: now >= dueAt, state: now < dueAt ? "ok" : now < fullTo ? "fällig" : "alt" };
+}
+function markScore(now = Date.now()) { const ps = MARKS.map(d => markEval(d.k, now).pts).filter(p => p != null); return ps.length ? ps.reduce((a, b) => a + b, 0) / ps.length : null; }
+function markSub(ev) {
+  const d = ev.d, gmiNote = ev.last && ev.last.nc && ev.last !== ev.cnt ? ` · neuer Sensorwert ${dec(ev.last.v[0])} % zählt nicht, Einsendetest empfohlen` : "";
+  if (!ev.cnt) return (ev.state === "neu" ? `noch nie gemessen · bis ${fmtShort(ev.from)} neutral, danach 50 Punkte` : "noch nie gemessen · zählt mit 50 Punkten") + gmiNote;
+  const age = ev.pts < ev.p0 - 0.5 ? ` (war ${Math.round(ev.p0)}, Messung veraltet)` : "";
+  return `${markFmt(ev.cnt)} · <b>${Math.round(ev.pts)} Punkte</b>${age} · ${ev.due ? "<b>neue Messung fällig</b>" : `gemessen ${fmtShort(ev.cnt.t)}, nächste ab ${mkWhen(ev.dueAt, d)}`}${gmiNote}`;
+}
+const markBtn = (k, label = "Eintragen") => `<button class="btn" style="width:auto;padding:8px 12px;font-size:14px;flex:none" data-act="markopen" data-id="${esc(k)}">${label}</button>`;
+function koerperExtra() { const n = MARKS.filter(d => markEval(d.k).cnt).length; return n ? `${n} von ${MARKS.length} Werten gemessen` : "noch nicht gemessen"; }
+function koerperCardHtml() {
+  if (!S.nodes[KOERPER]) return "";
+  const now = Date.now(), s = markScore(now), i = model().info[KOERPER];
+  let b = "";
+  for (const d of MARKS) { const ev = markEval(d.k, now); b += goalRow(esc(d.name), markSub(ev), ev.pts == null ? null : ev.pts / 100, markBtn(d.k)); }
+  const info = MARKS_INFO.map(d => { const l = markEntries().find(e => e.m === d.k); return goalRow(esc(d.name), l ? `${markFmt(l)} · ${fmtShort(l.t)}` : "noch nichts eingetragen", null, markBtn(d.k)); }).join("");
+  b += `<details${UI.mkInfo ? " open" : ""} data-ui="mkInfo"><summary class="small muted" style="cursor:pointer">Ohne Punkte, nur Verlauf: Körperfett, Ruhepuls, Testosteron, Vitamin D</summary><div style="display:grid;gap:12px;margin-top:10px">${info}</div></details>`;
+  b += `<div class="small muted">Punkte nach dem Life's Essential 8 der American Heart Association, Taille nach NICE, gleitend zwischen den Stufen. Jeder Wert zählt gleich viel und sofort, ohne Zyklen. Ohne neue Messung verblassen gute Werte langsam auf 50, schlechte bleiben bis zur nächsten Messung.</div>`;
+  return `<section class="sheetcard" style="gap:14px;--pc:${colorOf(KOERPER)}"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><h3 style="margin:0">Körperwerte</h3><button class="link small" data-act="open" data-id="${KOERPER}" data-tab="held">${s == null ? "noch nicht gemessen" : `Level ${Math.floor(s)}`}${i && i.share ? ` · ${pct(i.share)} der Gesundheit` : ""}</button></div>${b}</section>`;
+}
+/* fällige Körperwerte für die Karte „Messung fällig“ */
+function markDueRows(now = Date.now()) {
+  return MARKS.map(d => markEval(d.k, now)).filter(ev => ev.due).map(ev => `<div style="display:flex;align-items:center;gap:10px"><div style="flex:1;min-width:0"><b>${esc(ev.d.name)}</b><div class="small muted">${ev.cnt ? `zuletzt ${fmtShort(ev.cnt.t)} · ${ev.d.every >= 365 ? "jährlich" : "monatlich"}` : `noch nie gemessen · ${ev.d.every >= 365 ? "jährlich" : "monatlich"}`}</div></div>${markBtn(ev.d.k)}</div>`).join("");
+}
+function openMarkSheet(k) {
+  const d = markDef(k); if (!d) return;
+  const f = (id, label, ph, val = "") => `<div class="field"><label for="${id}">${label}</label><input class="input num" id="${id}" inputmode="decimal" placeholder="${ph}" value="${esc(String(val))}" autocomplete="off"></div>`;
+  let body = "";
+  if (k === "bp") body = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${f("mk-a", "Oben (systolisch)", "z. B. 122")}${f("mk-b", "Unten (diastolisch)", "z. B. 78")}</div>`;
+  else if (k === "waist") body = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${f("mk-a", "Taille (cm)", "z. B. 84")}${f("mk-b", "Körpergröße (cm)", "z. B. 182", S.settings.height || "")}</div>`;
+  else if (k === "lipid") body = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${f("mk-a", "Gesamtcholesterin", "mg/dl oder mmol/l")}${f("mk-b", "HDL", "mg/dl oder mmol/l")}</div>${f("mk-c", "oder Non-HDL direkt", "mg/dl oder mmol/l")}`;
+  else if (k === "glu") body = `<div class="field"><label for="mk-src">Messart</label><select class="input" id="mk-src"><option value="hba1c">HbA1c (Labor oder Einsendetest)</option><option value="fbg">Nüchternzucker, Schnitt aus mindestens 5 Morgen</option><option value="gmi">Sensor-Schätzwert (GMI, %)</option></select></div>${f("mk-a", "Wert", "% bzw. mmol/mol · mg/dl bzw. mmol/l")}`;
+  else body = f("mk-a", `Wert (${d.unit})`, "") + (d.lab ? `<label class="switch"><span>Laut Befund im Normbereich</span><input type="checkbox" id="mk-norm" checked></label>` : "");
+  openSheet(`${sheetHead(d.name, d.every ? "Körperwert eintragen" : "nur für den Verlauf")}
+    <form data-form="mark" data-k="${esc(k)}" novalidate style="display:grid;gap:14px">${body}
+      <div class="field"><label for="mk-date">Datum der Messung</label><input class="input num" type="date" id="mk-date" value="${new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)}"></div>
+      <div id="mk-prev" class="preview"></div>
+      <button class="btn primary" type="submit">Eintragen</button>
+      <div class="small muted">${esc(d.how)}${d.scale ? `<br><br><b>Punkte:</b> ${esc(d.scale)}` : ""}</div>
+    </form>`, { kind: "mark" });
+  updateMarkPreview();
+}
+/* Formular lesen → Eintrag (ohne id/Zeit) oder Fehlertext */
+function readMarkForm(k) {
+  const num = id => { const el = $("#" + id); return el && el.value.trim() !== "" ? parseNum(el.value) : null; }, a = num("mk-a"), b = num("mk-b"), c = num("mk-c");
+  const e = { k: "mark", m: k, name: markDef(k).name };
+  if (k === "bp") { if (!(a >= 70 && a <= 250 && b >= 40 && b <= 150 && a > b)) return "Bitte beide Werte eintragen, z. B. 122 und 78."; e.v = [Math.round(a), Math.round(b)]; }
+  else if (k === "waist") { if (!(a >= 40 && a <= 200)) return "Bitte die Taille in cm eintragen."; if (!(b >= 120 && b <= 230)) return "Bitte die Körpergröße in cm eintragen."; e.v = [a, b]; }
+  else if (k === "lipid") { const cv = x => x < 20 ? x * 38.67 : x; let nh = c != null ? cv(c) : (a != null && b != null && a > b ? cv(a) - cv(b) : null); if (!(nh >= 30 && nh <= 500)) return "Bitte Gesamtcholesterin und HDL oder Non-HDL eintragen."; e.v = [Math.round(nh)]; }
+  else if (k === "glu") { const src = $("#mk-src")?.value || "hba1c"; let v = a; if (v == null || !(v > 0)) return "Bitte einen Wert eintragen."; if (src === "fbg") { if (v < 20) v *= 18.016; if (!(v >= 40 && v <= 400)) return "Nüchternzucker bitte in mg/dl oder mmol/l."; v = Math.round(v); } else { if (v > 20) v = v / 10.929 + 2.15; if (!(v >= 3.5 && v <= 15)) return "HbA1c bitte in % oder mmol/mol."; v = Math.round(v * 100) / 100; } e.src = src; e.v = [v]; if (src === "gmi" && v >= 5.7) e.nc = 1; }
+  else { if (!(a > 0)) return "Bitte einen Wert eintragen."; e.v = [a]; if (markDef(k).lab) e.inRange = $("#mk-norm")?.checked ? 1 : 0; }
+  return e;
+}
+function updateMarkPreview() {
+  const el = $("#mk-prev"), f = $('form[data-form="mark"]'); if (!el || !f) return;
+  const e = readMarkForm(f.dataset.k), d = markDef(f.dataset.k);
+  if (typeof e === "string") { el.innerHTML = `<div class="muted">${esc(e)}</div>`; return; }
+  const p = markPts(e);
+  el.innerHTML = `<div><span>Messung</span><b class="num">${esc(markFmt(e))}</b></div>${d.every ? `<div class="muted"><span>Punkte</span><span class="num">${p == null ? "zählt nicht (Sensorwert ab 5,7 % ist bei Gesunden nicht aussagekräftig, Einsendetest empfohlen)" : Math.round(p)}</span></div>` : ""}`;
+}
+document.addEventListener("input", ev => { if (ev.target && /^mk-/.test(ev.target.id || "")) updateMarkPreview(); });
+document.addEventListener("change", ev => { if (ev.target && /^mk-/.test(ev.target.id || "")) updateMarkPreview(); });
+function saveMarkForm(f) {
+  const k = f.dataset.k, e = readMarkForm(k); if (typeof e === "string") { toast(e); return; }
+  const dv = $("#mk-date")?.value, today = dayStart(Date.now()); let t = Date.now();
+  if (dv) { const dd = new Date(dv + "T12:00").getTime(); if (!(dd > 0)) { toast("Bitte ein Datum wählen."); return; } if (dayStart(dd) > today) { toast("Dieses Datum liegt in der Zukunft."); return; } if (dayStart(dd) < today) t = dd; }
+  if (k === "waist") S.settings.height = e.v[1];
+  touch(); const before = targetLevels();
+  e.id = uid(); e.t = t; const mk = monthKey(t); (LOGS[mk] = LOGS[mk] || []).push(e);
+  const lx = levelXp(before); if (lx.xa.length) { e.xa = lx.xa; e.xl = lx.xl; }
+  touch(); saveLog(mk); saveState(); closeSheet(); render();
+  const p = markPts(e), d = markDef(k), s = markScore();
+  toast(`${d.name}: ${markFmt(e)}${d.every ? ` · ${p == null ? "zählt nicht, Einsendetest empfohlen" : `${Math.round(p)} Punkte`}${s != null ? ` · Körperwerte ${Math.floor(s)}` : ""}` : ""}`);
+}

@@ -173,7 +173,7 @@ function subRow(id, via) {
 }
 function nodeExtra(id) {
   const n = S.nodes[id], i = model().info[id];
-  return i.group ? `${i.children.length} ${i.depth === 0 ? "Talente" : "Einträge"}` : isContainer(n) ? "Noch leer" : n.kind === "wert" ? `Wert ${fmtAmt(n.cur)} ${esc(n.unit || "")} · Ziel ${fmtAmt(goalOf(n))}` : n.kind === "quest" ? `${pct(i.quest)} erfüllt` : `${fmt(n.xp)} XP`;
+  return i.group ? `${i.children.length} ${i.depth === 0 ? "Talente" : "Einträge"}` : isContainer(n) ? "Noch leer" : n.kind === "koerper" ? koerperExtra() : n.kind === "wert" ? `Wert ${fmtAmt(n.cur)} ${esc(n.unit || "")} · Ziel ${fmtAmt(goalOf(n))}` : n.kind === "quest" ? `${pct(i.quest)} erfüllt` : `${fmt(n.xp)} XP`;
 }
 
 function nodeRow(id) {
@@ -226,6 +226,8 @@ function viewNode(id) {
     h += `<div class="list">${kids.map(c => nodeRow(c.id)).join("")}</div></section>`;
   } else if (isContainer(n)) {
     h += `<section><div class="sechead"><h3>${i.depth === 0 ? "Talente" : "Skills"}</h3></div><div class="empty">Hier ist noch nichts. Das Level ergibt sich aus den ${i.depth === 0 ? "Talenten" : "Skills"} darunter.<br><br><button class="btn primary" data-act="addnode" data-parent="${esc(id)}">${i.depth === 0 ? "Talent" : "Skill"} hinzufügen</button></div></section>`;
+  } else if (n.kind === "koerper") {
+    h += koerperCardHtml();   // Körperwerte (2.65)
   } else if (n.kind === "wert") {
     h += `<section><div class="sechead"><h3>Messwert</h3></div><div class="sheetcard" style="gap:12px">
       <div class="kv"><div class="stat"><b class="num">${statAmt(n.cur)}</b><span>Aktuell ${esc(n.unit || "")}</span></div><div class="stat"><b class="num">${statAmt(refOf(n))}</b><span>${healthItem(id) ? "Form 0" : "Referenz = Lvl 30"}</span></div><div class="stat"><b class="num">${statAmt(goalOf(n))}</b><span>${healthItem(id) ? "Form 100" : "Ziel = Lvl 100"}</span></div></div>
