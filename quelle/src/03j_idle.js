@@ -43,7 +43,7 @@ const PERKS = [
     what: "Jeder gewonnene Turnierkampf bringt zusätzlich Gold (mit dem Zuschlag deiner Turnierklasse).",
     eff: v => `+${v} Gold je Sieg im Turnier`, gain: (v, x) => ({ g: v * x.wins * x.cls, per: "Turnier", note: x.winNote }) },
   { id: "preisgeld", ast: "Turnier", name: "Preisgeld", s: v => `+${v} %`, tiers: [[10, 800], [20, 1500], [35, 3000], [50, 6000]],
-    what: "Die Prämie für deinen Endplatz steigt. Je weiter du kommst, desto mehr lohnt es sich: Platz 40 bekommt 2.000, das Gold-K.-o. 6.500, der Sieg 40.000.",
+    what: "Die Prämie für deinen Endplatz steigt – zusätzlich zum Zuschlag deiner Turnierklasse. Je weiter du kommst, desto mehr lohnt es sich: Platz 40 bekommt 2.000, das Gold-K.-o. 6.500, der Sieg 40.000 (ohne Klassenzuschlag).",
     eff: v => `+${v} % Preisgeld für den Endplatz`, gain: (v, x) => ({ g: v / 100 * x.prize, per: "Turnier", note: x.prizeNote }) },
   { id: "alchemie", ast: "Turnier", name: "Alchemist", s: v => `−${v} %`, tiers: [[20, 1000], [35, 2500]],
     what: "Tränke in der Waffenkammer werden günstiger (Kampfelixier, Konzentrationstrank, Heldentrank).",
@@ -191,7 +191,7 @@ function perkStats() {
   [x.cfMo, x.cfNote] = per(cf, cf / mo, "Bestätigungen", 4);
   const fasts = typeof fastList === "function" ? fastList().filter(f => f.c > 0 && f.h >= 24 && f.e >= now - 56 * DAY).length : 0;
   [x.fastMo, x.fastNote] = per(fasts, fasts * 30.4 / 56, "Fasten ab 24 h", 4.3);
-  const lg = (S.tourLog || []).filter(t => t.pl).slice(-1)[0], cls = typeof tourClassOf === "function" ? TOUR_CLS[tourClassOf(S.tourBest)].prize : 1;
+  const lg = (S.tourLog || []).filter(t => t.pl).slice(-1)[0], cls = typeof tourClsNext === "function" ? tourClsNext().prize : 1;   // inkl. Meister-Sterne (2.90)
   x.cls = cls;
   x.wins = lg && lg.w ? lg.w : 15; x.winNote = lg && lg.w ? `bei ${lg.w} Siegen wie im letzten Turnier` : "angenommen 15 Siege je Turnier";
   x.prize = (lg ? tourPrize(lg.pl[0]) : 2000) * cls; x.prizeNote = lg ? `bei Platz ${lg.pl[0]} wie im letzten Turnier` : "angenommen Platz 40 im Silber-K.-o.";
