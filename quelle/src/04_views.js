@@ -210,6 +210,7 @@ function viewNode(id) {
   h += `</div></div>`;
   if (isTrainNode(n)) h += trainBoxHtml(n);
   if (S.hprog && isHealthTalent(id)) h += hpBoxHtml(id);
+  if (isHealthTalent(id) && typeof hOffLineHtml === "function") h += hOffLineHtml(id);   // entfernte Zeilen zurückholen (2.71)
   if (n.week) h += `<div><div class="small muted num">Wochenziel: ${fmt(i.week)} / ${fmt(n.week)} XP${i.group ? " (gewichtet)" : ""}</div>${bar(i.week / n.week, "thin xp")}</div>`;
   if (n.desc) h += `<div class="desc">${esc(n.desc)}</div>`;
   h += `</div>`;

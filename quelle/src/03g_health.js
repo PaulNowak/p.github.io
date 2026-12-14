@@ -155,6 +155,7 @@ function ensureCreatin() {
 const hRowItem = id => { const i = healthItem(id); return i && i.talent !== HEALTH_ATTR ? i : null; };   // Zeilen in Talenten, nicht die Dosis-Talente selbst
 function healthRowsOfTask(tid) { return HEALTH_ITEMS.filter(i => hRowItem(i.id) && !hOff(i.id) && (S.nodes[i.id]?.src || []).includes(tid) && !(S.nodes[i.id].src || []).some(x => x !== tid && S.tasks[x])); }
 function healthOffRow(id) { (S.hoff = S.hoff || {})[id] = 1; delete S.nodes[id]; if (S.best) delete S.best[id]; }
+const hOffLineHtml = tid => HEALTH_ITEMS.filter(x => x.talent === tid && hOff(x.id)).map(x => `<div class="small muted">Entfernt: ${esc(x.name)} · <button class="link small" data-act="hon" data-id="${esc(x.id)}">wieder aufnehmen</button></div>`).join("");
 function healthOnRow(id) { if (S.hoff) delete S.hoff[id]; ensureHealthNodes(); touch(); saveState(); }
 LOCKS[HEALTH_ATTR] = Object.fromEntries(HEALTH.map(t => [t.id, t.w]));
 for (const t of HEALTH) if (!t.dose) LOCKS[t.id] = Object.fromEntries(t.items.map(i => [i.id, i.w]));
@@ -625,7 +626,7 @@ function viewTasks() {
   const done = goals.filter(g => g[1] >= 1 - 1e-9).length, left = Math.round(goals.filter(g => g[0] !== "ghKoffe1").reduce((s, g) => s + HEALTH_GOLD * (1 - g[1]), 0));   // Koffein gibt kein Gold
   h += `<div class="sheetcard" style="gap:8px"><div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline"><h3 style="margin:0">Heute · ${esc(WD[wdOf(Date.now())])}</h3><span class="small muted num">${done} / ${goals.length} Tagesziele</span></div>${bar(goals.length ? done / goals.length : 0)}
     <div class="small muted">${done === goals.length && goals.length ? "Perfekter Tag geschafft!" : `Noch bis zu ${coin}${left} Gold heute. Alle Tagesziele = perfekter Tag mit Truhe.`}</div>${serieLineHtml()}${ms.line}</div>` + ms.card;   // 2.40: Serie, Messungen
-  const card = (tid, body) => { const i = m.info[tid]; return `<section class="sheetcard" style="gap:14px;--pc:${colorOf(tid)}"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><h3 style="margin:0">${esc(S.nodes[tid]?.name || "")}</h3><button class="link small" data-act="open" data-id="${esc(tid)}" data-tab="held">Level ${Math.floor(i?.level || 0)} · Form ${Math.floor(i?.form ?? 0)}</button></div>${body}${HEALTH_ITEMS.filter(x => x.talent === tid && hOff(x.id)).map(x => `<div class="small muted">Entfernt: ${esc(x.name)} · <button class="link small" data-act="hon" data-id="${esc(x.id)}">wieder aufnehmen</button></div>`).join("")}</section>`; };
+  const card = (tid, body) => { const i = m.info[tid]; return `<section class="sheetcard" style="gap:14px;--pc:${colorOf(tid)}"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><h3 style="margin:0">${esc(S.nodes[tid]?.name || "")}</h3><button class="link small" data-act="open" data-id="${esc(tid)}" data-tab="held">Level ${Math.floor(i?.level || 0)} · Form ${Math.floor(i?.form ?? 0)}</button></div>${body}</section>`; };   // 2.71: Hinweis auf entfernte Zeilen nicht mehr in Erledigen, nur noch auf der Talentseite
   /* Lymphe & Bewegung */
   const L = S.nodes.ghLymph1, Li = healthItem("ghLymph1");
   if (L && Li) {
