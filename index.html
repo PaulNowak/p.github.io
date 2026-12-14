@@ -485,7 +485,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "2.84";
+const APP_VERSION = "2.85";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -578,6 +578,7 @@ function model() {
     } else {
       i.group = false;
       if (AUTO_WERT[n.id]) { const v = AUTO_WERT[n.id](); if (v != null) { n.cur = Math.round(v * 10) / 10; i.auto = true; } else if (typeof healthItem === "function" && healthItem(n.id)) n.cur = null; }
+      if (AUTO_WERT[n.id] && n.autoSkip && !i.auto) i.skip = true;   // Entwicklungszeit ohne Arbeitstage (2.85)
       if (n.kind === "koerper") { const sc = typeof markScore === "function" ? markScore() : null; i.level = sc ?? 0; if (sc == null) i.skip = true; }   // Körperwerte (2.65): Punkte sofort, ohne Zyklen
       else if (n.kind === "wert") i.level = typeof healthItem === "function" && healthItem(n.id) ? healthForm(healthItem(n.id), n.cur) : levelForValue(n);   // Gesundheit: Form-Kurve (ab 1.37)
       else if (n.kind === "quest") { const q = questProgress(n); i.level = q * 100; i.quest = q; }
@@ -620,7 +621,7 @@ const LOCKS = {
   "27c9c37e": { "7f675a15": 30, "fd91e183": 30, "284c52b5": 20, "51c9f91f": 20 },  // Wasser · Lebensmittel · Strom · Heizung
   /* Status (ab 1.26, materialistisch): Einkommen 40 · Vermögen 40 · Lebensstandard 20. Level 30 = Median Ost, Level 100 = Top 10 % Ost */
   /* ab 1.30 gestrafft: die Talente sind direkt die Messwerte */
-  "fdd59cf2": { "stBrutto": 40, "stNetto1": 40, "stLebSum": 20 }   // Einkommen (Jahresbrutto inkl. Mehrarbeit) · Vermögen (netto, Log) · Lebensstandard (Haus + Auto + Ausstattung, Log; genutzt zählt)
+  "fdd59cf2": { "stBrutto": 35, "stNetto1": 35, "stLebSum": 17.5, "stLeist1": 12.5 }   // 2.85: + Entwicklungszeit 12,5 % (Pauls Wunsch: berufliche Leistung, 10–15 %); ohne Daten zählt sie nicht (skip), dann wie bisher 40/40/20   // Einkommen (Jahresbrutto inkl. Mehrarbeit) · Vermögen (netto, Log) · Lebensstandard (Haus + Auto + Ausstattung, Log; genutzt zählt)
 };
 
 /* Automatische Messwerte (ab 1.21; Arbeitsvertrag am Talent ab 1.23): Wert wird aus dem Verlauf berechnet, nicht eingetippt.
@@ -1039,6 +1040,12 @@ function migrate() {
   if ((S.rulesV || 0) < 59) {   // 2.73: Energiekosten als eigene Ausgaben, Einspeisung als passives Einkommen, Kreditrate aus den Krediten (Werte setzt energyTick mit Eintrag)
     const n = S.nodes.fpassiv1; if (n) n.desc = "Passives Einkommen ÷ monatliche Ausgaben. Passiv = Einspeisevergütung PV + sonstiges. Ausgaben = 2.152 € Grundkosten + Strom + Heizung + Kreditrate (aus den Krediten, sinkt mit jedem abbezahlten Kredit). Du trägst nur Euro-Beträge ein.";
     S.rulesV = 59; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
+  }
+  if ((S.rulesV || 0) < 61) {   // 2.85: Entwicklungszeit als Status-Messwert (12,5 %) + Aufgabe „Entwicklung“ + Frei-Tage
+    if (!S.nodes.stLeist1 && S.nodes.fdd59cf2) S.nodes.stLeist1 = { id: "stLeist1", name: "Entwicklungszeit", parent: "fdd59cf2", weight: 0, order: 3, xp: 0, kind: "wert", ref: 3, goal: 7, unit: "h/Tag", autoSkip: true, desc: "Berufliche Leistung: Stunden an entwicklungsbezogenen Aufgaben pro Arbeitstag (ohne Austausch, Termine, Boards, Sprintplanung), Schnitt der letzten 28 Tage. 4 h = mittelmäßig, 6 h = Ziel, 7 h = 100 %. Mo–Fr ohne „Frei“; Wochenend-Stunden kommen dazu.", hist: [] };
+    if (!S.tasks.tStEntw1) S.tasks.tStEntw1 = { id: "tStEntw1", name: "Entwicklung", unit: "h", step: 0.5, links: [], count: 0, since: Date.now(), desc: "Nur entwicklungsbezogene Arbeit an Stories/Tasks: Analyse, Umsetzung, Tests, Doku. Austausch, Termine, Probleme klären, Boards prüfen und Sprintplanung zählen nicht." };
+    if (!S.devStart) S.devStart = Date.now(); S.workOff = S.workOff || {};
+    S.rulesV = 61; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
   if ((S.rulesV || 0) < 60) {   // 2.74: „Wasserfasten“ heißt „Fasten“ (Wasser oder 🥕 Saft), Bonus bis +10
     const ft = S.tasks[fastTid() || ""]; if (ft && /^wasserfasten$/i.test(ft.name || "")) ft.name = "Fasten";
@@ -2652,7 +2659,7 @@ function viewTasks() {
   const t0 = dayStart(Date.now()), goals = dayGoals(t0), gmap = Object.fromEntries(goals), m = model();
   const done = goals.filter(g => g[1] >= 1 - 1e-9).length, left = Math.round(goals.filter(g => g[0] !== "ghKoffe1" && g[0] !== "fast").reduce((s, g) => s + HEALTH_GOLD * (1 - g[1]), 0));   // Koffein gibt kein Gold
   h += `<div class="sheetcard" style="gap:8px"><div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline"><h3 style="margin:0">Heute · ${esc(WD[wdOf(Date.now())])}</h3><span class="small muted num">${done} / ${goals.length} Tagesziele</span></div>${bar(goals.length ? done / goals.length : 0)}
-    <div class="small muted">${done === goals.length && goals.length ? "Perfekter Tag geschafft!" : `Noch bis zu ${coin}${left} Gold heute. Alle Tagesziele = perfekter Tag mit Truhe.`}</div>${serieLineHtml()}${ms.line}</div>` + ms.card;   // 2.40: Serie, Messungen
+    <div class="small muted">${done === goals.length && goals.length ? "Perfekter Tag geschafft!" : `Noch bis zu ${coin}${left} Gold heute. Alle Tagesziele = perfekter Tag mit Truhe.`}</div>${serieLineHtml()}${ms.line}</div>` + ms.card + (typeof devCardHtml === "function" ? devCardHtml() : "");   // 2.40: Serie, Messungen
   const card = (tid, body) => { const i = m.info[tid]; return `<section class="sheetcard" style="gap:14px;--pc:${colorOf(tid)}"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><h3 style="margin:0">${esc(S.nodes[tid]?.name || "")}</h3><button class="link small" data-act="open" data-id="${esc(tid)}" data-tab="held">Level ${Math.floor(i?.level || 0)} · Form ${Math.floor(i?.form ?? 0)}</button></div>${body}</section>`; };   // 2.71: Hinweis auf entfernte Zeilen nicht mehr in Erledigen, nur noch auf der Talentseite
   /* Lymphe & Bewegung */
   const L = S.nodes.ghLymph1, Li = healthItem("ghLymph1");
@@ -5919,6 +5926,74 @@ document.addEventListener("click", ev => {
 });
 document.addEventListener("submit", ev => { const f = ev.target.closest('form[data-form="rem"]'); if (!f) return; ev.preventDefault(); remSave(); remDeliver(false); });
 
+/* ========== Berufliche Leistung: Entwicklungszeit (2.85, Pauls Wunsch) ==========
+   Status misst bisher nur Ergebnisse (€). Dazu kommt die eigentliche Arbeit als Softwareanalyst: Stunden an entwicklungsbezogenen Aufgaben
+   (ohne Austausch, Termine, Probleme, Boards, Sprintplanung). 4 h = recht mittelmäßig, 6 h = Ziel, 7 h = realistisches Maximum = 100 %.
+   - Messwert „Entwicklungszeit“ (stLeist1, 12,5 % von Status): Schnitt h pro Arbeitstag der letzten 28 Tage, Referenz 3 h = Level 30, 7 h = Level 100
+     (4 h ≈ 47,5 · 5 h ≈ 65 · 6 h ≈ 82,5). Arbeitstage = Mo–Fr ohne „Frei“; Samstag/Sonntag sind freiwillig: ihre Stunden kommen dazu, ohne einen Tag zu zählen.
+     Heute zählt nur, wenn es den Schnitt hebt (so gibt ein halber Tag nie Minus-XP); vorbei zählt jeder Arbeitstag, auch mit 0 h (dann „Frei“ setzen).
+     Je Tag höchstens 7 h. Bis zum ersten abgeschlossenen Arbeitstag zählt der Messwert nicht (Status wie bisher). Der Starttag zählt nur mit Eintrag.
+   - Frei (Urlaub, krank, Feiertag): S.workOff[Tagesbeginn] = 1, der Tag zählt nirgends.
+   - Turnier-Tageswertung: an Arbeitstagen 25 % Entwicklungszeit (h ÷ 7), die übrigen Teile rücken auf 75 % (Tagesziele 41,25 · Training 15 · Haus 18,75);
+     freie Tage und Wochenende wie bisher (55/20/25). Samstag zählt nur, wenn es den Tag hebt. */
+const DEV = { node: "stLeist1", task: "tStEntw1", full: 7, goal: 6, mid: 4, days: 28, w: 0.25 };
+const devTid = () => S && S.tasks && S.tasks[DEV.task] ? DEV.task : null;
+const devWd = d0 => (new Date(d0).getDay() + 6) % 7;   // 0 = Mo … 6 = So
+const devOff = d0 => !!(S && S.workOff && S.workOff[d0]);
+const devStart = () => dayStart(S && S.devStart ? S.devStart : Date.now());
+/* Arbeitstag: Mo–Fr, nicht frei, ab dem Tag nach dem Start; der Starttag selbst nur mit Eintrag (Paul hatte da schon gearbeitet) */
+const devExpected = d0 => devWd(d0) < 5 && !devOff(d0) && (d0 > devStart() || (d0 === devStart() && devHours(d0) > 0));
+let devMem = { k: "" };
+function devDayMap() {
+  const tid = devTid(), k = `${ver}|${tid}`; if (devMem.k === k && devMem.S === S) return devMem.v;
+  const v = {}; if (tid) for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === tid && +e.a > 0) { const d = dayStart(e.t); v[d] = (v[d] || 0) + (+e.a); }
+  devMem = { k, S, v }; return v;
+}
+const devHours = d0 => devDayMap()[d0] || 0;
+function devAvg(now = Date.now()) {
+  const t0 = dayStart(now), M = devDayMap(), st = devStart(); let sum = 0, n = 0, extra = 0;
+  for (let k = 1; k <= DEV.days; k++) { const d = dayAdd(t0, -k); if (d < st) break; if (devExpected(d)) { sum += Math.min(DEV.full, M[d] || 0); n++; } else if (!devOff(d)) extra += M[d] || 0; }
+  const ht = M[t0] || 0;
+  if (devExpected(t0)) { const h = Math.min(DEV.full, ht); if (n && (sum + extra + h) / (n + 1) > (sum + extra) / n) { sum += h; n++; } }   // heute nur nach oben, erst ab dem zweiten Arbeitstag
+  else if (!devOff(t0)) extra += ht;
+  if (!n) return null;
+  return { v: Math.min(DEV.full, (sum + extra) / n), n, sum, extra };
+}
+AUTO_WERT[DEV.node] = () => { const a = devAvg(); return a ? a.v : null; };
+/* Tageswertung im Turnier: {mode: "work" | "opt" | "off", v} */
+function devDay(d0, end = d0 + DAY - 1) {
+  if (!devTid() || d0 < devStart() || devOff(d0)) return { mode: "off", v: 0 };
+  const tid = devTid(); let h = 0; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === tid && e.t >= d0 && e.t <= end) h += +e.a || 0;
+  return { mode: devWd(d0) < 5 && d0 > devStart() ? "work" : "opt", v: Math.min(1, h / DEV.full), h };   // Starttag nur, wenn es hilft
+}
+const devLevelOf = h => clamp(30 + 70 * (h - 3) / 4, 0, 100);
+/* Erledigen: Karte „Arbeit“ (Mo–Sa, Sonntag nur mit Eintrag) */
+function devCardHtml() {
+  const tid = devTid(), N = S.nodes[DEV.node]; if (!tid || !N) return "";
+  const t0 = dayStart(Date.now()), wd = devWd(t0), h = devHours(t0), off = devOff(t0); if (wd === 6 && !h && !off) return "";
+  const frac = Math.min(1, h / DEV.full), opt = wd >= 5;
+  const chip = `<span class="lchips"><button type="button" class="lchip" data-act="devoff" data-id="${t0}" aria-pressed="${off}" aria-label="Heute frei (Urlaub, krank, Feiertag)" title="Frei">🏖</button><span>${off ? "heute frei · zählt nirgends" : "frei? (Urlaub, krank, Feiertag)"}</span></span>`;
+  const sub = off ? `heute frei${h ? ` · ${fmtAmt(h)} h eingetragen, zählen nicht` : ""}` : `${h ? `heute ${fmtAmt(h)} h · ${fmt(frac * 100)} %` : "heute noch nichts"} · 4 h mittel · 6 h Ziel · 7 h = 100 %${opt ? "<br>Samstag freiwillig: zählt, wenn es hilft" : ""}`;
+  const a = devAvg(), i = model().info[DEV.node];
+  const row = goalRow("💻 Entwicklung", sub + chip, off ? null : frac, off ? "" : qBtn(tid, 0.5, "+½ h") + qBtn(tid, 1, "+1 h") + moreBtn(tid));
+  return `<section class="sheetcard" style="gap:12px;--pc:${colorOf("fdd59cf2")}"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><h3 style="margin:0">Arbeit</h3><button class="link small" data-act="open" data-id="${DEV.node}">${a ? `Ø ${fmtAmt(Math.round(a.v * 10) / 10)} h · Level ${fmt1(i.level)}` : "Entwicklungszeit ›"}</button></div>${row}<div class="small muted">Nur Entwicklung: Analyse, Umsetzung, Tests, Doku an Stories. Austausch, Termine, Boards und Sprintplanung zählen nicht.</div></section>`;
+}
+/* Messwert-Seite */
+function devPageHtml() {
+  const N = S.nodes[DEV.node], a = devAvg(), i = model().info[DEV.node], t0 = dayStart(Date.now()), M = devDayMap();
+  let rows = ""; for (let k = 0; k < 14; k++) { const d = dayAdd(t0, -k); if (d < devStart() && !M[d]) break; const wd = devWd(d), off = devOff(d), h = M[d] || 0;
+    rows += `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span class="small"><b>${WD[wdOf(d)]} ${new Date(d).getDate()}.${new Date(d).getMonth() + 1}.</b> <span class="muted">${off ? "frei" : wd < 5 ? "Arbeitstag" : "freiwillig"}</span></span><span class="small num" style="white-space:nowrap">${h ? fmtAmt(h) + " h" : "–"} <button type="button" class="lchip" data-act="devoff" data-id="${d}" aria-pressed="${off}" aria-label="${off ? "Frei aufheben" : "Als frei markieren"}" title="Frei">🏖</button></span></div>`; }
+  return `<section><div class="sechead"><h3>Messwert</h3></div><div class="sheetcard" style="gap:12px">
+    <div class="kv"><div class="stat"><b class="num">${a ? fmtAmt(Math.round(a.v * 10) / 10) : "–"}</b><span>Ø h pro Arbeitstag</span></div><div class="stat"><b class="num">3</b><span>Referenz = Lvl 30</span></div><div class="stat"><b class="num">7</b><span>Ziel = Lvl 100</span></div></div>
+    <div class="small muted">${a ? `Letzte 28 Tage: ${a.n} Arbeitstage, ${fmtAmt(Math.round((a.sum + a.extra) * 10) / 10)} h${a.extra ? ` (davon ${fmtAmt(a.extra)} h am Wochenende)` : ""}.` : "Noch kein abgeschlossener Arbeitstag – der Messwert zählt ab dem ersten vorbeigegangenen Arbeitstag mit Eintrag, Status rechnet bis dahin wie bisher."} 4 h ≈ Level 47,5 · 5 h ≈ 65 · 6 h (Ziel) ≈ 82,5 · 7 h = 100. Mo–Fr zählen als Arbeitstage, außer „Frei“. Wochenend-Stunden kommen dazu, ohne einen Tag zu zählen. Heute zählt, sobald es den Schnitt hebt. Im Turnier zählt die Entwicklungszeit an Arbeitstagen 25 % der Tageswertung.</div>
+    <div style="display:grid;gap:6px">${rows}</div>
+    <div class="small muted">🏖 = frei (Urlaub, krank, Feiertag): Der Tag zählt weder im Schnitt noch im Turnier. Eintragen unter Erledigen → Arbeit.</div></div></section>`;
+}
+function devAction(a, b) {
+  if (a === "devoff") { const d = +b.dataset.id; S.workOff = S.workOff || {}; if (S.workOff[d]) delete S.workOff[d]; else S.workOff[d] = 1; touch(); saveState(); render(); toast(S.workOff[d] ? "🏖 Als frei markiert – der Tag zählt nirgends." : "Frei aufgehoben."); return true; }
+  return false;
+}
+
 /* ========== Turnier (2.46, Pauls Wunsch; Konzept grind-konzept-turnier.md) ==========
    30 Tage, alle 100 (Paul + 99 Rivalen). Start Mo 14.12.2026, danach alle 35 Tage (30 Tage Turnier + 5 Tage Pause).
    - Auslosung: 20 Töpfe à 5 nach Level, jede der 5 Gruppen (A–E) bekommt aus jedem Topf einen → 5 Gruppen à 20.
@@ -5956,6 +6031,11 @@ const TOUR_ORDER = [1, 32, 16, 17, 9, 24, 8, 25, 5, 28, 12, 21, 13, 20, 4, 29, 3
 const TOUR_GN = ["A", "B", "C", "D", "E", "F", "G", "H"];
 const tourFirst = () => new Date(2026, 11, 14).getTime();
 const tourG = W => curveAt(TOUR.gm, W);
+/* Tageswertung aus den Teilen (2.85): an Arbeitstagen 25 % Entwicklungszeit, Rest × 0,75; Samstag nur, wenn es hilft */
+function tourSOf(sc) {
+  const base = TOUR.w.g * sc.g + TOUR.w.tr * sc.tr + TOUR.w.ha * sc.ha, ww = typeof DEV !== "undefined" ? DEV.w : 0, withW = (1 - ww) * base + ww * (sc.wk || 0);
+  return (sc.wm === "work" ? withW : sc.wm === "opt" ? Math.max(base, withW) : base) + (sc.b || 0);
+}
 const tourT = (KW, W) => KW + (100 - KW) * tourG(W);
 const tourHash = (...a) => hashStr(a.join(":"));
 const tourAt = (T, day, slot) => dayAdd(T.start, day - 1) + TOUR.slots[slot] * 3600e3;
@@ -6028,7 +6108,8 @@ function tourScore(d0, t) {
     const z = S.ord && typeof ordHouseZ === "function" ? ordHouseZ(end) : null, ha = z == null ? 0.5 : Math.min(1, z / ORD.full);
     let b = 0; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "wert" && e.t >= d0 && e.t <= end) b += e.pr ? TOUR.pr : (e.cf || e.fx) ? TOUR.cf : 0;
     b = Math.min(TOUR.bonusMax, b);
-    return { g, tr, ha, b, s: TOUR.w.g * g + TOUR.w.tr * tr + TOUR.w.ha * ha + b };
+    const dv = typeof devDay === "function" ? devDay(d0, end) : { mode: "off", v: 0 };
+    const sc = { g, tr, ha, b, wk: dv.v, wm: dv.mode }; sc.s = tourSOf(sc); return sc;
   };
   return Object.values(LOGS).some(a => a.some(e => e.t > end)) ? tourLogsUntil(end, calc) : calc();
 }
@@ -6047,7 +6128,7 @@ function tourWDays(upto) {
   const f = firstEntry(healthSrc()), from = Math.max(dayAdd(T.start, -21), f === Infinity ? upto : dayStart(f));
   const days = []; for (let d = from; d <= upto; d = dayAdd(d, 1)) days.push(d);
   const sig = tourSigs(days), v = {}; let W = 0.5;
-  for (const d of days) { let m = tourDayMem[d]; if (!m || m.sig !== sig[d] || m.S !== S) m = tourDayMem[d] = { sig: sig[d], S, sc: tourScore(d, d + DAY - 1) };
+  for (const d of days) { const sg = sig[d] + (typeof devOff === "function" && devOff(d) ? "|off" : ""); let m = tourDayMem[d]; if (!m || m.sig !== sg || m.S !== S) m = tourDayMem[d] = { sig: sg, S, sc: tourScore(d, d + DAY - 1) };   // Frei-Tage im Schlüssel (2.85)
     W = clamp(W + TOUR.alpha * (m.sc.s - W), 0, 1); v[d] = { W, sc: m.sc }; }
   tourWMem = { k: key, S, v }; return v;
 }
@@ -6190,7 +6271,7 @@ function tourKoNext(T, c) {   // nächster K.-o.-Gegner, sobald bekannt
 let tourLiveMem = { k: "" };
 function tourLive(T, n) {   // Chance jetzt und mit allen Tageszielen
   const now = Date.now(), key = `${ver}|${n.k}|${Math.floor(now / 60000)}`; if (tourLiveMem.k === key && tourLiveMem.S === S) return tourLiveMem.v;
-  const t = Math.min(now, n.t), w = tourWAt(t), sMax = Object.assign({}, w.sc, { g: 1 }); sMax.s = TOUR.w.g + TOUR.w.tr * w.sc.tr + TOUR.w.ha * w.sc.ha + w.sc.b;
+  const t = Math.min(now, n.t), w = tourWAt(t), sMax = Object.assign({}, w.sc, { g: 1 }); sMax.s = tourSOf(sMax);
   const wm = tourWAt(t, sMax), c = tourChance(T, n.k, n.opp, n.day, w.W, n.t), cm = tourChance(T, n.k, n.opp, n.day, wm.W, n.t);
   const v = { w, c, cm, wm }; tourLiveMem = { k: key, S, v }; return v;
 }
@@ -6198,10 +6279,11 @@ function tourLive(T, n) {   // Chance jetzt und mit allen Tageszielen
    darum einzeln oft fast nichts): alle Tagesziele → + Training (Wochendosis bis heute) → + Haus 90 % → + neuer Rekord. */
 function tourSteps(T, n, lv) {
   const t = Math.min(Date.now(), n.t), sc0 = lv.w.sc, sc = Object.assign({}, sc0), out = [];
-  const calc = () => { sc.s = TOUR.w.g * sc.g + TOUR.w.tr * sc.tr + TOUR.w.ha * sc.ha + sc.b; const c = tourChance(T, n.k, n.opp, n.day, tourWAt(t, sc).W, n.t); return { p: c.p, Tp: c.Tp }; };
+  const calc = () => { sc.s = tourSOf(sc); const c = tourChance(T, n.k, n.opp, n.day, tourWAt(t, sc).W, n.t); return { p: c.p, Tp: c.Tp }; };
   if (sc.g < 0.999) { const gs = dayGoals(dayStart(t)), open = gs.filter(g => g[1] < 1 - 1e-9).length; sc.g = 1; out.push(Object.assign({ label: "Alle Tagesziele", sub: `noch ${open} von ${gs.length} offen` }, calc())); }
   if (sc.tr < 0.999) { const it = healthItem("ghTraini"), N = S.nodes.ghTraini, wd = ((new Date(dayStart(t)).getDay() + 6) % 7) + 1, miss = Math.max(0, wd / 7 - (N ? trainCov(N, t).cov : 0));
     sc.tr = 1; out.push(Object.assign({ label: "+ Training", sub: `noch ${Math.max(1, Math.ceil(miss * it.parts[0].dose))} harte Sätze oder ${Math.max(1, Math.ceil(miss * it.parts[1].dose))} min Zone 2` }, calc())); }
+  if (sc.wm === "work" && sc.wk < 0.999) { const left = Math.max(0.5, Math.ceil((1 - sc.wk) * DEV.full * 2) / 2); sc.wk = 1; out.push(Object.assign({ label: "+ Entwicklung", sub: `noch ${fmtAmt(left)} h Entwicklung (7 h = 100 %)` }, calc())); }
   if (sc.ha < 0.999) { sc.ha = 1; out.push(Object.assign({ label: "+ Haus", sub: `Zustand ${fmt(sc0.ha * ORD.full * 100)} → ${fmt(ORD.full * 100)} %` }, calc())); }
   if (sc.b < TOUR.bonusMax - 1e-9) { sc.b = Math.min(TOUR.bonusMax, sc.b + TOUR.pr); out.push(Object.assign({ label: "+ neuer Rekord", sub: "+25 % Tageswertung" }, calc())); }
   return out;
@@ -6252,8 +6334,8 @@ function viewTour() {
     <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><div><div class="small muted">Deine Turnierform</div><div class="bignum num" style="font-size:36px;white-space:nowrap">${fmt(w.W * 100)} %</div></div>
       <div style="text-align:right"><div class="small muted">Turnier-Rang (vorübergehend)</div><div style="font-weight:800;font-size:22px;color:${rk[1]}">${rk[0]}</div><div class="small muted num">Kampfwert ${fmt1(Tp)} (ohne Form ${fmt1(KW)})</div>${bo.gap || bo.dT ? `<div class="small muted num">inkl. ${bo.gap ? `Form ${fmt(w.W * 100)} → ${fmt(Wb * 100)} %` : ""}${bo.gap && bo.dT ? " · " : ""}${bo.dT ? `+${fmtAmt(bo.dT)} Kampfwert` : ""} aus der Waffenkammer</div>` : ""}</div></div>
     ${bar(w.W)}
-    <div class="small muted">Heute bisher: Tagesziele ${fmt(sc.g * 100)} % · Training ${fmt(sc.tr * 100)} % · Haus ${fmt(sc.ha * 100)} %${sc.b ? ` · Erfolge +${fmt(sc.b * 100)} %` : ""} → Tageswertung ${fmt(sc.s * 100)} % (gestern abgerechnet ${fmt(w.Wp * 100)} %)</div>
-    <details class="duelhow"><summary class="small muted">So entsteht die Form</summary><p class="small muted">Jeden Tag: 55 % Tagesziele + 20 % Training (Wochendosis bis heute) + 25 % Haus (Zustand ÷ 90 %). Ein neuer Rekord zählt +25 %, eine Bestwert-Bestätigung +10 % (höchstens +25 % am Tag). Die Form ist der gleitende Schnitt: jeder Tag zählt etwa ein Fünftel. Am Kampftag zählt der Tag bis zur Kampfzeit nur, wenn er die Form hebt – abgerechnet wird um Mitternacht. Die Form schließt einen Teil des Abstands zu 100: 50 % = dein Kampfwert, 70 % → 17 %, 80 % → 27 %, 90 % → 38 %, 95 % → 45 %, 100 % → 50 % des Abstands. Am meisten bringt der Bereich 60–90 %; ganz oben flacht es ab, damit dein Level mitentscheidet. Ausrüstung und Kampferfahrung heben den Kampfwert, Turnierroutine und Tränke die Turnierform (Schatz → Waffenkammer).</p></details></section>`;
+    <div class="small muted">Heute bisher: Tagesziele ${fmt(sc.g * 100)} % · Training ${fmt(sc.tr * 100)} % · Haus ${fmt(sc.ha * 100)} %${sc.wm === "work" || (sc.wm === "opt" && sc.wk) ? ` · Entwicklung ${fmt(sc.wk * 100)} %` : ""}${sc.b ? ` · Erfolge +${fmt(sc.b * 100)} %` : ""} → Tageswertung ${fmt(sc.s * 100)} % (gestern abgerechnet ${fmt(w.Wp * 100)} %)</div>
+    <details class="duelhow"><summary class="small muted">So entsteht die Form</summary><p class="small muted">Jeden Tag: 55 % Tagesziele + 20 % Training (Wochendosis bis heute) + 25 % Haus (Zustand ÷ 90 %). An Arbeitstagen (Mo–Fr, nicht frei) zählt die Entwicklungszeit 25 % (7 h = 100 %), die übrigen Teile zusammen 75 %; Samstag zählt nur, wenn er den Tag hebt. Ein neuer Rekord zählt +25 %, eine Bestwert-Bestätigung +10 % (höchstens +25 % am Tag). Die Form ist der gleitende Schnitt: jeder Tag zählt etwa ein Fünftel. Am Kampftag zählt der Tag bis zur Kampfzeit nur, wenn er die Form hebt – abgerechnet wird um Mitternacht. Die Form schließt einen Teil des Abstands zu 100: 50 % = dein Kampfwert, 70 % → 17 %, 80 % → 27 %, 90 % → 38 %, 95 % → 45 %, 100 % → 50 % des Abstands. Am meisten bringt der Bereich 60–90 %; ganz oben flacht es ab, damit dein Level mitentscheidet. Ausrüstung und Kampferfahrung heben den Kampfwert, Turnierroutine und Tränke die Turnierform (Schatz → Waffenkammer).</p></details></section>`;
   /* Pauls Kämpfe */
   const nx = tourNext(T, c, now);
   const all = c.mine.slice().sort((a, b) => a.t - b.t), row = m => { const r = m.r || T.res[m.k], fut = !m.x;
@@ -6949,7 +7031,7 @@ function subRow(id, via) {
 }
 function nodeExtra(id) {
   const n = S.nodes[id], i = model().info[id];
-  return i.group ? `${i.children.length} ${i.depth === 0 ? "Talente" : "Einträge"}` : isContainer(n) ? "Noch leer" : n.kind === "koerper" ? koerperExtra() : n.kind === "wert" ? `Wert ${fmtAmt(n.cur)} ${esc(n.unit || "")} · Ziel ${fmtAmt(goalOf(n))}` : n.kind === "quest" ? `${pct(i.quest)} erfüllt` : `${fmt(n.xp)} XP`;
+  return i.group ? `${i.children.length} ${i.depth === 0 ? "Talente" : "Einträge"}` : isContainer(n) ? "Noch leer" : n.kind === "koerper" ? koerperExtra() : typeof DEV !== "undefined" && id === DEV.node ? (i.skip ? "noch kein Arbeitstag" : `Ø ${fmtAmt(n.cur)} h pro Arbeitstag · Ziel 6 h · 7 h = Lvl 100`) : n.kind === "wert" ? `Wert ${fmtAmt(n.cur)} ${esc(n.unit || "")} · Ziel ${fmtAmt(goalOf(n))}` : n.kind === "quest" ? `${pct(i.quest)} erfüllt` : `${fmt(n.xp)} XP`;
 }
 
 function nodeRow(id) {
@@ -7003,6 +7085,8 @@ function viewNode(id) {
     h += `<div class="list">${kids.map(c => nodeRow(c.id)).join("")}</div></section>`;
   } else if (isContainer(n)) {
     h += `<section><div class="sechead"><h3>${i.depth === 0 ? "Talente" : "Skills"}</h3></div><div class="empty">Hier ist noch nichts. Das Level ergibt sich aus den ${i.depth === 0 ? "Talenten" : "Skills"} darunter.<br><br><button class="btn primary" data-act="addnode" data-parent="${esc(id)}">${i.depth === 0 ? "Talent" : "Skill"} hinzufügen</button></div></section>`;
+  } else if (typeof DEV !== "undefined" && id === DEV.node) {
+    h += devPageHtml();   // Entwicklungszeit (2.85)
   } else if (n.kind === "koerper") {
     h += koerperCardHtml();   // Körperwerte (2.65)
   } else if (n.kind === "wert") {
@@ -7603,6 +7687,7 @@ document.addEventListener("click", e => {
     case "timesheet": openTimeSheet(id); break;
     case "touropen": UI.tab = "tour"; render(); scrollTop0(); break;   // Turnier (2.46)
     case "tourduel": openTourDuel(id); break;
+    case "devoff": devAction(a, b); break;   // Entwicklungszeit: Frei (2.85)
     case "faststart": case "faststop": case "fastsheet": case "fastsetstart": case "fastcancel": case "fastjuice": fastAction(a, b); break;   // Wasserfasten (2.45)
     case "wake": afterLog(logWake(Date.now())); break;   // Schlafdauer aus „Ins Bett“ (2.29)
     case "wakesheet": { const tid = firstSrc("ghSchDau"); if (tid) openTimeSheet(tid, "wake"); break; }

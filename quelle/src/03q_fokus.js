@@ -387,3 +387,71 @@ document.addEventListener("click", ev => {
   else if (a === "serthr") { if (GAME_LOCK) return; S.settings.serie = +b.dataset.v; saveState(); touch(); render(); if (typeof openSettings === "function" && document.querySelector('[data-panel="game"]')) openSettings("game"); }
 });
 document.addEventListener("submit", ev => { const f = ev.target.closest('form[data-form="rem"]'); if (!f) return; ev.preventDefault(); remSave(); remDeliver(false); });
+
+/* ========== Berufliche Leistung: Entwicklungszeit (2.85, Pauls Wunsch) ==========
+   Status misst bisher nur Ergebnisse (€). Dazu kommt die eigentliche Arbeit als Softwareanalyst: Stunden an entwicklungsbezogenen Aufgaben
+   (ohne Austausch, Termine, Probleme, Boards, Sprintplanung). 4 h = recht mittelmäßig, 6 h = Ziel, 7 h = realistisches Maximum = 100 %.
+   - Messwert „Entwicklungszeit“ (stLeist1, 12,5 % von Status): Schnitt h pro Arbeitstag der letzten 28 Tage, Referenz 3 h = Level 30, 7 h = Level 100
+     (4 h ≈ 47,5 · 5 h ≈ 65 · 6 h ≈ 82,5). Arbeitstage = Mo–Fr ohne „Frei“; Samstag/Sonntag sind freiwillig: ihre Stunden kommen dazu, ohne einen Tag zu zählen.
+     Heute zählt nur, wenn es den Schnitt hebt (so gibt ein halber Tag nie Minus-XP); vorbei zählt jeder Arbeitstag, auch mit 0 h (dann „Frei“ setzen).
+     Je Tag höchstens 7 h. Bis zum ersten abgeschlossenen Arbeitstag zählt der Messwert nicht (Status wie bisher). Der Starttag zählt nur mit Eintrag.
+   - Frei (Urlaub, krank, Feiertag): S.workOff[Tagesbeginn] = 1, der Tag zählt nirgends.
+   - Turnier-Tageswertung: an Arbeitstagen 25 % Entwicklungszeit (h ÷ 7), die übrigen Teile rücken auf 75 % (Tagesziele 41,25 · Training 15 · Haus 18,75);
+     freie Tage und Wochenende wie bisher (55/20/25). Samstag zählt nur, wenn es den Tag hebt. */
+const DEV = { node: "stLeist1", task: "tStEntw1", full: 7, goal: 6, mid: 4, days: 28, w: 0.25 };
+const devTid = () => S && S.tasks && S.tasks[DEV.task] ? DEV.task : null;
+const devWd = d0 => (new Date(d0).getDay() + 6) % 7;   // 0 = Mo … 6 = So
+const devOff = d0 => !!(S && S.workOff && S.workOff[d0]);
+const devStart = () => dayStart(S && S.devStart ? S.devStart : Date.now());
+/* Arbeitstag: Mo–Fr, nicht frei, ab dem Tag nach dem Start; der Starttag selbst nur mit Eintrag (Paul hatte da schon gearbeitet) */
+const devExpected = d0 => devWd(d0) < 5 && !devOff(d0) && (d0 > devStart() || (d0 === devStart() && devHours(d0) > 0));
+let devMem = { k: "" };
+function devDayMap() {
+  const tid = devTid(), k = `${ver}|${tid}`; if (devMem.k === k && devMem.S === S) return devMem.v;
+  const v = {}; if (tid) for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === tid && +e.a > 0) { const d = dayStart(e.t); v[d] = (v[d] || 0) + (+e.a); }
+  devMem = { k, S, v }; return v;
+}
+const devHours = d0 => devDayMap()[d0] || 0;
+function devAvg(now = Date.now()) {
+  const t0 = dayStart(now), M = devDayMap(), st = devStart(); let sum = 0, n = 0, extra = 0;
+  for (let k = 1; k <= DEV.days; k++) { const d = dayAdd(t0, -k); if (d < st) break; if (devExpected(d)) { sum += Math.min(DEV.full, M[d] || 0); n++; } else if (!devOff(d)) extra += M[d] || 0; }
+  const ht = M[t0] || 0;
+  if (devExpected(t0)) { const h = Math.min(DEV.full, ht); if (n && (sum + extra + h) / (n + 1) > (sum + extra) / n) { sum += h; n++; } }   // heute nur nach oben, erst ab dem zweiten Arbeitstag
+  else if (!devOff(t0)) extra += ht;
+  if (!n) return null;
+  return { v: Math.min(DEV.full, (sum + extra) / n), n, sum, extra };
+}
+AUTO_WERT[DEV.node] = () => { const a = devAvg(); return a ? a.v : null; };
+/* Tageswertung im Turnier: {mode: "work" | "opt" | "off", v} */
+function devDay(d0, end = d0 + DAY - 1) {
+  if (!devTid() || d0 < devStart() || devOff(d0)) return { mode: "off", v: 0 };
+  const tid = devTid(); let h = 0; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === tid && e.t >= d0 && e.t <= end) h += +e.a || 0;
+  return { mode: devWd(d0) < 5 && d0 > devStart() ? "work" : "opt", v: Math.min(1, h / DEV.full), h };   // Starttag nur, wenn es hilft
+}
+const devLevelOf = h => clamp(30 + 70 * (h - 3) / 4, 0, 100);
+/* Erledigen: Karte „Arbeit“ (Mo–Sa, Sonntag nur mit Eintrag) */
+function devCardHtml() {
+  const tid = devTid(), N = S.nodes[DEV.node]; if (!tid || !N) return "";
+  const t0 = dayStart(Date.now()), wd = devWd(t0), h = devHours(t0), off = devOff(t0); if (wd === 6 && !h && !off) return "";
+  const frac = Math.min(1, h / DEV.full), opt = wd >= 5;
+  const chip = `<span class="lchips"><button type="button" class="lchip" data-act="devoff" data-id="${t0}" aria-pressed="${off}" aria-label="Heute frei (Urlaub, krank, Feiertag)" title="Frei">🏖</button><span>${off ? "heute frei · zählt nirgends" : "frei? (Urlaub, krank, Feiertag)"}</span></span>`;
+  const sub = off ? `heute frei${h ? ` · ${fmtAmt(h)} h eingetragen, zählen nicht` : ""}` : `${h ? `heute ${fmtAmt(h)} h · ${fmt(frac * 100)} %` : "heute noch nichts"} · 4 h mittel · 6 h Ziel · 7 h = 100 %${opt ? "<br>Samstag freiwillig: zählt, wenn es hilft" : ""}`;
+  const a = devAvg(), i = model().info[DEV.node];
+  const row = goalRow("💻 Entwicklung", sub + chip, off ? null : frac, off ? "" : qBtn(tid, 0.5, "+½ h") + qBtn(tid, 1, "+1 h") + moreBtn(tid));
+  return `<section class="sheetcard" style="gap:12px;--pc:${colorOf("fdd59cf2")}"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><h3 style="margin:0">Arbeit</h3><button class="link small" data-act="open" data-id="${DEV.node}">${a ? `Ø ${fmtAmt(Math.round(a.v * 10) / 10)} h · Level ${fmt1(i.level)}` : "Entwicklungszeit ›"}</button></div>${row}<div class="small muted">Nur Entwicklung: Analyse, Umsetzung, Tests, Doku an Stories. Austausch, Termine, Boards und Sprintplanung zählen nicht.</div></section>`;
+}
+/* Messwert-Seite */
+function devPageHtml() {
+  const N = S.nodes[DEV.node], a = devAvg(), i = model().info[DEV.node], t0 = dayStart(Date.now()), M = devDayMap();
+  let rows = ""; for (let k = 0; k < 14; k++) { const d = dayAdd(t0, -k); if (d < devStart() && !M[d]) break; const wd = devWd(d), off = devOff(d), h = M[d] || 0;
+    rows += `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span class="small"><b>${WD[wdOf(d)]} ${new Date(d).getDate()}.${new Date(d).getMonth() + 1}.</b> <span class="muted">${off ? "frei" : wd < 5 ? "Arbeitstag" : "freiwillig"}</span></span><span class="small num" style="white-space:nowrap">${h ? fmtAmt(h) + " h" : "–"} <button type="button" class="lchip" data-act="devoff" data-id="${d}" aria-pressed="${off}" aria-label="${off ? "Frei aufheben" : "Als frei markieren"}" title="Frei">🏖</button></span></div>`; }
+  return `<section><div class="sechead"><h3>Messwert</h3></div><div class="sheetcard" style="gap:12px">
+    <div class="kv"><div class="stat"><b class="num">${a ? fmtAmt(Math.round(a.v * 10) / 10) : "–"}</b><span>Ø h pro Arbeitstag</span></div><div class="stat"><b class="num">3</b><span>Referenz = Lvl 30</span></div><div class="stat"><b class="num">7</b><span>Ziel = Lvl 100</span></div></div>
+    <div class="small muted">${a ? `Letzte 28 Tage: ${a.n} Arbeitstage, ${fmtAmt(Math.round((a.sum + a.extra) * 10) / 10)} h${a.extra ? ` (davon ${fmtAmt(a.extra)} h am Wochenende)` : ""}.` : "Noch kein abgeschlossener Arbeitstag – der Messwert zählt ab dem ersten vorbeigegangenen Arbeitstag mit Eintrag, Status rechnet bis dahin wie bisher."} 4 h ≈ Level 47,5 · 5 h ≈ 65 · 6 h (Ziel) ≈ 82,5 · 7 h = 100. Mo–Fr zählen als Arbeitstage, außer „Frei“. Wochenend-Stunden kommen dazu, ohne einen Tag zu zählen. Heute zählt, sobald es den Schnitt hebt. Im Turnier zählt die Entwicklungszeit an Arbeitstagen 25 % der Tageswertung.</div>
+    <div style="display:grid;gap:6px">${rows}</div>
+    <div class="small muted">🏖 = frei (Urlaub, krank, Feiertag): Der Tag zählt weder im Schnitt noch im Turnier. Eintragen unter Erledigen → Arbeit.</div></div></section>`;
+}
+function devAction(a, b) {
+  if (a === "devoff") { const d = +b.dataset.id; S.workOff = S.workOff || {}; if (S.workOff[d]) delete S.workOff[d]; else S.workOff[d] = 1; touch(); saveState(); render(); toast(S.workOff[d] ? "🏖 Als frei markiert – der Tag zählt nirgends." : "Frei aufgehoben."); return true; }
+  return false;
+}

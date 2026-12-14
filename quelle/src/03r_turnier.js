@@ -35,6 +35,11 @@ const TOUR_ORDER = [1, 32, 16, 17, 9, 24, 8, 25, 5, 28, 12, 21, 13, 20, 4, 29, 3
 const TOUR_GN = ["A", "B", "C", "D", "E", "F", "G", "H"];
 const tourFirst = () => new Date(2026, 11, 14).getTime();
 const tourG = W => curveAt(TOUR.gm, W);
+/* Tageswertung aus den Teilen (2.85): an Arbeitstagen 25 % Entwicklungszeit, Rest × 0,75; Samstag nur, wenn es hilft */
+function tourSOf(sc) {
+  const base = TOUR.w.g * sc.g + TOUR.w.tr * sc.tr + TOUR.w.ha * sc.ha, ww = typeof DEV !== "undefined" ? DEV.w : 0, withW = (1 - ww) * base + ww * (sc.wk || 0);
+  return (sc.wm === "work" ? withW : sc.wm === "opt" ? Math.max(base, withW) : base) + (sc.b || 0);
+}
 const tourT = (KW, W) => KW + (100 - KW) * tourG(W);
 const tourHash = (...a) => hashStr(a.join(":"));
 const tourAt = (T, day, slot) => dayAdd(T.start, day - 1) + TOUR.slots[slot] * 3600e3;
@@ -107,7 +112,8 @@ function tourScore(d0, t) {
     const z = S.ord && typeof ordHouseZ === "function" ? ordHouseZ(end) : null, ha = z == null ? 0.5 : Math.min(1, z / ORD.full);
     let b = 0; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "wert" && e.t >= d0 && e.t <= end) b += e.pr ? TOUR.pr : (e.cf || e.fx) ? TOUR.cf : 0;
     b = Math.min(TOUR.bonusMax, b);
-    return { g, tr, ha, b, s: TOUR.w.g * g + TOUR.w.tr * tr + TOUR.w.ha * ha + b };
+    const dv = typeof devDay === "function" ? devDay(d0, end) : { mode: "off", v: 0 };
+    const sc = { g, tr, ha, b, wk: dv.v, wm: dv.mode }; sc.s = tourSOf(sc); return sc;
   };
   return Object.values(LOGS).some(a => a.some(e => e.t > end)) ? tourLogsUntil(end, calc) : calc();
 }
@@ -126,7 +132,7 @@ function tourWDays(upto) {
   const f = firstEntry(healthSrc()), from = Math.max(dayAdd(T.start, -21), f === Infinity ? upto : dayStart(f));
   const days = []; for (let d = from; d <= upto; d = dayAdd(d, 1)) days.push(d);
   const sig = tourSigs(days), v = {}; let W = 0.5;
-  for (const d of days) { let m = tourDayMem[d]; if (!m || m.sig !== sig[d] || m.S !== S) m = tourDayMem[d] = { sig: sig[d], S, sc: tourScore(d, d + DAY - 1) };
+  for (const d of days) { const sg = sig[d] + (typeof devOff === "function" && devOff(d) ? "|off" : ""); let m = tourDayMem[d]; if (!m || m.sig !== sg || m.S !== S) m = tourDayMem[d] = { sig: sg, S, sc: tourScore(d, d + DAY - 1) };   // Frei-Tage im Schlüssel (2.85)
     W = clamp(W + TOUR.alpha * (m.sc.s - W), 0, 1); v[d] = { W, sc: m.sc }; }
   tourWMem = { k: key, S, v }; return v;
 }
@@ -269,7 +275,7 @@ function tourKoNext(T, c) {   // nächster K.-o.-Gegner, sobald bekannt
 let tourLiveMem = { k: "" };
 function tourLive(T, n) {   // Chance jetzt und mit allen Tageszielen
   const now = Date.now(), key = `${ver}|${n.k}|${Math.floor(now / 60000)}`; if (tourLiveMem.k === key && tourLiveMem.S === S) return tourLiveMem.v;
-  const t = Math.min(now, n.t), w = tourWAt(t), sMax = Object.assign({}, w.sc, { g: 1 }); sMax.s = TOUR.w.g + TOUR.w.tr * w.sc.tr + TOUR.w.ha * w.sc.ha + w.sc.b;
+  const t = Math.min(now, n.t), w = tourWAt(t), sMax = Object.assign({}, w.sc, { g: 1 }); sMax.s = tourSOf(sMax);
   const wm = tourWAt(t, sMax), c = tourChance(T, n.k, n.opp, n.day, w.W, n.t), cm = tourChance(T, n.k, n.opp, n.day, wm.W, n.t);
   const v = { w, c, cm, wm }; tourLiveMem = { k: key, S, v }; return v;
 }
@@ -277,10 +283,11 @@ function tourLive(T, n) {   // Chance jetzt und mit allen Tageszielen
    darum einzeln oft fast nichts): alle Tagesziele → + Training (Wochendosis bis heute) → + Haus 90 % → + neuer Rekord. */
 function tourSteps(T, n, lv) {
   const t = Math.min(Date.now(), n.t), sc0 = lv.w.sc, sc = Object.assign({}, sc0), out = [];
-  const calc = () => { sc.s = TOUR.w.g * sc.g + TOUR.w.tr * sc.tr + TOUR.w.ha * sc.ha + sc.b; const c = tourChance(T, n.k, n.opp, n.day, tourWAt(t, sc).W, n.t); return { p: c.p, Tp: c.Tp }; };
+  const calc = () => { sc.s = tourSOf(sc); const c = tourChance(T, n.k, n.opp, n.day, tourWAt(t, sc).W, n.t); return { p: c.p, Tp: c.Tp }; };
   if (sc.g < 0.999) { const gs = dayGoals(dayStart(t)), open = gs.filter(g => g[1] < 1 - 1e-9).length; sc.g = 1; out.push(Object.assign({ label: "Alle Tagesziele", sub: `noch ${open} von ${gs.length} offen` }, calc())); }
   if (sc.tr < 0.999) { const it = healthItem("ghTraini"), N = S.nodes.ghTraini, wd = ((new Date(dayStart(t)).getDay() + 6) % 7) + 1, miss = Math.max(0, wd / 7 - (N ? trainCov(N, t).cov : 0));
     sc.tr = 1; out.push(Object.assign({ label: "+ Training", sub: `noch ${Math.max(1, Math.ceil(miss * it.parts[0].dose))} harte Sätze oder ${Math.max(1, Math.ceil(miss * it.parts[1].dose))} min Zone 2` }, calc())); }
+  if (sc.wm === "work" && sc.wk < 0.999) { const left = Math.max(0.5, Math.ceil((1 - sc.wk) * DEV.full * 2) / 2); sc.wk = 1; out.push(Object.assign({ label: "+ Entwicklung", sub: `noch ${fmtAmt(left)} h Entwicklung (7 h = 100 %)` }, calc())); }
   if (sc.ha < 0.999) { sc.ha = 1; out.push(Object.assign({ label: "+ Haus", sub: `Zustand ${fmt(sc0.ha * ORD.full * 100)} → ${fmt(ORD.full * 100)} %` }, calc())); }
   if (sc.b < TOUR.bonusMax - 1e-9) { sc.b = Math.min(TOUR.bonusMax, sc.b + TOUR.pr); out.push(Object.assign({ label: "+ neuer Rekord", sub: "+25 % Tageswertung" }, calc())); }
   return out;
@@ -331,8 +338,8 @@ function viewTour() {
     <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><div><div class="small muted">Deine Turnierform</div><div class="bignum num" style="font-size:36px;white-space:nowrap">${fmt(w.W * 100)} %</div></div>
       <div style="text-align:right"><div class="small muted">Turnier-Rang (vorübergehend)</div><div style="font-weight:800;font-size:22px;color:${rk[1]}">${rk[0]}</div><div class="small muted num">Kampfwert ${fmt1(Tp)} (ohne Form ${fmt1(KW)})</div>${bo.gap || bo.dT ? `<div class="small muted num">inkl. ${bo.gap ? `Form ${fmt(w.W * 100)} → ${fmt(Wb * 100)} %` : ""}${bo.gap && bo.dT ? " · " : ""}${bo.dT ? `+${fmtAmt(bo.dT)} Kampfwert` : ""} aus der Waffenkammer</div>` : ""}</div></div>
     ${bar(w.W)}
-    <div class="small muted">Heute bisher: Tagesziele ${fmt(sc.g * 100)} % · Training ${fmt(sc.tr * 100)} % · Haus ${fmt(sc.ha * 100)} %${sc.b ? ` · Erfolge +${fmt(sc.b * 100)} %` : ""} → Tageswertung ${fmt(sc.s * 100)} % (gestern abgerechnet ${fmt(w.Wp * 100)} %)</div>
-    <details class="duelhow"><summary class="small muted">So entsteht die Form</summary><p class="small muted">Jeden Tag: 55 % Tagesziele + 20 % Training (Wochendosis bis heute) + 25 % Haus (Zustand ÷ 90 %). Ein neuer Rekord zählt +25 %, eine Bestwert-Bestätigung +10 % (höchstens +25 % am Tag). Die Form ist der gleitende Schnitt: jeder Tag zählt etwa ein Fünftel. Am Kampftag zählt der Tag bis zur Kampfzeit nur, wenn er die Form hebt – abgerechnet wird um Mitternacht. Die Form schließt einen Teil des Abstands zu 100: 50 % = dein Kampfwert, 70 % → 17 %, 80 % → 27 %, 90 % → 38 %, 95 % → 45 %, 100 % → 50 % des Abstands. Am meisten bringt der Bereich 60–90 %; ganz oben flacht es ab, damit dein Level mitentscheidet. Ausrüstung und Kampferfahrung heben den Kampfwert, Turnierroutine und Tränke die Turnierform (Schatz → Waffenkammer).</p></details></section>`;
+    <div class="small muted">Heute bisher: Tagesziele ${fmt(sc.g * 100)} % · Training ${fmt(sc.tr * 100)} % · Haus ${fmt(sc.ha * 100)} %${sc.wm === "work" || (sc.wm === "opt" && sc.wk) ? ` · Entwicklung ${fmt(sc.wk * 100)} %` : ""}${sc.b ? ` · Erfolge +${fmt(sc.b * 100)} %` : ""} → Tageswertung ${fmt(sc.s * 100)} % (gestern abgerechnet ${fmt(w.Wp * 100)} %)</div>
+    <details class="duelhow"><summary class="small muted">So entsteht die Form</summary><p class="small muted">Jeden Tag: 55 % Tagesziele + 20 % Training (Wochendosis bis heute) + 25 % Haus (Zustand ÷ 90 %). An Arbeitstagen (Mo–Fr, nicht frei) zählt die Entwicklungszeit 25 % (7 h = 100 %), die übrigen Teile zusammen 75 %; Samstag zählt nur, wenn er den Tag hebt. Ein neuer Rekord zählt +25 %, eine Bestwert-Bestätigung +10 % (höchstens +25 % am Tag). Die Form ist der gleitende Schnitt: jeder Tag zählt etwa ein Fünftel. Am Kampftag zählt der Tag bis zur Kampfzeit nur, wenn er die Form hebt – abgerechnet wird um Mitternacht. Die Form schließt einen Teil des Abstands zu 100: 50 % = dein Kampfwert, 70 % → 17 %, 80 % → 27 %, 90 % → 38 %, 95 % → 45 %, 100 % → 50 % des Abstands. Am meisten bringt der Bereich 60–90 %; ganz oben flacht es ab, damit dein Level mitentscheidet. Ausrüstung und Kampferfahrung heben den Kampfwert, Turnierroutine und Tränke die Turnierform (Schatz → Waffenkammer).</p></details></section>`;
   /* Pauls Kämpfe */
   const nx = tourNext(T, c, now);
   const all = c.mine.slice().sort((a, b) => a.t - b.t), row = m => { const r = m.r || T.res[m.k], fut = !m.x;
