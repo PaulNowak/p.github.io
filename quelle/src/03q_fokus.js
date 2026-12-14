@@ -61,7 +61,11 @@ const measureGroupOf = id => MEASURE.find(g => g.ids().includes(id)) || null;
 /* ---------- 3. Rekord-Moment ---------- */
 const prLower = n => goalOf(n) < refOf(n);
 const prBetter = (n, a, b) => prLower(n) ? a < b - 1e-9 : a > b + 1e-9;
-function prBest(n, skipT) { let b = null, bt = null; for (const [t, v] of n.hist || []) if (t !== skipT && isFinite(v) && (b == null || prBetter(n, v, b))) { b = v; bt = t; } return b == null ? null : { v: b, t: bt }; }
+/* 2.82 (Pauls Wunsch): Rekord und Bestätigung zählen gegen den Bestwert der letzten 12 Monate, damit ein alter Spitzenwert nicht für immer sperrt.
+   Der Allzeit-Bestwert wird weiter angezeigt (prBestAll). Das Level bleibt der echte Messwert. */
+const PR_WIN = 365;
+function prBestAll(n, skipT, from = -Infinity) { let b = null, bt = null; for (const [t, v] of n.hist || []) if (t !== skipT && t >= from && isFinite(v) && (b == null || prBetter(n, v, b))) { b = v; bt = t; } return b == null ? null : { v: b, t: bt }; }
+const prBest = (n, skipT) => prBestAll(n, skipT, Date.now() - PR_WIN * DAY);
 const prEligible = n => n && n.kind === "wert" && !(typeof healthItem === "function" && healthItem(n.id)) && !AUTO_WERT[n.id] && !INPUTS[n.id];
 const prLevel = (n, v) => levelForValue(Object.assign({}, n, { cur: v }));
 /* Nach setValue aufrufen; best = Bestwert vor dem Eintrag. Gold ≈ ¼ bis 2½ Tage Gold je nach Level-Sprung, ab +1 Level Truhe. */
@@ -69,6 +73,7 @@ function prReward(res, n, best) {
   const e = res && res.entry; if (!e || !best || !prBetter(n, e.to, best.v)) return;
   const d = Math.max(0, prLevel(n, e.to) - prLevel(n, best.v)), g = goldCfg();
   e.pr = { b: best.v, d: Math.round(d * 10) / 10 };
+  { const all = prBestAll(n, e.t); if (all && !prBetter(n, e.to, all.v)) e.pr.y = 1; }   // Jahresrekord: über dem 12-Monats-, nicht über dem Allzeit-Bestwert
   if (g.on) { const D = Math.max(10, rewardStats().avgDay || 0); e.g = (e.g || 0) + Math.round(D * (clamp(0.25 + 0.5 * d, 0.25, 2.5) + perkV("rekord")));   // + Rekordjäger (2.53)
     if (g.chests && d >= 1) addChest(e, d >= 3 ? 2 : 1, `Rekord: ${n.name}`); }
   touch(); saveState(); saveLog(monthKey(e.t));
@@ -102,13 +107,47 @@ function cfReward(res, n, best) {
   touch(); saveState(); saveLog(monthKey(e.t));
   res.badges = (res.badges || []).concat(checkBadges());
 }
+/* ---------- Fortschritt (2.82, Pauls Wunsch „Werte über dem aktuellen Messwert belohnen“) ----------
+   Kraft- und Ausdauer-Test besser als die letzte Messung (nicht der durch Verfall gesunkene Wert), aber kein Rekord und keine Bestätigung:
+   Gold ≈ 0,1–0,5 Tagesgold nach Level-Sprung, in der Turnier-Tageswertung wie eine Bestätigung (+10 %). Höchstens einmal je Messwert in 28 Tagen
+   (ein Test alle 4 Wochen; Auf und Ab bringt so nichts). Das Level bleibt der echte Messwert (die XP kommen wie immer aus dem Level-Einfluss). */
+const FX_DAYS = 28;
+function fxRef(n, skipT, now = Date.now()) {
+  const h = (n.hist || []).filter(p => p[0] !== skipT && p[0] <= now && isFinite(p[1])); if (!h.length) return null;
+  const r = h.reduce((a, p) => p[0] > a[0] ? p : a, h[0]); return { v: r[1], t: r[0] };
+}
+function fxLast(id, skip) { let t = 0; for (const mk in LOGS) for (const e of LOGS[mk]) if (e !== skip && e.k === "wert" && e.node === id && e.fx && e.t > t) t = e.t; return t || null; }
+const fxNext = (id, skip) => { const t = fxLast(id, skip); return t ? t + FX_DAYS * DAY : null; };
+function fxReward(res, n, ref) {
+  const e = res && res.entry; if (!e || !ref || e.pr || e.cf || e.his || !cfEligible(n) || !prBetter(n, e.to, ref.v)) return;
+  const nx = fxNext(n.id, e); if (nx && nx > e.t) return;
+  const d = Math.max(0, prLevel(n, e.to) - prLevel(n, ref.v)); e.fx = { b: ref.v, d: Math.round(d * 10) / 10 };
+  const g = goldCfg(); if (g.on) { const D = Math.max(10, rewardStats().avgDay || 0); e.g = (e.g || 0) + Math.round(D * clamp(0.1 + 0.25 * d, 0.1, 0.5)); }
+  touch(); saveState(); saveLog(monthKey(e.t));
+}
+/* Was ein neuer Wert brächte: Level und XP (ohne Glück), für die Ziele auf der Messwert-Seite */
+function wertGain(id, v) {
+  const n = S.nodes[id], c0 = n.cur; touch(); const before = targetLevels();
+  n.cur = v; touch();
+  try { const after = targetLevels(), m = model(); let x = 0; for (const a in after.attr) x += (after.attr[a] - (before.attr[a] ?? after.attr[a])) * (m.info[a]?.share || 0) * XP_PER_LEVEL; return { lv: m.info[id].level, xp: Math.max(0, Math.round(x)) }; }
+  finally { n.cur = c0; touch(); }
+}
+const niceStep = x => { const p = Math.pow(10, Math.floor(Math.log10(x))), f = x / p; return (f < 1.5 ? 1 : f < 3.5 ? 2.5 : f < 7.5 ? 5 : 10) * p; };
 /* Messwert-Seite: Bestwert und nächste Messung */
 function wertInfoHtml(id) {
   const n = S.nodes[id]; if (!n || n.kind !== "wert") return "";
   const parts = [];
-  if (prEligible(n)) { const b = prBest(n); if (b) parts.push(`🏆 Bestwert <b class="num">${fmtAmt(b.v)} ${esc(n.unit || "")}</b> (${fmtShort(b.t)})${prBetter(n, b.v, n.cur) ? " · aktuell darunter, der Bestwert bleibt" : ""}`);
-    if (b && cfEligible(n)) { const nx = cfNext(id), lim = cfLimit(n, b), ok = !nx || nx <= Date.now();
-      parts.push(`✔ Bestätigung: ${prLower(n) ? "bis" : "ab"} <b class="num">${fmtAmt(Math.round(lim * 10) / 10)} ${esc(n.unit || "")}</b> (${prLower(n) ? "102,5" : "97,5"} % des Bestwerts) <b class="num">+${fmt(cfXp(id))} XP</b> · ${ok ? "jetzt möglich" : `wieder ab ${fmtShort(nx)}`}`); } }
+  if (prEligible(n)) { const b = prBest(n), all = prBestAll(n), u = esc(n.unit || ""), lo = prLower(n), r1 = v => fmtAmt(Math.round(v * 10) / 10);
+    if (b) parts.push(`🏆 Bestwert (12 Monate) <b class="num">${fmtAmt(b.v)} ${u}</b> (${fmtShort(b.t)})${all && all.t !== b.t && prBetter(n, all.v, b.v) ? ` · Allzeit ${fmtAmt(all.v)} ${u} (${new Date(all.t).getFullYear() !== new Date().getFullYear() ? `${fmtShort(all.t)} ${new Date(all.t).getFullYear()}` : fmtShort(all.t)})` : ""}`);
+    if (b && cfEligible(n)) {   /* 2.82: Ziele – was ein neuer Wert bringt */
+      const nx = cfNext(id), lim = cfLimit(n, b), ok = !nx || nx <= Date.now(), fr = fxRef(n), cur = +n.cur, stepV = niceStep(Math.abs(goalOf(n) - refOf(n)) / 50), sg = lo ? -1 : 1;
+      const gl = v => { const x = wertGain(id, v); return `${r1(v)} ${u} ≈ Level ${fmt1(x.lv)}${x.xp > 0 ? `, +${fmt(x.xp)} XP` : ""}`; };
+      const rows = [];
+      const fxn = fxNext(id), fxOk = !fxn || fxn <= Date.now();
+      if (fr && prBetter(n, ok ? lim : b.v, fr.v)) rows.push(`📈 Fortschritt ${lo ? "unter" : "über"} <b class="num">${r1(fr.v)} ${u}</b> (letzte Messung) + Gold · ${fxOk ? gl(fr.v + sg * stepV) : `wieder ab ${fmtShort(fxn)}`}`);
+      rows.push(`✔ Bestätigung ${lo ? "bis" : "ab"} <b class="num">${r1(lim)} ${u}</b> +${fmt(cfXp(id))} XP Bonus · ${ok ? gl(lim) : `wieder ab ${fmtShort(nx)}`}`);
+      rows.push(`🏆 Rekord ${lo ? "unter" : "über"} <b class="num">${fmtAmt(b.v)} ${u}</b> + Gold · ${gl(b.v + sg * stepV)}`);
+      parts.push(`🎯 Was ein neuer Wert bringt:<span style="display:grid;gap:2px;margin-top:2px">${rows.map(x => `<span>· ${x}</span>`).join("")}</span>${prBetter(n, b.v, cur) ? `<span>Jeder Wert ${lo ? "unter" : "über"} ${r1(cur)} ${u} (jetzt) hebt das Level.</span>` : ""}`); } }
   const g = measureGroupOf(id); if (g) { const t = lastMeasured(id), nx = (t || Date.now()) + g.every * DAY;
     parts.push(t ? `Zuletzt gemessen ${fmtShort(t)} (vor ${Math.floor((Date.now() - t) / DAY)} Tagen) · ${nx <= Date.now() ? "<b>neue Messung fällig</b>" : `nächste Messung ab ${fmtShort(nx)}`}` : "Noch nie gemessen"); }
   return parts.length ? `<div class="small muted" style="display:grid;gap:4px">${parts.map(p => `<span>${p}</span>`).join("")}</div>` : "";

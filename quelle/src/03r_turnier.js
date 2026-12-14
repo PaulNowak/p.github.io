@@ -105,7 +105,7 @@ function tourScore(d0, t) {
     const gs = dayGoals(d0), g = gs.length ? gs.reduce((s, x) => s + x[1], 0) / gs.length : 0;
     const n = S.nodes.ghTraini, wd = ((new Date(d0).getDay() + 6) % 7) + 1, tr = n ? Math.min(1, trainCov(n, end).cov / (wd / 7)) : 0;
     const z = S.ord && typeof ordHouseZ === "function" ? ordHouseZ(end) : null, ha = z == null ? 0.5 : Math.min(1, z / ORD.full);
-    let b = 0; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "wert" && e.t >= d0 && e.t <= end) b += e.pr ? TOUR.pr : e.cf ? TOUR.cf : 0;
+    let b = 0; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "wert" && e.t >= d0 && e.t <= end) b += e.pr ? TOUR.pr : (e.cf || e.fx) ? TOUR.cf : 0;
     b = Math.min(TOUR.bonusMax, b);
     return { g, tr, ha, b, s: TOUR.w.g * g + TOUR.w.tr * tr + TOUR.w.ha * ha + b };
   };
