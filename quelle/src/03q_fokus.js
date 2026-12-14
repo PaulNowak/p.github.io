@@ -240,7 +240,7 @@ function weekReview(ws) {
   const days = [], per = {}, thr = serieThr(), last = Math.min(we, dayAdd(dayStart(now), 1));
   for (let d = ws; d < last; d = dayAdd(d, 1)) { const g = dayGoalInfo(d); days.push(g.avg); for (const [id, v] of g.g) (per[id] = per[id] || []).push(v); }
   const avg = days.length ? days.reduce((a, b) => a + b, 0) / days.length : 0;
-  const low = Object.entries(per).map(([id, v]) => [id, v.reduce((a, b) => a + b, 0) / v.length]).filter(x => x[0] !== "ghKoffe1" || x[1] < 0.9).sort((a, b) => a[1] - b[1])[0];
+  const low = Object.entries(per).map(([id, v]) => [id, v.reduce((a, b) => a + b, 0) / v.length]).filter(x => x[0] !== "fast" && (x[0] !== "ghKoffe1" || x[1] < 0.9)).sort((a, b) => a[1] - b[1])[0];
   const h0 = histAt(ws - 1) || histAt(dayAdd(ws, 1)), h1 = histAt(Math.min(we, now) - 1);
   const T = S.nodes.ghTraini, cov = T ? trainCov(T, Math.min(we, now) - 1).cov : null;
   return { ws, we, n: es.length, xp, xpPrev, top: top && top[1] > 0 ? { id: top[0], name: S.nodes[top[0]]?.name || "", xp: top[1] } : null,

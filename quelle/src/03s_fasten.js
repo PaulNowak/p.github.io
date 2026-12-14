@@ -64,6 +64,10 @@ function fastDayCover(d0, now = Date.now()) {
   return c / 3600e3;
 }
 const isFastDay = (d0, now = Date.now()) => fastDayCover(d0, now) >= FAST.dayH - 1e-9;
+/* 2.76 (Pauls Wunsch „leichter positiver Effekt auf die Tagesziele“): Fasten ist ein zusätzliches, erfülltes Tagesziel
+   am Fastentag (≥ 16 h des Tages) und am Tag, an dem ein gezähltes Fasten endet (Wasser und Saft gleich). Nie ein offenes Ziel an anderen Tagen.
+   Wirkung bei 1× 36 h pro Woche (So 20 – Di 8 Uhr): Mo und Di je ein erfülltes Ziel mehr ≈ +1,4 Prozentpunkte Tagesziele im Wochenschnitt. */
+const fastGoalDay = (d0, now = Date.now()) => isFastDay(d0, now) || fastList().some(f => f.c > 0 && f.e <= now && dayStart(f.e) === d0);
 /* Fastentage im Zeitraum [from, to] als Menge von Tagesanfängen (Zahlen) */
 function fastDaySet(from, to) {
   const out = new Set(); if (!fastList().length && !fastRun()) return out;
@@ -80,11 +84,11 @@ function fastRowHtml() {
   const more = `<button class="iconbtn" style="flex:none" data-act="fastsheet" aria-label="Fasten: Zeiten wählen oder nachtragen">…</button>`;
   if (r) {
     const h = (now - r) / 3600e3, c = fastCredit(h) * fastFac(fastJuice()), close = last && r - last.e < FAST.gap * 3600e3 - 60000;
-    const sub = `seit ${fastWhen(r)} Uhr · 36 h erreicht ${fastWhen(r + 36 * 3600e3)} Uhr<br>${close ? "zählt nicht: weniger als 36 h Essen seit dem letzten Fasten" : h < FAST.minH ? `zählt ab 16 h (${fastWhen(r + FAST.minH * 3600e3)} Uhr)` : `jetzt beenden = ${fmt(c * 100)} % einer Fastenwoche`}${h > FAST.long ? "<br>Über 72 h nur mit ärztlicher Begleitung." : ""}<span class="lchips">${fastChip()}<span>${fastJuice() ? "mit Saft · zählt ×0,75" : "nur Wasser · 🥕 für Saftfasten"}</span></span>`;
+    const sub = `seit ${fastWhen(r)} Uhr · 36 h erreicht ${fastWhen(r + 36 * 3600e3)} Uhr<br>${close ? "zählt nicht: weniger als 36 h Essen seit dem letzten Fasten" : h < FAST.minH ? `zählt ab 16 h (${fastWhen(r + FAST.minH * 3600e3)} Uhr)` : `jetzt beenden = ${fmt(c * 100)} % einer Fastenwoche`}${fastGoalDay(dayStart(now), now) ? " · heute Tagesziel ✓" : ""}${h > FAST.long ? "<br>Über 72 h nur mit ärztlicher Begleitung." : ""}<span class="lchips">${fastChip()}<span>${fastJuice() ? "mit Saft · zählt ×0,75" : "nur Wasser · 🥕 für Saftfasten"}</span></span>`;
     return goalRow(`${fastJuice() ? "Saftfasten" : "Wasserfasten"} läuft · <span class="num">${fastFmtH(h)}</span>`, sub, Math.min(1, h / 36), btn("faststop", "Beenden") + more);
   }
   const nx = last ? last.e + FAST.gap * 3600e3 : null;
-  const sub = `Bonus jetzt <b class="num">+${fmt1(fb)}</b> Gesundheit (bis +${fmt(FAST.max)}, nur Saft bis +${fmt1(FAST.max * FAST.juice)}) · optimal 1× pro Woche 36 h<br>${last ? `zuletzt ${fastFmtH(last.h)}${last.j ? " 🥕" : ""} bis ${fastWhen(last.e)} Uhr` : "noch nie gefastet"}${nx && nx > now ? ` · nächstes zählt bei Start ab ${fastWhen(nx)} Uhr` : ""} · freiwillig, kein Abzug<span class="lchips">${fastChip()}<span>${fastJuice() ? "nächstes Fasten mit Saft · ×0,75" : "🥕 = Saftfasten, zählt ×0,75"}</span></span>`;
+  const sub = `Bonus jetzt <b class="num">+${fmt1(fb)}</b> Gesundheit (bis +${fmt(FAST.max)}, nur Saft bis +${fmt1(FAST.max * FAST.juice)}) · optimal 1× pro Woche 36 h<br>${last ? `zuletzt ${fastFmtH(last.h)}${last.j ? " 🥕" : ""} bis ${fastWhen(last.e)} Uhr` : "noch nie gefastet"}${nx && nx > now ? ` · nächstes zählt bei Start ab ${fastWhen(nx)} Uhr` : ""}${fastGoalDay(dayStart(now), now) ? " · heute Tagesziel ✓" : ""} · Fastentag und Endtag zählen als Tagesziel · freiwillig, kein Abzug<span class="lchips">${fastChip()}<span>${fastJuice() ? "nächstes Fasten mit Saft · ×0,75" : "🥕 = Saftfasten, zählt ×0,75"}</span></span>`;
   return goalRow("Fasten", sub, fastVal(now), btn("faststart", "Starten") + more);
 }
 /* Blatt: Startzeit wählen, Fasten nachtragen oder beenden */

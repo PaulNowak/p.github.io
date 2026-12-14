@@ -485,7 +485,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "2.75";
+const APP_VERSION = "2.76";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -2602,7 +2602,7 @@ const stepOf = (tid, id) => (QUICK_FIX[id] && fixAmt(id, tid)) || +S.tasks[tid]?
 const stepOfTask = tid => { for (const id in QUICK_FIX) if ((S.nodes[id]?.src || []).includes(tid)) return fixAmt(id, tid); return +S.tasks[tid]?.step || 1; };   // auch Vorauswahl im Eintragen-Blatt
 const firstSrc = id => (S.nodes[id]?.src || []).find(t => S.tasks[t]) || null;
 function todaySum(tids, t0 = dayStart(Date.now())) { let s = 0; for (const tid of tids || []) { const t = S.tasks[tid], f = unitScale(t); for (const e of LOGS[monthKey(t0)] || []) if (e.k === "task" && e.task === tid && e.t >= t0 && e.t < t0 + DAY) s += (+e.a || 0) * f; } return s; }
-/* Tagesziele: [id, Anteil erreicht 0–1] */
+/* Tagesziele: [id, Anteil erreicht 0–1]; "fast" (2.76) nur an Fastentagen und am Endtag eines gezählten Fastens, immer erfüllt, kein Gold */
 function dayGoals(t0 = dayStart(Date.now())) {
   const out = [], n = id => S.nodes[id];
   const L = n("ghLymph1"), it = healthItem("ghLymph1");
@@ -2614,6 +2614,7 @@ function dayGoals(t0 = dayStart(Date.now())) {
   if (n("ghVitami")) { const src = n("ghVitami").src || []; const vi = healthItem("ghVitami"); out.push(["ghVitami", src.length ? src.filter(tid => todaySum([tid], t0) > 0 || coverLeft(vi, tid, t0) > 0).length / src.length : 0]); }   // ab 1.54: Anteil der erledigten Einnahmen
   if (n("ghKoffe1")) out.push(["ghKoffe1", cafScore(cafEff(n("ghKoffe1"), t0)) / 100]);
   for (const id of ["ghEiweis", "ghBallas", "ghObstGe", "ghWasser"]) { const x = n(id), i = healthItem(id); if (x && i) out.push([id, clamp(todaySum(x.src, t0) / i.goal, 0, 1)]); }
+  if (typeof fastGoalDay === "function" && fastGoalDay(t0)) out.push(["fast", 1]);   // 2.76: Fasten zählt am Fastentag und am Tag, an dem ein gezähltes Fasten endet, als erfülltes Tagesziel
   if (typeof isFastDay === "function" && isFastDay(t0)) return out.filter(([id, v]) => !FAST_NEUTRAL.includes(id) || (id === "ghVitami" && v >= 1 - 1e-9));   // Fastentag: Essensziele ruhen (2.45)
   return out;
 }
@@ -2649,7 +2650,7 @@ function viewTasks() {
   h += weekReviewCardHtml() + nextStepHtml();   // 2.40: Wochenrückblick (Mo–Mi), Nächster Schritt
   const ms = measureHtml();
   const t0 = dayStart(Date.now()), goals = dayGoals(t0), gmap = Object.fromEntries(goals), m = model();
-  const done = goals.filter(g => g[1] >= 1 - 1e-9).length, left = Math.round(goals.filter(g => g[0] !== "ghKoffe1").reduce((s, g) => s + HEALTH_GOLD * (1 - g[1]), 0));   // Koffein gibt kein Gold
+  const done = goals.filter(g => g[1] >= 1 - 1e-9).length, left = Math.round(goals.filter(g => g[0] !== "ghKoffe1" && g[0] !== "fast").reduce((s, g) => s + HEALTH_GOLD * (1 - g[1]), 0));   // Koffein gibt kein Gold
   h += `<div class="sheetcard" style="gap:8px"><div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline"><h3 style="margin:0">Heute · ${esc(WD[wdOf(Date.now())])}</h3><span class="small muted num">${done} / ${goals.length} Tagesziele</span></div>${bar(goals.length ? done / goals.length : 0)}
     <div class="small muted">${done === goals.length && goals.length ? "Perfekter Tag geschafft!" : `Noch bis zu ${coin}${left} Gold heute. Alle Tagesziele = perfekter Tag mit Truhe.`}</div>${serieLineHtml()}${ms.line}</div>` + ms.card;   // 2.40: Serie, Messungen
   const card = (tid, body) => { const i = m.info[tid]; return `<section class="sheetcard" style="gap:14px;--pc:${colorOf(tid)}"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><h3 style="margin:0">${esc(S.nodes[tid]?.name || "")}</h3><button class="link small" data-act="open" data-id="${esc(tid)}" data-tab="held">Level ${Math.floor(i?.level || 0)} · Form ${Math.floor(i?.form ?? 0)}</button></div>${body}</section>`; };   // 2.71: Hinweis auf entfernte Zeilen nicht mehr in Erledigen, nur noch auf der Talentseite
@@ -5770,7 +5771,7 @@ function weekReview(ws) {
   const days = [], per = {}, thr = serieThr(), last = Math.min(we, dayAdd(dayStart(now), 1));
   for (let d = ws; d < last; d = dayAdd(d, 1)) { const g = dayGoalInfo(d); days.push(g.avg); for (const [id, v] of g.g) (per[id] = per[id] || []).push(v); }
   const avg = days.length ? days.reduce((a, b) => a + b, 0) / days.length : 0;
-  const low = Object.entries(per).map(([id, v]) => [id, v.reduce((a, b) => a + b, 0) / v.length]).filter(x => x[0] !== "ghKoffe1" || x[1] < 0.9).sort((a, b) => a[1] - b[1])[0];
+  const low = Object.entries(per).map(([id, v]) => [id, v.reduce((a, b) => a + b, 0) / v.length]).filter(x => x[0] !== "fast" && (x[0] !== "ghKoffe1" || x[1] < 0.9)).sort((a, b) => a[1] - b[1])[0];
   const h0 = histAt(ws - 1) || histAt(dayAdd(ws, 1)), h1 = histAt(Math.min(we, now) - 1);
   const T = S.nodes.ghTraini, cov = T ? trainCov(T, Math.min(we, now) - 1).cov : null;
   return { ws, we, n: es.length, xp, xpPrev, top: top && top[1] > 0 ? { id: top[0], name: S.nodes[top[0]]?.name || "", xp: top[1] } : null,
@@ -5968,9 +5969,16 @@ let TOUR_SIM = 0;
 function tourLogsUntil(end, fn) {
   const v0 = ver, c0 = CACHE, cut = [];
   for (const mk in LOGS) { const a = LOGS[mk]; for (let i = a.length - 1; i >= 0; i--) if (a[i].t > end) { cut.push([mk, i, a[i]]); a.splice(i, 1); } }
+  /* 2.76: Ein Fasten wird erst am Ende eingetragen. Lief es zum Zeitpunkt end schon, gilt es hier als laufend (wie mit „Starten“),
+     sonst verliert ein vergangener Fastentag beim Neuberechnen seinen Status (Essensziele ruhen, Fasten-Tagesziel). */
+  let fsx = null; const ft = typeof fastTid === "function" ? fastTid() : null;
+  if (ft) for (const [, , e] of cut) if (e.k === "task" && e.task === ft && +e.a > 0) { const s = e.t - e.a * 3600e3; if (s <= end && (fsx == null || s < fsx)) fsx = s; }
+  const fHad = !!S.fast, fOld = fHad ? S.fast.start : undefined;
+  if (fsx != null) { S.fast = S.fast || {}; S.fast.start = fsx; }
   ver = "tour" + (++TOUR_SIM); CACHE = null;
   try { return fn(); }
-  finally { for (let k = cut.length - 1; k >= 0; k--) { const [mk, i, e] = cut[k]; LOGS[mk].splice(i, 0, e); } ver = v0; CACHE = c0; }
+  finally { for (let k = cut.length - 1; k >= 0; k--) { const [mk, i, e] = cut[k]; LOGS[mk].splice(i, 0, e); } ver = v0; CACHE = c0;
+    if (fsx != null) { if (!fHad) delete S.fast; else if (fOld === undefined) delete S.fast.start; else S.fast.start = fOld; } }
 }
 /* Tageswertung bis zum Zeitpunkt t (Einträge danach zählen nicht) */
 function tourScore(d0, t) {
@@ -6303,6 +6311,10 @@ function fastDayCover(d0, now = Date.now()) {
   return c / 3600e3;
 }
 const isFastDay = (d0, now = Date.now()) => fastDayCover(d0, now) >= FAST.dayH - 1e-9;
+/* 2.76 (Pauls Wunsch „leichter positiver Effekt auf die Tagesziele“): Fasten ist ein zusätzliches, erfülltes Tagesziel
+   am Fastentag (≥ 16 h des Tages) und am Tag, an dem ein gezähltes Fasten endet (Wasser und Saft gleich). Nie ein offenes Ziel an anderen Tagen.
+   Wirkung bei 1× 36 h pro Woche (So 20 – Di 8 Uhr): Mo und Di je ein erfülltes Ziel mehr ≈ +1,4 Prozentpunkte Tagesziele im Wochenschnitt. */
+const fastGoalDay = (d0, now = Date.now()) => isFastDay(d0, now) || fastList().some(f => f.c > 0 && f.e <= now && dayStart(f.e) === d0);
 /* Fastentage im Zeitraum [from, to] als Menge von Tagesanfängen (Zahlen) */
 function fastDaySet(from, to) {
   const out = new Set(); if (!fastList().length && !fastRun()) return out;
@@ -6319,11 +6331,11 @@ function fastRowHtml() {
   const more = `<button class="iconbtn" style="flex:none" data-act="fastsheet" aria-label="Fasten: Zeiten wählen oder nachtragen">…</button>`;
   if (r) {
     const h = (now - r) / 3600e3, c = fastCredit(h) * fastFac(fastJuice()), close = last && r - last.e < FAST.gap * 3600e3 - 60000;
-    const sub = `seit ${fastWhen(r)} Uhr · 36 h erreicht ${fastWhen(r + 36 * 3600e3)} Uhr<br>${close ? "zählt nicht: weniger als 36 h Essen seit dem letzten Fasten" : h < FAST.minH ? `zählt ab 16 h (${fastWhen(r + FAST.minH * 3600e3)} Uhr)` : `jetzt beenden = ${fmt(c * 100)} % einer Fastenwoche`}${h > FAST.long ? "<br>Über 72 h nur mit ärztlicher Begleitung." : ""}<span class="lchips">${fastChip()}<span>${fastJuice() ? "mit Saft · zählt ×0,75" : "nur Wasser · 🥕 für Saftfasten"}</span></span>`;
+    const sub = `seit ${fastWhen(r)} Uhr · 36 h erreicht ${fastWhen(r + 36 * 3600e3)} Uhr<br>${close ? "zählt nicht: weniger als 36 h Essen seit dem letzten Fasten" : h < FAST.minH ? `zählt ab 16 h (${fastWhen(r + FAST.minH * 3600e3)} Uhr)` : `jetzt beenden = ${fmt(c * 100)} % einer Fastenwoche`}${fastGoalDay(dayStart(now), now) ? " · heute Tagesziel ✓" : ""}${h > FAST.long ? "<br>Über 72 h nur mit ärztlicher Begleitung." : ""}<span class="lchips">${fastChip()}<span>${fastJuice() ? "mit Saft · zählt ×0,75" : "nur Wasser · 🥕 für Saftfasten"}</span></span>`;
     return goalRow(`${fastJuice() ? "Saftfasten" : "Wasserfasten"} läuft · <span class="num">${fastFmtH(h)}</span>`, sub, Math.min(1, h / 36), btn("faststop", "Beenden") + more);
   }
   const nx = last ? last.e + FAST.gap * 3600e3 : null;
-  const sub = `Bonus jetzt <b class="num">+${fmt1(fb)}</b> Gesundheit (bis +${fmt(FAST.max)}, nur Saft bis +${fmt1(FAST.max * FAST.juice)}) · optimal 1× pro Woche 36 h<br>${last ? `zuletzt ${fastFmtH(last.h)}${last.j ? " 🥕" : ""} bis ${fastWhen(last.e)} Uhr` : "noch nie gefastet"}${nx && nx > now ? ` · nächstes zählt bei Start ab ${fastWhen(nx)} Uhr` : ""} · freiwillig, kein Abzug<span class="lchips">${fastChip()}<span>${fastJuice() ? "nächstes Fasten mit Saft · ×0,75" : "🥕 = Saftfasten, zählt ×0,75"}</span></span>`;
+  const sub = `Bonus jetzt <b class="num">+${fmt1(fb)}</b> Gesundheit (bis +${fmt(FAST.max)}, nur Saft bis +${fmt1(FAST.max * FAST.juice)}) · optimal 1× pro Woche 36 h<br>${last ? `zuletzt ${fastFmtH(last.h)}${last.j ? " 🥕" : ""} bis ${fastWhen(last.e)} Uhr` : "noch nie gefastet"}${nx && nx > now ? ` · nächstes zählt bei Start ab ${fastWhen(nx)} Uhr` : ""}${fastGoalDay(dayStart(now), now) ? " · heute Tagesziel ✓" : ""} · Fastentag und Endtag zählen als Tagesziel · freiwillig, kein Abzug<span class="lchips">${fastChip()}<span>${fastJuice() ? "nächstes Fasten mit Saft · ×0,75" : "🥕 = Saftfasten, zählt ×0,75"}</span></span>`;
   return goalRow("Fasten", sub, fastVal(now), btn("faststart", "Starten") + more);
 }
 /* Blatt: Startzeit wählen, Fasten nachtragen oder beenden */

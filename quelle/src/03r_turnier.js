@@ -87,9 +87,16 @@ let TOUR_SIM = 0;
 function tourLogsUntil(end, fn) {
   const v0 = ver, c0 = CACHE, cut = [];
   for (const mk in LOGS) { const a = LOGS[mk]; for (let i = a.length - 1; i >= 0; i--) if (a[i].t > end) { cut.push([mk, i, a[i]]); a.splice(i, 1); } }
+  /* 2.76: Ein Fasten wird erst am Ende eingetragen. Lief es zum Zeitpunkt end schon, gilt es hier als laufend (wie mit „Starten“),
+     sonst verliert ein vergangener Fastentag beim Neuberechnen seinen Status (Essensziele ruhen, Fasten-Tagesziel). */
+  let fsx = null; const ft = typeof fastTid === "function" ? fastTid() : null;
+  if (ft) for (const [, , e] of cut) if (e.k === "task" && e.task === ft && +e.a > 0) { const s = e.t - e.a * 3600e3; if (s <= end && (fsx == null || s < fsx)) fsx = s; }
+  const fHad = !!S.fast, fOld = fHad ? S.fast.start : undefined;
+  if (fsx != null) { S.fast = S.fast || {}; S.fast.start = fsx; }
   ver = "tour" + (++TOUR_SIM); CACHE = null;
   try { return fn(); }
-  finally { for (let k = cut.length - 1; k >= 0; k--) { const [mk, i, e] = cut[k]; LOGS[mk].splice(i, 0, e); } ver = v0; CACHE = c0; }
+  finally { for (let k = cut.length - 1; k >= 0; k--) { const [mk, i, e] = cut[k]; LOGS[mk].splice(i, 0, e); } ver = v0; CACHE = c0;
+    if (fsx != null) { if (!fHad) delete S.fast; else if (fOld === undefined) delete S.fast.start; else S.fast.start = fOld; } }
 }
 /* Tageswertung bis zum Zeitpunkt t (Einträge danach zählen nicht) */
 function tourScore(d0, t) {
