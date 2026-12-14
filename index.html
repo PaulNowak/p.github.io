@@ -485,7 +485,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "2.82";
+const APP_VERSION = "2.83";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -6258,8 +6258,8 @@ function viewTour() {
   const nx = tourNext(T, c, now);
   const all = c.mine.slice().sort((a, b) => a.t - b.t), row = m => { const r = m.r || T.res[m.k], fut = !m.x;
     return `<button class="rrow" data-act="tourduel" data-id="${esc(m.k)}" style="display:grid;grid-template-columns:auto minmax(0,1fr) auto"><span class="small muted num" style="min-width:74px">${tourTimeTxt(m.t).split(" ").slice(0, 2).join(" ")}<br>${fmtClock(hourOf(m.t))}</span><span style="min-width:0;overflow-wrap:anywhere"><b>${esc(tourName(m.opp))}</b> <span class="small muted">${esc(m.label)}</span></span><span class="small num" style="text-align:right;white-space:nowrap;color:${fut ? "var(--muted)" : r && r.win ? "var(--ok)" : "inherit"}">${fut ? (m === nx ? "als<br>Nächstes" : "") : `${r.win ? "Sieg" : "Niederl."}<br>${Math.round(r.p * 100)} %`}</span></button>`; };
-  const done = all.filter(m => m.x), fut = all.filter(m => !m.x), shown = done.slice(-3).concat(fut.slice(0, 2)), rest = all.filter(m => !shown.includes(m));
-  h += `<section><div class="sechead"><h3>Deine Kämpfe</h3><span class="small muted num">${done.filter(m => (m.r || T.res[m.k] || {}).win).length}–${done.filter(m => !(m.r || T.res[m.k] || {}).win).length} · 12 und 21 Uhr</span></div><div class="rlist">${shown.map(row).join("") || `<div class="empty">Keine Kämpfe.</div>`}</div>${rest.length ? `<details class="duelhow" style="margin-top:8px"><summary class="small muted">Alle ${all.length} Kämpfe</summary><div class="rlist" style="margin-top:8px">${all.map(row).join("")}</div></details>` : ""}</section>`;
+  const done = all.filter(m => m.x), fut = all.filter(m => !m.x), shown = fut.slice(0, 3), rest = all.filter(m => !shown.includes(m));   // 2.83: oben nur die nächsten Kämpfe, Abgeschlossene unter „Alle Kämpfe“
+  h += `<section><div class="sechead"><h3>Deine Kämpfe</h3><span class="small muted num">${done.filter(m => (m.r || T.res[m.k] || {}).win).length}–${done.filter(m => !(m.r || T.res[m.k] || {}).win).length} · 12 und 21 Uhr</span></div><div class="rlist">${shown.map(row).join("") || `<div class="empty">${all.length ? "Gerade keine offenen Kämpfe." : "Keine Kämpfe."}</div>`}</div>${rest.length ? `<details class="duelhow" style="margin-top:8px"><summary class="small muted">Alle ${all.length} Kämpfe${done.length ? ` · ${done.length} abgeschlossen` : ""}</summary><div class="rlist" style="margin-top:8px">${all.map(row).join("")}</div></details>` : ""}</section>`;
   /* 2.80 (Pauls Wunsch): Gegner in Gruppe und Entscheidung antippen → Kampfvorschau. Nächster offener Kampf gegen ihn, sonst der letzte. */
   const oppK = {}; for (const m of all) { const cur = oppK[m.opp]; if (!m.x) { if (!cur || cur.x || m.t < cur.t) oppK[m.opp] = m; } else if (!cur || (cur.x && m.t > cur.t)) oppK[m.opp] = m; }
   const tapRow = (id, style, inner) => oppK[id] && id !== "me" ? `<button class="rrow" data-act="tourduel" data-id="${esc(oppK[id].k)}" aria-label="Kampfvorschau gegen ${esc(tourName(id))}" style="${style}">${inner}</button>` : `<div class="rrow${id === "me" ? " me" : ""}" style="${style}">${inner}</div>`;
