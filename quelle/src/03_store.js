@@ -226,6 +226,11 @@ function migrate() {
     mergeLightTasks();
     S.rulesV = 56; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
+  if ((S.rulesV || 0) < 57) {   // 2.68: „Bildschirm aus“ zählt die Minuten bis „Ins Bett“ (60 = 100 %), ältere Einträge unverändert
+    for (const t of Object.values(S.tasks)) if (/^bildschirm aus\b/i.test(t.name || "")) { if (/1 ?h vor dem schlafen/i.test(t.name)) t.name = "Bildschirm aus"; t.desc = "Tippe „Jetzt“, wenn Handy, TV und PC weg sind. Gezählt wird bis „Ins Bett“: 60 min = 100 %, 30 = 75 %, 15 = 44 %. Kurz eintragen zählt nicht."; }
+    S.screenStart = S.screenStart || Date.now();
+    S.rulesV = 57; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
+  }
   if (S.pillarsV !== 1) {
     S.pillarsV = 1; touch();
     if (S.best) { const L = Math.floor(model().level); if (L > (S.best.__char ?? -1)) S.best.__char = L; }

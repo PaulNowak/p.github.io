@@ -199,7 +199,7 @@ function nextStepCalc(now) {
     const sp = ((L.srcParts || [])[0] || [])[0]; if (sp && S.tasks[sp]) cands.push({ id: "ghLymph1", tid: sp, a: 2000, min: 20, txt: "2.000 Schritte (≈ 20 Minuten gehen)" });
     const tr = (L.srcParts || []).flat().find(t => /trampolin/i.test(S.tasks[t]?.name || "")); if (tr) cands.push({ id: "ghLymph1", tid: tr, a: 5, min: 5, txt: "5 Minuten Trampolin" }); }
   if (S.nodes.ghLicht1 && h >= 6 && h < 16) { const li = healthItem("ghLicht1");
-    for (const tid of S.nodes.ghLicht1.src || []) { if (!S.tasks[tid] || !timedOf(li, tid)) continue; const got = timedDays(li, tid, t0, now)[t0] || 0; if (got < 0.99) cands.push({ id: "ghLicht1", tid, a: 15, min: 15, txt: `15 Minuten Tageslicht (zählt jetzt ${Math.round(curveAt(timedOf(li, tid), h))} %)` }); } }
+    for (const tid of S.nodes.ghLicht1.src || []) { if (!S.tasks[tid] || timedOf(li, tid) !== LIGHT_CURVE) continue; const got = timedDays(li, tid, t0, now)[t0] || 0; if (got < 0.99) cands.push({ id: "ghLicht1", tid, a: 15, min: 15, txt: `15 Minuten Tageslicht (zählt jetzt ${Math.round(curveAt(timedOf(li, tid), h))} %)` }); } }
   if (S.nodes.ghVitami && !(typeof fastRun === "function" && fastRun())) { const vi = healthItem("ghVitami"); const tid = (S.nodes.ghVitami.src || []).find(t => S.tasks[t] && !(todaySum([t], t0) > 0 || coverLeft(vi, t, t0) > 0)); if (tid) cands.push({ id: "ghVitami", tid, a: 1, min: 1, txt: `${S.tasks[tid].name} nehmen` }); }
   const T = S.nodes.ghTraini; if (T && h >= 6 && h < 21 && trainCov(T, now).cov < 1) { const st = ((T.srcParts || [])[0] || [])[0], zt = ((T.srcParts || [])[1] || [])[0];
     if (st && S.tasks[st]) cands.push({ id: "ghTraini", tid: st, a: 3, min: 15, txt: "3 harte Sätze" });
