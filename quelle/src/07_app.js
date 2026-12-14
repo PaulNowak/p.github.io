@@ -206,7 +206,7 @@ document.addEventListener("click", e => {
     case "timesheet": openTimeSheet(id); break;
     case "touropen": UI.tab = "tour"; render(); scrollTop0(); break;   // Turnier (2.46)
     case "tourduel": openTourDuel(id); break;
-    case "faststart": case "faststop": case "fastsheet": case "fastsetstart": case "fastcancel": fastAction(a, b); break;   // Wasserfasten (2.45)
+    case "faststart": case "faststop": case "fastsheet": case "fastsetstart": case "fastcancel": case "fastjuice": fastAction(a, b); break;   // Wasserfasten (2.45)
     case "wake": afterLog(logWake(Date.now())); break;   // Schlafdauer aus „Ins Bett“ (2.29)
     case "wakesheet": { const tid = firstSrc("ghSchDau"); if (tid) openTimeSheet(tid, "wake"); break; }
     case "tlamt": { $("#tl-amt").value = b.dataset.v; b.parentElement.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); updateTimePreview(); break; }

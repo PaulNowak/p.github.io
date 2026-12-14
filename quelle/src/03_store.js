@@ -239,6 +239,10 @@ function migrate() {
     const n = S.nodes.fpassiv1; if (n) n.desc = "Passives Einkommen ÷ monatliche Ausgaben. Passiv = Einspeisevergütung PV + sonstiges. Ausgaben = 2.152 € Grundkosten + Strom + Heizung + Kreditrate (aus den Krediten, sinkt mit jedem abbezahlten Kredit). Du trägst nur Euro-Beträge ein.";
     S.rulesV = 59; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
+  if ((S.rulesV || 0) < 60) {   // 2.74: „Wasserfasten“ heißt „Fasten“ (Wasser oder 🥕 Saft), Bonus bis +10
+    const ft = S.tasks[fastTid() || ""]; if (ft && /^wasserfasten$/i.test(ft.name || "")) ft.name = "Fasten";
+    S.rulesV = 60; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
+  }
   if (S.pillarsV !== 1) {
     S.pillarsV = 1; touch();
     if (S.best) { const L = Math.floor(model().level); if (L > (S.best.__char ?? -1)) S.best.__char = L; }
@@ -334,6 +338,7 @@ function logTask(taskId, amount, time, his) {
   t.count = (t.count || 0) + amount;
   const e = { id: uid(), t: time, k: "task", task: taskId, name: t.name, unit: t.unit, a: amount, x, q };
   if (typeof lightTag === "function") lightTag(e);
+  if (typeof fastTag === "function") fastTag(e);   // Saftfasten 🥕 (2.74)
   if (typeof zoneTag === "function") zoneTag(e);   // Zone 2: 🏃/🔥 für diesen Eintrag (2.72)   // Tageslicht: ☁️/🪟 des Tages am Eintrag merken (2.67)
   if (his) e.his = true;
   if (luck && luck.m !== 1) { e.m = luck.m; if (luck.r) e.r = luck.r; }

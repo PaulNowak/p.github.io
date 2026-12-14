@@ -30,7 +30,7 @@ const PERKS = [
      Erfolge: echte, seltene Leistungen (Fasten wöchentlich, Rekorde 2–3 im Monat, Bestätigungen) bringen Gold in „Tagesgold“
      (Ø Gold pro Tag der letzten 14 Tage, wie bei Rekord und Bestätigung). */
   { id: "asket", ast: "Erfolge", name: "Asket", s: v => `+${fmtAmt(v)}`, tiers: [[0.5, 650], [1, 800], [1.5, 1000]],
-    what: "Ein Wasserfasten ab 24 Stunden bringt zusätzlich Gold. Es zählt, wenn das Fasten auch für die Gesundheit zählt (mindestens 36 h nach dem letzten).",
+    what: "Ein Fasten (Wasser oder 🥕 Saft) ab 24 Stunden bringt zusätzlich Gold. Es zählt, wenn das Fasten auch für die Gesundheit zählt (mindestens 36 h nach dem letzten).",
     eff: v => `+${fmtAmt(v)} Tagesgold je Fasten ab 24 h (≈ +${fmt(v * dayGold())})`, gain: (v, x) => ({ g: v * x.D * x.fastMo, note: x.fastNote }) },
   { id: "rekord", ast: "Erfolge", name: "Rekordjäger", s: v => `+${fmtAmt(v)}`, tiers: [[1, 600], [2, 750], [3, 900]],
     what: "Jeder neue Rekord bei einem Kraft- oder Ausdauer-Test bringt zusätzlich Gold (bisher ¼ bis 2½ Tagesgold je nach Sprung).",
