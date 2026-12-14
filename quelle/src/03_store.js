@@ -231,6 +231,10 @@ function migrate() {
     S.screenStart = S.screenStart || Date.now();
     S.rulesV = 57; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
+  if ((S.rulesV || 0) < 58) {   // 2.72: Joggen in Zone 2 übernehmen (🏃), Aufgabe Joggen entfällt
+    mergeJogTasks();
+    S.rulesV = 58; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
+  }
   if (S.pillarsV !== 1) {
     S.pillarsV = 1; touch();
     if (S.best) { const L = Math.floor(model().level); if (L > (S.best.__char ?? -1)) S.best.__char = L; }
@@ -325,7 +329,8 @@ function logTask(taskId, amount, time, his) {
   }
   t.count = (t.count || 0) + amount;
   const e = { id: uid(), t: time, k: "task", task: taskId, name: t.name, unit: t.unit, a: amount, x, q };
-  if (typeof lightTag === "function") lightTag(e);   // Tageslicht: ☁️/🪟 des Tages am Eintrag merken (2.67)
+  if (typeof lightTag === "function") lightTag(e);
+  if (typeof zoneTag === "function") zoneTag(e);   // Zone 2: 🏃/🔥 für diesen Eintrag (2.72)   // Tageslicht: ☁️/🪟 des Tages am Eintrag merken (2.67)
   if (his) e.his = true;
   if (luck && luck.m !== 1) { e.m = luck.m; if (luck.r) e.r = luck.r; }
   const mk = monthKey(time);

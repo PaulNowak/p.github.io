@@ -233,7 +233,8 @@ document.addEventListener("click", e => {
     case "delnode": { if ([id, ...descendants(id)].some(x => isLockedNode(S.nodes[x]) || (model().pillars && model().pillars.byId[x]))) { toast("Gehört zum festen Regelwerk und lässt sich nicht löschen."); return; } const cnt = descendants(id).length; if (!armed(b, cnt ? `Mit ${cnt} Unterpunkten löschen?` : "Wirklich löschen?")) return; deleteNode(id); closeSheet(); UI.stack = UI.stack.filter(x => S.nodes[x]); render(); toast("Gelöscht"); break; }
     case "hon": healthOnRow(id); render(); toast("Wieder aufgenommen"); break;
     case "markopen": openMarkSheet(id); break;   // Körperwerte (2.65)
-    case "lightmode": lightToggle(b.dataset.k); render(); break;   // Tageslicht ☁️/🪟 (2.67)   // Gesundheits-Zeile zurück (2.63)
+    case "lightmode": lightToggle(b.dataset.k); render(); break;   // Tageslicht ☁️/🪟 (2.67)
+    case "zonemode": zoneToggle(b.dataset.k); render(); break;   // Zone 2 🏃/🔥 (2.72)   // Gesundheits-Zeile zurück (2.63)
     case "deltask": { const hr = typeof healthRowsOfTask === "function" ? healthRowsOfTask(id) : []; if (!armed(b, hr.length ? `Mit Zeile „${hr.map(i => i.name).join(", ")}“ löschen?` : "Wirklich löschen?")) return; } deleteTask(id); closeSheet(); render(); toast("Aufgabe gelöscht"); break;
     case "theme": S.settings.theme = b.dataset.theme; b.parentElement.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); applyTheme(); saveState(); refreshUiPanel(); break;
     case "settab": UI.setTab = b.dataset.tab; b.parentElement.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); document.querySelectorAll("[data-panel]").forEach(p => p.hidden = p.dataset.panel !== b.dataset.tab); break;

@@ -66,6 +66,24 @@ function screenDays(tid, from, to) {
   for (const k of keys) { if (k < dayStart(from) || k > to) continue; const r = screenNight(tid, k, Math.min(Date.now(), to + DAY)); if (r) out[k] = r.v; else out[k] = 1; }   // alte Einträge (Tag statt Nacht) = voll
   return out;
 }
+/* 2.72 (Pauls Wunsch): Joggen nicht mehr als eigene Aufgabe, sondern in Zone 2 mit Icons. 🏃 Joggen (locker, zählt 1 : 1, nur Kennzeichnung)
+   und 🔥 intensiv (zählt doppelt; WHO: 75–150 min intensiv ≈ 150–300 min moderat). Die Icons gelten für den nächsten Zone-2-Eintrag des Tages.
+   Joggen-Einträge wurden mit 🏃 in Zone 2 übernommen (rulesV 58). */
+const zoneMainTid = () => ((S.nodes.ghTraini?.srcParts || [])[1] || [])[0] || null;
+function zoneMode() { const m = S.zoneMode; return m && m.d === dayStart(Date.now()) ? m : { d: dayStart(Date.now()), run: false, hi: false }; }
+function zoneToggle(k) { const m = Object.assign({}, zoneMode()); m[k] = !m[k]; S.zoneMode = m; saveState(); }
+function zoneTag(e) { if (e.k !== "task" || e.task !== zoneMainTid()) return; const m = zoneMode(); if (m.run) e.run = 1; if (m.hi) e.hi = 1; if (m.run || m.hi) S.zoneMode = { d: m.d, run: false, hi: false }; }
+function zoneWeekSplit(t = Date.now()) { const z = zoneMainTid(), w0 = weekStart(t); let run = 0, hi = 0; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === z && e.t >= w0 && e.t <= t) { if (e.run) run += +e.a || 0; if (e.hi) hi += +e.a || 0; } return { run, hi }; }
+function mergeJogTasks() {
+  const T = S.nodes.ghTraini, z = zoneMainTid(); if (!T || !z) return;
+  const lymph = new Set((S.nodes.ghLymph1?.srcParts || []).flat());
+  const jogs = Object.values(S.tasks).filter(t => t.id !== z && JOG_RX.test(t.name || "") && !lymph.has(t.id));
+  if (!jogs.length) return;
+  for (const mk in LOGS) { let ch = false; for (const e of LOGS[mk]) if (e.k === "task" && jogs.some(j => j.id === e.task)) { const sc = unitScale(S.tasks[e.task]) / unitScale(S.tasks[z]); e.task = z; e.name = S.tasks[z].name; e.a = (+e.a || 0) * sc; e.run = 1; S.tasks[z].count = (S.tasks[z].count || 0) + e.a; ch = true; } if (ch) saveLog(mk); }
+  const ids = new Set(jogs.map(j => j.id));
+  for (const id of ids) delete S.tasks[id];
+  for (const n of Object.values(S.nodes)) { if (n.src) n.src = n.src.filter(x => !ids.has(x)); if (n.srcParts) n.srcParts = n.srcParts.map(p => p.filter(x => !ids.has(x))); }
+}
 const lightDose = m => { const x = Math.min(1, m / LIGHT_DOSE); return 1 - (1 - x) * (1 - x); };
 /* gewertete Minuten je Tag (Haupt-Aufgabe + bewölkt + Fenster) */
 function lightMinutes(tid, from, to) { const ids = new Set([tid, ...lightExtraTids()]), out = {}; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && ids.has(e.task) && +e.a > 0 && e.t >= from && e.t <= to) { const d = dayStart(e.t); out[d] = (out[d] || 0) + (+e.a) * unitScale(S.tasks[e.task]) * entryLightW(e) * curveAt(LIGHT_CURVE, hourOf(e.t)) / 100; } return out; }
@@ -119,7 +137,7 @@ const HEALTH = [
       /* ab 1.46: allgemeine Aufgabe „Harte Sätze“ statt Trainingsreiz je Muskel. 40 harte Sätze/Woche ≈ 2–3 Ganzkörper-Einheiten.
          Alte Übungs-Aufgaben mit Einheit „Sätze“ zählen mit. */
       { name: "Harte Sätze", dose: 40, unit: "Sätze", find: /^harte s(ä|ae)tze/i, make: ["Harte Sätze", "Sätze"], alsoSets: true },
-      { name: "Zone 2", dose: 300, unit: "min", find: /zone ?2/i, make: ["Zone 2", "min"], also: /trampolin|rebound|jogg|dauerlauf|^laufen\b|running/i, ensure: [[JOG_RX, "Joggen", "min"]] } ] } }   /* ab 1.51: Trampolin-Minuten zählen zusätzlich als Zone 2; ab 2.29 auch Joggen (eigene Aufgabe, 1 min = 1 min Zone 2) */
+      { name: "Zone 2", dose: 300, unit: "min", find: /zone ?2/i, make: ["Zone 2", "min"], also: /trampolin|rebound|jogg|dauerlauf|^laufen\b|running/i } ] } }   /* ab 1.51: Trampolin-Minuten zählen zusätzlich als Zone 2; ab 2.29 auch Joggen (eigene Aufgabe, 1 min = 1 min Zone 2) */
 ];
 /* Talente mit „dose“ sind selbst der Messwert (hängen direkt unter Gesundheit) */
 /* Form-Kurven (ab 1.37): In Gesundheit ist „ref“ der Nullpunkt (Form 0), „goal“ = Form 100.
@@ -316,7 +334,7 @@ function cafEff(n, d0) { let m = null; for (const e of LOGS[monthKey(d0)] || [])
 function cafScore(h) { if (h == null) return 100; const c = CAF_CURVE; if (h <= c[0][0]) return 100; for (let k = 1; k < c.length; k++) if (h <= c[k][0]) return c[k - 1][1] + (c[k][1] - c[k - 1][1]) * (h - c[k - 1][0]) / (c[k][0] - c[k - 1][0]); return 0; }
 function lastCaf(n, d0) { let last = null; for (const e of LOGS[monthKey(d0)] || []) if (e.k === "task" && (n?.src || []).includes(e.task) && e.t >= d0 && e.t < d0 + DAY && (last == null || e.t > last)) last = e.t; return last == null ? null : (last - d0) / 3600e3; }
 function partCount(tids, from, to) { let c = 0; for (const tid of tids || []) for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === tid && e.t >= from && e.t <= to) c += +e.a || 0; return c; }
-function partWeek(n, k, t) { const w0 = weekStart(t); let m = 0; for (const tid of ((n && n.srcParts) || [])[k] || []) for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === tid && e.t >= w0 && e.t <= t) m += (+e.a || 0) * unitScale(S.tasks[tid]); return m; }
+function partWeek(n, k, t) { const w0 = weekStart(t); let m = 0; for (const tid of ((n && n.srcParts) || [])[k] || []) for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === tid && e.t >= w0 && e.t <= t) m += (+e.a || 0) * unitScale(S.tasks[tid]) * (e.hi ? 2 : 1); return m; }   // 🔥 intensiv zählt doppelt (2.72)
 function trainCov(n, t) { const it = healthItem("ghTraini"), sets = partWeek(n, 0, t), heat = typeof heatZone === "function" ? heatZone(t) : 0, zone = partWeek(n, 1, t) + heat; return { sets, zone, heat, cov: Math.min(1, sets / it.parts[0].dose + zone / it.parts[1].dose) }; }   // 2.57: Sauna/Bad bis 100 min als Zone 2
 function trainDoseAvg(n, now = Date.now()) {
   const ws = weekStart(now), end = k => ws - k * 7 * DAY + 7 * DAY - 1, ben = c => 1 - (1 - c) * (1 - c);
@@ -687,7 +705,10 @@ function viewTasks() {
     if (T && Ti) { const c = trainCov(T, Date.now()), ztid = ((T.srcParts || [])[1] || [])[0];
       b += goalRow("Wochendosis", `${fmt(c.cov * 100)} % · Sätze und Zone 2 ergänzen sich`, c.cov, "");
       const stid = ((T.srcParts || [])[0] || [])[0]; b += goalRow("Harte Sätze", `diese Woche ${fmtAmt(c.sets)} · Ziel 40, zusammen mit Zone 2 = 100 %<br>Verbundübungen ×1, andere ×0,5`, null, stid ? qBtn(stid, stepOf(stid), `+${fmtAmt(stepOf(stid))}`) + moreBtn(stid) : "");
-      if (ztid) b += goalRow("Zone 2", `diese Woche ${fmtAmt(c.zone)} min${c.heat ? ` (davon ${fmtAmt(c.heat)} aus Sauna/Bad)` : ""} · Ziel 300, zusammen mit Sätzen = 100 %`, null, qBtn(ztid, stepOf(ztid), `+${fmtAmt(stepOf(ztid))}`) + moreBtn(ztid));
+      if (ztid) { const zm = zoneMode(), zs = zoneWeekSplit(), chip = (k, ic, lbl) => `<button type="button" class="lchip" data-act="zonemode" data-k="${k}" aria-pressed="${!!zm[k]}" aria-label="${lbl}" title="${lbl}">${ic}</button>`;
+        const nx = zm.run || zm.hi ? `nächster Eintrag: ${[zm.run ? "Joggen" : "", zm.hi ? "intensiv, zählt doppelt" : ""].filter(Boolean).join(" · ")}` : "🏃 Joggen · 🔥 intensiv zählt doppelt";
+        const parts = [c.heat ? `${fmtAmt(c.heat)} aus Sauna/Bad` : "", zs.run ? `${fmtAmt(zs.run)} Joggen` : "", zs.hi ? `${fmtAmt(zs.hi)} intensiv ×2` : ""].filter(Boolean);
+        b += goalRow("Zone 2", `diese Woche ${fmtAmt(c.zone)} min${parts.length ? ` (davon ${parts.join(", ")})` : ""} · Ziel 300, zusammen mit Sätzen = 100 %<span class="lchips">${chip("run", "🏃", "Joggen")}${chip("hi", "🔥", "Intensiv, zählt doppelt")}<span>${nx}</span></span>`, null, qBtn(ztid, stepOf(ztid), `+${fmtAmt(stepOf(ztid))}`) + moreBtn(ztid)); }
       const lymph = new Set((S.nodes.ghLymph1?.srcParts || []).flat());   // Trampolin steht schon bei Lymphe
       for (const jt of ((T.srcParts || [])[1] || []).slice(1)) if (S.tasks[jt] && !lymph.has(jt)) { const w = partCount([jt], weekStart(Date.now()), Date.now());
         b += goalRow(esc(S.tasks[jt].name), `diese Woche ${fmtAmt(w)} ${esc(S.tasks[jt].unit || "min")} · zählt als Zone 2`, null, qBtn(jt, stepOf(jt), `+${fmtAmt(stepOf(jt))}`) + moreBtn(jt)); } }
