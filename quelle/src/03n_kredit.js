@@ -102,7 +102,7 @@ function saveLoanForm() {
   l.name = $("#ln-name").value.trim() || l.name; l.zins = z; l.rate = r; l.day = clamp(d, 0, 28);
   let res = null;
   if (r2(b) !== r2(l.b)) {
-    touch(); const pre = { before: levelsSnapshot(), tb: targetLevels() }, old = S.nodes[LOAN_NODE]?.cur;
+    touch(); const pre = { before: levelsSnapshot(), tb: firstOfDayTarget(Date.now()) }, old = S.nodes[LOAN_NODE]?.cur;   // 2.73: erster Eintrag des Tages wie bei Aufgaben
     l.b = r2(b); l.last = Date.now(); S.fin.restschuld = loanSum();
     if (S.nodes[LOAN_NODE]) { res = setValue(LOAN_NODE, Math.round(AUTO_WERT[LOAN_NODE]() * 10) / 10, Date.now(), pre); if (res) Object.assign(res.entry, { from: old, name: `Restschuld korrigiert: ${l.name}` }); }
   }
@@ -110,3 +110,28 @@ function saveLoanForm() {
   if (res) afterLog(res); else { render(); toast("Gespeichert"); }
 }
 document.addEventListener("click", ev => { const b = ev.target.closest("[data-act]"); if (b && b.dataset.act === "loanedit") openLoanEdit(b.dataset.id); });
+
+/* ========== Energiekosten (2.73, Pauls Wunsch) ==========
+   PV und PortaSplit senken die Kosten: Strom und Heizung sind eigene Ausgaben, die Einspeisevergütung zählt als passives Einkommen.
+   Einmalig wird Claudes Prognose eingepreist (Strom 45 €, Heizung 135 €, Einspeisung 20 € statt 89 € / 159 € / 0 €), als Eintrag mit XP.
+   Korrektur jederzeit am Messwert Passives Einkommen. */
+function energyTick() {
+  if (!S || !S.fin || S.fin.stromkosten != null) return null;
+  if (!S.nodes.fpassiv1) { Object.assign(S.fin, FIN_ENERGY_PLAN); saveState(); return null; }
+  const ids = ["fpassiv1", "05ad260a"], old = {}; for (const x of ids) old[x] = S.nodes[x]?.cur;
+  touch(); let pre = { before: levelsSnapshot(), tb: targetLevels() };
+  Object.assign(S.fin, FIN_ENERGY_PLAN);
+  let res = null;   // e.energy: zählt nicht als Aktivität des Tages (wie Tilgung), XP nur aus dem Level-Einfluss
+  for (const x of ids) { if (!S.nodes[x]) continue; const v = Math.round(AUTO_WERT[x]() * 10) / 10; if (v === old[x]) continue;
+    if (!pre) { touch(); pre = { before: levelsSnapshot(), tb: targetLevels() }; }
+    const r = setValue(x, v, Date.now(), pre, { energy: { s: S.fin.stromkosten, h: S.fin.heizkosten, e: S.fin.einspeisung } }); pre = null; if (!r) continue; Object.assign(r.entry, { from: old[x], name: x === "fpassiv1" ? "Energiekosten: Prognose PV + PortaSplit" : "Reichweite mit niedrigeren Energiekosten" }); res = res || r; }
+  saveState();
+  return res;
+}
+function energyTickToast() {
+  try {
+    const r = energyTick(); if (!r) return;
+    const f = finCfg();
+    setTimeout(() => toast(`⚡ Energiekosten eingepreist: Strom ${fmtAmt(f.stromkosten)} € · Heizung ${fmtAmt(f.heizkosten)} € · Einspeisung ${fmtAmt(f.einspeisung)} €<br>Ausgaben jetzt ${fmtAmt(finExp(f))} €${xpOf(r.entry) ? ` · <span class="num">+${fmt(xpOf(r.entry))} XP</span>` : ""}`), 1400);
+  } catch (e) {}
+}

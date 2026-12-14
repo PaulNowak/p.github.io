@@ -55,7 +55,7 @@ function equipTick() {
 function equipTickToast() { try { const r = equipTick(); if (r) setTimeout(() => toast(`✚ Ausstattung als Checkliste: ${S.fin.equip.filter(x => x.on).length} Dinge, ${fmt(equipSum())} €${xpOf(r.entry) ? ` · <span class="num">+${fmt(xpOf(r.entry))} XP</span>` : ""}`), 1000); } catch (e) {} }
 /* Ändern mit XP: f(item) verändert die Liste, danach neue Summe als Eintrag */
 function equipChange(f, label) {
-  touch(); const pre = { before: levelsSnapshot(), tb: targetLevels() }, old = S.nodes[EQ_NODE]?.cur, a0 = equipSum();
+  touch(); const pre = { before: levelsSnapshot(), tb: firstOfDayTarget(Date.now()) }, old = S.nodes[EQ_NODE]?.cur, a0 = equipSum();
   f(); S.fin.ausstattung = equipSum();
   let res = null;
   if (S.fin.ausstattung !== a0 && S.nodes[EQ_NODE]) { res = setValue(EQ_NODE, Math.round(AUTO_WERT[EQ_NODE]() * 10) / 10, Date.now(), pre, { eq: { d: S.fin.ausstattung - a0, s: S.fin.ausstattung } }); if (res) Object.assign(res.entry, { from: old, name: label }); }

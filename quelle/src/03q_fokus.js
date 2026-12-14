@@ -25,7 +25,7 @@ const simGain = (tid, a, t = Date.now(), base = simLevel(t)) => (simLevel(t, { i
    (vorher nur die Tage bis gestern), mit dem ersten Eintrag überhaupt gelten für Koffein und Essen keine Annahmen mehr.
    Bisher lag dieser Sprung allein auf dem ersten Eintrag (bei Paul z. B. Gua Sha −11.231 XP am 08.12., Schritte −10.331 XP am 07.12.).
    Jetzt wird vorher ein leerer Eintrag (Menge 0) mitgerechnet: Der Eintrag bekommt nur, was er selbst bewirkt. */
-function dayActive(t) { const d0 = dayStart(t); for (const mk in LOGS) for (const e of LOGS[mk]) if (!e.his && !e.tilg && !(e.eq && e.eq.auto) && e.t >= d0 && e.t < d0 + DAY) return true; return false; }
+function dayActive(t) { const d0 = dayStart(t); for (const mk in LOGS) for (const e of LOGS[mk]) if (!e.his && !e.tilg && !(e.eq && e.eq.auto) && !e.energy && e.t >= d0 && e.t < d0 + DAY) return true; return false; }
 /* Aufgabe für den leeren Eintrag: zählt nur über Mengen (nicht „Ins Bett“ oder Koffein, dort zählt schon das Vorhandensein) */
 function healthAnchorTid() { const no = new Set([...(S.nodes.ghBettZt?.src || []), ...(S.nodes.ghKoffe1?.src || [])]); const w = firstSrc("ghWasser"); return w && !no.has(w) ? w : healthSrc().find(t => S.tasks[t] && !no.has(t)) || null; }
 function dayAnchor(t, taskId) {

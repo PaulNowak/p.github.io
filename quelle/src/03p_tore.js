@@ -95,7 +95,7 @@ const SECRETS = [
   { id: "comeback", name: "Phönix", hint: "Fallen ist erlaubt.", desc: "Nach mindestens 3 Tagen Pause wieder 3 Tage in Folge aktiv", tier: 2 },
   { id: "hoard", name: "Drachenhort", hint: "Ein Drache würde neidisch.", desc: "10.000 Gold auf einmal besessen", tier: 3 }
 ];
-const isActEntry = e => !e.his && !e.tilg && !(e.eq && e.eq.auto) && e.k !== "zins";
+const isActEntry = e => !e.his && !e.tilg && !(e.eq && e.eq.auto) && !e.energy && e.k !== "zins";
 function secretTests() {
   const out = {}, act = new Set(), first = {}, now = Date.now(), today = dayStart(now);
   for (const mk in LOGS) for (const e of LOGS[mk]) if (isActEntry(e) && e.k === "task") { const d = dayStart(e.t); act.add(d); if (!first[d] || e.t < first[d]) first[d] = e.t; }

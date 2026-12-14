@@ -259,7 +259,7 @@ document.addEventListener("submit", e => {
   if (k === "log") { const a = parseNum($("#log-amt").value), tv = $("#log-time").value; const t = tv ? new Date(tv).getTime() : Date.now(); if (!(a > 0)) { toast("Bitte gib eine Menge größer als 0 ein."); return; } const res = logTask(sheetCtx.id, a, Math.min(t, Date.now()), $("#log-his")?.checked); closeSheet(); afterLog(res); }
   else if (k === "fin") {
     const ids = ["49ace320", ...Object.keys(INPUTS)], old = {}; for (const x of ids) old[x] = S.nodes[x]?.cur;
-    touch(); let pre = { before: levelsSnapshot(), tb: targetLevels() };   // 2.26: Level vor der Änderung messen (sonst 0 XP)
+    touch(); let pre = { before: levelsSnapshot(), tb: firstOfDayTarget(Date.now()) };   // 2.26: Level vor der Änderung messen (sonst 0 XP); 2.73: erster Eintrag des Tages wie bei Aufgaben
     if (f.dataset.id === "49ace320") {
       const hv = parseNum($("#fk-hours").value), cv = parseNum($("#fk-commute").value);
       if (!(hv >= 0) || !(cv >= 0)) { toast("Bitte gib Zahlen ein."); return; }
@@ -271,7 +271,7 @@ document.addEventListener("submit", e => {
     }
     let res = null, main = null;   // kein touch(): setValue misst die Level vorher am alten Stand
     const keys = [...f.querySelectorAll("[data-fk]")].map(i => i.dataset.fk);   // ab 1.81: nur Messwerte, die diese Angaben nutzen (sonst Scheineinträge, z. B. Lebensstandard durch Hauszustand)
-    for (const x of [f.dataset.id, ...ids.filter(y => y !== f.dataset.id)]) { if (!S.nodes[x]) continue; if (x !== f.dataset.id && !(INPUTS[x]?.fields || []).some(([k]) => keys.includes(k))) continue; const v = Math.round(AUTO_WERT[x]() * 10) / 10; if (v !== old[x]) { const r = setValue(x, v, undefined, pre); pre = null; if (r) r.entry.from = old[x]; if (x === f.dataset.id) main = r; else res = res || r; } }
+    for (const x of [f.dataset.id, ...ids.filter(y => y !== f.dataset.id)]) { if (!S.nodes[x]) continue; if (x !== f.dataset.id && !(INPUTS[x]?.fields || []).some(([k]) => keys.includes(k)) && !(INPUTS[x]?.uses || []).some(k => keys.includes(k))) continue; const v = Math.round(AUTO_WERT[x]() * 10) / 10; if (v !== old[x]) { const r = setValue(x, v, undefined, pre); pre = null; if (r) r.entry.from = old[x]; if (x === f.dataset.id) main = r; else res = res || r; } }
     saveState();
     if (main || res) afterLog(main || res); else { render(); toast("Unverändert"); }
   }

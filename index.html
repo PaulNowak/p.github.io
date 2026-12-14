@@ -485,7 +485,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "2.72";
+const APP_VERSION = "2.73";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -641,7 +641,14 @@ function autoWorkWeek() {
    nur neue Einträge. Die Messwerte werden aus echten Angaben (€, Liter, kWh) berechnet – Paul rechnet nichts selbst. */
 const FROZEN = ["S2", "S1", "8ade31d0", "fdd59cf2"];   // Freiheit (1.24), Ausdauer und Kraft (1.25), Status (1.26)
 function isFrozen(id) { let n = S.nodes[id], g = 0; while (n && g++ < 50) { if (FROZEN.includes(n.id)) return true; n = S.nodes[n.parent]; } return false; }
-const FIN_OTHER_EXP = 2400;          // feste Ausgaben ohne Kreditrate (3.800 € − 1.400 € Rate, Stand 04.12.2026)
+/* Ausgaben (2.73): 2.152 € Grundkosten = die festen 2.400 € vom 04.12.2026 ohne die damaligen Energiekosten (Strom 89 €, Heizung 159 €)
+   + Strom + Heizung (Monatsschnitt) + Kreditrate (Summe der laufenden Kredite, ein abbezahlter Kredit fällt weg).
+   Passives Einkommen = Einspeisevergütung PV + sonstiges. PV und PortaSplit zählen zusätzlich in Autarkie (Notfall-Tage), dort geht es nicht um Geld.
+   Startwerte: Claudes Prognose vom 14.12.2026 mit PV + PortaSplit (Pauls Prognose 29 € / 119 € / 15 € war beim Gas zu optimistisch, siehe Projekt-Doku). */
+const FIN_BASE_EXP = 2152;
+const FIN_ENERGY_PLAN = { stromkosten: 45, heizkosten: 135, einspeisung: 20 };
+const finRate = f => Array.isArray(f.loans) && f.loans.length ? Math.round(f.loans.reduce((s, l) => s + ((+l.b || 0) > 0 ? +l.rate || 0 : 0), 0) * 100) / 100 : (+f.rate || 0);
+const finPassiv = f => (+f.passiv || 0) + (+f.einspeisung || 0);
 /* Notstrom und Notheizung (ab 1.81): Inverter-Generator ≈ 1,75 kWh Strom je Liter Benzin (Teillast, 1,5–2 kWh/L);
    Propan 12,87 kWh je kg (unterer Heizwert), Gasofen im Raum gibt fast alles als Wärme ab; ein Raum ≈ 2 kW × 12 h = 24 kWh pro Tag */
 const KWH_PER_L_BENZIN = 1.75, KWH_PER_KG_GAS = 12.87, HEAT_PER_DAY = 24;
@@ -649,7 +656,8 @@ const powerKwh = f => (+f.strom || 0) + (+f.benzin || 0) * KWH_PER_L_BENZIN;
 const gasKwh = f => (+f.gas || 0) * KWH_PER_KG_GAS;
 const WATER_PER_DAY = 4;             // 2 Personen × 2 L (BBK)
 const POWER_NET_PER_DAY = 1.5;       // Grundbedarf 2,5 kWh − ca. 1 kWh PV bei Winter-Dunkelflaute
-const FIN_DEFAULTS = { passiv: 0, rate: 1400, ruecklagen: 35000, sachwerte: 5500, restschuld: 323000, wasser: 386, strom: 9.6, benzin: 0, gas: 0, heizbasis: 1,
+const FIN_DEFAULTS = { passiv: 0, rate: 1400, stromkosten: 89, heizkosten: 159, einspeisung: 0,   // Energie: Stand vor PV (ergibt die bisherigen 2.400 €), 2.73 setzt die Prognose
+  ruecklagen: 35000, sachwerte: 5500, restschuld: 323000, wasser: 386, strom: 9.6, benzin: 0, gas: 0, heizbasis: 1,
   brutto: 73400, hauswert: 431000, auto: 7000, ausstattung: 1650 };   // Status ab 1.26, Ausstattung ab 1.27
 const finCfg = () => Object.assign({}, FIN_DEFAULTS, S.fin || {});
 /* Mehrarbeit der letzten 12 Monate in Stunden (Aufgabe „Mehrarbeit“, auch historische Einträge) */
@@ -658,13 +666,15 @@ const finCfg = () => Object.assign({}, FIN_DEFAULTS, S.fin || {});
 const OT_PER_EURO = 37.18 / 73400;
 const otRate = f => (+f.brutto || 0) * OT_PER_EURO;
 function overtimeYear() { const from = Date.now() - 365 * 864e5; let h = 0; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.t >= from && e.k === "task" && e.task === WORK_TASK) h += +e.a || 0; return h; }
-const finExp = f => FIN_OTHER_EXP + (+f.rate || 0);
+const finExp = f => FIN_BASE_EXP + (+f.stromkosten || 0) + (+f.heizkosten || 0) + finRate(f);
 const INPUTS = {
-  "fpassiv1": { fields: [["passiv", "Passives Einkommen", "€ / Monat"], ["rate", "Kreditrate Haus", "€ / Monat"]],
-    calc: f => (+f.passiv || 0) / finExp(f) * 100, how: f => `${fmtAmt(+f.passiv || 0)} € ÷ Ausgaben ${fmtAmt(finExp(f))} € (${fmtAmt(FIN_OTHER_EXP)} € + Rate ${fmtAmt(+f.rate || 0)} €)` },
-  "05ad260a": { fields: [["ruecklagen", "Rücklagen", "€"], ["sachwerte", "Sachwerte", "€"]],
-    calc: f => { const net = finExp(f) - (+f.passiv || 0); return net > 0 ? ((+f.ruecklagen || 0) + (+f.sachwerte || 0)) / net : 999; },
-    how: f => `(${fmtAmt(+f.ruecklagen || 0)} € + ${fmtAmt(+f.sachwerte || 0)} €) ÷ (Ausgaben ${fmtAmt(finExp(f))} € − passiv ${fmtAmt(+f.passiv || 0)} €)` },
+  "fpassiv1": { fields: [["einspeisung", "Einspeisevergütung PV", "€ / Monat"], ["passiv", "Sonstiges passives Einkommen", "€ / Monat"], ["stromkosten", "Stromkosten", "€ / Monat"], ["heizkosten", "Heizkosten", "€ / Monat"], ["rate", "Kreditrate Haus", "€ / Monat"]],
+    calc: f => finPassiv(f) / finExp(f) * 100,
+    how: f => `passiv ${fmtAmt(finPassiv(f))} € ÷ Ausgaben ${fmtAmt(finExp(f))} € (Grundkosten ${fmtAmt(FIN_BASE_EXP)} € + Strom ${fmtAmt(+f.stromkosten || 0)} € + Heizung ${fmtAmt(+f.heizkosten || 0)} € + Rate ${fmtAmt(finRate(f))} €)`,
+    note: () => `Strom und Heizung als Monatsschnitt: Abschlag oder Jahresabrechnung ÷ 12, Strom ohne Einspeisung. Startwerte sind Claudes Prognose mit PV und PortaSplit (Strom ${fmtAmt(FIN_ENERGY_PLAN.stromkosten)} €, Heizung ${fmtAmt(FIN_ENERGY_PLAN.heizkosten)} €, Einspeisung ${fmtAmt(FIN_ENERGY_PLAN.einspeisung)} €; vorher 89 € und 159 €). Korrigiere sie, sobald echte Zahlen da sind.` },
+  "05ad260a": { fields: [["ruecklagen", "Rücklagen", "€"], ["sachwerte", "Sachwerte", "€"]], uses: ["einspeisung", "passiv", "stromkosten", "heizkosten", "rate"],
+    calc: f => { const net = finExp(f) - finPassiv(f); return net > 0 ? ((+f.ruecklagen || 0) + (+f.sachwerte || 0)) / net : 999; },
+    how: f => `(${fmtAmt(+f.ruecklagen || 0)} € + ${fmtAmt(+f.sachwerte || 0)} €) ÷ (Ausgaben ${fmtAmt(finExp(f))} € − passiv ${fmtAmt(finPassiv(f))} €)` },
   "80d926d7": { fields: [["restschuld", "Restschuld Haus", "€"]], calc: f => +f.restschuld || 0, how: () => "Summe der Kredite, Tilgung automatisch zu jeder Abbuchung" },
   "7f675a15": { fields: [["wasser", "Trinkwasser und Getränke", "Liter"]], calc: f => (+f.wasser || 0) / WATER_PER_DAY, how: f => `${fmtAmt(+f.wasser || 0)} L ÷ ${WATER_PER_DAY} L pro Tag (2 Personen)` },
   /* ab 1.81: Benzin (Generator) und Gas (Heizofen) werden automatisch in kWh umgerechnet */
@@ -1025,6 +1035,10 @@ function migrate() {
   if ((S.rulesV || 0) < 58) {   // 2.72: Joggen in Zone 2 übernehmen (🏃), Aufgabe Joggen entfällt
     mergeJogTasks();
     S.rulesV = 58; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
+  }
+  if ((S.rulesV || 0) < 59) {   // 2.73: Energiekosten als eigene Ausgaben, Einspeisung als passives Einkommen, Kreditrate aus den Krediten (Werte setzt energyTick mit Eintrag)
+    const n = S.nodes.fpassiv1; if (n) n.desc = "Passives Einkommen ÷ monatliche Ausgaben. Passiv = Einspeisevergütung PV + sonstiges. Ausgaben = 2.152 € Grundkosten + Strom + Heizung + Kreditrate (aus den Krediten, sinkt mit jedem abbezahlten Kredit). Du trägst nur Euro-Beträge ein.";
+    S.rulesV = 59; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
   if (S.pillarsV !== 1) {
     S.pillarsV = 1; touch();
@@ -2185,7 +2199,7 @@ const junkDay = (n, d0, end) => curveAt(SWEET_CURVE, todaySumUntil(junkPart(n, 0
 function todaySumUntil(tids, d0, end = d0 + DAY - 1) { let s = 0; for (const tid of tids) { const f = unitScale(S.tasks[tid]); for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === tid && e.t >= d0 && e.t <= end) s += (+e.a || 0) * f; } return s; }
 const alcWeek = (n, k, now) => { const ws = weekStart(now) - k * 7 * DAY; return todaySumUntil(junkPart(n, 2), ws, k === 0 ? now : ws + 7 * DAY - 1); };
 function junkStats(n, now = Date.now()) {
-  const N = healthDays(now), from = healthFrom(now, N), act = new Set(); for (const mk in LOGS) for (const e of LOGS[mk]) if (!e.his && !e.tilg && !(e.eq && e.eq.auto)) act.add(dayStart(e.t));
+  const N = healthDays(now), from = healthFrom(now, N), act = new Set(); for (const mk in LOGS) for (const e of LOGS[mk]) if (!e.his && !e.tilg && !(e.eq && e.eq.auto) && !e.energy) act.add(dayStart(e.t));
   let fs = 0; for (let j = 0; j < N; j++) { const d = from + j * DAY + 3 * 3600e3, d0 = dayStart(d); fs += act.has(d0) ? junkDay(n, d0, Math.min(now, d0 + DAY - 1)) : 50; }
   const food = fs / N, f = firstEntry(healthSrc()), ws = weekStart(now), wk = [0, 1, 2, 3].filter(k => k === 0 || ws - k * 7 * DAY + 7 * DAY - 1 >= f);
   const alc = wk.reduce((a, k) => a + curveAt(ALC_CURVE, alcWeek(n, k, now)), 0) / wk.length;
@@ -2233,7 +2247,7 @@ function healthValue(id, now = Date.now()) {
   if (it.agg === "train") return trainAvg(now) * 100;
   if (it.agg === "bed" || it.agg === "bedsd") { const b = bedStats(n, now); return it.agg === "bed" ? b.score : b.sd; }
   if (it.agg === "junk") return junkStats(n, now).value;
-  if (it.agg === "caf") { const N = sinceDays(firstEntry(healthSrc()), now); if (!N) return null; const act = new Set(); for (const mk in LOGS) for (const e of LOGS[mk]) if (!e.his && !e.tilg && !(e.eq && e.eq.auto)) act.add(dayStart(e.t));
+  if (it.agg === "caf") { const N = sinceDays(firstEntry(healthSrc()), now); if (!N) return null; const act = new Set(); for (const mk in LOGS) for (const e of LOGS[mk]) if (!e.his && !e.tilg && !(e.eq && e.eq.auto) && !e.energy) act.add(dayStart(e.t));
     let s = 0, c = 0; for (let j = 0; j < N; j++) { const d = dayStart(now) - j * DAY; if (j === 0 && !act.has(d)) continue; s += act.has(d) ? cafScore(cafEff(n, d)) : cafScore(MISS.caf); c++; } return c ? s / c : null; }   // Tag ohne Eintrag in der App = etwas Koffein am Nachmittag
   const days = healthDays(now, it.window || 28), from = healthFrom(now, days), src = (n && n.src) || [];
   if (it.agg === "tdose") return trainDoseAvg(n, now) * 100;
@@ -5216,7 +5230,7 @@ function saveLoanForm() {
   l.name = $("#ln-name").value.trim() || l.name; l.zins = z; l.rate = r; l.day = clamp(d, 0, 28);
   let res = null;
   if (r2(b) !== r2(l.b)) {
-    touch(); const pre = { before: levelsSnapshot(), tb: targetLevels() }, old = S.nodes[LOAN_NODE]?.cur;
+    touch(); const pre = { before: levelsSnapshot(), tb: firstOfDayTarget(Date.now()) }, old = S.nodes[LOAN_NODE]?.cur;   // 2.73: erster Eintrag des Tages wie bei Aufgaben
     l.b = r2(b); l.last = Date.now(); S.fin.restschuld = loanSum();
     if (S.nodes[LOAN_NODE]) { res = setValue(LOAN_NODE, Math.round(AUTO_WERT[LOAN_NODE]() * 10) / 10, Date.now(), pre); if (res) Object.assign(res.entry, { from: old, name: `Restschuld korrigiert: ${l.name}` }); }
   }
@@ -5224,6 +5238,31 @@ function saveLoanForm() {
   if (res) afterLog(res); else { render(); toast("Gespeichert"); }
 }
 document.addEventListener("click", ev => { const b = ev.target.closest("[data-act]"); if (b && b.dataset.act === "loanedit") openLoanEdit(b.dataset.id); });
+
+/* ========== Energiekosten (2.73, Pauls Wunsch) ==========
+   PV und PortaSplit senken die Kosten: Strom und Heizung sind eigene Ausgaben, die Einspeisevergütung zählt als passives Einkommen.
+   Einmalig wird Claudes Prognose eingepreist (Strom 45 €, Heizung 135 €, Einspeisung 20 € statt 89 € / 159 € / 0 €), als Eintrag mit XP.
+   Korrektur jederzeit am Messwert Passives Einkommen. */
+function energyTick() {
+  if (!S || !S.fin || S.fin.stromkosten != null) return null;
+  if (!S.nodes.fpassiv1) { Object.assign(S.fin, FIN_ENERGY_PLAN); saveState(); return null; }
+  const ids = ["fpassiv1", "05ad260a"], old = {}; for (const x of ids) old[x] = S.nodes[x]?.cur;
+  touch(); let pre = { before: levelsSnapshot(), tb: targetLevels() };
+  Object.assign(S.fin, FIN_ENERGY_PLAN);
+  let res = null;   // e.energy: zählt nicht als Aktivität des Tages (wie Tilgung), XP nur aus dem Level-Einfluss
+  for (const x of ids) { if (!S.nodes[x]) continue; const v = Math.round(AUTO_WERT[x]() * 10) / 10; if (v === old[x]) continue;
+    if (!pre) { touch(); pre = { before: levelsSnapshot(), tb: targetLevels() }; }
+    const r = setValue(x, v, Date.now(), pre, { energy: { s: S.fin.stromkosten, h: S.fin.heizkosten, e: S.fin.einspeisung } }); pre = null; if (!r) continue; Object.assign(r.entry, { from: old[x], name: x === "fpassiv1" ? "Energiekosten: Prognose PV + PortaSplit" : "Reichweite mit niedrigeren Energiekosten" }); res = res || r; }
+  saveState();
+  return res;
+}
+function energyTickToast() {
+  try {
+    const r = energyTick(); if (!r) return;
+    const f = finCfg();
+    setTimeout(() => toast(`⚡ Energiekosten eingepreist: Strom ${fmtAmt(f.stromkosten)} € · Heizung ${fmtAmt(f.heizkosten)} € · Einspeisung ${fmtAmt(f.einspeisung)} €<br>Ausgaben jetzt ${fmtAmt(finExp(f))} €${xpOf(r.entry) ? ` · <span class="num">+${fmt(xpOf(r.entry))} XP</span>` : ""}`), 1400);
+  } catch (e) {}
+}
 
 /* ========== Ausstattung als Checkliste (2.27, Pauls Wunsch) ==========
    Statt eines Gesamtbetrags: Gegenstände mit Kaufpreis und kurzer Beschreibung, was sie zur Lebensqualität beitragen.
@@ -5282,7 +5321,7 @@ function equipTick() {
 function equipTickToast() { try { const r = equipTick(); if (r) setTimeout(() => toast(`✚ Ausstattung als Checkliste: ${S.fin.equip.filter(x => x.on).length} Dinge, ${fmt(equipSum())} €${xpOf(r.entry) ? ` · <span class="num">+${fmt(xpOf(r.entry))} XP</span>` : ""}`), 1000); } catch (e) {} }
 /* Ändern mit XP: f(item) verändert die Liste, danach neue Summe als Eintrag */
 function equipChange(f, label) {
-  touch(); const pre = { before: levelsSnapshot(), tb: targetLevels() }, old = S.nodes[EQ_NODE]?.cur, a0 = equipSum();
+  touch(); const pre = { before: levelsSnapshot(), tb: firstOfDayTarget(Date.now()) }, old = S.nodes[EQ_NODE]?.cur, a0 = equipSum();
   f(); S.fin.ausstattung = equipSum();
   let res = null;
   if (S.fin.ausstattung !== a0 && S.nodes[EQ_NODE]) { res = setValue(EQ_NODE, Math.round(AUTO_WERT[EQ_NODE]() * 10) / 10, Date.now(), pre, { eq: { d: S.fin.ausstattung - a0, s: S.fin.ausstattung } }); if (res) Object.assign(res.entry, { from: old, name: label }); }
@@ -5428,7 +5467,7 @@ const SECRETS = [
   { id: "comeback", name: "Phönix", hint: "Fallen ist erlaubt.", desc: "Nach mindestens 3 Tagen Pause wieder 3 Tage in Folge aktiv", tier: 2 },
   { id: "hoard", name: "Drachenhort", hint: "Ein Drache würde neidisch.", desc: "10.000 Gold auf einmal besessen", tier: 3 }
 ];
-const isActEntry = e => !e.his && !e.tilg && !(e.eq && e.eq.auto) && e.k !== "zins";
+const isActEntry = e => !e.his && !e.tilg && !(e.eq && e.eq.auto) && !e.energy && e.k !== "zins";
 function secretTests() {
   const out = {}, act = new Set(), first = {}, now = Date.now(), today = dayStart(now);
   for (const mk in LOGS) for (const e of LOGS[mk]) if (isActEntry(e) && e.k === "task") { const d = dayStart(e.t); act.add(d); if (!first[d] || e.t < first[d]) first[d] = e.t; }
@@ -5511,7 +5550,7 @@ const simGain = (tid, a, t = Date.now(), base = simLevel(t)) => (simLevel(t, { i
    (vorher nur die Tage bis gestern), mit dem ersten Eintrag überhaupt gelten für Koffein und Essen keine Annahmen mehr.
    Bisher lag dieser Sprung allein auf dem ersten Eintrag (bei Paul z. B. Gua Sha −11.231 XP am 08.12., Schritte −10.331 XP am 07.12.).
    Jetzt wird vorher ein leerer Eintrag (Menge 0) mitgerechnet: Der Eintrag bekommt nur, was er selbst bewirkt. */
-function dayActive(t) { const d0 = dayStart(t); for (const mk in LOGS) for (const e of LOGS[mk]) if (!e.his && !e.tilg && !(e.eq && e.eq.auto) && e.t >= d0 && e.t < d0 + DAY) return true; return false; }
+function dayActive(t) { const d0 = dayStart(t); for (const mk in LOGS) for (const e of LOGS[mk]) if (!e.his && !e.tilg && !(e.eq && e.eq.auto) && !e.energy && e.t >= d0 && e.t < d0 + DAY) return true; return false; }
 /* Aufgabe für den leeren Eintrag: zählt nur über Mengen (nicht „Ins Bett“ oder Koffein, dort zählt schon das Vorhandensein) */
 function healthAnchorTid() { const no = new Set([...(S.nodes.ghBettZt?.src || []), ...(S.nodes.ghKoffe1?.src || [])]); const w = firstSrc("ghWasser"); return w && !no.has(w) ? w : healthSrc().find(t => S.tasks[t] && !no.has(t)) || null; }
 function dayAnchor(t, taskId) {
@@ -6653,6 +6692,7 @@ function render() {
   secretTickToast();   // Geheime Quests (2.31)
   loanTickToast();   // Tilgung der Hauskredite (2.26)
   equipTickToast();   // Ausstattung als Checkliste (2.27)
+  energyTickToast();   // Energiekosten-Prognose eingepreist (2.73)
   try { const lu = lvTick(); if (lu.length) setTimeout(() => { if (!document.getElementById("levelup")) showLevelUp(lu); }, 1600); } catch (e) {}   // Level-up ohne Eintrag (2.25)
   try { autoTick(); } catch (e) {}   // tägliche Sicherung (1.94)   // Während du weg warst, Zinsen (1.83)   // Tagesstand für die Historie (1.82)
   let html = "";
@@ -6880,11 +6920,11 @@ function inputForm(id) {
   }
   if (healthItem(id)) return healthSourceHtml(id);
   const d = INPUTS[id]; if (!d) return "";
-  const f = finCfg(), auto = k => (k === "restschuld" && typeof loansOn === "function" && loansOn()) || (k === "ausstattung" && typeof equipOn === "function" && equipOn());   // 2.26: Restschuld aus den Krediten, 2.27: Ausstattung aus der Checkliste
+  const f = finCfg(), auto = k => ((k === "restschuld" || k === "rate") && typeof loansOn === "function" && loansOn()) || (k === "ausstattung" && typeof equipOn === "function" && equipOn());   // 2.26: Restschuld aus den Krediten, 2.27: Ausstattung aus der Checkliste
   if (d.fields.every(([k]) => auto(k))) return `<div class="small muted" style="margin-bottom:8px">Berechnung: ${esc(d.how(f))} = <b>${fmtAmt(+f.restschuld || 0)} €</b></div>${loanBoxHtml()}`;
   return `<form data-form="fin" data-id="${esc(id)}" style="display:grid;gap:12px">
-    <div class="grid2">${d.fields.map(([k, label, unit]) => auto(k) ? `<div class="field"><label for="fk-${k}">${esc(label)} (${esc(unit)})</label><input class="input num" id="fk-${k}" value="${esc(fmtAmt(f[k]))}" readonly aria-readonly="true" style="opacity:.75"><span class="hint">${k === "ausstattung" ? "aus der Checkliste unten" : "automatisch aus den Krediten"}</span></div>` : `<div class="field"><label for="fk-${k}">${esc(label)} (${esc(unit)})</label><input class="input num" id="fk-${k}" data-fk="${k}" inputmode="decimal" value="${esc(fmtAmt(f[k]))}"></div>`).join("")}</div>
-    <div class="small muted">Berechnung: ${esc(d.how(f))} = <b>${fmtAmt(Math.round(d.calc(f) * 10) / 10)}</b></div>
+    <div class="grid2">${d.fields.map(([k, label, unit]) => auto(k) ? `<div class="field"><label for="fk-${k}">${esc(label)} (${esc(unit)})</label><input class="input num" id="fk-${k}" value="${esc(fmtAmt(k === "rate" ? finRate(f) : f[k]))}" readonly aria-readonly="true" style="opacity:.75"><span class="hint">${k === "ausstattung" ? "aus der Checkliste unten" : "automatisch aus den Krediten"}</span></div>` : `<div class="field"><label for="fk-${k}">${esc(label)} (${esc(unit)})</label><input class="input num" id="fk-${k}" data-fk="${k}" inputmode="decimal" value="${esc(fmtAmt(f[k]))}"></div>`).join("")}</div>
+    <div class="small muted">Berechnung: ${esc(d.how(f))} = <b>${fmtAmt(Math.round(d.calc(f) * 10) / 10)}</b></div>${d.note ? `<div class="small muted">${esc(d.note(f))}</div>` : ""}
     <button class="btn primary" type="submit">Eintragen</button></form>`;
 }
 
@@ -6950,6 +6990,7 @@ function viewLog() {
     if (e.k === "buy") { h += logRow(e, "buy", `♥ ${esc(e.name)}`, `Belohnung · ${e.v ? "Gutschein eingelöst" : goldTxt(e.g)}`, ["undo"]); continue; }
     if (e.k === "mark") { const p = typeof markPts === "function" ? markPts(e) : null, d = typeof markDef === "function" ? markDef(e.m) : null; h += logRow(e, "", `🩺 ${esc(e.name)}`, `${typeof markFmt === "function" ? markFmt(e) : ""}${d && d.every ? (p != null ? ` · ${Math.round(p)} Punkte` : " · zählt nicht") : " · nur Verlauf"}${xpc}`, ["undo"]); continue; }   // Körperwerte (2.65)
     if (e.k === "wert" && e.tilg) { h += logRow(e, "bonus", `🏠 ${esc(e.name)}`, `Tilgung <b>${fmtAmt(e.tilg.t)} €</b> · Zinsen ${fmtAmt(e.tilg.z)} € · Restschuld gesamt ${fmtAmt(e.tilg.s ?? e.to)} €${xpc}`, [], "automatisch"); continue; }   // Hauskredite (2.26)
+    if (e.k === "wert" && e.energy) { h += logRow(e, "bonus", `⚡ ${esc(e.name)}`, `${fmtAmt(e.from)} → <b>${fmtAmt(e.to)}</b> ${esc(e.unit || "")} · Strom ${fmtAmt(e.energy.s)} € · Heizung ${fmtAmt(e.energy.h)} € · Einspeisung ${fmtAmt(e.energy.e)} €${xpc}`, [], "automatisch"); continue; }   // Energiekosten (2.73)
     if (e.k === "wert" && e.eq) { h += logRow(e, "bonus", `✚ ${esc(e.name)}`, `Ausstattung ${e.eq.d >= 0 ? "+" : "−"}${fmt(Math.abs(e.eq.d))} € · jetzt ${fmt(e.eq.s)} €${xpc}`, [], "Checkliste"); continue; }   // Ausstattung (2.27)
     const what = e.k === "wert" ? `Messwert: ${fmtAmt(e.from)} → <b>${fmtAmt(e.to)}</b> ${esc(e.unit || "")}${xpc}${e.pr ? ' · <span class="tag xp">🏆 Rekord</span>' : ""}${e.cf ? ' · <span class="tag xp">✔ Bestätigt</span>' : ""}${extra}` : `${fmtAmt(e.a)} ${esc(e.unit || "")}${xpc}${e.r ? " " + luckTag(e) : ""}${extra}`;
     h += logRow(e, "", (e.pr ? "🏆 " : "") + esc(e.name), what + (e.by ? ' · <span class="tag">von anderen erledigt</span>' : e.his ? ' · <span class="tag">Historisch</span>' : ""), ["editentry", "undo"]);
@@ -7496,7 +7537,7 @@ document.addEventListener("submit", e => {
   if (k === "log") { const a = parseNum($("#log-amt").value), tv = $("#log-time").value; const t = tv ? new Date(tv).getTime() : Date.now(); if (!(a > 0)) { toast("Bitte gib eine Menge größer als 0 ein."); return; } const res = logTask(sheetCtx.id, a, Math.min(t, Date.now()), $("#log-his")?.checked); closeSheet(); afterLog(res); }
   else if (k === "fin") {
     const ids = ["49ace320", ...Object.keys(INPUTS)], old = {}; for (const x of ids) old[x] = S.nodes[x]?.cur;
-    touch(); let pre = { before: levelsSnapshot(), tb: targetLevels() };   // 2.26: Level vor der Änderung messen (sonst 0 XP)
+    touch(); let pre = { before: levelsSnapshot(), tb: firstOfDayTarget(Date.now()) };   // 2.26: Level vor der Änderung messen (sonst 0 XP); 2.73: erster Eintrag des Tages wie bei Aufgaben
     if (f.dataset.id === "49ace320") {
       const hv = parseNum($("#fk-hours").value), cv = parseNum($("#fk-commute").value);
       if (!(hv >= 0) || !(cv >= 0)) { toast("Bitte gib Zahlen ein."); return; }
@@ -7508,7 +7549,7 @@ document.addEventListener("submit", e => {
     }
     let res = null, main = null;   // kein touch(): setValue misst die Level vorher am alten Stand
     const keys = [...f.querySelectorAll("[data-fk]")].map(i => i.dataset.fk);   // ab 1.81: nur Messwerte, die diese Angaben nutzen (sonst Scheineinträge, z. B. Lebensstandard durch Hauszustand)
-    for (const x of [f.dataset.id, ...ids.filter(y => y !== f.dataset.id)]) { if (!S.nodes[x]) continue; if (x !== f.dataset.id && !(INPUTS[x]?.fields || []).some(([k]) => keys.includes(k))) continue; const v = Math.round(AUTO_WERT[x]() * 10) / 10; if (v !== old[x]) { const r = setValue(x, v, undefined, pre); pre = null; if (r) r.entry.from = old[x]; if (x === f.dataset.id) main = r; else res = res || r; } }
+    for (const x of [f.dataset.id, ...ids.filter(y => y !== f.dataset.id)]) { if (!S.nodes[x]) continue; if (x !== f.dataset.id && !(INPUTS[x]?.fields || []).some(([k]) => keys.includes(k)) && !(INPUTS[x]?.uses || []).some(k => keys.includes(k))) continue; const v = Math.round(AUTO_WERT[x]() * 10) / 10; if (v !== old[x]) { const r = setValue(x, v, undefined, pre); pre = null; if (r) r.entry.from = old[x]; if (x === f.dataset.id) main = r; else res = res || r; } }
     saveState();
     if (main || res) afterLog(main || res); else { render(); toast("Unverändert"); }
   }

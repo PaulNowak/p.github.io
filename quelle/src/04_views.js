@@ -36,6 +36,7 @@ function render() {
   secretTickToast();   // Geheime Quests (2.31)
   loanTickToast();   // Tilgung der Hauskredite (2.26)
   equipTickToast();   // Ausstattung als Checkliste (2.27)
+  energyTickToast();   // Energiekosten-Prognose eingepreist (2.73)
   try { const lu = lvTick(); if (lu.length) setTimeout(() => { if (!document.getElementById("levelup")) showLevelUp(lu); }, 1600); } catch (e) {}   // Level-up ohne Eintrag (2.25)
   try { autoTick(); } catch (e) {}   // tägliche Sicherung (1.94)   // Während du weg warst, Zinsen (1.83)   // Tagesstand für die Historie (1.82)
   let html = "";
@@ -263,11 +264,11 @@ function inputForm(id) {
   }
   if (healthItem(id)) return healthSourceHtml(id);
   const d = INPUTS[id]; if (!d) return "";
-  const f = finCfg(), auto = k => (k === "restschuld" && typeof loansOn === "function" && loansOn()) || (k === "ausstattung" && typeof equipOn === "function" && equipOn());   // 2.26: Restschuld aus den Krediten, 2.27: Ausstattung aus der Checkliste
+  const f = finCfg(), auto = k => ((k === "restschuld" || k === "rate") && typeof loansOn === "function" && loansOn()) || (k === "ausstattung" && typeof equipOn === "function" && equipOn());   // 2.26: Restschuld aus den Krediten, 2.27: Ausstattung aus der Checkliste
   if (d.fields.every(([k]) => auto(k))) return `<div class="small muted" style="margin-bottom:8px">Berechnung: ${esc(d.how(f))} = <b>${fmtAmt(+f.restschuld || 0)} €</b></div>${loanBoxHtml()}`;
   return `<form data-form="fin" data-id="${esc(id)}" style="display:grid;gap:12px">
-    <div class="grid2">${d.fields.map(([k, label, unit]) => auto(k) ? `<div class="field"><label for="fk-${k}">${esc(label)} (${esc(unit)})</label><input class="input num" id="fk-${k}" value="${esc(fmtAmt(f[k]))}" readonly aria-readonly="true" style="opacity:.75"><span class="hint">${k === "ausstattung" ? "aus der Checkliste unten" : "automatisch aus den Krediten"}</span></div>` : `<div class="field"><label for="fk-${k}">${esc(label)} (${esc(unit)})</label><input class="input num" id="fk-${k}" data-fk="${k}" inputmode="decimal" value="${esc(fmtAmt(f[k]))}"></div>`).join("")}</div>
-    <div class="small muted">Berechnung: ${esc(d.how(f))} = <b>${fmtAmt(Math.round(d.calc(f) * 10) / 10)}</b></div>
+    <div class="grid2">${d.fields.map(([k, label, unit]) => auto(k) ? `<div class="field"><label for="fk-${k}">${esc(label)} (${esc(unit)})</label><input class="input num" id="fk-${k}" value="${esc(fmtAmt(k === "rate" ? finRate(f) : f[k]))}" readonly aria-readonly="true" style="opacity:.75"><span class="hint">${k === "ausstattung" ? "aus der Checkliste unten" : "automatisch aus den Krediten"}</span></div>` : `<div class="field"><label for="fk-${k}">${esc(label)} (${esc(unit)})</label><input class="input num" id="fk-${k}" data-fk="${k}" inputmode="decimal" value="${esc(fmtAmt(f[k]))}"></div>`).join("")}</div>
+    <div class="small muted">Berechnung: ${esc(d.how(f))} = <b>${fmtAmt(Math.round(d.calc(f) * 10) / 10)}</b></div>${d.note ? `<div class="small muted">${esc(d.note(f))}</div>` : ""}
     <button class="btn primary" type="submit">Eintragen</button></form>`;
 }
 

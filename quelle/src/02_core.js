@@ -1,6 +1,6 @@
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "2.72";
+const APP_VERSION = "2.73";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -156,7 +156,14 @@ function autoWorkWeek() {
    nur neue Einträge. Die Messwerte werden aus echten Angaben (€, Liter, kWh) berechnet – Paul rechnet nichts selbst. */
 const FROZEN = ["S2", "S1", "8ade31d0", "fdd59cf2"];   // Freiheit (1.24), Ausdauer und Kraft (1.25), Status (1.26)
 function isFrozen(id) { let n = S.nodes[id], g = 0; while (n && g++ < 50) { if (FROZEN.includes(n.id)) return true; n = S.nodes[n.parent]; } return false; }
-const FIN_OTHER_EXP = 2400;          // feste Ausgaben ohne Kreditrate (3.800 € − 1.400 € Rate, Stand 04.12.2026)
+/* Ausgaben (2.73): 2.152 € Grundkosten = die festen 2.400 € vom 04.12.2026 ohne die damaligen Energiekosten (Strom 89 €, Heizung 159 €)
+   + Strom + Heizung (Monatsschnitt) + Kreditrate (Summe der laufenden Kredite, ein abbezahlter Kredit fällt weg).
+   Passives Einkommen = Einspeisevergütung PV + sonstiges. PV und PortaSplit zählen zusätzlich in Autarkie (Notfall-Tage), dort geht es nicht um Geld.
+   Startwerte: Claudes Prognose vom 14.12.2026 mit PV + PortaSplit (Pauls Prognose 29 € / 119 € / 15 € war beim Gas zu optimistisch, siehe Projekt-Doku). */
+const FIN_BASE_EXP = 2152;
+const FIN_ENERGY_PLAN = { stromkosten: 45, heizkosten: 135, einspeisung: 20 };
+const finRate = f => Array.isArray(f.loans) && f.loans.length ? Math.round(f.loans.reduce((s, l) => s + ((+l.b || 0) > 0 ? +l.rate || 0 : 0), 0) * 100) / 100 : (+f.rate || 0);
+const finPassiv = f => (+f.passiv || 0) + (+f.einspeisung || 0);
 /* Notstrom und Notheizung (ab 1.81): Inverter-Generator ≈ 1,75 kWh Strom je Liter Benzin (Teillast, 1,5–2 kWh/L);
    Propan 12,87 kWh je kg (unterer Heizwert), Gasofen im Raum gibt fast alles als Wärme ab; ein Raum ≈ 2 kW × 12 h = 24 kWh pro Tag */
 const KWH_PER_L_BENZIN = 1.75, KWH_PER_KG_GAS = 12.87, HEAT_PER_DAY = 24;
@@ -164,7 +171,8 @@ const powerKwh = f => (+f.strom || 0) + (+f.benzin || 0) * KWH_PER_L_BENZIN;
 const gasKwh = f => (+f.gas || 0) * KWH_PER_KG_GAS;
 const WATER_PER_DAY = 4;             // 2 Personen × 2 L (BBK)
 const POWER_NET_PER_DAY = 1.5;       // Grundbedarf 2,5 kWh − ca. 1 kWh PV bei Winter-Dunkelflaute
-const FIN_DEFAULTS = { passiv: 0, rate: 1400, ruecklagen: 35000, sachwerte: 5500, restschuld: 323000, wasser: 386, strom: 9.6, benzin: 0, gas: 0, heizbasis: 1,
+const FIN_DEFAULTS = { passiv: 0, rate: 1400, stromkosten: 89, heizkosten: 159, einspeisung: 0,   // Energie: Stand vor PV (ergibt die bisherigen 2.400 €), 2.73 setzt die Prognose
+  ruecklagen: 35000, sachwerte: 5500, restschuld: 323000, wasser: 386, strom: 9.6, benzin: 0, gas: 0, heizbasis: 1,
   brutto: 73400, hauswert: 431000, auto: 7000, ausstattung: 1650 };   // Status ab 1.26, Ausstattung ab 1.27
 const finCfg = () => Object.assign({}, FIN_DEFAULTS, S.fin || {});
 /* Mehrarbeit der letzten 12 Monate in Stunden (Aufgabe „Mehrarbeit“, auch historische Einträge) */
@@ -173,13 +181,15 @@ const finCfg = () => Object.assign({}, FIN_DEFAULTS, S.fin || {});
 const OT_PER_EURO = 37.18 / 73400;
 const otRate = f => (+f.brutto || 0) * OT_PER_EURO;
 function overtimeYear() { const from = Date.now() - 365 * 864e5; let h = 0; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.t >= from && e.k === "task" && e.task === WORK_TASK) h += +e.a || 0; return h; }
-const finExp = f => FIN_OTHER_EXP + (+f.rate || 0);
+const finExp = f => FIN_BASE_EXP + (+f.stromkosten || 0) + (+f.heizkosten || 0) + finRate(f);
 const INPUTS = {
-  "fpassiv1": { fields: [["passiv", "Passives Einkommen", "€ / Monat"], ["rate", "Kreditrate Haus", "€ / Monat"]],
-    calc: f => (+f.passiv || 0) / finExp(f) * 100, how: f => `${fmtAmt(+f.passiv || 0)} € ÷ Ausgaben ${fmtAmt(finExp(f))} € (${fmtAmt(FIN_OTHER_EXP)} € + Rate ${fmtAmt(+f.rate || 0)} €)` },
-  "05ad260a": { fields: [["ruecklagen", "Rücklagen", "€"], ["sachwerte", "Sachwerte", "€"]],
-    calc: f => { const net = finExp(f) - (+f.passiv || 0); return net > 0 ? ((+f.ruecklagen || 0) + (+f.sachwerte || 0)) / net : 999; },
-    how: f => `(${fmtAmt(+f.ruecklagen || 0)} € + ${fmtAmt(+f.sachwerte || 0)} €) ÷ (Ausgaben ${fmtAmt(finExp(f))} € − passiv ${fmtAmt(+f.passiv || 0)} €)` },
+  "fpassiv1": { fields: [["einspeisung", "Einspeisevergütung PV", "€ / Monat"], ["passiv", "Sonstiges passives Einkommen", "€ / Monat"], ["stromkosten", "Stromkosten", "€ / Monat"], ["heizkosten", "Heizkosten", "€ / Monat"], ["rate", "Kreditrate Haus", "€ / Monat"]],
+    calc: f => finPassiv(f) / finExp(f) * 100,
+    how: f => `passiv ${fmtAmt(finPassiv(f))} € ÷ Ausgaben ${fmtAmt(finExp(f))} € (Grundkosten ${fmtAmt(FIN_BASE_EXP)} € + Strom ${fmtAmt(+f.stromkosten || 0)} € + Heizung ${fmtAmt(+f.heizkosten || 0)} € + Rate ${fmtAmt(finRate(f))} €)`,
+    note: () => `Strom und Heizung als Monatsschnitt: Abschlag oder Jahresabrechnung ÷ 12, Strom ohne Einspeisung. Startwerte sind Claudes Prognose mit PV und PortaSplit (Strom ${fmtAmt(FIN_ENERGY_PLAN.stromkosten)} €, Heizung ${fmtAmt(FIN_ENERGY_PLAN.heizkosten)} €, Einspeisung ${fmtAmt(FIN_ENERGY_PLAN.einspeisung)} €; vorher 89 € und 159 €). Korrigiere sie, sobald echte Zahlen da sind.` },
+  "05ad260a": { fields: [["ruecklagen", "Rücklagen", "€"], ["sachwerte", "Sachwerte", "€"]], uses: ["einspeisung", "passiv", "stromkosten", "heizkosten", "rate"],
+    calc: f => { const net = finExp(f) - finPassiv(f); return net > 0 ? ((+f.ruecklagen || 0) + (+f.sachwerte || 0)) / net : 999; },
+    how: f => `(${fmtAmt(+f.ruecklagen || 0)} € + ${fmtAmt(+f.sachwerte || 0)} €) ÷ (Ausgaben ${fmtAmt(finExp(f))} € − passiv ${fmtAmt(finPassiv(f))} €)` },
   "80d926d7": { fields: [["restschuld", "Restschuld Haus", "€"]], calc: f => +f.restschuld || 0, how: () => "Summe der Kredite, Tilgung automatisch zu jeder Abbuchung" },
   "7f675a15": { fields: [["wasser", "Trinkwasser und Getränke", "Liter"]], calc: f => (+f.wasser || 0) / WATER_PER_DAY, how: f => `${fmtAmt(+f.wasser || 0)} L ÷ ${WATER_PER_DAY} L pro Tag (2 Personen)` },
   /* ab 1.81: Benzin (Generator) und Gas (Heizofen) werden automatisch in kWh umgerechnet */
