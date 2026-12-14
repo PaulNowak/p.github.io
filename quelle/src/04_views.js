@@ -78,7 +78,7 @@ function viewHome() {
         <span class="lvbadge num"${lvStyle(L)}>LVL ${Math.floor(L)}</span>
       </button>
       <div class="who"><div class="eyebrow">${esc(title)}</div><h1>${esc(S.character.name)}</h1>
-        ${leagueLineHtml()}${typeof charBonusLineHtml === "function" ? charBonusLineHtml() : ""}${slOn("status") ? `<button class="sysstatusbtn" data-act="sysstatus">Status</button>` : ""}</div>
+        ${leagueLineHtml()}${typeof charBonusLineHtml === "function" ? charBonusLineHtml() : ""}${typeof tourTitleHtml === "function" ? tourTitleHtml() : ""}${slOn("status") ? `<button class="sysstatusbtn" data-act="sysstatus">Status</button>` : ""}</div>
     </div>
     ${leagueHeroHtml()}
   </div>

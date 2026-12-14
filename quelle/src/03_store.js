@@ -255,6 +255,10 @@ function migrate() {
     { const ft = S.tasks[fastTid() || ""]; if (ft && /^wasserfasten$/i.test(ft.name || "")) ft.name = "Fasten"; }   // 2.85 hatte die Reihenfolge 61 vor 60 vertauscht
     S.rulesV = 62; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
+  if ((S.rulesV || 0) < 63) {   // 2.89: Turniersiege zählen (Endlos-Modus, Meister-Sterne); bisherige Siege aus dem Turnier-Verlauf
+    if (S.tourWins == null) S.tourWins = (S.tourLog || []).filter(x => x.place === 1).length;
+    S.rulesV = 63; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
+  }
   if (S.pillarsV !== 1) {
     S.pillarsV = 1; touch();
     if (S.best) { const L = Math.floor(model().level); if (L > (S.best.__char ?? -1)) S.best.__char = L; }

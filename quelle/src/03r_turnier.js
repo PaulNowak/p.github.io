@@ -30,7 +30,25 @@ const TOUR_CLS = [
   { name: "Meister", T: 6, need: 1, prize: 1.3, why: "ersten Turniersieg" }
 ];
 const tourClassOf = best => { let k = 0; TOUR_CLS.forEach((c, i) => { if ((best || 999) <= c.need) k = i; }); return k; };
-const tourCls = T => TOUR_CLS[(T && T.cls) || 0];
+/* Endlos-Modus (2.89, Pauls Wunsch): Ab „Meister“ bringt jeder weitere Turniersieg einen Meister-Stern: Gegner +1 Kampfwert, Prämien +5 % je Stern.
+   Kein Deckel bei 100: die normale Form der Rivalen bleibt unter 100, der Klassen-Zuschlag kommt obendrauf. Sterne sinken nie. */
+const TOUR_STAR = { T: 1, prize: 0.05 };
+const tourWinsNow = () => (S && S.tourWins) || 0;
+const tourStarsOf = wins => Math.max(0, wins - 1);
+function tourCls(T) {
+  const b = TOUR_CLS[(T && T.cls) || 0], st = b === TOUR_CLS[3] ? (T && T.star) || 0 : 0;
+  return st ? Object.assign({}, b, { name: `Meister ★${st}`, T: b.T + st * TOUR_STAR.T, prize: Math.round((b.prize + st * TOUR_STAR.prize) * 100) / 100, star: st }) : b;
+}
+/* Laufbahn (2.89): Normal → Herausforderer → Elite → Meister → ★1, ★2 … mit Häkchen, aktuellem Stand und nächstem Ziel */
+function tourLadderHtml(T) {
+  const best = S.tourBest || 999, wins = tourWinsNow(), st = tourStarsOf(wins), k = tourClassOf(best);
+  const steps = [["Normal", "Start", 0, 0], ["Herausforderer", "erstes Achtelfinale", 2, 10], ["Elite", "erstes Halbfinale", 4, 20], ["Meister", "erster Turniersieg", 6, 30], [st ? `Meister ★${st} → ★${st + 1}` : "Meister ★1, ★2 …", "jeder weitere Sieg", 6 + st + 1, 30 + (st + 1) * 5]];
+  const rows = steps.map((x, i) => { const done = i < 4 ? i <= k : false, cur = i < 4 ? i === k && !(i === 3 && st) : st > 0, nx = i < 4 ? i === k + 1 : k === 3;
+    return `<div style="display:grid;grid-template-columns:20px minmax(0,1fr);gap:6px;align-items:baseline;padding:4px 6px;border-radius:8px;${cur ? "background:rgba(227,174,74,.14);" : ""}"><span class="small" style="${done || cur ? "color:var(--gold)" : "opacity:.5"}">${done || (i === 4 && st) ? "✓" : nx ? "→" : "○"}</span><span class="small" style="min-width:0"><b>${esc(x[0])}</b> <span class="muted">· ${esc(x[1])}</span><span class="muted num" style="display:block">${i ? `Gegner +${i === 4 ? 1 : x[2]}${i === 4 ? " je Sieg" : ""} · Prämien +${i === 4 ? 5 : x[3]} %${i === 4 ? " je Sieg" : ""}` : "Gegner ±0"}</span></span></div>`; }).join("");
+  return `<details class="duelhow"><summary class="small"><b>Laufbahn</b> <span class="muted">· ${best < 999 ? `Bestplatz ${best}` : "noch kein Turnier beendet"}${wins ? ` · ${wins} ${wins === 1 ? "Sieg" : "Siege"}` : ""}</span></summary><div style="display:grid;gap:2px;margin:8px 0 4px">${rows}</div><div class="small muted">Die Klasse gilt ab dem nächsten Turnier und sinkt nie. Ohne Obergrenze: Mit den Sternen können Gegner über 100 kommen.</div></details>`;
+}
+/* Klasse für das nächste Turnier (nach Bestplatz und Siegen), z. B. für Anzeigen außerhalb des Turniers */
+const tourClsNext = () => tourCls({ cls: tourClassOf(S.tourBest), star: tourClassOf(S.tourBest) === 3 ? tourStarsOf(tourWinsNow()) : 0 });
 const TOUR_ORDER = [1, 32, 16, 17, 9, 24, 8, 25, 5, 28, 12, 21, 13, 20, 4, 29, 3, 30, 14, 19, 11, 22, 6, 27, 7, 26, 10, 23, 15, 18, 2, 31];
 const TOUR_GN = ["A", "B", "C", "D", "E", "F", "G", "H"];
 const tourFirst = () => new Date(2026, 11, 14).getTime();
@@ -67,7 +85,7 @@ function tourCreate(start) {
   for (let p = 0; p * G < list.length; p++) { const pot = list.slice(p * G, p * G + G), perm = [...Array(G).keys()].sort((a, b) => tourHash(seed, "pot", p, a) - tourHash(seed, "pot", p, b)); pot.forEach((x, i) => groups[perm[i]].push(x.id)); }
   for (let g = 0; g < G; g++) groups[g].sort((a, b) => tourHash(seed, "ord", a) - tourHash(seed, "ord", b));
   const mu = {}; for (const x of list) if (x.id !== "me") mu[x.id] = Math.round((tourHash(seed, "mu", x.id) - 0.5) * 0.12 * 1000) / 1000;
-  return { id, start, seed, lv, groups, mu, res: {}, seen: 0, paid: false, cls: tourClassOf(S.tourBest) };
+  return { id, start, seed, lv, groups, mu, res: {}, seen: 0, paid: false, cls: tourClassOf(S.tourBest), star: tourClassOf(S.tourBest) === 3 ? tourStarsOf(tourWinsNow()) : 0 };
 }
 /* Aktuelles Turnier anlegen bzw. nach dem Ende (5 Tage vor dem nächsten Start) archivieren und neu auslosen */
 function tourEnsure(now = Date.now()) {
@@ -87,7 +105,7 @@ function tourNpcG(T, id, day) {
   while (a.length <= day) { const d = a.length; a.push(a[d - 1] * 0.6 + (tourHash(T.seed, "f", id, d) - 0.5) * 0.12); }
   return clamp((T.mu[id] || 0) + a[Math.max(0, day)], -0.3, 0.3);
 }
-const tourNpcT = (T, id, day) => { const L = T.lv[id] ?? 50; return Math.min(100, L + (100 - L) * tourNpcG(T, id, day) + tourCls(T).T); };   // + Turnierklasse (2.49)
+const tourNpcT = (T, id, day) => { const L = T.lv[id] ?? 50; return Math.min(100, L + (100 - L) * tourNpcG(T, id, day)) + tourCls(T).T; };   // + Turnierklasse (2.49), ab 2.89 ohne Deckel bei 100
 const tourArrow = (T, id, day) => { const g = tourNpcG(T, id, day); return g > 0.03 ? "↑" : g < -0.03 ? "↓" : "→"; };
 
 /* ---------- Pauls Form ---------- */
@@ -152,7 +170,7 @@ function tourChance(T, key, opp, day, W, t) {
   const bo = typeof tourBoosts === "function" && t ? tourBoosts(t, /^k/.test(key), key) : { gap: 0, dT: 0 };   // Waffenkammer (2.48)
   const v = tourMyVec(), KW = duelF(v), Wb = typeof tourWb === "function" ? tourWb(W, bo.gap) : W, Tp = Math.min(100, tourT(KW, Wb) + bo.dT), To = tourNpcT(T, opp, day);
   bo.dW = Wb - W;
-  const A = tourShift(v, Tp), B = duelFit(RIVAL_PROFILE[opp] || [6, 6, 6, 6, 6], To);
+  const A = tourShift(v, Tp), B = duelFit(RIVAL_PROFILE[opp] || [6, 6, 6, 6, 6], To, 200);
   return { p: duelChance(A, B, Math.floor(tourHash(T.seed, key) * 4294967296), TOUR.nPaul), A, B, Tp, To, KW, bo };
 }
 const r1 = x => Math.round(x * 10) / 10, r3 = x => Math.round(x * 1000) / 1000;
@@ -256,6 +274,7 @@ function tourTick(now = Date.now()) {
     const mk = monthKey(e.t); (LOGS[mk] = LOGS[mk] || []).push(e); saveLog(mk);
     T.paid = true; T.place = p[0]; T.pl = p; T.w = mine.filter(m => m.r && m.r.win).length; T.Wend = r3(tourWAt(now).W);
     const c0 = tourClassOf(S.tourBest); S.tourBest = Math.min(S.tourBest || 999, p[0]); const c1 = tourClassOf(S.tourBest);
+    if (p[0] === 1) { S.tourWins = tourWinsNow() + 1; const st = tourStarsOf(S.tourWins); if (st > 0) { e.name += ` · Meister-Stern ★${st}`; e.star = st; const nc = tourClsNext(); setTimeout(() => toast(`🏆 Meister-Stern <b>★${st}</b> – ab dem nächsten Turnier sind die Gegner +${nc.T} stärker, die Prämien +${Math.round((nc.prize - 1) * 100)} %.`), 900); } }   // Endlos-Modus (2.89)
     if (c1 > c0) { e.name += ` · neue Turnierklasse: ${TOUR_CLS[c1].name}`; e.cls = c1; setTimeout(() => toast(`⚔ Neue Turnierklasse: <b>${TOUR_CLS[c1].name}</b> – ab dem nächsten Turnier sind die Gegner +${TOUR_CLS[c1].T} stärker, die Prämien +${Math.round((TOUR_CLS[c1].prize - 1) * 100)} %.`), 900); }
     touch(); saveState(); checkBadges();
   }
@@ -317,9 +336,10 @@ function tourCardHtml() {
       <div class="small muted">Siegchance jetzt <b class="num" style="color:var(--ink)">${Math.round(lv.c.p * 100)} %</b>${lv.cm.p > lv.c.p + 0.005 && today ? ` · mit allen Tageszielen <b class="num" style="color:var(--ink)">${Math.round(lv.cm.p * 100)} %</b>` : ""}</div>
       <div class="small muted">Form ${fmt(lv.w.W * 100)} % → <b style="color:${rk[1]}">${rk[0]}</b> (Kampfwert ${fmt1(lv.c.Tp)})</div></div>${btn}</div>`;
   } else if (n) body += `<div style="display:flex;align-items:center;gap:10px"><div style="flex:1;min-width:0" class="small muted">${esc(n.label)} ${tourTimeTxt(n.t)} gegen ${esc(tourName(n.opp))}</div>${btn}</div>`;
-  else body += `<div style="display:flex;align-items:center;gap:10px"><div style="flex:1;min-width:0" class="small muted">${c.done ? "Das nächste Turnier wird 5 Tage vor dem Start ausgelost." : c.place ? `Für dich ist das Turnier vorbei · ${tourPlaceTxt(c.place)}` : c.pi && row + 1 <= TOUR.direct ? `Gruppenphase geschafft: Platz ${row + 1} – sicher im Gold-K.-o. (ab Tag 23).` : c.pi && row + 1 > TOUR.direct + 1 && row + 1 <= TOUR.silver ? `Gruppenphase vorbei: Platz ${row + 1} – sicher im Silber-K.-o. um die Plätze 33–64 (ab Tag 23).` : c.pi && row + 1 > TOUR.silver + 1 ? `Gruppenphase vorbei: Platz ${row + 1} – ausgeschieden. Dein Endplatz (65–100) steht nach den Entscheidungsduellen fest.` : c.pi ? "Entscheidungsduelle laufen – warte auf deinen nächsten Kampf." : "Warte auf die nächste Runde."}</div>${btn}</div>`;
+  else body += `<div style="display:flex;align-items:center;gap:10px"><div style="flex:1;min-width:0" class="small muted">${c.done ? "Das nächste Turnier beginnt am Tag nach dem Finale." : c.place ? `Für dich ist das Turnier vorbei · ${tourPlaceTxt(c.place)}` : c.pi && row + 1 <= TOUR.direct ? `Gruppenphase geschafft: Platz ${row + 1} – sicher im Gold-K.-o. (ab Tag 23).` : c.pi && row + 1 > TOUR.direct + 1 && row + 1 <= TOUR.silver ? `Gruppenphase vorbei: Platz ${row + 1} – sicher im Silber-K.-o. um die Plätze 33–64 (ab Tag 23).` : c.pi && row + 1 > TOUR.silver + 1 ? `Gruppenphase vorbei: Platz ${row + 1} – ausgeschieden. Dein Endplatz (65–100) steht nach den Entscheidungsduellen fest.` : c.pi ? "Entscheidungsduelle laufen – warte auf deinen nächsten Kampf." : "Warte auf die nächste Runde."}</div>${btn}</div>`;
   const last = c.mine.filter(m => m.x).slice(-1)[0];
   if (last && last.r && now - last.t < 18 * 3600e3) body += `<button class="link small" style="text-align:left" data-act="tourduel" data-id="${esc(last.k)}">Zuletzt ${fmtClock(hourOf(last.t))} Uhr: <b style="color:${last.r.win ? "var(--ok)" : "inherit"}">${last.r.win ? "Sieg" : "Niederlage"}</b> gegen ${esc(tourName(last.opp))} (Chance ${Math.round(last.r.p * 100)} %) · Bericht</button>`;
+  body += `<div class="small muted">🏆 ${tourGoalTxt()}</div>`;   // Laufbahn (2.89)
   return `<section class="sheetcard tourcard" style="gap:8px"><div class="eyebrow">⚔ ${esc(head)}</div>${body}</section>`;
 }
 function tourLineHtml() {   // Startseite (Liga-Box)
@@ -335,9 +355,10 @@ function viewTour() {
   let h = topbar(`<div style="display:flex;align-items:center;gap:10px;min-width:0"><button class="iconbtn" data-act="tab" data-tab="held" aria-label="Zurück zu Held">${ICON.back}</button><h2 style="margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis">Turnier</h2></div>`);
   /* Form */
   const w = tourWAt(now), KW = duelF(tourMyVec()), bo = typeof tourBoosts === "function" ? tourBoosts(now, false, "") : { gap: 0, dT: 0 }, Wb = typeof tourWb === "function" ? tourWb(w.W, bo.gap) : w.W, Tp = Math.min(100, tourT(KW, Wb) + bo.dT), rk = tourRang(Tp), sc = w.sc;
-  const cl = tourCls(T), ncl = TOUR_CLS[(T.cls || 0) + 1];
+  const cl = tourCls(T), ncl = TOUR_CLS[(T.cls || 0) + 1] || (T.cls === 3 ? { name: `Meister ★${((T.star || 0) + 1)}`, why: "nächsten Turniersieg", T: cl.T + TOUR_STAR.T, prize: Math.round((cl.prize + TOUR_STAR.prize) * 100) / 100 } : null);
   h += `<section class="sheetcard" style="gap:10px"><div class="eyebrow">${esc(T.id.slice(1).split("-").reverse().join("."))} – ${fmtDate(dayAdd(T.start, TOUR.days - 1))} · Tag ${clamp(tourDayOf(T, now), 0, TOUR.days)}/${TOUR.days}</div>
     <div class="small"><b>Turnierklasse: ${esc(cl.name)}</b>${cl.T ? ` <span class="muted">· Gegner +${cl.T} Kampfwert · Prämien +${Math.round((cl.prize - 1) * 100)} %</span>` : ""}${ncl ? `<span class="muted" style="display:block">Nächste Klasse „${esc(ncl.name)}“ nach dem ${esc(ncl.why)}: Gegner +${ncl.T}, Prämien +${Math.round((ncl.prize - 1) * 100)} %.</span>` : ""}</div>
+    ${tourLadderHtml(T)}
     <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><div><div class="small muted">Deine Turnierform</div><div class="bignum num" style="font-size:36px;white-space:nowrap">${fmt(w.W * 100)} %</div></div>
       <div style="text-align:right"><div class="small muted">Turnier-Rang (vorübergehend)</div><div style="font-weight:800;font-size:22px;color:${rk[1]}">${rk[0]}</div><div class="small muted num">Kampfwert ${fmt1(Tp)} (ohne Form ${fmt1(KW)})</div>${bo.gap || bo.dT ? `<div class="small muted num">inkl. ${bo.gap ? `Form ${fmt(w.W * 100)} → ${fmt(Wb * 100)} %` : ""}${bo.gap && bo.dT ? " · " : ""}${bo.dT ? `+${fmtAmt(bo.dT)} Kampfwert` : ""} aus der Waffenkammer</div>` : ""}</div></div>
     ${bar(w.W)}
@@ -393,3 +414,9 @@ BADGES.push(
   { id: "tourko", icon: "⚔", name: "Im K.-o.", desc: "Im Turnier die Gold-K.-o.-Runde erreicht", tier: 1, val: () => (S.tourBest || 999) <= 32 ? 1 : 0, goal: 1 },
   { id: "tourhf", icon: "⚔", name: "Halbfinalist", desc: "Im Turnier unter die letzten 4", tier: 2, val: () => (S.tourBest || 999) <= 4 ? 1 : 0, goal: 1 },
   { id: "tourwin", icon: "⚔", name: "Turniersieger", desc: "Ein Turnier gewonnen", tier: 3, val: () => (S.tourBest || 999) <= 1 ? 1 : 0, goal: 1 });
+/* Kurzzeile Laufbahn für die Erledigen-Karte (2.89) */
+function tourGoalTxt() { const best = S.tourBest || 999, k = tourClassOf(best), st = tourStarsOf(tourWinsNow()), nm = k === 3 && st ? `Meister ★${st}` : TOUR_CLS[k].name;
+  return `Klasse ${nm} · nächstes Ziel: ${k === 0 ? "Achtelfinale → Herausforderer" : k === 1 ? "Halbfinale → Elite" : k === 2 ? "Turniersieg → Meister" : `weiterer Sieg → ★${st + 1}`}`; }
+/* Titel im Charakter-Kopf ab dem ersten Turniersieg (2.89) */
+function tourTitleHtml() { const w = tourWinsNow(); if (!w) return ""; const st = tourStarsOf(w); return `<div class="small bonusline" style="color:var(--gold)">🏆 Turniermeister${st ? ` ★${st}` : ""} · ${w} ${w === 1 ? "Turniersieg" : "Turniersiege"}</div>`; }
+
