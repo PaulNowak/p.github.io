@@ -276,6 +276,8 @@ function tourTick(now = Date.now()) {
     if (p[0] < best && (S.tourLog || []).length) { e.best = true; if (goldCfg().chests) addChest(e, 1, "Turnier: neue Bestplatzierung"); }
     const mk = monthKey(e.t); (LOGS[mk] = LOGS[mk] || []).push(e); saveLog(mk);
     T.paid = true; T.place = p[0]; T.pl = p; T.w = mine.filter(m => m.r && m.r.win).length; T.Wend = r3(tourWAt(now).W);
+    const lastF = mine.filter(m => m.r || T.res[m.k]).slice(-1)[0]; hallAdd(T, p[0], lastF && lastF.opp);   // Ruhmeshalle (2.92)
+    const bets = betSettle(T, p); if (bets.length) setTimeout(() => toast(bets.map(b => b.win ? `💰 Einsatz gewonnen: ${esc(betGoalTxt(b))} ${goldTxt(b.paid || 0, true)}` : `💰 Einsatz verloren: ${esc(betGoalTxt(b))} (${betValTxt(b)})`).join("<br>")), 1500);   // Einsatz (2.92)
     const c0 = tourClassOf(S.tourBest); S.tourBest = Math.min(S.tourBest || 999, p[0]); const c1 = tourClassOf(S.tourBest);
     if (p[0] === 1) { S.tourWins = tourWinsNow() + 1; const st = tourStarsOf(S.tourWins); if (st > 0) { e.name += ` · Meister-Stern ★${st}`; e.star = st; const nc = tourClsNext(); setTimeout(() => toast(`🏆 Meister-Stern <b>★${st}</b> – ab dem nächsten Turnier sind die Gegner +${nc.T} stärker, die Prämien +${Math.round((nc.prize - 1) * 100)} %.`), 900); } }   // Endlos-Modus (2.89)
     if (c1 > c0) { e.name += ` · neue Turnierklasse: ${TOUR_CLS[c1].name}`; e.cls = c1; setTimeout(() => toast(`⚔ Neue Turnierklasse: <b>${TOUR_CLS[c1].name}</b> – ab dem nächsten Turnier sind die Gegner +${TOUR_CLS[c1].T} stärker, die Prämien +${Math.round((TOUR_CLS[c1].prize - 1) * 100)} %.`), 900); }
@@ -343,6 +345,7 @@ function tourCardHtml() {
   const last = c.mine.filter(m => m.x).slice(-1)[0];
   if (last && last.r && now - last.t < 18 * 3600e3) body += `<button class="link small" style="text-align:left" data-act="tourduel" data-id="${esc(last.k)}">Zuletzt ${fmtClock(hourOf(last.t))} Uhr: <b style="color:${last.r.win ? "var(--ok)" : "inherit"}">${last.r.win ? "Sieg" : "Niederlage"}</b> gegen ${esc(tourName(last.opp))} (Chance ${Math.round(last.r.p * 100)} %) · Bericht</button>`;
   body += `<div class="small muted">🏆 ${tourGoalTxt()}</div>`;   // Laufbahn (2.89)
+  { const bl = tourBetLine(T, now); if (bl) body += `<button class="link small" style="text-align:left" data-act="touropen">${esc(bl)} ›</button>`; }   // Einsatz (2.92)
   return `<section class="sheetcard tourcard" style="gap:8px"><div class="eyebrow">⚔ ${esc(head)}</div>${body}</section>`;
 }
 function tourLineHtml() {   // Startseite (Liga-Box)
@@ -361,12 +364,13 @@ function viewTour() {
   const cl = tourCls(T), ncl = TOUR_CLS[(T.cls || 0) + 1] || (T.cls === 3 ? { name: `Meister ★${((T.star || 0) + 1)}`, why: "nächsten Turniersieg", T: cl.T + TOUR_STAR.T, prize: Math.round((cl.prize + TOUR_STAR.prize) * 100) / 100 } : null);
   h += `<section class="sheetcard" style="gap:10px"><div class="eyebrow">${esc(T.id.slice(1).split("-").reverse().join("."))} – ${fmtDate(dayAdd(T.start, TOUR.days - 1))} · Tag ${clamp(tourDayOf(T, now), 0, TOUR.days)}/${TOUR.days}</div>
     <div class="small"><b>Turnierklasse: ${esc(cl.name)}</b>${cl.T ? ` <span class="muted">· Gegner +${cl.T} Kampfwert · Prämien +${Math.round((cl.prize - 1) * 100)} %</span>` : ""}${ncl ? `<span class="muted" style="display:block">Nächste Klasse „${esc(ncl.name)}“ nach dem ${esc(ncl.why)}: Gegner +${ncl.T}, Prämien +${Math.round((ncl.prize - 1) * 100)} %.</span>` : ""}</div>
-    ${tourLadderHtml(T)}
+    ${tourLadderHtml(T)}${tourHallHtml()}
     <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><div><div class="small muted">Deine Turnierform</div><div class="bignum num" style="font-size:36px;white-space:nowrap">${fmt(w.W * 100)} %</div></div>
       <div style="text-align:right"><div class="small muted">Turnier-Rang (vorübergehend)</div><div style="font-weight:800;font-size:22px;color:${rk[1]}">${rk[0]}</div><div class="small muted num">Kampfwert ${fmt1(Tp)} (ohne Form ${fmt1(KW)})</div>${bo.gap || bo.dT ? `<div class="small muted num">inkl. ${bo.gap ? `Form ${fmt(w.W * 100)} → ${fmt(Wb * 100)} %` : ""}${bo.gap && bo.dT ? " · " : ""}${bo.dT ? `+${fmtAmt(bo.dT)} Kampfwert` : ""} aus der Waffenkammer</div>` : ""}</div></div>
     ${bar(w.W)}
     <div class="small muted">Heute bisher: Tagesziele ${fmt(sc.g * 100)} % · Training ${fmt(sc.tr * 100)} % · Haus ${fmt(sc.ha * 100)} %${sc.wm === "work" || (sc.wm === "opt" && sc.wk) ? ` · Softwareanalyse ${fmt(sc.wk * 100)} %` : ""}${sc.b ? ` · Erfolge +${fmt(sc.b * 100)} %` : ""} → Tageswertung ${fmt(sc.s * 100)} % (gestern abgerechnet ${fmt(w.Wp * 100)} %)</div>
     <details class="duelhow"><summary class="small muted">So entsteht die Form</summary><p class="small muted">Jeden Tag: 55 % Tagesziele + 20 % Training (Wochendosis bis heute) + 25 % Haus (Zustand ÷ 90 %). An Arbeitstagen (Mo–Fr, nicht frei) zählt die Softwareanalyse 25 % (7 h = 100 %), die übrigen Teile zusammen 75 %; Samstag zählt nur, wenn er den Tag hebt. Ein neuer Rekord zählt +25 %, eine Bestwert-Bestätigung +10 % (höchstens +25 % am Tag). Die Form ist der gleitende Schnitt: jeder Tag zählt etwa ein Fünftel. Am Kampftag zählt der Tag bis zur Kampfzeit nur, wenn er die Form hebt – abgerechnet wird um Mitternacht. Die Form schließt einen Teil des Abstands zu 100: 50 % = dein Kampfwert, 70 % → 17 %, 80 % → 27 %, 90 % → 38 %, 95 % → 45 %, 100 % → 50 % des Abstands. Am meisten bringt der Bereich 60–90 %; ganz oben flacht es ab, damit dein Level mitentscheidet. Ausrüstung und Kampferfahrung heben den Kampfwert, Turnierroutine und Tränke die Turnierform (Schatz → Waffenkammer). Kampfwert und Form zusammen reichen bis 100; Ausrüstung, Kampferfahrung und Tränke können dich darüber heben.</p></details></section>`;
+  h += tourBetHtml(T, c, now);   // Einsatz (2.92)
   /* Pauls Kämpfe */
   const nx = tourNext(T, c, now);
   const all = c.mine.slice().sort((a, b) => a.t - b.t), row = m => { const r = m.r || T.res[m.k], fut = !m.x;
@@ -422,4 +426,109 @@ function tourGoalTxt() { const best = S.tourBest || 999, k = tourClassOf(best), 
   return `Klasse ${nm} · nächstes Ziel: ${k === 0 ? "Achtelfinale → Herausforderer" : k === 1 ? "Halbfinale → Elite" : k === 2 ? "Turniersieg → Meister" : `weiterer Sieg → ★${st + 1}`}`; }
 /* Titel im Charakter-Kopf ab dem ersten Turniersieg (2.89) */
 function tourTitleHtml() { const w = tourWinsNow(); if (!w) return ""; const st = tourStarsOf(w); return `<div class="small bonusline" style="color:var(--gold)">🏆 Turniermeister${st ? ` ★${st}` : ""} · ${w} ${w === 1 ? "Turniersieg" : "Turniersiege"}</div>`; }
+
+/* ---------- Einsatz auf dich selbst (2.92, Pauls Wunsch) ----------
+   Bis Ende Tag 2 eines Turniers Gold auf ein eigenes Ziel setzen (höchstens 50 % des Golds, je Art ein Einsatz pro Turnier):
+   - Form-Ziel: Ø Tageswertung der Turniertage (Frei-Tage zählen nicht, je Tag höchstens 100 %). Quote nach Abstand zu deinem Schnitt der letzten Wochen.
+   - Platz-Ziel: Endplatz mindestens …; Quote nach deinem Rang im Feld bei deiner jetzigen Form (Rang ÷ Zielplatz).
+   Abrechnung mit dem Endplatz am Finaltag. Gewinn = Einsatz × Quote, sonst ist der Einsatz weg. Rücknahme bis zum Ende von Tag 2. */
+const BET_FORM_Q = [[0, 1.2], [5, 1.5], [10, 2], [15, 2.5], [20, 3], [Infinity, 4]];
+const BET_PLACE = [[64, "Silber-K.-o."], [32, "Gold-K.-o."], [16, "Achtelfinale"], [8, "Viertelfinale"], [4, "Halbfinale"], [2, "Finale"], [1, "Turniersieg"]];
+const BET_PLACE_Q = [[0.5, 1.05], [0.8, 1.15], [1, 1.3], [1.5, 1.8], [2, 2.5], [3, 4], [5, 7], [8, 10], [16, 15], [32, 25], [64, 40], [Infinity, 60]];
+const BET_FRAC = [10, 25, 50];
+const betQOf = (tab, x) => tab.find(r => x <= r[0])[1];
+const fmtQ = q => String(q).replace(".", ",");
+const betLock = T => dayAdd(T.start, 2);
+const betOpen = (T, now = Date.now()) => !!T && !T.paid && now < betLock(T);
+const betsOf = T => ((S && S.bets) || []).filter(b => T && b.tour === T.id);
+const betGoalTxt = b => b.kind === "form" ? `Ø Tageswertung ≥ ${b.goal} %` : `${(BET_PLACE.find(x => x[0] === b.goal) || [0, "Platz " + b.goal])[1]}`;
+const betIsOff = d => typeof devOff === "function" && devOff(d);
+function betDayS(T, upto) {
+  const last = Math.min(upto, dayAdd(T.start, TOUR.days - 1)); if (last < T.start) return [];
+  const v = tourWDays(last), out = []; for (let d = T.start; d <= last; d = dayAdd(d, 1)) if (v[d] && !betIsOff(d)) out.push(Math.min(1, v[d].sc.s));
+  return out;
+}
+const betAvg = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : null;
+function betBase(now = Date.now()) { const y = dayAdd(dayStart(now), -1), v = tourWDays(y), a = []; for (let d = dayAdd(y, -27); d <= y; d = dayAdd(d, 1)) if (v[d] && !betIsOff(d)) a.push(Math.min(1, v[d].sc.s)); return betAvg(a) ?? 0.5; }
+function betRank(T, now = Date.now()) { const Tp = tourTp(duelF(tourMyVec()), tourWAt(now).W, 0), add = tourCls(T).T; return 1 + Object.keys(T.lv).filter(id => id !== "me" && T.lv[id] + add > Tp).length; }
+const betFormGoals = base => { const g0 = Math.max(20, Math.ceil(base * 20) * 5 - 5); return [0, 5, 10, 15, 20, 25].map(x => g0 + x).filter(x => x <= 95); };
+const betQForm = (goal, base) => betQOf(BET_FORM_Q, Math.round(goal - base * 100));
+const betQPlace = (goal, R) => betQOf(BET_PLACE_Q, R / goal);
+function placeBet(kind, goal, frac) {
+  const T = S.tour, now = Date.now(); if (!betOpen(T, now) || betsOf(T).some(b => b.kind === kind) || !BET_FRAC.includes(frac)) return null;
+  const stake = Math.floor(goldBalance() * frac / 100 / 100) * 100; if (stake < 100) return null;
+  const base = kind === "form" ? betBase(now) : betRank(T, now), q = kind === "form" ? betQForm(goal, base) : betQPlace(goal, base);
+  const b = { id: uid(), tour: T.id, kind, goal, stake, q, base: kind === "form" ? r3(base) : base, t: now };
+  S.bets = (S.bets || []).concat([b]).slice(-60);
+  const e = { id: uid(), t: now, k: "bet", bet: b.id, name: `Einsatz: ${betGoalTxt(b)} · Quote ×${fmtQ(q)}`, g: -stake, his: true };
+  const mk = monthKey(now); (LOGS[mk] = LOGS[mk] || []).push(e); touch(); saveState(); saveLog(mk); return e;
+}
+function betUndoOk(e) { const b = ((S && S.bets) || []).find(x => x.id === e.bet); return !b || (!b.done && S.tour && b.tour === S.tour.id && betOpen(S.tour)); }
+function undoBet(e) { if (e.k === "bet" && S.bets) S.bets = S.bets.filter(b => b.id !== e.bet); }
+function betSettle(T, p) {
+  const out = [];
+  for (const b of betsOf(T)) { if (b.done) continue;
+    const val = b.kind === "form" ? (betAvg(betDayS(T, dayAdd(T.start, TOUR.days - 1))) ?? 0) : p[0], ok = b.kind === "form" ? val * 100 >= b.goal - 1e-9 : p[0] <= b.goal;
+    b.done = true; b.win = ok; b.val = b.kind === "form" ? r3(val) : val;
+    if (ok && goldCfg().on) { const e = { id: uid(), t: tourAt(T, TOUR.days, 1) + 1000, k: "tour", his: true, name: `Einsatz gewonnen: ${betGoalTxt(b)} (×${fmtQ(b.q)})`, g: Math.round(b.stake * b.q), bet: b.id }; const mk = monthKey(e.t); (LOGS[mk] = LOGS[mk] || []).push(e); saveLog(mk); b.paid = e.g; }
+    out.push(b); }
+  return out;
+}
+const betValTxt = b => b.kind === "form" ? `${fmt(b.val * 100)} %` : tourPlaceTxt([b.val, b.val]);
+function betStatusHtml(T, c, b, now) {
+  const eid = (() => { for (const mk in LOGS) { const e = LOGS[mk].find(x => x.k === "bet" && x.bet === b.id); if (e) return e.id; } return null; })();
+  let st;
+  if (b.done) st = b.win ? `<b style="color:var(--ok)">✓ gewonnen ${goldTxt(b.paid || Math.round(b.stake * b.q), true)}</b> · ${betValTxt(b)}` : `<b style="color:#FF9A7A">✗ verloren</b> · ${betValTxt(b)}`;
+  else if (b.kind === "form") { const a = betDayS(T, dayAdd(dayStart(now), -1)), v = betAvg(a); st = v == null ? "zählt ab dem ersten vollen Turniertag" : `bisher <b class="num" style="color:${v * 100 >= b.goal ? "var(--ok)" : "var(--ink)"}">${fmt(v * 100)} %</b> (${a.length} ${a.length === 1 ? "Tag" : "Tage"})`; }
+  else st = c.place ? (c.place[0] <= b.goal ? `<b style="color:var(--ok)">✓ geschafft</b> · Auszahlung am Turnierende` : `<b style="color:#FF9A7A">✗ verfehlt</b> · ${tourPlaceTxt(c.place)}`) : "läuft";
+  return `<div style="display:flex;gap:10px;align-items:center"><div class="small" style="flex:1;min-width:0"><b>${b.kind === "form" ? "Form-Ziel" : "Platz-Ziel"}: ${esc(betGoalTxt(b))}</b><br><span class="muted">Einsatz ${goldTxt(b.stake)} × ${fmtQ(b.q)} = ${goldTxt(Math.round(b.stake * b.q))} · </span>${st}</div>${eid && betUndoOk({ bet: b.id }) ? `<button class="link small" data-act="undo" data-id="${esc(eid)}">Zurücknehmen</button>` : ""}</div>`;
+}
+function tourBetHtml(T, c, now = Date.now()) {
+  const bs = betsOf(T), open = betOpen(T, now); if (!bs.length && !open) return "";
+  let h = bs.map(b => betStatusHtml(T, c, b, now)).join("");
+  const has = k => bs.some(b => b.kind === k), bal = goldBalance();
+  if (open && bs.length < 2) {
+    const base = betBase(now), R = betRank(T, now), sel = UI.bet && UI.bet.tour === T.id ? UI.bet : null;
+    const chip = (kind, goal, label, q) => { const on = sel && sel.kind === kind && sel.goal === goal; return `<button class="gearbuy" style="--gc:${on ? "var(--gold)" : "var(--line)"};${on ? "background:rgba(227,174,74,.16);" : ""}" data-act="betgoal" data-id="${kind}:${goal}" ${has(kind) ? "disabled" : ""}><b>${esc(label)}</b><span class="small muted num">×${fmtQ(q)}</span></button>`; };
+    h += `<div class="small muted">Setz Gold auf dein eigenes Ziel – erreichst du es, gibt es Einsatz × Quote zurück, sonst ist der Einsatz weg. Möglich bis ${tourTimeTxt(dayAdd(T.start, 1)).split(" ").slice(0, 2).join(" ")}, 24 Uhr.</div>`;
+    if (!has("form")) h += `<div class="small"><b>Form-Ziel</b> <span class="muted">· Ø Tageswertung im Turnier, Frei-Tage zählen nicht · dein Schnitt zuletzt ${fmt(base * 100)} %</span></div><div class="gearrow">${betFormGoals(base).map(g => chip("form", g, `≥ ${g} %`, betQForm(g, base))).join("")}</div>`;
+    if (!has("place")) h += `<div class="small"><b>Platz-Ziel</b> <span class="muted">· mit deiner Form jetzt wärst du etwa Nr. ${R} im Feld</span></div><div class="gearrow">${BET_PLACE.map(([g, nm]) => chip("place", g, nm, betQPlace(g, R))).join("")}</div>`;
+    if (sel && !has(sel.kind)) { const q = sel.kind === "form" ? betQForm(sel.goal, base) : betQPlace(sel.goal, R);
+      h += `<div class="small"><b>Einsatz</b> <span class="muted">· ${esc(betGoalTxt({ kind: sel.kind, goal: sel.goal }))} · Quote ×${fmtQ(q)}</span></div><div class="gearrow">${BET_FRAC.map(f => { const st = Math.floor(bal * f / 100 / 100) * 100;
+        return `<button class="gearbuy" style="--gc:var(--gold)" data-act="betstake" data-id="${sel.kind}:${sel.goal}:${f}" ${st >= 100 ? "" : "disabled"}><b class="num">${goldTxt(st)}</b><span class="small muted num">${f} % · → ${fmt(Math.round(st * q))}</span></button>`; }).join("")}</div>`; }
+  }
+  return `<section class="sheetcard" style="gap:8px"><div class="eyebrow">💰 Einsatz auf dich selbst</div>${h}</section>`;
+}
+function tourBetLine(T, now = Date.now()) {
+  const bs = betsOf(T).filter(b => !b.done);
+  if (bs.length) return bs.map(b => { if (b.kind !== "form") return `💰 ${betGoalTxt(b)} · ×${fmtQ(b.q)}`; const v = betAvg(betDayS(T, dayAdd(dayStart(now), -1))); return `💰 Form-Ziel ${b.goal} %${v != null ? ` · bisher ${fmt(v * 100)} %` : ""}`; }).join(" · ");
+  return betOpen(T, now) ? `💰 Einsatz auf dich selbst möglich bis ${tourTimeTxt(dayAdd(T.start, 1)).split(" ").slice(0, 2).join(" ")}, 24 Uhr` : "";
+}
+
+/* ---------- Ruhmeshalle (2.92, Pauls Wunsch) ----------
+   Pokale für Turniersieg 🏆, Finale 🥈, Halbfinale 🥉 und Silber-Sieg 🏅 – mit Datum, Klasse/Stern und Endgegner (S.hallLog, bleibt für immer).
+   Vitrinen sind reine Zierde (kein Vorteil im Kampf). */
+const HALL_LV = [["Holzregal", 0, "#B08A5E"], ["Glasvitrine", 10000, "#7FD6FF"], ["Goldene Vitrine", 40000, "#E3AE4A"], ["Marmorsaal", 120000, "#ECE6D8"], ["Kristallhalle", 300000, "#C9A2FF"]];
+const hallKind = p => p === 1 ? ["🏆", "Turniersieg"] : p === 2 ? ["🥈", "Finale"] : p <= 4 ? ["🥉", "Halbfinale"] : p === 33 ? ["🏅", "Silber-Sieg"] : null;
+const hallLv = () => clamp((S && S.hallLv) || 0, 0, HALL_LV.length - 1);
+function hallAdd(T, p, opp) { if (!hallKind(p) || (S.hallLog || []).some(x => x.id === T.id)) return; S.hallLog = (S.hallLog || []).concat([{ id: T.id, start: T.start, place: p, cls: tourCls(T).name, opp: opp || null }]); }
+function buyHall() {
+  const lv = hallLv() + 1, d = HALL_LV[lv]; if (!d || goldBalance() < d[1]) return null;
+  S.hallLv = lv; const now = Date.now(), e = { id: uid(), t: now, k: "gear", kind: "hall", lv, name: `Ruhmeshalle: ${d[0]}`, g: -d[1], his: true };
+  const mk = monthKey(now); (LOGS[mk] = LOGS[mk] || []).push(e); touch(); saveState(); saveLog(mk); return e;
+}
+function tourHallHtml() {
+  const L = hallLv(), [nm, , col] = HALL_LV[L], items = (S.hallLog || []).slice().sort((a, b) => a.place - b.place || b.start - a.start), nx = HALL_LV[L + 1], bal = goldBalance();
+  const cards = items.map(x => { const k = hallKind(x.place); return `<div style="display:grid;gap:2px;justify-items:center;text-align:center;padding:8px 4px;border-radius:10px;border:1px solid ${col};background:rgba(255,255,255,.03);${L >= 2 ? `box-shadow:0 0 ${4 + L * 3}px ${col}55;` : ""}min-width:0"><span style="font-size:${x.place === 1 ? 30 : 24}px">${k[0]}</span><b class="small">${k[1]}</b><span class="small muted num" style="font-size:11px">${esc(new Date(x.start).toLocaleDateString("de-DE", { month: "short", year: "numeric" }))} · ${esc(x.cls || "")}</span>${x.opp ? `<span class="small muted" style="font-size:11px;overflow-wrap:anywhere">gegen ${esc(tourName(x.opp))}</span>` : ""}</div>`; }).join("");
+  return `<details class="duelhow"><summary class="small"><b>🏆 Ruhmeshalle</b> <span class="muted">· ${esc(nm)} · ${items.length} ${items.length === 1 ? "Trophäe" : "Trophäen"}</span></summary>
+    ${items.length ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:6px;margin:8px 0;padding:8px;border-radius:12px;border:2px solid ${col}">${cards}</div>` : `<div class="small muted" style="margin:8px 0">Noch leer. Trophäen gibt es für Turniersieg 🏆, Finale 🥈, Halbfinale 🥉 und Silber-Sieg 🏅.</div>`}
+    ${nx ? `<div style="display:flex;align-items:center;gap:10px"><div class="small muted" style="flex:1;min-width:0">Ausbauen zu <b style="color:${nx[2]}">${esc(nx[0])}</b> · ${goldTxt(nx[1])} · reine Zierde, kein Vorteil im Kampf</div><button class="btn${bal >= nx[1] ? " gold" : ""}" style="width:auto;padding:8px 12px;font-size:14px;flex:none" data-act="hallbuy" ${bal >= nx[1] ? "" : "disabled"}>Ausbauen</button></div>` : `<div class="small muted">Höchste Ausbaustufe.</div>`}</details>`;
+}
+document.addEventListener("click", ev => {
+  const b = ev.target.closest("[data-act]"); if (!b || !S) return;
+  const a = b.dataset.act, id = b.dataset.id || "";
+  if (a === "betgoal") { const [kind, g] = id.split(":"); UI.bet = { tour: S.tour && S.tour.id, kind, goal: +g }; render(); }
+  else if (a === "betstake") { const [kind, g, f] = id.split(":"); if (!armed(b, "Setzen?")) return; const e = placeBet(kind, +g, +f); if (!e) { toast("Einsatz nicht möglich (Frist vorbei, schon gesetzt oder zu wenig Gold)."); return; } UI.bet = null; render(); toast(`💰 ${esc(e.name)} · ${goldTxt(e.g)}`, e.id); }
+  else if (a === "hallbuy") { if (!armed(b, "Ausbauen?")) return; const e = buyHall(); if (!e) { toast("Nicht genug Gold."); return; } render(); toast(`🏆 ${esc(e.name)} · ${goldTxt(e.g)}`, e.id); }
+});
 

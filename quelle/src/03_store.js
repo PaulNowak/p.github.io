@@ -259,6 +259,12 @@ function migrate() {
     if (S.tourWins == null) S.tourWins = (S.tourLog || []).filter(x => x.place === 1).length;
     S.rulesV = 63; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
+  if ((S.rulesV || 0) < 64) {   // 2.92: Einsätze, Ruhmeshalle aus bisherigen Turnieren (Finale, Halbfinale, Sieg, Silber-Sieg)
+    S.bets = S.bets || [];
+    if (!S.hallLog) S.hallLog = (S.tourLog || []).filter(x => x.place === 1 || x.place === 2 || x.place === 3 || x.place === 4 || x.place === 33).map(x => ({ id: x.id, start: x.start, place: x.place, cls: "", opp: null }));
+    S.rulesV = 64; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
+  }
+
   if (S.pillarsV !== 1) {
     S.pillarsV = 1; touch();
     if (S.best) { const L = Math.floor(model().level); if (L > (S.best.__char ?? -1)) S.best.__char = L; }
@@ -438,6 +444,7 @@ function undoEntry(id) {
     if (i < 0) continue;
     const e = LOGS[mk][i];
     if (e.back) return false;   // Testphase-Talent (2.62): nicht rückgängig, keine Erstattung
+    if (e.k === "bet" && typeof betUndoOk === "function" && !betUndoOk(e)) return false;   // Einsatz nur bis Ende Tag 2 (2.92)
     if (e.k === "task") {
       for (const [nid, gain] of e.x || []) { const n = S.nodes[nid]; if (n) n.xp = Math.max(0, (n.xp || 0) - gain); }
       for (const [nid, idx, amt] of e.q || []) { const r = S.nodes[nid]?.reqs?.[idx]; if (r) r.done = Math.max(0, (r.done || 0) - amt); }
@@ -449,6 +456,7 @@ function undoEntry(id) {
     if (e.k === "task") ordUndo(e);   // Ordnung (1.76)
     undoPerk(e);   // Talent zurück (1.83)
     if (typeof undoGear === "function") undoGear(e);   // Waffenkammer (2.48)
+    if (typeof undoBet === "function") undoBet(e);   // Einsatz (2.92)
     if (e.rec) undoRecords(e);   // Rekord-Level wieder freigeben, damit ein korrigierter Eintrag die Truhe erneut bringt
     const g0 = typeof goldBalance === "function" ? goldBalance() : 0, chOwn = (e.ch || []).length;
     for (const c of e.ch || []) if (typeof chestRevertArt === "function") chestRevertArt(c);   // Artefakt aus geöffneter Truhe zurück (2.59)

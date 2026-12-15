@@ -58,7 +58,11 @@ const PERKS = [
     what: "Deine Form zählt im Turnier näher an der Bestform: Jede Stufe holt einen Teil des Abstands zu 100\u00a0% auf (Stufe 1: 5\u00a0%, also 70\u00a0% → 71,5\u00a0% und 90\u00a0% → 90,5\u00a0%). Weil oben jeder Prozentpunkt mehr zählt, bringt das bei jeder Form etwa gleich viel.",
     eff: v => `${v}\u00a0% des Abstands zur Bestform` },
   { id: "nerven", ast: "Kampf", fight: true, needTour: 32, needTxt: "frei nach einmal Gold-K.-o.", name: "Nervenstärke", w: "in jedem K.-o.-Kampf des Turniers", s: v => `+${v}`, tiers: [[1, 12000], [2, 35000]],
-    what: "Extra-Kampfwert in jedem K.-o.-Kampf des Turniers (Gold- und Silber-K.-o.), nicht in der Gruppenphase.", eff: v => `+${v} Kampfwert` }
+    what: "Extra-Kampfwert in jedem K.-o.-Kampf des Turniers (Gold- und Silber-K.-o.), nicht in der Gruppenphase.", eff: v => `+${v} Kampfwert` },
+  /* 2.92 (Pauls Wunsch, Late Game): die stärksten Rivalen suchen mit Taktik gezielt die größte Lücke – Lückenschluss hebt das schwächste Kampf-Attribut */
+  { id: "luecke", ast: "Kampf", fight: true, name: "Lückenschluss", w: "im Turnier und in Rivalen-Duellen", s: v => `+${v}`, tiers: [[3, 5000], [6, 12000], [10, 25000]],
+    what: "Dein schwächstes Kampf-Attribut zählt höher. Starke Rivalen greifen mit Taktik gezielt deine größte Lücke an – genau die wird kleiner. Wirkt immer auf das Attribut, das gerade am schwächsten ist.",
+    eff: v => `+${v} auf dein schwächstes Attribut${typeof lueckeAb === "function" && lueckeAb() ? ` (jetzt ${lueckeAb()} · ${duelRole(lueckeAb())})` : ""}` }
 ];
 PERKS.forEach(p => p.max = p.tiers.length);
 const PERK_ASTE = [["Gold", "Mehr Gold und Zinsen"], ["Truhen", "Mehr und bessere Truhen"], ["Haus", "Ordnung lohnt sich mehr"],

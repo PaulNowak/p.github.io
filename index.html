@@ -485,7 +485,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "2.91";
+const APP_VERSION = "2.92";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -1061,6 +1061,12 @@ function migrate() {
     if (S.tourWins == null) S.tourWins = (S.tourLog || []).filter(x => x.place === 1).length;
     S.rulesV = 63; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
+  if ((S.rulesV || 0) < 64) {   // 2.92: Einsätze, Ruhmeshalle aus bisherigen Turnieren (Finale, Halbfinale, Sieg, Silber-Sieg)
+    S.bets = S.bets || [];
+    if (!S.hallLog) S.hallLog = (S.tourLog || []).filter(x => x.place === 1 || x.place === 2 || x.place === 3 || x.place === 4 || x.place === 33).map(x => ({ id: x.id, start: x.start, place: x.place, cls: "", opp: null }));
+    S.rulesV = 64; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
+  }
+
   if (S.pillarsV !== 1) {
     S.pillarsV = 1; touch();
     if (S.best) { const L = Math.floor(model().level); if (L > (S.best.__char ?? -1)) S.best.__char = L; }
@@ -1240,6 +1246,7 @@ function undoEntry(id) {
     if (i < 0) continue;
     const e = LOGS[mk][i];
     if (e.back) return false;   // Testphase-Talent (2.62): nicht rückgängig, keine Erstattung
+    if (e.k === "bet" && typeof betUndoOk === "function" && !betUndoOk(e)) return false;   // Einsatz nur bis Ende Tag 2 (2.92)
     if (e.k === "task") {
       for (const [nid, gain] of e.x || []) { const n = S.nodes[nid]; if (n) n.xp = Math.max(0, (n.xp || 0) - gain); }
       for (const [nid, idx, amt] of e.q || []) { const r = S.nodes[nid]?.reqs?.[idx]; if (r) r.done = Math.max(0, (r.done || 0) - amt); }
@@ -1251,6 +1258,7 @@ function undoEntry(id) {
     if (e.k === "task") ordUndo(e);   // Ordnung (1.76)
     undoPerk(e);   // Talent zurück (1.83)
     if (typeof undoGear === "function") undoGear(e);   // Waffenkammer (2.48)
+    if (typeof undoBet === "function") undoBet(e);   // Einsatz (2.92)
     if (e.rec) undoRecords(e);   // Rekord-Level wieder freigeben, damit ein korrigierter Eintrag die Truhe erneut bringt
     const g0 = typeof goldBalance === "function" ? goldBalance() : 0, chOwn = (e.ch || []).length;
     for (const c of e.ch || []) if (typeof chestRevertArt === "function") chestRevertArt(c);   // Artefakt aus geöffneter Truhe zurück (2.59)
@@ -3689,7 +3697,11 @@ const PERKS = [
     what: "Deine Form zählt im Turnier näher an der Bestform: Jede Stufe holt einen Teil des Abstands zu 100\u00a0% auf (Stufe 1: 5\u00a0%, also 70\u00a0% → 71,5\u00a0% und 90\u00a0% → 90,5\u00a0%). Weil oben jeder Prozentpunkt mehr zählt, bringt das bei jeder Form etwa gleich viel.",
     eff: v => `${v}\u00a0% des Abstands zur Bestform` },
   { id: "nerven", ast: "Kampf", fight: true, needTour: 32, needTxt: "frei nach einmal Gold-K.-o.", name: "Nervenstärke", w: "in jedem K.-o.-Kampf des Turniers", s: v => `+${v}`, tiers: [[1, 12000], [2, 35000]],
-    what: "Extra-Kampfwert in jedem K.-o.-Kampf des Turniers (Gold- und Silber-K.-o.), nicht in der Gruppenphase.", eff: v => `+${v} Kampfwert` }
+    what: "Extra-Kampfwert in jedem K.-o.-Kampf des Turniers (Gold- und Silber-K.-o.), nicht in der Gruppenphase.", eff: v => `+${v} Kampfwert` },
+  /* 2.92 (Pauls Wunsch, Late Game): die stärksten Rivalen suchen mit Taktik gezielt die größte Lücke – Lückenschluss hebt das schwächste Kampf-Attribut */
+  { id: "luecke", ast: "Kampf", fight: true, name: "Lückenschluss", w: "im Turnier und in Rivalen-Duellen", s: v => `+${v}`, tiers: [[3, 5000], [6, 12000], [10, 25000]],
+    what: "Dein schwächstes Kampf-Attribut zählt höher. Starke Rivalen greifen mit Taktik gezielt deine größte Lücke an – genau die wird kleiner. Wirkt immer auf das Attribut, das gerade am schwächsten ist.",
+    eff: v => `+${v} auf dein schwächstes Attribut${typeof lueckeAb === "function" && lueckeAb() ? ` (jetzt ${lueckeAb()} · ${duelRole(lueckeAb())})` : ""}` }
 ];
 PERKS.forEach(p => p.max = p.tiers.length);
 const PERK_ASTE = [["Gold", "Mehr Gold und Zinsen"], ["Truhen", "Mehr und bessere Truhen"], ["Haus", "Ordnung lohnt sich mehr"],
@@ -6282,6 +6294,8 @@ function tourTick(now = Date.now()) {
     if (p[0] < best && (S.tourLog || []).length) { e.best = true; if (goldCfg().chests) addChest(e, 1, "Turnier: neue Bestplatzierung"); }
     const mk = monthKey(e.t); (LOGS[mk] = LOGS[mk] || []).push(e); saveLog(mk);
     T.paid = true; T.place = p[0]; T.pl = p; T.w = mine.filter(m => m.r && m.r.win).length; T.Wend = r3(tourWAt(now).W);
+    const lastF = mine.filter(m => m.r || T.res[m.k]).slice(-1)[0]; hallAdd(T, p[0], lastF && lastF.opp);   // Ruhmeshalle (2.92)
+    const bets = betSettle(T, p); if (bets.length) setTimeout(() => toast(bets.map(b => b.win ? `💰 Einsatz gewonnen: ${esc(betGoalTxt(b))} ${goldTxt(b.paid || 0, true)}` : `💰 Einsatz verloren: ${esc(betGoalTxt(b))} (${betValTxt(b)})`).join("<br>")), 1500);   // Einsatz (2.92)
     const c0 = tourClassOf(S.tourBest); S.tourBest = Math.min(S.tourBest || 999, p[0]); const c1 = tourClassOf(S.tourBest);
     if (p[0] === 1) { S.tourWins = tourWinsNow() + 1; const st = tourStarsOf(S.tourWins); if (st > 0) { e.name += ` · Meister-Stern ★${st}`; e.star = st; const nc = tourClsNext(); setTimeout(() => toast(`🏆 Meister-Stern <b>★${st}</b> – ab dem nächsten Turnier sind die Gegner +${nc.T} stärker, die Prämien +${Math.round((nc.prize - 1) * 100)} %.`), 900); } }   // Endlos-Modus (2.89)
     if (c1 > c0) { e.name += ` · neue Turnierklasse: ${TOUR_CLS[c1].name}`; e.cls = c1; setTimeout(() => toast(`⚔ Neue Turnierklasse: <b>${TOUR_CLS[c1].name}</b> – ab dem nächsten Turnier sind die Gegner +${TOUR_CLS[c1].T} stärker, die Prämien +${Math.round((TOUR_CLS[c1].prize - 1) * 100)} %.`), 900); }
@@ -6349,6 +6363,7 @@ function tourCardHtml() {
   const last = c.mine.filter(m => m.x).slice(-1)[0];
   if (last && last.r && now - last.t < 18 * 3600e3) body += `<button class="link small" style="text-align:left" data-act="tourduel" data-id="${esc(last.k)}">Zuletzt ${fmtClock(hourOf(last.t))} Uhr: <b style="color:${last.r.win ? "var(--ok)" : "inherit"}">${last.r.win ? "Sieg" : "Niederlage"}</b> gegen ${esc(tourName(last.opp))} (Chance ${Math.round(last.r.p * 100)} %) · Bericht</button>`;
   body += `<div class="small muted">🏆 ${tourGoalTxt()}</div>`;   // Laufbahn (2.89)
+  { const bl = tourBetLine(T, now); if (bl) body += `<button class="link small" style="text-align:left" data-act="touropen">${esc(bl)} ›</button>`; }   // Einsatz (2.92)
   return `<section class="sheetcard tourcard" style="gap:8px"><div class="eyebrow">⚔ ${esc(head)}</div>${body}</section>`;
 }
 function tourLineHtml() {   // Startseite (Liga-Box)
@@ -6367,12 +6382,13 @@ function viewTour() {
   const cl = tourCls(T), ncl = TOUR_CLS[(T.cls || 0) + 1] || (T.cls === 3 ? { name: `Meister ★${((T.star || 0) + 1)}`, why: "nächsten Turniersieg", T: cl.T + TOUR_STAR.T, prize: Math.round((cl.prize + TOUR_STAR.prize) * 100) / 100 } : null);
   h += `<section class="sheetcard" style="gap:10px"><div class="eyebrow">${esc(T.id.slice(1).split("-").reverse().join("."))} – ${fmtDate(dayAdd(T.start, TOUR.days - 1))} · Tag ${clamp(tourDayOf(T, now), 0, TOUR.days)}/${TOUR.days}</div>
     <div class="small"><b>Turnierklasse: ${esc(cl.name)}</b>${cl.T ? ` <span class="muted">· Gegner +${cl.T} Kampfwert · Prämien +${Math.round((cl.prize - 1) * 100)} %</span>` : ""}${ncl ? `<span class="muted" style="display:block">Nächste Klasse „${esc(ncl.name)}“ nach dem ${esc(ncl.why)}: Gegner +${ncl.T}, Prämien +${Math.round((ncl.prize - 1) * 100)} %.</span>` : ""}</div>
-    ${tourLadderHtml(T)}
+    ${tourLadderHtml(T)}${tourHallHtml()}
     <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><div><div class="small muted">Deine Turnierform</div><div class="bignum num" style="font-size:36px;white-space:nowrap">${fmt(w.W * 100)} %</div></div>
       <div style="text-align:right"><div class="small muted">Turnier-Rang (vorübergehend)</div><div style="font-weight:800;font-size:22px;color:${rk[1]}">${rk[0]}</div><div class="small muted num">Kampfwert ${fmt1(Tp)} (ohne Form ${fmt1(KW)})</div>${bo.gap || bo.dT ? `<div class="small muted num">inkl. ${bo.gap ? `Form ${fmt(w.W * 100)} → ${fmt(Wb * 100)} %` : ""}${bo.gap && bo.dT ? " · " : ""}${bo.dT ? `+${fmtAmt(bo.dT)} Kampfwert` : ""} aus der Waffenkammer</div>` : ""}</div></div>
     ${bar(w.W)}
     <div class="small muted">Heute bisher: Tagesziele ${fmt(sc.g * 100)} % · Training ${fmt(sc.tr * 100)} % · Haus ${fmt(sc.ha * 100)} %${sc.wm === "work" || (sc.wm === "opt" && sc.wk) ? ` · Softwareanalyse ${fmt(sc.wk * 100)} %` : ""}${sc.b ? ` · Erfolge +${fmt(sc.b * 100)} %` : ""} → Tageswertung ${fmt(sc.s * 100)} % (gestern abgerechnet ${fmt(w.Wp * 100)} %)</div>
     <details class="duelhow"><summary class="small muted">So entsteht die Form</summary><p class="small muted">Jeden Tag: 55 % Tagesziele + 20 % Training (Wochendosis bis heute) + 25 % Haus (Zustand ÷ 90 %). An Arbeitstagen (Mo–Fr, nicht frei) zählt die Softwareanalyse 25 % (7 h = 100 %), die übrigen Teile zusammen 75 %; Samstag zählt nur, wenn er den Tag hebt. Ein neuer Rekord zählt +25 %, eine Bestwert-Bestätigung +10 % (höchstens +25 % am Tag). Die Form ist der gleitende Schnitt: jeder Tag zählt etwa ein Fünftel. Am Kampftag zählt der Tag bis zur Kampfzeit nur, wenn er die Form hebt – abgerechnet wird um Mitternacht. Die Form schließt einen Teil des Abstands zu 100: 50 % = dein Kampfwert, 70 % → 17 %, 80 % → 27 %, 90 % → 38 %, 95 % → 45 %, 100 % → 50 % des Abstands. Am meisten bringt der Bereich 60–90 %; ganz oben flacht es ab, damit dein Level mitentscheidet. Ausrüstung und Kampferfahrung heben den Kampfwert, Turnierroutine und Tränke die Turnierform (Schatz → Waffenkammer). Kampfwert und Form zusammen reichen bis 100; Ausrüstung, Kampferfahrung und Tränke können dich darüber heben.</p></details></section>`;
+  h += tourBetHtml(T, c, now);   // Einsatz (2.92)
   /* Pauls Kämpfe */
   const nx = tourNext(T, c, now);
   const all = c.mine.slice().sort((a, b) => a.t - b.t), row = m => { const r = m.r || T.res[m.k], fut = !m.x;
@@ -6428,6 +6444,111 @@ function tourGoalTxt() { const best = S.tourBest || 999, k = tourClassOf(best), 
   return `Klasse ${nm} · nächstes Ziel: ${k === 0 ? "Achtelfinale → Herausforderer" : k === 1 ? "Halbfinale → Elite" : k === 2 ? "Turniersieg → Meister" : `weiterer Sieg → ★${st + 1}`}`; }
 /* Titel im Charakter-Kopf ab dem ersten Turniersieg (2.89) */
 function tourTitleHtml() { const w = tourWinsNow(); if (!w) return ""; const st = tourStarsOf(w); return `<div class="small bonusline" style="color:var(--gold)">🏆 Turniermeister${st ? ` ★${st}` : ""} · ${w} ${w === 1 ? "Turniersieg" : "Turniersiege"}</div>`; }
+
+/* ---------- Einsatz auf dich selbst (2.92, Pauls Wunsch) ----------
+   Bis Ende Tag 2 eines Turniers Gold auf ein eigenes Ziel setzen (höchstens 50 % des Golds, je Art ein Einsatz pro Turnier):
+   - Form-Ziel: Ø Tageswertung der Turniertage (Frei-Tage zählen nicht, je Tag höchstens 100 %). Quote nach Abstand zu deinem Schnitt der letzten Wochen.
+   - Platz-Ziel: Endplatz mindestens …; Quote nach deinem Rang im Feld bei deiner jetzigen Form (Rang ÷ Zielplatz).
+   Abrechnung mit dem Endplatz am Finaltag. Gewinn = Einsatz × Quote, sonst ist der Einsatz weg. Rücknahme bis zum Ende von Tag 2. */
+const BET_FORM_Q = [[0, 1.2], [5, 1.5], [10, 2], [15, 2.5], [20, 3], [Infinity, 4]];
+const BET_PLACE = [[64, "Silber-K.-o."], [32, "Gold-K.-o."], [16, "Achtelfinale"], [8, "Viertelfinale"], [4, "Halbfinale"], [2, "Finale"], [1, "Turniersieg"]];
+const BET_PLACE_Q = [[0.5, 1.05], [0.8, 1.15], [1, 1.3], [1.5, 1.8], [2, 2.5], [3, 4], [5, 7], [8, 10], [16, 15], [32, 25], [64, 40], [Infinity, 60]];
+const BET_FRAC = [10, 25, 50];
+const betQOf = (tab, x) => tab.find(r => x <= r[0])[1];
+const fmtQ = q => String(q).replace(".", ",");
+const betLock = T => dayAdd(T.start, 2);
+const betOpen = (T, now = Date.now()) => !!T && !T.paid && now < betLock(T);
+const betsOf = T => ((S && S.bets) || []).filter(b => T && b.tour === T.id);
+const betGoalTxt = b => b.kind === "form" ? `Ø Tageswertung ≥ ${b.goal} %` : `${(BET_PLACE.find(x => x[0] === b.goal) || [0, "Platz " + b.goal])[1]}`;
+const betIsOff = d => typeof devOff === "function" && devOff(d);
+function betDayS(T, upto) {
+  const last = Math.min(upto, dayAdd(T.start, TOUR.days - 1)); if (last < T.start) return [];
+  const v = tourWDays(last), out = []; for (let d = T.start; d <= last; d = dayAdd(d, 1)) if (v[d] && !betIsOff(d)) out.push(Math.min(1, v[d].sc.s));
+  return out;
+}
+const betAvg = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : null;
+function betBase(now = Date.now()) { const y = dayAdd(dayStart(now), -1), v = tourWDays(y), a = []; for (let d = dayAdd(y, -27); d <= y; d = dayAdd(d, 1)) if (v[d] && !betIsOff(d)) a.push(Math.min(1, v[d].sc.s)); return betAvg(a) ?? 0.5; }
+function betRank(T, now = Date.now()) { const Tp = tourTp(duelF(tourMyVec()), tourWAt(now).W, 0), add = tourCls(T).T; return 1 + Object.keys(T.lv).filter(id => id !== "me" && T.lv[id] + add > Tp).length; }
+const betFormGoals = base => { const g0 = Math.max(20, Math.ceil(base * 20) * 5 - 5); return [0, 5, 10, 15, 20, 25].map(x => g0 + x).filter(x => x <= 95); };
+const betQForm = (goal, base) => betQOf(BET_FORM_Q, Math.round(goal - base * 100));
+const betQPlace = (goal, R) => betQOf(BET_PLACE_Q, R / goal);
+function placeBet(kind, goal, frac) {
+  const T = S.tour, now = Date.now(); if (!betOpen(T, now) || betsOf(T).some(b => b.kind === kind) || !BET_FRAC.includes(frac)) return null;
+  const stake = Math.floor(goldBalance() * frac / 100 / 100) * 100; if (stake < 100) return null;
+  const base = kind === "form" ? betBase(now) : betRank(T, now), q = kind === "form" ? betQForm(goal, base) : betQPlace(goal, base);
+  const b = { id: uid(), tour: T.id, kind, goal, stake, q, base: kind === "form" ? r3(base) : base, t: now };
+  S.bets = (S.bets || []).concat([b]).slice(-60);
+  const e = { id: uid(), t: now, k: "bet", bet: b.id, name: `Einsatz: ${betGoalTxt(b)} · Quote ×${fmtQ(q)}`, g: -stake, his: true };
+  const mk = monthKey(now); (LOGS[mk] = LOGS[mk] || []).push(e); touch(); saveState(); saveLog(mk); return e;
+}
+function betUndoOk(e) { const b = ((S && S.bets) || []).find(x => x.id === e.bet); return !b || (!b.done && S.tour && b.tour === S.tour.id && betOpen(S.tour)); }
+function undoBet(e) { if (e.k === "bet" && S.bets) S.bets = S.bets.filter(b => b.id !== e.bet); }
+function betSettle(T, p) {
+  const out = [];
+  for (const b of betsOf(T)) { if (b.done) continue;
+    const val = b.kind === "form" ? (betAvg(betDayS(T, dayAdd(T.start, TOUR.days - 1))) ?? 0) : p[0], ok = b.kind === "form" ? val * 100 >= b.goal - 1e-9 : p[0] <= b.goal;
+    b.done = true; b.win = ok; b.val = b.kind === "form" ? r3(val) : val;
+    if (ok && goldCfg().on) { const e = { id: uid(), t: tourAt(T, TOUR.days, 1) + 1000, k: "tour", his: true, name: `Einsatz gewonnen: ${betGoalTxt(b)} (×${fmtQ(b.q)})`, g: Math.round(b.stake * b.q), bet: b.id }; const mk = monthKey(e.t); (LOGS[mk] = LOGS[mk] || []).push(e); saveLog(mk); b.paid = e.g; }
+    out.push(b); }
+  return out;
+}
+const betValTxt = b => b.kind === "form" ? `${fmt(b.val * 100)} %` : tourPlaceTxt([b.val, b.val]);
+function betStatusHtml(T, c, b, now) {
+  const eid = (() => { for (const mk in LOGS) { const e = LOGS[mk].find(x => x.k === "bet" && x.bet === b.id); if (e) return e.id; } return null; })();
+  let st;
+  if (b.done) st = b.win ? `<b style="color:var(--ok)">✓ gewonnen ${goldTxt(b.paid || Math.round(b.stake * b.q), true)}</b> · ${betValTxt(b)}` : `<b style="color:#FF9A7A">✗ verloren</b> · ${betValTxt(b)}`;
+  else if (b.kind === "form") { const a = betDayS(T, dayAdd(dayStart(now), -1)), v = betAvg(a); st = v == null ? "zählt ab dem ersten vollen Turniertag" : `bisher <b class="num" style="color:${v * 100 >= b.goal ? "var(--ok)" : "var(--ink)"}">${fmt(v * 100)} %</b> (${a.length} ${a.length === 1 ? "Tag" : "Tage"})`; }
+  else st = c.place ? (c.place[0] <= b.goal ? `<b style="color:var(--ok)">✓ geschafft</b> · Auszahlung am Turnierende` : `<b style="color:#FF9A7A">✗ verfehlt</b> · ${tourPlaceTxt(c.place)}`) : "läuft";
+  return `<div style="display:flex;gap:10px;align-items:center"><div class="small" style="flex:1;min-width:0"><b>${b.kind === "form" ? "Form-Ziel" : "Platz-Ziel"}: ${esc(betGoalTxt(b))}</b><br><span class="muted">Einsatz ${goldTxt(b.stake)} × ${fmtQ(b.q)} = ${goldTxt(Math.round(b.stake * b.q))} · </span>${st}</div>${eid && betUndoOk({ bet: b.id }) ? `<button class="link small" data-act="undo" data-id="${esc(eid)}">Zurücknehmen</button>` : ""}</div>`;
+}
+function tourBetHtml(T, c, now = Date.now()) {
+  const bs = betsOf(T), open = betOpen(T, now); if (!bs.length && !open) return "";
+  let h = bs.map(b => betStatusHtml(T, c, b, now)).join("");
+  const has = k => bs.some(b => b.kind === k), bal = goldBalance();
+  if (open && bs.length < 2) {
+    const base = betBase(now), R = betRank(T, now), sel = UI.bet && UI.bet.tour === T.id ? UI.bet : null;
+    const chip = (kind, goal, label, q) => { const on = sel && sel.kind === kind && sel.goal === goal; return `<button class="gearbuy" style="--gc:${on ? "var(--gold)" : "var(--line)"};${on ? "background:rgba(227,174,74,.16);" : ""}" data-act="betgoal" data-id="${kind}:${goal}" ${has(kind) ? "disabled" : ""}><b>${esc(label)}</b><span class="small muted num">×${fmtQ(q)}</span></button>`; };
+    h += `<div class="small muted">Setz Gold auf dein eigenes Ziel – erreichst du es, gibt es Einsatz × Quote zurück, sonst ist der Einsatz weg. Möglich bis ${tourTimeTxt(dayAdd(T.start, 1)).split(" ").slice(0, 2).join(" ")}, 24 Uhr.</div>`;
+    if (!has("form")) h += `<div class="small"><b>Form-Ziel</b> <span class="muted">· Ø Tageswertung im Turnier, Frei-Tage zählen nicht · dein Schnitt zuletzt ${fmt(base * 100)} %</span></div><div class="gearrow">${betFormGoals(base).map(g => chip("form", g, `≥ ${g} %`, betQForm(g, base))).join("")}</div>`;
+    if (!has("place")) h += `<div class="small"><b>Platz-Ziel</b> <span class="muted">· mit deiner Form jetzt wärst du etwa Nr. ${R} im Feld</span></div><div class="gearrow">${BET_PLACE.map(([g, nm]) => chip("place", g, nm, betQPlace(g, R))).join("")}</div>`;
+    if (sel && !has(sel.kind)) { const q = sel.kind === "form" ? betQForm(sel.goal, base) : betQPlace(sel.goal, R);
+      h += `<div class="small"><b>Einsatz</b> <span class="muted">· ${esc(betGoalTxt({ kind: sel.kind, goal: sel.goal }))} · Quote ×${fmtQ(q)}</span></div><div class="gearrow">${BET_FRAC.map(f => { const st = Math.floor(bal * f / 100 / 100) * 100;
+        return `<button class="gearbuy" style="--gc:var(--gold)" data-act="betstake" data-id="${sel.kind}:${sel.goal}:${f}" ${st >= 100 ? "" : "disabled"}><b class="num">${goldTxt(st)}</b><span class="small muted num">${f} % · → ${fmt(Math.round(st * q))}</span></button>`; }).join("")}</div>`; }
+  }
+  return `<section class="sheetcard" style="gap:8px"><div class="eyebrow">💰 Einsatz auf dich selbst</div>${h}</section>`;
+}
+function tourBetLine(T, now = Date.now()) {
+  const bs = betsOf(T).filter(b => !b.done);
+  if (bs.length) return bs.map(b => { if (b.kind !== "form") return `💰 ${betGoalTxt(b)} · ×${fmtQ(b.q)}`; const v = betAvg(betDayS(T, dayAdd(dayStart(now), -1))); return `💰 Form-Ziel ${b.goal} %${v != null ? ` · bisher ${fmt(v * 100)} %` : ""}`; }).join(" · ");
+  return betOpen(T, now) ? `💰 Einsatz auf dich selbst möglich bis ${tourTimeTxt(dayAdd(T.start, 1)).split(" ").slice(0, 2).join(" ")}, 24 Uhr` : "";
+}
+
+/* ---------- Ruhmeshalle (2.92, Pauls Wunsch) ----------
+   Pokale für Turniersieg 🏆, Finale 🥈, Halbfinale 🥉 und Silber-Sieg 🏅 – mit Datum, Klasse/Stern und Endgegner (S.hallLog, bleibt für immer).
+   Vitrinen sind reine Zierde (kein Vorteil im Kampf). */
+const HALL_LV = [["Holzregal", 0, "#B08A5E"], ["Glasvitrine", 10000, "#7FD6FF"], ["Goldene Vitrine", 40000, "#E3AE4A"], ["Marmorsaal", 120000, "#ECE6D8"], ["Kristallhalle", 300000, "#C9A2FF"]];
+const hallKind = p => p === 1 ? ["🏆", "Turniersieg"] : p === 2 ? ["🥈", "Finale"] : p <= 4 ? ["🥉", "Halbfinale"] : p === 33 ? ["🏅", "Silber-Sieg"] : null;
+const hallLv = () => clamp((S && S.hallLv) || 0, 0, HALL_LV.length - 1);
+function hallAdd(T, p, opp) { if (!hallKind(p) || (S.hallLog || []).some(x => x.id === T.id)) return; S.hallLog = (S.hallLog || []).concat([{ id: T.id, start: T.start, place: p, cls: tourCls(T).name, opp: opp || null }]); }
+function buyHall() {
+  const lv = hallLv() + 1, d = HALL_LV[lv]; if (!d || goldBalance() < d[1]) return null;
+  S.hallLv = lv; const now = Date.now(), e = { id: uid(), t: now, k: "gear", kind: "hall", lv, name: `Ruhmeshalle: ${d[0]}`, g: -d[1], his: true };
+  const mk = monthKey(now); (LOGS[mk] = LOGS[mk] || []).push(e); touch(); saveState(); saveLog(mk); return e;
+}
+function tourHallHtml() {
+  const L = hallLv(), [nm, , col] = HALL_LV[L], items = (S.hallLog || []).slice().sort((a, b) => a.place - b.place || b.start - a.start), nx = HALL_LV[L + 1], bal = goldBalance();
+  const cards = items.map(x => { const k = hallKind(x.place); return `<div style="display:grid;gap:2px;justify-items:center;text-align:center;padding:8px 4px;border-radius:10px;border:1px solid ${col};background:rgba(255,255,255,.03);${L >= 2 ? `box-shadow:0 0 ${4 + L * 3}px ${col}55;` : ""}min-width:0"><span style="font-size:${x.place === 1 ? 30 : 24}px">${k[0]}</span><b class="small">${k[1]}</b><span class="small muted num" style="font-size:11px">${esc(new Date(x.start).toLocaleDateString("de-DE", { month: "short", year: "numeric" }))} · ${esc(x.cls || "")}</span>${x.opp ? `<span class="small muted" style="font-size:11px;overflow-wrap:anywhere">gegen ${esc(tourName(x.opp))}</span>` : ""}</div>`; }).join("");
+  return `<details class="duelhow"><summary class="small"><b>🏆 Ruhmeshalle</b> <span class="muted">· ${esc(nm)} · ${items.length} ${items.length === 1 ? "Trophäe" : "Trophäen"}</span></summary>
+    ${items.length ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:6px;margin:8px 0;padding:8px;border-radius:12px;border:2px solid ${col}">${cards}</div>` : `<div class="small muted" style="margin:8px 0">Noch leer. Trophäen gibt es für Turniersieg 🏆, Finale 🥈, Halbfinale 🥉 und Silber-Sieg 🏅.</div>`}
+    ${nx ? `<div style="display:flex;align-items:center;gap:10px"><div class="small muted" style="flex:1;min-width:0">Ausbauen zu <b style="color:${nx[2]}">${esc(nx[0])}</b> · ${goldTxt(nx[1])} · reine Zierde, kein Vorteil im Kampf</div><button class="btn${bal >= nx[1] ? " gold" : ""}" style="width:auto;padding:8px 12px;font-size:14px;flex:none" data-act="hallbuy" ${bal >= nx[1] ? "" : "disabled"}>Ausbauen</button></div>` : `<div class="small muted">Höchste Ausbaustufe.</div>`}</details>`;
+}
+document.addEventListener("click", ev => {
+  const b = ev.target.closest("[data-act]"); if (!b || !S) return;
+  const a = b.dataset.act, id = b.dataset.id || "";
+  if (a === "betgoal") { const [kind, g] = id.split(":"); UI.bet = { tour: S.tour && S.tour.id, kind, goal: +g }; render(); }
+  else if (a === "betstake") { const [kind, g, f] = id.split(":"); if (!armed(b, "Setzen?")) return; const e = placeBet(kind, +g, +f); if (!e) { toast("Einsatz nicht möglich (Frist vorbei, schon gesetzt oder zu wenig Gold)."); return; } UI.bet = null; render(); toast(`💰 ${esc(e.name)} · ${goldTxt(e.g)}`, e.id); }
+  else if (a === "hallbuy") { if (!armed(b, "Ausbauen?")) return; const e = buyHall(); if (!e) { toast("Nicht genug Gold."); return; } render(); toast(`🏆 ${esc(e.name)} · ${goldTxt(e.g)}`, e.id); }
+});
 
 
 /* ========== Wasserfasten (2.45, Pauls Wunsch „im Optimalfall einmal die Woche 36 h, alle 3 Tage sinnvoll möglich,
@@ -6756,7 +6877,7 @@ const GEAR_REFUND = 0.5;
 function gearKwGain(slot, t) {
   const st = sysStats(), base = DUEL_ORDER.map(ab => { const x = st.find(y => y.ab === ab); return x ? x.L : 1; }), s = gearSlot(slot), i = DUEL_ORDER.indexOf(s.ab);
   const cur = DUEL_ORDER.map((ab, j) => combatL(ab, base[j])), nx = cur.slice(), d = GEAR_TIERS[t].b - (gearTier(slot) >= 0 ? GEAR_TIERS[gearTier(slot)].b : 0);
-  nx[i] = clamp(cur[i] + d, 1, 100); return duelF(nx) - duelF(cur);
+  nx[i] = clamp(cur[i] + d, 1, 200); return duelF(nx) - duelF(cur);
 }
 const POTIONS = [
   { id: "elixier", name: "Kampfelixier", eff: "+2 Kampfwert in allen Turnierkämpfen heute", price: 600, T: 2 },
@@ -6765,7 +6886,7 @@ const POTIONS = [
 ];
 /* Dauerhafte Fähigkeiten (Kampferfahrung, Turnierroutine, Nervenstärke) sind seit 2.53 Talente im Ast „Kampf“ (03j_idle.js, S.perks).
    Bis 2.52 lagen sie hier als BOOSTS mit S.boosts; Umzug in der Migration rulesV 45. */
-const FIGHT_PERKS = ["erfahrung", "routine", "nerven"];
+const FIGHT_PERKS = ["erfahrung", "routine", "nerven", "luecke"];
 const potionPrice = d => Math.round(d.price * (1 - perkV("alchemie") / 100));   // Alchemist (2.53)
 const gearRefundRate = () => Math.max(GEAR_REFUND, perkV("schmied") / 100);   // Schmied (2.53)
 const gearRefund = cur => cur >= 0 ? Math.round(GEAR_TIERS[cur].price * gearRefundRate()) : 0;
@@ -6775,24 +6896,49 @@ const DUEL_EVEN_SD = 4.4;
 const evenOdds = d => clamp(Math.round(100 * tourPhi(d / DUEL_EVEN_SD)), 1, 99);   // Siegchance in % in einem Kampf, der sonst 50 : 50 stünde
 function boostCtx() {
   let W = 0.6; try { if (S && S.tour) W = tourWAt(Date.now()).W; } catch (e) { }
-  const st = sysStats(), KW = duelF(DUEL_ORDER.map(ab => { const x = st.find(y => y.ab === ab); return combatL(ab, x ? x.L : 1); }));
-  return { W, KW };
+  const st = sysStats(), base = DUEL_ORDER.map(ab => { const x = st.find(y => y.ab === ab); return combatBase(ab, x ? x.L : 1); }), KW = duelF(DUEL_ORDER.map(ab => { const x = st.find(y => y.ab === ab); return combatL(ab, x ? x.L : 1); }));
+  return { W, KW, base };
 }
 /* Gesamtwirkung von Stufe L (1-basiert, 0 = nicht gelernt) in Kampfwert; Turnierroutine bei der aktuellen Form */
 function boostKw(b, L, ctx) {
   const v = L ? b.tiers[L - 1][0] : 0;
+  if (b.id === "luecke") { const v0 = ctx.base.map(x => clamp(x, 1, 200)), i = v0.indexOf(Math.min(...v0)), v1 = v0.slice(); v1[i] += v; return duelF(v1) - duelF(v0); }   // Wirkung auf den Kampfwert (2.92)
   return b.id === "routine" ? Math.max(0, 100 - ctx.KW) * (tourG(tourWb(ctx.W, v / 100)) - tourG(ctx.W)) : v;
 }
 const gearSlot = id => GEAR_SLOTS.find(s => s.id === id);
 const gearTier = slot => { const t = S && S.gear ? S.gear[slot] : null; return t == null ? -1 : t; };
 const gearOfAb = ab => GEAR_SLOTS.find(s => s.ab === ab);
-const gearBonus = ab => { const s = gearOfAb(ab), t = s ? gearTier(s.id) : -1; return t >= 0 ? GEAR_TIERS[t].b : 0; };
+/* Veredeln (2.92, Pauls Wunsch, Late Game): Mythische Teile ohne Ende aufwerten, je Stufe +1 aufs Attribut, Preis ×1,5 je Stufe */
+const GEAR_MAX = 4, PLUS = { base: 25000, f: 1.5 };
+const gearPlus = slot => (S && S.gearPlus && S.gearPlus[slot]) || 0;
+const plusCost = n => Math.round(PLUS.base * Math.pow(PLUS.f, n - 1) / 1000) * 1000;
+const gearBonus = ab => { const s = gearOfAb(ab), t = s ? gearTier(s.id) : -1; return t >= 0 ? GEAR_TIERS[t].b + (t === GEAR_MAX ? gearPlus(s.id) : 0) : 0; };
+const gearNameCur = slot => { const t = gearTier(slot), p = gearPlus(slot); return t < 0 ? "" : gearName(slot, t) + (t === GEAR_MAX && p ? ` ✦${p}` : ""); };
+const gearBCur = slot => { const t = gearTier(slot); return t < 0 ? 0 : GEAR_TIERS[t].b + (t === GEAR_MAX ? gearPlus(slot) : 0); };
+function plusKwGain(slot) {
+  const st = sysStats(), s = gearSlot(slot), i = DUEL_ORDER.indexOf(s.ab), cur = DUEL_ORDER.map(ab => { const x = st.find(y => y.ab === ab); return combatL(ab, x ? x.L : 1); }), nx = cur.slice();
+  nx[i] = cur[i] + 1; return duelF(nx) - duelF(cur);
+}
+function buyPlus(slot) {
+  const s = gearSlot(slot); if (!s || gearTier(slot) !== GEAR_MAX) return null;
+  const lv = gearPlus(slot) + 1, cost = plusCost(lv); if (goldBalance() < cost) return null;
+  S.gearPlus = S.gearPlus || {}; S.gearPlus[slot] = lv;
+  return gearLog({ id: uid(), t: Date.now(), k: "gear", kind: "plus", slot, lv, name: `${gearName(slot, GEAR_MAX)} veredelt auf ✦${lv} (${s.name}, ${s.ab} +1)`, g: -cost, his: true });
+}
 const gearName = (slot, t) => gearSlot(slot).names[t];
 const boostV = id => perkV(id);
 const tourBestPlace = () => (S && S.tourBest) || 999;
 const tierOpen = need => !need || tourBestPlace() <= need;
 /* Kampf-Attribut mit Ausrüstung und Kampferfahrung (für Rivalen-Duell und Turnier) */
-const combatL = (ab, L) => clamp(L + gearBonus(ab) + boostV("erfahrung"), 1, 200);   // 2.91 (Pauls Wunsch): Ausrüstung und Kampferfahrung dürfen über 100 heben
+const combatBase = (ab, L) => L + gearBonus(ab) + boostV("erfahrung");
+/* Lückenschluss (2.92): schwächstes Kampf-Attribut (vor dem Talent), zwischengespeichert je Datenstand */
+let lueckeMem = { k: null };
+function lueckeAb() {
+  const k = ver + "|" + JSON.stringify((S && S.gear) || {}) + JSON.stringify((S && S.gearPlus) || {}) + perkL("erfahrung"); if (lueckeMem.k === k && lueckeMem.S === S) return lueckeMem.v;
+  let v = null; try { const st = sysStats(); let lo = Infinity; for (const ab of DUEL_ORDER) { const x = st.find(y => y.ab === ab); if (!x) continue; const c = combatBase(ab, x.L); if (c < lo) { lo = c; v = ab; } } } catch (e) { }
+  lueckeMem = { k, S, v }; return v;
+}
+const combatL = (ab, L) => clamp(combatBase(ab, L) + (perkV("luecke") && ab === lueckeAb() ? perkV("luecke") : 0), 1, 200);   // 2.91 (Pauls Wunsch): Ausrüstung und Kampferfahrung dürfen über 100 heben
 /* Form mit Zuschlag (2.52): holt den Anteil gap des Abstands zu 100 % auf. Vorher +x Prozentpunkte – das brachte bei Form 50–70 %
    kaum etwas (+1 % ≈ +0,4 Kampfwert) und ab 90 % sehr viel (+3 % ≈ +6,7), weil die Form-Kurve oben steil ist. So bleibt die Wirkung
    bei jeder Form etwa gleich (Stufe 1 ≈ +0,7 bis +1,1 Kampfwert bei Kampfwert 53). */
@@ -6828,6 +6974,8 @@ function undoGear(e) {
   if (e.k !== "gear") return;
   if (e.kind === "item" && S.gear && S.gear[e.slot] === e.tier) { if (e.prev >= 0) S.gear[e.slot] = e.prev; else delete S.gear[e.slot]; }
   else if (e.kind === "boost" && S.perks && S.perks[e.boost] === e.lv) S.perks[e.boost] = e.lv - 1;   // Kauf aus 2.48–2.52, seit 2.53 Talent
+  else if (e.kind === "plus" && S.gearPlus && S.gearPlus[e.slot] === e.lv) { if (e.lv > 1) S.gearPlus[e.slot] = e.lv - 1; else delete S.gearPlus[e.slot]; }   // Veredeln (2.92)
+  else if (e.kind === "hall" && S.hallLv === e.lv) S.hallLv = e.lv - 1;   // Ruhmeshalle (2.92)
   else if (e.kind === "potion" && S.potions) { const i = S.potions.findIndex(p => p.id === e.potion && Math.abs(p.t - e.t) < 2000 && !p.used); if (i >= 0) S.potions.splice(i, 1); }
 }
 
@@ -6836,7 +6984,7 @@ function gearLineHtml(rootId) {   // Attribut-Karte auf der Startseite
   const n = S.nodes[rootId]; if (!n) return "";
   const st = STAT_MAP.find(x => x[0].test(n.name || "")), ab = st && st[1], s = ab && gearOfAb(ab), t = s ? gearTier(s.id) : -1, ex = boostV("erfahrung");
   if (t < 0) return "";   // nur bei angelegter Ausrüstung
-  return `<div class="small muted gearline">⚔ <b style="color:${GEAR_TIERS[t].color}">${esc(gearName(s.id, t))}</b> +${GEAR_TIERS[t].b}${ex ? ` · Kampferfahrung +${fmtAmt(ex)}` : ""} → im Kampf <b class="num">${fmt1(combatL(ab, model().info[rootId].level))}</b></div>`;
+  return `<div class="small muted gearline">⚔ <b style="color:${GEAR_TIERS[t].color}">${esc(gearNameCur(s.id))}</b> +${gearBCur(s.id)}${ex ? ` · Kampferfahrung +${fmtAmt(ex)}` : ""} → im Kampf <b class="num">${fmt1(combatL(ab, model().info[rootId].level))}</b></div>`;
 }
 function viewArmory() {
   const bal = goldBalance(), D = Math.max(10, rewardStats().avgDay || 0), now = Date.now();
@@ -6852,8 +7000,8 @@ function viewArmory() {
     const btns = GEAR_TIERS.map((d, t) => { if (t <= cur) return ""; const open = tierOpen(d.need), refund = gearRefund(cur), cost = d.price - refund, can = open && bal >= cost, kg = gearKwGain(s.id, t);
       return `<button class="gearbuy" style="--gc:${d.color}" data-act="gearbuy" data-id="${s.id}:${t}" ${can ? "" : "disabled"} aria-label="${esc(gearName(s.id, t))} kaufen für ${fmt(cost)} Gold, Kampfwert plus ${fmt1(kg)}"><b>${esc(d.name)} +${d.b}</b><span class="small num">≈ +${fmt1(kg)} Kampfwert</span><span class="num">${fmt(cost)}</span><span class="small">${open ? (can ? "kaufen" : days(cost)) : "🔒 " + esc(d.needTxt)}</span></button>`; }).join("");
     h += `<div class="sheetcard gearcard" style="gap:8px"><div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline"><b>${esc(s.name)} <span class="small muted">${esc(s.ab)} · ${esc(duelRole(s.ab))}</span></b>
-      <span class="small">${cur >= 0 ? `<b style="color:${GEAR_TIERS[cur].color}">${esc(gearName(s.id, cur))}</b> +${GEAR_TIERS[cur].b}` : `<span class="muted">leer</span>`}</span></div>
-      ${btns ? `<div class="gearrow">${btns}</div>` : `<div class="small muted">Höchste Stufe erreicht.</div>`}</div>`;
+      <span class="small">${cur >= 0 ? `<b style="color:${GEAR_TIERS[cur].color}">${esc(gearNameCur(s.id))}</b> +${gearBCur(s.id)}` : `<span class="muted">leer</span>`}</span></div>
+      ${btns ? `<div class="gearrow">${btns}</div>` : plusRowHtml(s, bal, days)}</div>`;
   }
   h += `</div></section>`;
   /* Tränke */
@@ -6865,6 +7013,11 @@ function viewArmory() {
   h += `<section><div class="sechead"><h3>Fähigkeiten</h3><span class="small muted">dauerhaft · jetzt im Talentbaum</span></div>
     <button class="sheetcard" style="text-align:left;width:100%;gap:4px" data-act="loottab" data-id="talente"><b>Kampferfahrung, Turnierroutine, Nervenstärke ›</b><span class="small muted">Im Talentbaum, Ast „Kampf“ – dort auch die neuen Turnier-Talente (Siegprämie, Preisgeld, Alchemist, Schmied).</span></button></section>`;
   return h;
+}
+/* Veredeln-Zeile für Mythisch (2.92) */
+function plusRowHtml(s, bal, days) {
+  const lv = gearPlus(s.id) + 1, cost = plusCost(lv), can = bal >= cost;
+  return `<div style="display:flex;align-items:center;gap:10px"><div class="small" style="flex:1;min-width:0"><b>Veredeln auf ✦${lv}</b> <span class="muted">· ${esc(s.ab)} +1 ≈ +${fmt1(plusKwGain(s.id))} Kampfwert · ${goldTxt(cost)}${can ? "" : ` · ${days(cost)}`}<br>ohne Ende möglich, jede Stufe kostet das 1,5-Fache</span></div><button class="btn${can ? " gold" : ""}" style="width:auto;padding:8px 12px;font-size:14px;flex:none" data-act="plusbuy" data-id="${s.id}" ${can ? "" : "disabled"}>Veredeln</button></div>`;
 }
 /* Turnier-Gegenstände als Belohnungen im Schatz (2.50, Pauls Wunsch): je Platz die nächste Stufe, Tränke, nächste Stufe der Boosts.
    Gleiche Knöpfe wie in der Waffenkammer (zweimal tippen). */
@@ -6878,7 +7031,9 @@ function rewardItemsHtml(bal) {
     const cur = gearTier(s.id), costOf = k => GEAR_TIERS[k].price - gearRefund(cur);
     const open = []; for (let k = cur + 1; k < GEAR_TIERS.length; k++) if (tierOpen(GEAR_TIERS[k].need)) open.push(k);
     const aff = open.filter(k => bal >= costOf(k));
-    let t = aff.length ? aff[aff.length - 1] : open.length ? open[0] : cur + 1; const locked = !open.length; if (t >= GEAR_TIERS.length) continue;
+    let t = aff.length ? aff[aff.length - 1] : open.length ? open[0] : cur + 1; const locked = !open.length;
+    if (t >= GEAR_TIERS.length) { const lv = gearPlus(s.id) + 1, c = plusCost(lv);   // Mythisch: Veredeln (2.92)
+      h += row(`✦ ${esc(gearName(s.id, GEAR_MAX))} veredeln <span class="small" style="color:${GEAR_TIERS[GEAR_MAX].color}">✦${lv}</span>`, `${esc(s.name)} · ${esc(s.ab)} +1 ≈ +${fmt1(plusKwGain(s.id))} Kampfwert · ${goldTxt(c)}${days(c)}`, c, "plusbuy", s.id, "Veredeln", bal >= c, bal / c); continue; }
     const d = GEAR_TIERS[t], refund = gearRefund(cur), cost = d.price - refund, can = !locked && bal >= cost;
     h += row(`⚔ ${esc(gearName(s.id, t))} <span class="small" style="color:${d.color}">${esc(d.name)}</span>`, `${esc(s.name)} · ${esc(s.ab)} +${d.b} ≈ +${fmt1(gearKwGain(s.id, t))} Kampfwert · ${goldTxt(cost)}${locked ? ` · 🔒 ${esc(d.needTxt)}` : days(cost)}`, cost, "gearbuy", `${s.id}:${t}`, "Kaufen", can, locked ? null : bal / cost);
   }
@@ -6894,6 +7049,7 @@ document.addEventListener("click", ev => {
   const a = b.dataset.act, id = b.dataset.id;
   if (a === "gearbuy") { const [slot, t] = id.split(":"), d = GEAR_TIERS[+t]; if (!armed(b, `${gearName(slot, +t)} kaufen?`)) return;
     const e = buyGear(slot, +t); if (!e) { toast("Nicht genug Gold oder noch gesperrt."); return; } render(); toast(`⚔ ${esc(e.name)} angelegt · ${goldTxt(e.g)}`, e.id); }
+  else if (a === "plusbuy") { if (!armed(b, "Veredeln?")) return; const e = buyPlus(id); if (!e) { toast("Nicht genug Gold."); return; } render(); toast(`✦ ${esc(e.name)} · ${goldTxt(e.g)}`, e.id); }
   else if (a === "potionbuy") { const d = POTIONS.find(x => x.id === id); if (!armed(b, `${d.name} trinken?`)) return;
     const e = buyPotion(id); if (!e) { toast("Heute schon ein Trank, kein Turnier oder nicht genug Gold."); return; } render(); toast(`🧪 ${esc(d.name)}: ${esc(d.eff)} · ${goldTxt(e.g)}`, e.id); }
 });
@@ -7230,7 +7386,8 @@ function viewLog() {
     const extra = (e.k === "task" && typeof TIME_KIND === "function" && TIME_KIND(e.task) === "caf" && cafLabel(+e.a) ? ` · ${cafLabel(+e.a)}` : "") + (e.juice ? " · 🥕 Saft" : "") + (e.run ? " · 🏃 Joggen" : "") + (e.hi ? " · 🔥 intensiv ×2" : "") + (e.cl ? " · ☁️ bewölkt" : "") + (e.win ? " · 🪟 am Fenster" : "") + (e.g > 0 ? " · " + goldTxt(e.g, true) : "") + (e.ch || []).map(c => ` · <span class="tag xp">${c.open ? "Truhe geöffnet" : "Truhe"}</span>`).join("");
     if (e.k === "bonus") { h += logRow(e, "bonus", e.kind === "perfect" ? "🔥 Perfekter Tag" : "Tagesziel: " + esc(e.name), `Bonus +${fmt1(e.pct)} % · <span class="xpchip">+${fmt(xp)} XP</span>${extra}`, [], "automatisch"); continue; }
     if (e.k === "tour") { h += logRow(e, "bonus", `⚔ ${esc(e.name)}`, `${e.g ? goldTxt(e.g, true) : "Turnier"}${e.upset ? " · Überraschungssieg" : ""}${e.rev ? " · Revanche" : ""}${extra.replace(" · " + goldTxt(e.g, true), "")}`, [], "automatisch"); continue; }   // Turnier (2.46)
-    if (e.k === "gear") { h += logRow(e, "buy", `⚔ ${esc(e.name)}`, `Waffenkammer · ${goldTxt(e.g, true)}`, ["undo"], ""); continue; }   // Waffenkammer (2.48)
+    if (e.k === "gear") { h += logRow(e, "buy", `${e.kind === "hall" ? "🏆" : e.kind === "plus" ? "✦" : "⚔"} ${esc(e.name)}`, `${e.kind === "hall" ? "Ruhmeshalle" : "Waffenkammer"} · ${goldTxt(e.g, true)}`, ["undo"], ""); continue; }   // Waffenkammer (2.48), Veredeln/Ruhmeshalle (2.92)
+    if (e.k === "bet") { const b = ((S.bets) || []).find(x => x.id === e.bet), st = !b ? "" : b.done ? (b.win ? " · gewonnen" : " · verloren") : " · läuft"; h += logRow(e, "buy", `💰 ${esc(e.name)}`, `Einsatz · ${goldTxt(e.g, true)}${st}`, typeof betUndoOk === "function" && betUndoOk(e) ? ["undo"] : [], ""); continue; }   // Einsatz (2.92)
     if (e.k === "perk" && e.back) { h += logRow(e, "buy", `✚ Talent: ${esc(e.name)}`, `Testphase, zurückgenommen · ${goldTxt(e.g, true)} · nicht erstattet`, [], ""); continue; }
     if (e.k === "perk" || e.k === "zins") { h += logRow(e, "buy", `${e.k === "perk" ? "✚ Talent: " : "◉ "}${esc(e.name)}`, `${e.k === "perk" ? "Talentbaum" : `Zinsen${e.days > 1 ? ` für ${e.days} Tage` : ""}`} · ${goldTxt(e.g, true)}${e.g0 ? ` · Preis gesenkt, vorher ${fmt(-e.g0)}` : ""}`, e.k === "perk" ? ["undo"] : [], e.k === "perk" ? "" : "automatisch"); continue; }
     if (e.k === "buy") { h += logRow(e, "buy", `♥ ${esc(e.name)}`, `Belohnung · ${e.v ? "Gutschein eingelöst" : goldTxt(e.g)}`, ["undo"]); continue; }
