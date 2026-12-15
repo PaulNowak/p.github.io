@@ -202,6 +202,15 @@ function ordTargetDelta(m) {
     d += (lv(ordFactorOf(Z)) - lv(ordFactorOf(A))) * (li.share || 0); }
   return d;
 }
+/* 3.04: Status-Gewinn, wenn der 7-Tage-Schnitt des Hauses von A0 auf A1 steigt (direkter Malus + Lebensstandard), in Level Status */
+function ordStatusGain(A0, A1) {
+  if (!S || !S.ord || A0 == null || A1 == null) return 0;
+  let d = ordMalusOf(A0) - ordMalusOf(A1);
+  const m = model(), n = S.nodes.stLebSum, li = m.info.stLebSum;
+  if (n && li && n.kind === "wert") { const f = finCfg(), rest = (+f.auto || 0) + (+f.ausstattung || 0), hv = +f.hauswert || 0, lv = F => levelForValue(Object.assign({}, n, { cur: hv * F + rest }));
+    d += (lv(ordFactorOf(A1)) - lv(ordFactorOf(A0))) * (li.share || 0); }
+  return d;
+}
 /* Was Unordnung Status gerade kostet: direkter Malus + Verlust über den Lebensstandard */
 function ordStatusLoss() {
   const m = model(), n = S.nodes.stLebSum, li = m.info.stLebSum, malus = m.info.fdd59cf2?.malus || 0;

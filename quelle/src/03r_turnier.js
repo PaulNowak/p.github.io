@@ -168,15 +168,15 @@ function tourWAt(t, sOverride) {
   const sc = sOverride || tourScore(d0, t);
   return { W: Math.min(1, Wp + TOUR.alpha * Math.max(0, sc.s - Wp)), Wp, sc };
 }
-function tourMyVec() { const st = sysStats(); return DUEL_ORDER.map(ab => { const x = st.find(y => y.ab === ab); return x ? (typeof combatL === "function" ? combatL(ab, x.L) : clamp(x.L, 1, 100)) : 1; }); }   // inkl. Ausrüstung (2.48)
+function tourMyVec(dL) { const st = sysStats(); return DUEL_ORDER.map(ab => { const x = st.find(y => y.ab === ab); if (!x) return 1; const L = x.L + ((dL && dL[x.id]) || 0); return typeof combatL === "function" ? combatL(ab, L) : clamp(L, 1, 100); }); }   // dL: Level-Änderung je Attribut-ID (3.04, Prognose)   // inkl. Ausrüstung (2.48)
 function tourShift(v, T, cap = 200) { let sh = 0; for (let k = 0; k < 14; k++) { const w = v.map(x => clamp(x + sh, 1, cap)); sh += T - duelF(w); } return v.map(x => clamp(x + sh, 1, cap)); }
 /* Pauls Turnier-Kampfwert (2.91, Pauls Wunsch „auch meine Grenze nicht bei 100“): wie bei den Rivalen bleibt der normale Teil (Kampfwert + Form) bis 100;
    was Ausrüstung und Kampferfahrung über 100 heben, sowie Tränke, Nervenstärke und Heldentrank kommen obendrauf – ohne Deckel. Unter 100 ändert sich nichts. */
 const tourTp = (KW, Wb, dT) => tourT(Math.min(100, KW), Wb) + Math.max(0, KW - 100) + (dT || 0);
 /* Siegchance Paul gegen opp an Tag day mit Form W */
-function tourChance(T, key, opp, day, W, t) {
+function tourChance(T, key, opp, day, W, t, dL) {
   const bo = typeof tourBoosts === "function" && t ? tourBoosts(t, /^k/.test(key), key) : { gap: 0, dT: 0 };   // Waffenkammer (2.48)
-  const v = tourMyVec(), KW = duelF(v), Wb = typeof tourWb === "function" ? tourWb(W, bo.gap) : W, Tp = tourTp(KW, Wb, bo.dT), To = tourNpcT(T, opp, day);
+  const v = tourMyVec(dL), KW = duelF(v), Wb = typeof tourWb === "function" ? tourWb(W, bo.gap) : W, Tp = tourTp(KW, Wb, bo.dT), To = tourNpcT(T, opp, day);
   bo.dW = Wb - W;
   const A = tourShift(v, Tp), B = duelFit(RIVAL_PROFILE[opp] || [6, 6, 6, 6, 6], To, 200);
   return { p: duelChance(A, B, Math.floor(tourHash(T.seed, key) * 4294967296), TOUR.nPaul), A, B, Tp, To, KW, bo };
@@ -323,12 +323,19 @@ function tourLive(T, n) {   // Chance jetzt und mit allen Tageszielen
    darum einzeln oft fast nichts): alle Tagesziele → + Training (Wochendosis bis heute) → + Haus 90 % → + neuer Rekord. */
 function tourSteps(T, n, lv) {
   const t = Math.min(Date.now(), n.t), sc0 = lv.w.sc, sc = Object.assign({}, sc0), out = [];
-  const calc = () => { sc.s = tourSOf(sc); const c = tourChance(T, n.k, n.opp, n.day, lv.Wof ? lv.Wof(sc) : tourWAt(t, sc).W, n.t); return { p: c.p, Tp: c.Tp }; };
+  let dL = null;
+  const calc = () => { sc.s = tourSOf(sc); const c = tourChance(T, n.k, n.opp, n.day, lv.Wof ? lv.Wof(sc) : tourWAt(t, sc).W, n.t, dL); return { p: c.p, Tp: c.Tp }; };
   if (sc.g < 0.999) { const gs = dayGoals(dayStart(t)), open = gs.filter(g => g[1] < 1 - 1e-9).length; sc.g = 1; out.push(Object.assign({ label: "Alle Tagesziele", sub: `noch ${open} von ${gs.length} offen` }, calc())); }
   if (sc.tr < 0.999) { const it = healthItem("ghTraini"), N = S.nodes.ghTraini, wd = ((new Date(dayStart(t)).getDay() + 6) % 7) + 1, miss = Math.max(0, wd / 7 - (N ? trainCov(N, t).cov : 0));
     sc.tr = 1; out.push(Object.assign({ label: "+ Training", sub: `noch ${Math.max(1, Math.ceil(miss * it.parts[0].dose))} harte Sätze oder ${Math.max(1, Math.ceil(miss * it.parts[1].dose))} min Zone 2` }, calc())); }
   if (sc.wm === "work" && sc.wk < 0.999) { const left = Math.max(0.5, Math.ceil((1 - sc.wk) * DEV.full * 2) / 2); sc.wk = 1; out.push(Object.assign({ label: "+ Softwareanalyse", sub: `noch ${fmtAmt(left)} h Softwareanalyse (7 h = 100 %)` }, calc())); }
-  if (sc.ha < 0.999) { sc.ha = 1; out.push(Object.assign({ label: "+ Haus", sub: `Zustand ${fmt(sc0.ha * ORD.full * 100)} → ${fmt(ORD.full * 100)} %` }, calc())); }
+  if (sc.ha < 0.999) { sc.ha = 1;
+    /* 3.04 (Pauls Wunsch): Ein ordentliches Haus hebt nicht nur die Tageswertung (Form), sondern über den 7-Tage-Schnitt auch Status und damit
+       den Kampfwert. Annahme: Haus jetzt auf 90 % und so gehalten bis zur Kampfzeit; der Schnitt steigt um (90 % − Zustand) × Stunden ÷ 168. */
+    let dS = 0; if (typeof ordHouseZAvg === "function" && S.nodes.fdd59cf2) { const Z = ordHouseZ(), A0 = ordHouseZAvg(), h = Math.max(0, (n.t - Date.now()) / 3600e3);
+      if (Z != null && A0 != null && Z < ORD.full) dS = Math.max(0, ordStatusGain(A0, Math.min(1, A0 + (ORD.full - Z) * Math.min(1, h / (ORD_AVG_DAYS * 24))))); }
+    if (dS >= 0.05) dL = { fdd59cf2: dS };
+    out.push(Object.assign({ label: "+ Haus", sub: `Zustand ${fmt(sc0.ha * ORD.full * 100)} → ${fmt(ORD.full * 100)} %${dS >= 0.05 ? ` · Status +${fmt1(dS)} bis zum Kampf` : ""}` }, calc())); }
   if (sc.b < TOUR.bonusMax - 1e-9) { sc.b = Math.min(TOUR.bonusMax, sc.b + TOUR.pr); out.push(Object.assign({ label: "+ neuer Rekord", sub: "+25 % Tageswertung" }, calc())); }
   return out;
 }
