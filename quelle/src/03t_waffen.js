@@ -56,7 +56,7 @@ function boostCtx() {
 /* Gesamtwirkung von Stufe L (1-basiert, 0 = nicht gelernt) in Kampfwert; Turnierroutine bei der aktuellen Form */
 function boostKw(b, L, ctx) {
   const v = L ? b.tiers[L - 1][0] : 0;
-  return b.id === "routine" ? (100 - ctx.KW) * (tourG(tourWb(ctx.W, v / 100)) - tourG(ctx.W)) : v;
+  return b.id === "routine" ? Math.max(0, 100 - ctx.KW) * (tourG(tourWb(ctx.W, v / 100)) - tourG(ctx.W)) : v;
 }
 const gearSlot = id => GEAR_SLOTS.find(s => s.id === id);
 const gearTier = slot => { const t = S && S.gear ? S.gear[slot] : null; return t == null ? -1 : t; };
@@ -67,7 +67,7 @@ const boostV = id => perkV(id);
 const tourBestPlace = () => (S && S.tourBest) || 999;
 const tierOpen = need => !need || tourBestPlace() <= need;
 /* Kampf-Attribut mit Ausrüstung und Kampferfahrung (für Rivalen-Duell und Turnier) */
-const combatL = (ab, L) => clamp(L + gearBonus(ab) + boostV("erfahrung"), 1, 100);
+const combatL = (ab, L) => clamp(L + gearBonus(ab) + boostV("erfahrung"), 1, 200);   // 2.91 (Pauls Wunsch): Ausrüstung und Kampferfahrung dürfen über 100 heben
 /* Form mit Zuschlag (2.52): holt den Anteil gap des Abstands zu 100 % auf. Vorher +x Prozentpunkte – das brachte bei Form 50–70 %
    kaum etwas (+1 % ≈ +0,4 Kampfwert) und ab 90 % sehr viel (+3 % ≈ +6,7), weil die Form-Kurve oben steil ist. So bleibt die Wirkung
    bei jeder Form etwa gleich (Stufe 1 ≈ +0,7 bis +1,1 Kampfwert bei Kampfwert 53). */

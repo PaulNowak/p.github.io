@@ -485,7 +485,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "2.90";
+const APP_VERSION = "2.91";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -6051,7 +6051,7 @@ function tourLadderHtml(T) {
   const steps = [["Normal", "Start", 0, 0], ["Herausforderer", "erstes Achtelfinale", 2, 10], ["Elite", "erstes Halbfinale", 4, 20], ["Meister", "erster Turniersieg", 6, 30], [st ? `Meister ★${st} → ★${st + 1}` : "Meister ★1, ★2 …", "jeder weitere Sieg", 6 + st + 1, 30 + (st + 1) * 5]];
   const rows = steps.map((x, i) => { const done = i < 4 ? i <= k : false, cur = i < 4 ? i === k && !(i === 3 && st) : st > 0, nx = i < 4 ? i === k + 1 : k === 3;
     return `<div style="display:grid;grid-template-columns:20px minmax(0,1fr);gap:6px;align-items:baseline;padding:4px 6px;border-radius:8px;${cur ? "background:rgba(227,174,74,.14);" : ""}"><span class="small" style="${done || cur ? "color:var(--gold)" : "opacity:.5"}">${done || (i === 4 && st) ? "✓" : nx ? "→" : "○"}</span><span class="small" style="min-width:0"><b>${esc(x[0])}</b> <span class="muted">· ${esc(x[1])}</span><span class="muted num" style="display:block">${i ? `Gegner +${i === 4 ? 1 : x[2]}${i === 4 ? " je Sieg" : ""} · Prämien +${i === 4 ? 5 : x[3]} %${i === 4 ? " je Sieg" : ""}` : "Gegner ±0"}</span></span></div>`; }).join("");
-  return `<details class="duelhow"><summary class="small"><b>Laufbahn</b> <span class="muted">· ${best < 999 ? `Bestplatz ${best}` : "noch kein Turnier beendet"}${wins ? ` · ${wins} ${wins === 1 ? "Sieg" : "Siege"}` : ""}</span></summary><div style="display:grid;gap:2px;margin:8px 0 4px">${rows}</div><div class="small muted">Prämien heißt: alles Turnier-Gold – je Sieg, Revanche, K.-o.-Gold, Endplatz und die Talente Siegprämie und Preisgeld. Die Klasse gilt ab dem nächsten Turnier und sinkt nie. Ohne Obergrenze: Mit den Sternen können Gegner über 100 kommen.</div></details>`;
+  return `<details class="duelhow"><summary class="small"><b>Laufbahn</b> <span class="muted">· ${best < 999 ? `Bestplatz ${best}` : "noch kein Turnier beendet"}${wins ? ` · ${wins} ${wins === 1 ? "Sieg" : "Siege"}` : ""}</span></summary><div style="display:grid;gap:2px;margin:8px 0 4px">${rows}</div><div class="small muted">Prämien heißt: alles Turnier-Gold – je Sieg, Revanche, K.-o.-Gold, Endplatz und die Talente Siegprämie und Preisgeld. Die Klasse gilt ab dem nächsten Turnier und sinkt nie. Ohne Obergrenze: Mit den Sternen können Gegner über 100 kommen – du ebenso mit Ausrüstung, Kampferfahrung und Tränken.</div></details>`;
 }
 /* Klasse für das nächste Turnier (nach Bestplatz und Siegen), z. B. für Anzeigen außerhalb des Turniers */
 const tourClsNext = () => tourCls({ cls: tourClassOf(S.tourBest), star: tourClassOf(S.tourBest) === 3 ? tourStarsOf(tourWinsNow()) : 0 });
@@ -6170,11 +6170,14 @@ function tourWAt(t, sOverride) {
   return { W: Math.min(1, Wp + TOUR.alpha * Math.max(0, sc.s - Wp)), Wp, sc };
 }
 function tourMyVec() { const st = sysStats(); return DUEL_ORDER.map(ab => { const x = st.find(y => y.ab === ab); return x ? (typeof combatL === "function" ? combatL(ab, x.L) : clamp(x.L, 1, 100)) : 1; }); }   // inkl. Ausrüstung (2.48)
-function tourShift(v, T) { let sh = 0; for (let k = 0; k < 14; k++) { const w = v.map(x => clamp(x + sh, 1, 100)); sh += T - duelF(w); } return v.map(x => clamp(x + sh, 1, 100)); }
+function tourShift(v, T, cap = 200) { let sh = 0; for (let k = 0; k < 14; k++) { const w = v.map(x => clamp(x + sh, 1, cap)); sh += T - duelF(w); } return v.map(x => clamp(x + sh, 1, cap)); }
+/* Pauls Turnier-Kampfwert (2.91, Pauls Wunsch „auch meine Grenze nicht bei 100“): wie bei den Rivalen bleibt der normale Teil (Kampfwert + Form) bis 100;
+   was Ausrüstung und Kampferfahrung über 100 heben, sowie Tränke, Nervenstärke und Heldentrank kommen obendrauf – ohne Deckel. Unter 100 ändert sich nichts. */
+const tourTp = (KW, Wb, dT) => tourT(Math.min(100, KW), Wb) + Math.max(0, KW - 100) + (dT || 0);
 /* Siegchance Paul gegen opp an Tag day mit Form W */
 function tourChance(T, key, opp, day, W, t) {
   const bo = typeof tourBoosts === "function" && t ? tourBoosts(t, /^k/.test(key), key) : { gap: 0, dT: 0 };   // Waffenkammer (2.48)
-  const v = tourMyVec(), KW = duelF(v), Wb = typeof tourWb === "function" ? tourWb(W, bo.gap) : W, Tp = Math.min(100, tourT(KW, Wb) + bo.dT), To = tourNpcT(T, opp, day);
+  const v = tourMyVec(), KW = duelF(v), Wb = typeof tourWb === "function" ? tourWb(W, bo.gap) : W, Tp = tourTp(KW, Wb, bo.dT), To = tourNpcT(T, opp, day);
   bo.dW = Wb - W;
   const A = tourShift(v, Tp), B = duelFit(RIVAL_PROFILE[opp] || [6, 6, 6, 6, 6], To, 200);
   return { p: duelChance(A, B, Math.floor(tourHash(T.seed, key) * 4294967296), TOUR.nPaul), A, B, Tp, To, KW, bo };
@@ -6360,7 +6363,7 @@ function viewTour() {
   const c = tourCalc(T), now = Date.now(), gi = c.grpOf.me;
   let h = topbar(`<div style="display:flex;align-items:center;gap:10px;min-width:0"><button class="iconbtn" data-act="tab" data-tab="held" aria-label="Zurück zu Held">${ICON.back}</button><h2 style="margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis">Turnier</h2></div>`);
   /* Form */
-  const w = tourWAt(now), KW = duelF(tourMyVec()), bo = typeof tourBoosts === "function" ? tourBoosts(now, false, "") : { gap: 0, dT: 0 }, Wb = typeof tourWb === "function" ? tourWb(w.W, bo.gap) : w.W, Tp = Math.min(100, tourT(KW, Wb) + bo.dT), rk = tourRang(Tp), sc = w.sc;
+  const w = tourWAt(now), KW = duelF(tourMyVec()), bo = typeof tourBoosts === "function" ? tourBoosts(now, false, "") : { gap: 0, dT: 0 }, Wb = typeof tourWb === "function" ? tourWb(w.W, bo.gap) : w.W, Tp = tourTp(KW, Wb, bo.dT), rk = tourRang(Tp), sc = w.sc;
   const cl = tourCls(T), ncl = TOUR_CLS[(T.cls || 0) + 1] || (T.cls === 3 ? { name: `Meister ★${((T.star || 0) + 1)}`, why: "nächsten Turniersieg", T: cl.T + TOUR_STAR.T, prize: Math.round((cl.prize + TOUR_STAR.prize) * 100) / 100 } : null);
   h += `<section class="sheetcard" style="gap:10px"><div class="eyebrow">${esc(T.id.slice(1).split("-").reverse().join("."))} – ${fmtDate(dayAdd(T.start, TOUR.days - 1))} · Tag ${clamp(tourDayOf(T, now), 0, TOUR.days)}/${TOUR.days}</div>
     <div class="small"><b>Turnierklasse: ${esc(cl.name)}</b>${cl.T ? ` <span class="muted">· Gegner +${cl.T} Kampfwert · Prämien +${Math.round((cl.prize - 1) * 100)} %</span>` : ""}${ncl ? `<span class="muted" style="display:block">Nächste Klasse „${esc(ncl.name)}“ nach dem ${esc(ncl.why)}: Gegner +${ncl.T}, Prämien +${Math.round((ncl.prize - 1) * 100)} %.</span>` : ""}</div>
@@ -6369,7 +6372,7 @@ function viewTour() {
       <div style="text-align:right"><div class="small muted">Turnier-Rang (vorübergehend)</div><div style="font-weight:800;font-size:22px;color:${rk[1]}">${rk[0]}</div><div class="small muted num">Kampfwert ${fmt1(Tp)} (ohne Form ${fmt1(KW)})</div>${bo.gap || bo.dT ? `<div class="small muted num">inkl. ${bo.gap ? `Form ${fmt(w.W * 100)} → ${fmt(Wb * 100)} %` : ""}${bo.gap && bo.dT ? " · " : ""}${bo.dT ? `+${fmtAmt(bo.dT)} Kampfwert` : ""} aus der Waffenkammer</div>` : ""}</div></div>
     ${bar(w.W)}
     <div class="small muted">Heute bisher: Tagesziele ${fmt(sc.g * 100)} % · Training ${fmt(sc.tr * 100)} % · Haus ${fmt(sc.ha * 100)} %${sc.wm === "work" || (sc.wm === "opt" && sc.wk) ? ` · Softwareanalyse ${fmt(sc.wk * 100)} %` : ""}${sc.b ? ` · Erfolge +${fmt(sc.b * 100)} %` : ""} → Tageswertung ${fmt(sc.s * 100)} % (gestern abgerechnet ${fmt(w.Wp * 100)} %)</div>
-    <details class="duelhow"><summary class="small muted">So entsteht die Form</summary><p class="small muted">Jeden Tag: 55 % Tagesziele + 20 % Training (Wochendosis bis heute) + 25 % Haus (Zustand ÷ 90 %). An Arbeitstagen (Mo–Fr, nicht frei) zählt die Softwareanalyse 25 % (7 h = 100 %), die übrigen Teile zusammen 75 %; Samstag zählt nur, wenn er den Tag hebt. Ein neuer Rekord zählt +25 %, eine Bestwert-Bestätigung +10 % (höchstens +25 % am Tag). Die Form ist der gleitende Schnitt: jeder Tag zählt etwa ein Fünftel. Am Kampftag zählt der Tag bis zur Kampfzeit nur, wenn er die Form hebt – abgerechnet wird um Mitternacht. Die Form schließt einen Teil des Abstands zu 100: 50 % = dein Kampfwert, 70 % → 17 %, 80 % → 27 %, 90 % → 38 %, 95 % → 45 %, 100 % → 50 % des Abstands. Am meisten bringt der Bereich 60–90 %; ganz oben flacht es ab, damit dein Level mitentscheidet. Ausrüstung und Kampferfahrung heben den Kampfwert, Turnierroutine und Tränke die Turnierform (Schatz → Waffenkammer).</p></details></section>`;
+    <details class="duelhow"><summary class="small muted">So entsteht die Form</summary><p class="small muted">Jeden Tag: 55 % Tagesziele + 20 % Training (Wochendosis bis heute) + 25 % Haus (Zustand ÷ 90 %). An Arbeitstagen (Mo–Fr, nicht frei) zählt die Softwareanalyse 25 % (7 h = 100 %), die übrigen Teile zusammen 75 %; Samstag zählt nur, wenn er den Tag hebt. Ein neuer Rekord zählt +25 %, eine Bestwert-Bestätigung +10 % (höchstens +25 % am Tag). Die Form ist der gleitende Schnitt: jeder Tag zählt etwa ein Fünftel. Am Kampftag zählt der Tag bis zur Kampfzeit nur, wenn er die Form hebt – abgerechnet wird um Mitternacht. Die Form schließt einen Teil des Abstands zu 100: 50 % = dein Kampfwert, 70 % → 17 %, 80 % → 27 %, 90 % → 38 %, 95 % → 45 %, 100 % → 50 % des Abstands. Am meisten bringt der Bereich 60–90 %; ganz oben flacht es ab, damit dein Level mitentscheidet. Ausrüstung und Kampferfahrung heben den Kampfwert, Turnierroutine und Tränke die Turnierform (Schatz → Waffenkammer). Kampfwert und Form zusammen reichen bis 100; Ausrüstung, Kampferfahrung und Tränke können dich darüber heben.</p></details></section>`;
   /* Pauls Kämpfe */
   const nx = tourNext(T, c, now);
   const all = c.mine.slice().sort((a, b) => a.t - b.t), row = m => { const r = m.r || T.res[m.k], fut = !m.x;
@@ -6778,7 +6781,7 @@ function boostCtx() {
 /* Gesamtwirkung von Stufe L (1-basiert, 0 = nicht gelernt) in Kampfwert; Turnierroutine bei der aktuellen Form */
 function boostKw(b, L, ctx) {
   const v = L ? b.tiers[L - 1][0] : 0;
-  return b.id === "routine" ? (100 - ctx.KW) * (tourG(tourWb(ctx.W, v / 100)) - tourG(ctx.W)) : v;
+  return b.id === "routine" ? Math.max(0, 100 - ctx.KW) * (tourG(tourWb(ctx.W, v / 100)) - tourG(ctx.W)) : v;
 }
 const gearSlot = id => GEAR_SLOTS.find(s => s.id === id);
 const gearTier = slot => { const t = S && S.gear ? S.gear[slot] : null; return t == null ? -1 : t; };
@@ -6789,7 +6792,7 @@ const boostV = id => perkV(id);
 const tourBestPlace = () => (S && S.tourBest) || 999;
 const tierOpen = need => !need || tourBestPlace() <= need;
 /* Kampf-Attribut mit Ausrüstung und Kampferfahrung (für Rivalen-Duell und Turnier) */
-const combatL = (ab, L) => clamp(L + gearBonus(ab) + boostV("erfahrung"), 1, 100);
+const combatL = (ab, L) => clamp(L + gearBonus(ab) + boostV("erfahrung"), 1, 200);   // 2.91 (Pauls Wunsch): Ausrüstung und Kampferfahrung dürfen über 100 heben
 /* Form mit Zuschlag (2.52): holt den Anteil gap des Abstands zu 100 % auf. Vorher +x Prozentpunkte – das brachte bei Form 50–70 %
    kaum etwas (+1 % ≈ +0,4 Kampfwert) und ab 90 % sehr viel (+3 % ≈ +6,7), weil die Form-Kurve oben steil ist. So bleibt die Wirkung
    bei jeder Form etwa gleich (Stufe 1 ≈ +0,7 bis +1,1 Kampfwert bei Kampfwert 53). */
