@@ -34,6 +34,10 @@ const tourClassOf = best => { let k = 0; TOUR_CLS.forEach((c, i) => { if ((best 
    Kein Deckel bei 100: die normale Form der Rivalen bleibt unter 100, der Klassen-Zuschlag kommt obendrauf. Sterne sinken nie. */
 const TOUR_STAR = { T: 1, prize: 0.05 };
 const LOSS_COL = "#FF6B6B";   // 3.06 (Pauls Wunsch): Niederlagen rot
+/* 3.07 (Pauls Wunsch): Sieg trotz geringer Chance (unter 25 %, wie die seltene Truhe) gesondert hervorheben – Gold mit ⚡ */
+const TOUR_UPSET = 0.25, UPSET_COL = "#F2C14E";   // echtes Gold (var(--gold) ist im System-Design blau)
+const tourUpset = r => !!(r && r.win && r.p < TOUR_UPSET);
+const tourResCol = r => tourUpset(r) ? UPSET_COL : r.win ? "var(--ok)" : LOSS_COL;
 const tourWinsNow = () => (S && S.tourWins) || 0;
 const tourStarsOf = wins => Math.max(0, wins - 1);
 function tourCls(T) {
@@ -192,7 +196,7 @@ function tourResolve(T, key, opp, t, day, kind) {
     const D = Math.max(10, rewardStats().avgDay || 0) * tourCls(T).prize, g = goldCfg();   // ab 2.90 auch das Sieg- und Revanche-Gold mit Klassen-Zuschlag (Pauls Wunsch)
     const e = { id: uid(), t, k: "tour", his: true, name: `Turnier: Sieg gegen ${tourName(opp)}`, g: g.on ? Math.max(1, Math.round(D * 0.1)) : 0 };
     if (kind === "g" && /^g(\d+):/.test(key) && +key.match(/^g(\d+):/)[1] >= 19) { const first = Object.entries(T.res).find(([k, x]) => k !== key && x.opp === opp && x.kind === "g" && !x.win); if (first && g.on) { e.g += Math.round(D * 0.1); e.rev = true; } }
-    if (c.p < 0.25 && g.chests) { addChest(e, 2, "Turnier: Überraschungssieg"); e.upset = true; }
+    if (c.p < TOUR_UPSET && g.chests) { addChest(e, 2, "Turnier: Überraschungssieg"); e.upset = true; }
     if (g.on && /^kg/.test(key)) e.g += Math.round(300 * tourCls(T).prize); else if (g.on && /^ks/.test(key)) e.g += Math.round(100 * tourCls(T).prize);   // K.-o.-Siege (2.48), Klasse (2.49)
     if (g.on && typeof perkV === "function" && perkV("siegpraemie")) e.g += Math.round(perkV("siegpraemie") * tourCls(T).prize);   // Siegprämie (2.53)
     const mk = monthKey(t); (LOGS[mk] = LOGS[mk] || []).push(e); saveLog(mk);
@@ -291,7 +295,7 @@ function tourTick(now = Date.now()) {
   }
   if (mine.length > (T.seen || 0)) { const nw = mine.slice(T.seen || 0); T.seen = mine.length; saveState();
     const last = nw[nw.length - 1], r = last.r || T.res[last.k];
-    if (r && typeof toast === "function") setTimeout(() => toast(`⚔ ${last.label}: ${r.win ? `<b style="color:var(--ok)">Sieg</b>` : `<b style="color:${LOSS_COL}">Niederlage</b>`} gegen ${esc(tourName(last.opp))} (Chance ${Math.round(r.p * 100)} %)${nw.length > 1 ? ` · ${nw.length} neue Ergebnisse` : ""}`), 300); }
+    if (r && typeof toast === "function") setTimeout(() => toast(`⚔ ${last.label}: ${tourUpset(r) ? `<b style="color:${UPSET_COL}">⚡ Überraschungssieg</b>` : r.win ? `<b style="color:var(--ok)">Sieg</b>` : `<b style="color:${LOSS_COL}">Niederlage</b>`} gegen ${esc(tourName(last.opp))} (Chance ${Math.round(r.p * 100)} %)${tourUpset(r) && goldCfg().chests ? " · seltene Truhe" : ""}${nw.length > 1 ? ` · ${nw.length} neue Ergebnisse` : ""}`), 300); }
   return c;
 }
 /* Endplatz-Prämie in Gold (2.48, Pauls Wunsch: lohnt ab Silber-K.-o., steigt im Gold-K.-o. gravierend) */
@@ -364,7 +368,7 @@ function tourCardHtml() {
   } else if (n) body += `<div style="display:flex;align-items:center;gap:10px"><div style="flex:1;min-width:0" class="small muted">${esc(n.label)} ${tourTimeTxt(n.t)} gegen ${esc(tourName(n.opp))}</div>${btn}</div>`;
   else body += `<div style="display:flex;align-items:center;gap:10px"><div style="flex:1;min-width:0" class="small muted">${c.done ? "Das nächste Turnier beginnt am Tag nach dem Finale." : c.place ? `Für dich ist das Turnier vorbei · ${tourPlaceTxt(c.place)}` : c.pi && row + 1 <= TOUR.direct ? `Gruppenphase geschafft: Platz ${row + 1} – sicher im Gold-K.-o. (ab Tag 23).` : c.pi && row + 1 > TOUR.direct + 1 && row + 1 <= TOUR.silver ? `Gruppenphase vorbei: Platz ${row + 1} – sicher im Silber-K.-o. um die Plätze 33–64 (ab Tag 23).` : c.pi && row + 1 > TOUR.silver + 1 ? `Gruppenphase vorbei: Platz ${row + 1} – ausgeschieden. Dein Endplatz (65–100) steht nach den Entscheidungsduellen fest.` : c.pi ? "Entscheidungsduelle laufen – warte auf deinen nächsten Kampf." : "Warte auf die nächste Runde."}</div>${btn}</div>`;
   const last = c.mine.filter(m => m.x).slice(-1)[0];
-  if (last && last.r && now - last.t < 18 * 3600e3) body += `<button class="link small" style="text-align:left" data-act="tourduel" data-id="${esc(last.k)}">Zuletzt ${fmtClock(hourOf(last.t))} Uhr: <b style="color:${last.r.win ? "var(--ok)" : LOSS_COL}">${last.r.win ? "Sieg" : "Niederlage"}</b> gegen ${esc(tourName(last.opp))} (Chance ${Math.round(last.r.p * 100)} %) · Bericht</button>`;
+  if (last && last.r && now - last.t < 18 * 3600e3) body += `<button class="link small" style="text-align:left" data-act="tourduel" data-id="${esc(last.k)}">Zuletzt ${fmtClock(hourOf(last.t))} Uhr: <b style="color:${tourResCol(last.r)}">${tourUpset(last.r) ? "⚡ Überraschungssieg" : last.r.win ? "Sieg" : "Niederlage"}</b> gegen ${esc(tourName(last.opp))} (Chance ${Math.round(last.r.p * 100)} %) · Bericht</button>`;
   body += `<div class="small muted">🏆 ${tourGoalTxt()}</div>`;   // Laufbahn (2.89)
   { const bl = tourBetLine(T, now); if (bl) body += `<button class="link small" style="text-align:left" data-act="touropen">${esc(bl)} ›</button>`; }   // Einsatz (2.92)
   return `<section class="sheetcard tourcard" style="gap:8px"><div class="eyebrow">⚔ ${esc(head)}</div>${body}</section>`;
@@ -395,7 +399,7 @@ function viewTour() {
   /* Pauls Kämpfe */
   const nx = tourNext(T, c, now);
   const all = c.mine.slice().sort((a, b) => a.t - b.t), row = m => { const r = m.r || T.res[m.k], fut = !m.x;
-    return `<button class="rrow" data-act="tourduel" data-id="${esc(m.k)}" style="display:grid;grid-template-columns:auto minmax(0,1fr) auto"><span class="small muted num" style="min-width:74px">${tourTimeTxt(m.t).split(" ").slice(0, 2).join(" ")}<br>${fmtClock(hourOf(m.t))}</span><span style="min-width:0;overflow-wrap:anywhere"><b>${esc(tourName(m.opp))}</b> <span class="small muted">${esc(m.label)}</span></span><span class="small num" style="text-align:right;white-space:nowrap;color:${fut ? "var(--muted)" : r && r.win ? "var(--ok)" : LOSS_COL}">${fut ? (m === nx ? "als<br>Nächstes" : "") : `${r.win ? "Sieg" : "Niederl."}<br>${Math.round(r.p * 100)} %`}</span></button>`; };
+    return `<button class="rrow" data-act="tourduel" data-id="${esc(m.k)}" style="display:grid;grid-template-columns:auto minmax(0,1fr) auto"><span class="small muted num" style="min-width:74px">${tourTimeTxt(m.t).split(" ").slice(0, 2).join(" ")}<br>${fmtClock(hourOf(m.t))}</span><span style="min-width:0;overflow-wrap:anywhere"><b>${esc(tourName(m.opp))}</b> <span class="small muted">${esc(m.label)}</span></span><span class="small num" style="text-align:right;white-space:nowrap;color:${fut ? "var(--muted)" : tourResCol(r)}">${fut ? (m === nx ? "als<br>Nächstes" : "") : `${tourUpset(r) ? "⚡ Sieg" : r.win ? "Sieg" : "Niederl."}<br>${Math.round(r.p * 100)} %`}</span></button>`; };
   const done = all.filter(m => m.x), fut = all.filter(m => !m.x), shown = fut.slice(0, 3), rest = all.filter(m => !shown.includes(m));   // 2.83: oben nur die nächsten Kämpfe, Abgeschlossene unter „Alle Kämpfe“
   h += `<section><div class="sechead"><h3>Deine Kämpfe</h3><span class="small muted num">${done.filter(m => (m.r || T.res[m.k] || {}).win).length}–${done.filter(m => !(m.r || T.res[m.k] || {}).win).length} · 12 und 21 Uhr</span></div><div class="rlist">${shown.map(row).join("") || `<div class="empty">${all.length ? "Gerade keine offenen Kämpfe." : "Keine Kämpfe."}</div>`}</div>${rest.length ? `<details class="duelhow" style="margin-top:8px"><summary class="small muted">Alle ${all.length} Kämpfe${done.length ? ` · ${done.length} abgeschlossen` : ""}</summary><div class="rlist" style="margin-top:8px">${all.map(row).join("")}</div></details>` : ""}</section>`;
   /* 2.80 (Pauls Wunsch): Gegner in Gruppe und Entscheidung antippen → Kampfvorschau. Nächster offener Kampf gegen ihn, sonst der letzte. */
@@ -426,7 +430,7 @@ function openTourDuel(k) {
     const rnd = duelRng(Math.floor(tourHash("rep", k, T.seed) * 4294967296)); let log = []; for (let j = 0; j < 60; j++) { const l = []; if (duelFight(r.A, r.B, rnd, l) === r.win) { log = l; break; } if (!j) log = l; }
     const rep = duelReport(log, rows, rn);
     body = `<div class="duelhead"><div><span class="ravatar" style="width:56px;height:56px">${avatarHtml()}</span><b style="display:block;margin-top:6px">Du</b><span class="small muted num" style="display:block">Kampfwert ${fmt1(r.Tp)}</span><span class="small muted num">Form ${fmt(r.W * 100)} %</span></div>
-      <div class="duelchance"><span class="num" style="color:${r.win ? "var(--ok)" : LOSS_COL}">${r.win ? "Sieg" : "Niederl."}</span><span class="small muted">Chance ${Math.round(r.p * 100)} %</span></div>
+      <div class="duelchance"><span class="num" style="color:${tourResCol(r)}">${tourUpset(r) ? "⚡ Sieg" : r.win ? "Sieg" : "Niederl."}</span>${tourUpset(r) ? `<b class="small" style="color:${UPSET_COL}">Überraschungssieg!</b>` : ""}<span class="small muted">Chance ${Math.round(r.p * 100)} %</span></div>
       <div><span class="ravatar" style="width:56px;height:56px;--tc:${tr[1]}">${img ? `<img src="${img}" alt="">` : rivalSvg(m.opp, tr[1])}</span><b style="display:block;margin-top:6px;overflow-wrap:anywhere">${esc(rn)}</b><span class="small muted num">Kampfwert ${fmt1(r.To)}</span></div></div>
       ${rep.length ? `<div class="sheetcard duelrep" style="gap:6px"><b class="small" style="color:var(--ink)">Kampfbericht</b>${rep.map(x => `<span class="small">${x}</span>`).join("")}</div>` : ""}
       <div class="small muted">Tageswertung bis ${fmtClock(hourOf(m.t))} Uhr: Tagesziele ${fmt(r.sc[0] * 100)} % · Training ${fmt(r.sc[1] * 100)} % · Haus ${fmt(r.sc[2] * 100)} %${r.sc[3] ? ` · Erfolge +${fmt(r.sc[3] * 100)} %` : ""}</div>`;
