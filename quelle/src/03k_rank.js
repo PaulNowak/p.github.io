@@ -299,6 +299,14 @@ for (const r of RIVALS) {
   if (RIVAL_BASE_255[r[0]] != null) r[3] = RIVAL_BASE_255[r[0]];
   if (r[3] >= 60 && !["rv52", "rv01", "rv53"].includes(r[0])) r[4] /= 3;
 }
+/* 2.96 (Pauls Wunsch, 15.12.2026): Legenden neu geordnet und ohne Sonderwachstum.
+   Maßstab wie in der ganzen Rangliste: Stand in der eigenen Welt, bei direkten Fähigkeiten (Unendlichkeit, Unsterblichkeit/Hypnose) zählen diese.
+   Gojō ≈ Aizen (Patt, 52 %) > Yujiro (Gipfel seiner Welt, nie richtig verloren; kommt aber nicht durch Unendlichkeit/Hōgyoku)
+   ≈ Urahara (Kidō/Siegel gegen Yujiros Körper: offen, 53 %) ≈ Meruem > All Might. Yujiro vor Meruem (55 %) und All Might (67 %).
+   Die +2 Level/Jahr der Top 3 (2.11/2.12) fallen weg: Alle sechs wachsen gleich und nur minimal (+0,25 Level/Jahr, Deckel +1),
+   damit die Siegchancen untereinander dauerhaft gleich bleiben. Meruem gegen Netero bleibt ≈ 77 %. */
+const RIVAL_LEGEND_296 = { rv52: 96.4, rv01: 96.0, rv53: 94.0, rv02: 93.5, rv57: 93.0, rv59: 90.8 };
+for (const r of RIVALS) if (RIVAL_LEGEND_296[r[0]] != null) { r[3] = RIVAL_LEGEND_296[r[0]]; r[4] = 0.25 / 52; r[7] = r[3] + 1; }
 
 /* ---------- Erzrivalen (ab 2.02, Pauls Wunsch) ----------
    Zwei Rivalen, die auf dich reagieren statt einer festen Kurve zu folgen. Namen im Code neutral;
