@@ -487,6 +487,7 @@ function weekTick(now = Date.now()) {
 /* Überholen und Ligen: beim ersten Mal still einordnen; danach je neu überholtem Rivalen Truhe + Meldung, Aufstieg in eine neue Liga = epische Truhe */
 function rankTick() {
   if (!S || !S.createdAt || !S.rulesV) return null;   // erst nach den Migrationen (sonst falsches Startlevel)
+  if (S.chRecheck && S.rivals && S.rivals.init && typeof chestRecheck === "function") { const since = S.chRecheck; delete S.chRecheck; const gone = chestRecheck(since); saveState(); if (gone.length) setTimeout(() => toast(`↩ ${gone.length} ${gone.length === 1 ? "Truhe" : "Truhen"} aus den zurückgenommenen Körperwerten wieder abgezogen (${gone.map(c => esc(c.why)).join(", ")}).`), 1200); }   // 3.08
   const L = model().level, now = Date.now(); S.rivals = S.rivals || { passed: {} };
   if (!S.rivals.init) { S.rivals.lgV = 2; S.rivals.rvV = 7; } lgMigrate();
   const fresh = !S.rivals.init, got = [], out = { got, msgs: [] };

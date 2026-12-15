@@ -961,6 +961,7 @@ function saveMarkForm(f) {
   if (k === "waist") S.settings.height = e.v[1];
   touch(); const before = targetLevels();
   e.id = uid(); e.t = t; const mk = monthKey(t); (LOGS[mk] = LOGS[mk] || []).push(e);
+  if (typeof setChestCause === "function") setChestCause(e);   // 3.08: Truhen, die danach vergeben werden (Rivale überholt …), hängen an dieser Messung
   const lx = levelXp(before); if (lx.xa.length) { e.xa = lx.xa; e.xl = lx.xl; }
   touch(); saveLog(mk); saveState(); closeSheet(); render();
   const p = markPts(e), d = markDef(k), s = markScore();

@@ -485,7 +485,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.07";
+const APP_VERSION = "3.08";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -1066,6 +1066,10 @@ function migrate() {
     if (!S.hallLog) S.hallLog = (S.tourLog || []).filter(x => x.place === 1 || x.place === 2 || x.place === 3 || x.place === 4 || x.place === 33).map(x => ({ id: x.id, start: x.start, place: x.place, cls: "", opp: null }));
     S.rulesV = 64; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
+  if ((S.rulesV || 0) < 65) {   // 3.08: Truhen ohne Auslöser seit 15.12.2026 einmal neu prüfen (zurückgenommene Körperwerte); läuft im ersten rankTick
+    S.chRecheck = new Date(2026, 11, 15).getTime();
+    S.rulesV = 65; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
+  }
 
   if (S.pillarsV !== 1) {
     S.pillarsV = 1; touch();
@@ -1267,6 +1271,7 @@ function undoEntry(id) {
     if (e.k === "task") syncBonuses(e.t);   // Bonus zurücknehmen, wenn das Tagesziel nicht mehr erreicht ist
     let chSys = 0;
     if (typeof revokeChestsOf === "function") { chSys += revokeChestsOf(e.id).length; if (e.k === "task") chSys += dqRecheck(dayStart(e.t)).length; if (CHEST_CAUSE && CHEST_CAUSE.id === e.id) CHEST_CAUSE = null; }   // 2.59
+    if (typeof chestRecheck === "function") chSys += chestRecheck(Date.now() - 6 * 3600e3).length;   // 3.08: Truhen ohne Auslöser der letzten 6 h neu prüfen
     touch(); saveState(); saveLog(mk);
     UNDO_INFO = { g: (typeof goldBalance === "function" ? goldBalance() : 0) - g0, chests: chOwn + chSys + (UNDO_BONUS_CH || 0), bal: typeof goldBalance === "function" ? goldBalance() : 0 }; UNDO_BONUS_CH = 0;
     return true;
@@ -1759,6 +1764,21 @@ function revokeChestWhere(fn) {
   return out;
 }
 const revokeChestsOf = id => revokeChestWhere(c => c.src === id);
+/* 3.08 (Anlass: Paul nahm Körperwerte zurück, die Truhen „Rivale/Erzrivale überholt“ blieben, weil der Messwert keinen Auslöser setzte):
+   System-Truhen ohne Auslöser seit `since` neu prüfen. Ist der Erfolg nicht mehr erreicht (Rivale wieder vor dir, Liga/Abzeichen nicht mehr
+   erfüllt), geht die Truhe samt Gold zurück und der Erfolg wird wieder freigegeben. Erreichtes bleibt. */
+function chestRecheck(since) {
+  if (!S || !S.ch || !S.ch.length) return [];
+  touch(); const L = model().level, now = Date.now(), A = S.rivals && S.rivals.arch; let st = null;
+  const lost = c => { const re = c.re; if (!re || c.src || (c.t || 0) < since) return false;
+    try { switch (re.k) {
+      case "rv": return (re.ids || []).length > 0 && re.ids.every(id => { const r = RIVALS.find(x => x[0] === id); return !!r && rivalLevel(r, now) >= L; });
+      case "arch": return !!A && (re.id === "rvA1" ? A.bk : A.jw) > L;
+      case "lg": return leagueIdx(L) < re.li;
+      case "badge": { const b = BADGES.find(x => x.id === re.id); st = st || badgeStats(); return !!b && !badgeDone(b, st); }
+    } } catch (e) { } return false; };
+  return revokeChestWhere(lost);
+}
 /* Tägliche Quest des Tages neu prüfen, nachdem ein Eintrag weg ist */
 function dqRecheck(day) {
   if (!S.dq || !S.dq.won || !S.dq.won[day] || typeof dqState !== "function" || dqState(day).done) return [];
@@ -2994,6 +3014,7 @@ function saveMarkForm(f) {
   if (k === "waist") S.settings.height = e.v[1];
   touch(); const before = targetLevels();
   e.id = uid(); e.t = t; const mk = monthKey(t); (LOGS[mk] = LOGS[mk] || []).push(e);
+  if (typeof setChestCause === "function") setChestCause(e);   // 3.08: Truhen, die danach vergeben werden (Rivale überholt …), hängen an dieser Messung
   const lx = levelXp(before); if (lx.xa.length) { e.xa = lx.xa; e.xl = lx.xl; }
   touch(); saveLog(mk); saveState(); closeSheet(); render();
   const p = markPts(e), d = markDef(k), s = markScore();
@@ -4437,6 +4458,7 @@ function weekTick(now = Date.now()) {
 /* Überholen und Ligen: beim ersten Mal still einordnen; danach je neu überholtem Rivalen Truhe + Meldung, Aufstieg in eine neue Liga = epische Truhe */
 function rankTick() {
   if (!S || !S.createdAt || !S.rulesV) return null;   // erst nach den Migrationen (sonst falsches Startlevel)
+  if (S.chRecheck && S.rivals && S.rivals.init && typeof chestRecheck === "function") { const since = S.chRecheck; delete S.chRecheck; const gone = chestRecheck(since); saveState(); if (gone.length) setTimeout(() => toast(`↩ ${gone.length} ${gone.length === 1 ? "Truhe" : "Truhen"} aus den zurückgenommenen Körperwerten wieder abgezogen (${gone.map(c => esc(c.why)).join(", ")}).`), 1200); }   // 3.08
   const L = model().level, now = Date.now(); S.rivals = S.rivals || { passed: {} };
   if (!S.rivals.init) { S.rivals.lgV = 2; S.rivals.rvV = 7; } lgMigrate();
   const fresh = !S.rivals.init, got = [], out = { got, msgs: [] };

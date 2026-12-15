@@ -93,6 +93,21 @@ function revokeChestWhere(fn) {
   return out;
 }
 const revokeChestsOf = id => revokeChestWhere(c => c.src === id);
+/* 3.08 (Anlass: Paul nahm Körperwerte zurück, die Truhen „Rivale/Erzrivale überholt“ blieben, weil der Messwert keinen Auslöser setzte):
+   System-Truhen ohne Auslöser seit `since` neu prüfen. Ist der Erfolg nicht mehr erreicht (Rivale wieder vor dir, Liga/Abzeichen nicht mehr
+   erfüllt), geht die Truhe samt Gold zurück und der Erfolg wird wieder freigegeben. Erreichtes bleibt. */
+function chestRecheck(since) {
+  if (!S || !S.ch || !S.ch.length) return [];
+  touch(); const L = model().level, now = Date.now(), A = S.rivals && S.rivals.arch; let st = null;
+  const lost = c => { const re = c.re; if (!re || c.src || (c.t || 0) < since) return false;
+    try { switch (re.k) {
+      case "rv": return (re.ids || []).length > 0 && re.ids.every(id => { const r = RIVALS.find(x => x[0] === id); return !!r && rivalLevel(r, now) >= L; });
+      case "arch": return !!A && (re.id === "rvA1" ? A.bk : A.jw) > L;
+      case "lg": return leagueIdx(L) < re.li;
+      case "badge": { const b = BADGES.find(x => x.id === re.id); st = st || badgeStats(); return !!b && !badgeDone(b, st); }
+    } } catch (e) { } return false; };
+  return revokeChestWhere(lost);
+}
 /* Tägliche Quest des Tages neu prüfen, nachdem ein Eintrag weg ist */
 function dqRecheck(day) {
   if (!S.dq || !S.dq.won || !S.dq.won[day] || typeof dqState !== "function" || dqState(day).done) return [];

@@ -264,6 +264,10 @@ function migrate() {
     if (!S.hallLog) S.hallLog = (S.tourLog || []).filter(x => x.place === 1 || x.place === 2 || x.place === 3 || x.place === 4 || x.place === 33).map(x => ({ id: x.id, start: x.start, place: x.place, cls: "", opp: null }));
     S.rulesV = 64; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
+  if ((S.rulesV || 0) < 65) {   // 3.08: Truhen ohne Auslöser seit 15.12.2026 einmal neu prüfen (zurückgenommene Körperwerte); läuft im ersten rankTick
+    S.chRecheck = new Date(2026, 11, 15).getTime();
+    S.rulesV = 65; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
+  }
 
   if (S.pillarsV !== 1) {
     S.pillarsV = 1; touch();
@@ -465,6 +469,7 @@ function undoEntry(id) {
     if (e.k === "task") syncBonuses(e.t);   // Bonus zurücknehmen, wenn das Tagesziel nicht mehr erreicht ist
     let chSys = 0;
     if (typeof revokeChestsOf === "function") { chSys += revokeChestsOf(e.id).length; if (e.k === "task") chSys += dqRecheck(dayStart(e.t)).length; if (CHEST_CAUSE && CHEST_CAUSE.id === e.id) CHEST_CAUSE = null; }   // 2.59
+    if (typeof chestRecheck === "function") chSys += chestRecheck(Date.now() - 6 * 3600e3).length;   // 3.08: Truhen ohne Auslöser der letzten 6 h neu prüfen
     touch(); saveState(); saveLog(mk);
     UNDO_INFO = { g: (typeof goldBalance === "function" ? goldBalance() : 0) - g0, chests: chOwn + chSys + (UNDO_BONUS_CH || 0), bal: typeof goldBalance === "function" ? goldBalance() : 0 }; UNDO_BONUS_CH = 0;
     return true;
