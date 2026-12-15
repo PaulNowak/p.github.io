@@ -443,6 +443,8 @@ function tourTitleHtml() { const w = tourWinsNow(); if (!w) return ""; const st 
 const BET_PLACE = [[64, "Silber-K.-o.", 59], [40, "Silber-Viertelfinale", 38.4], [36, "Silber-Halbfinale", 34.3], [34, "Silber-Finale", 31.9], [33, "Silber-Sieg", 30.7],
   [32, "Gold-K.-o.", 28.7], [16, "Achtelfinale", 14.4], [8, "Viertelfinale", 6.9], [4, "Halbfinale", 4.4], [2, "Finale", 2.5], [1, "Turniersieg", 1.4]];
 const BET = { sdForm: 0.08, sdLuck: 3.5, cForm: 0.09, cPlace: 0.2, min: 1.1, max: 10 };
+/* 2.95 (Pauls Wunsch): Ein Form-Ziel ab 90 % lohnt sich immer – Mindestquote, auch wenn dein Stand schon so hoch ist. Platz-Ziele bekommen keine Mindestquote. */
+const BET_FORM_FLOOR = { 90: 1.2, 95: 1.3 };
 const BET_FRAC = [10, 25, 50];
 const fmtQ = q => String(q).replace(".", ",");
 const betLock = T => dayAdd(T.start, 2);
@@ -470,8 +472,8 @@ const betQ = (p, c) => clamp(Math.round((1 + c * Math.log(1 / Math.max(p, 1e-300
 const betPForm = (goal, M) => tourPhi(-((goal / 100 - M.B) / BET.sdForm));
 const betPPlace = (goal, M) => { const g = BET_PLACE.find(x => x[0] === goal); return g ? tourPhi(-((betTpAt(M.lv, g[2]) - M.Tp) / M.sig)) : 0; };
 const betPOf = (kind, goal, M) => kind === "form" ? betPForm(goal, M) : betPPlace(goal, M);
-const betQOf = (kind, goal, M) => betQ(betPOf(kind, goal, M), kind === "form" ? BET.cForm : BET.cPlace);
-const betFormGoals = B => { const out = []; for (let x = (Math.floor(B * 20 + 1e-9) + 1) * 5; x <= 95; x += 5) out.push(x); return out; };
+const betQOf = (kind, goal, M) => { const q = betQ(betPOf(kind, goal, M), kind === "form" ? BET.cForm : BET.cPlace); return kind === "form" && BET_FORM_FLOOR[goal] ? Math.max(q, BET_FORM_FLOOR[goal]) : q; };
+const betFormGoals = B => { const out = []; for (let x = (Math.floor(B * 20 + 1e-9) + 1) * 5; x <= 95; x += 5) out.push(x); for (const g of [90, 95]) if (!out.includes(g)) out.push(g); return out.sort((a, b) => a - b); };
 const betPctTxt = p => p >= 0.995 ? "> 99 %" : p >= 0.01 ? `${fmt(p * 100)} %` : p >= 0.001 ? "< 1 %" : "≈ 0 %";
 function placeBet(kind, goal, frac) {
   const T = S.tour, now = Date.now(); if (!betOpen(T, now) || betsOf(T).some(b => b.kind === kind) || !BET_FRAC.includes(frac)) return null;
@@ -512,7 +514,7 @@ function tourBetHtml(T, c, now = Date.now()) {
       return `<button class="gearbuy" style="--gc:${on ? "var(--gold)" : "var(--line)"};${on ? "background:rgba(227,174,74,.16);" : ""}" data-act="betgoal" data-id="${kind}:${goal}" ${off ? "disabled" : ""}><b>${esc(label)}</b><span class="small muted num">${q < BET.min ? "zu sicher" : `×${fmtQ(q)}`} · ${betPctTxt(p)}</span></button>`; };
     h += `<div class="small muted">Setz Gold auf dein eigenes Ziel – erreichst du es, gibt es Einsatz × Quote zurück, sonst ist der Einsatz weg. Die Quote richtet sich nach deiner Chance bei deinem jetzigen Stand (Prozent unter der Quote). Möglich bis ${tourTimeTxt(dayAdd(T.start, 1)).split(" ").slice(0, 2).join(" ")}, 24 Uhr.</div>`;
     if (!has("form")) { const gs = betFormGoals(M.B);
-      h += `<div class="small"><b>Form-Ziel</b> <span class="muted">· Ø Tageswertung im Turnier, Frei-Tage zählen nicht · dein Stand ${fmt(M.B * 100)} % (Schnitt ${M.avg != null ? fmt(M.avg * 100) + " %" : "–"}, Form ${fmt(M.W * 100)} %, der höhere zählt)</span></div>${gs.length ? `<div class="gearrow">${gs.map(g => chip("form", g, `≥ ${g} %`)).join("")}</div>` : `<div class="small muted">Über deinem Stand ist kein Form-Ziel mehr möglich.</div>`}`; }
+      h += `<div class="small"><b>Form-Ziel</b> <span class="muted">· Ø Tageswertung im Turnier, Frei-Tage zählen nicht · ab 90 % immer mindestens ×1,2 (95 %: ×1,3) · dein Stand ${fmt(M.B * 100)} % (Schnitt ${M.avg != null ? fmt(M.avg * 100) + " %" : "–"}, Form ${fmt(M.W * 100)} %, der höhere zählt)</span></div>${gs.length ? `<div class="gearrow">${gs.map(g => chip("form", g, `≥ ${g} %`)).join("")}</div>` : `<div class="small muted">Kein Form-Ziel möglich.</div>`}`; }
     if (!has("place")) h += `<div class="small"><b>Platz-Ziel</b> <span class="muted">· mit deinem Stand wärst du etwa Nr. ${M.R} im Feld (Turnier-Kampfwert ${fmt1(M.Tp)})</span></div><div class="gearrow">${BET_PLACE.map(([g, nm]) => chip("place", g, nm)).join("")}</div>`;
     if (sel && !has(sel.kind)) { const q = betQOf(sel.kind, sel.goal, M), p = betPOf(sel.kind, sel.goal, M);
       if (q >= BET.min) h += `<div class="small"><b>Einsatz</b> <span class="muted">· ${esc(betGoalTxt({ kind: sel.kind, goal: sel.goal }))} · Quote ×${fmtQ(q)} · Chance ${betPctTxt(p)}</span></div><div class="gearrow">${BET_FRAC.map(f => { const st = Math.floor(bal * f / 100 / 100) * 100;
