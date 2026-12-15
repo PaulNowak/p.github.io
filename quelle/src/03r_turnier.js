@@ -52,10 +52,10 @@ const tourClsNext = () => tourCls({ cls: tourClassOf(S.tourBest), star: tourClas
 const TOUR_ORDER = [1, 32, 16, 17, 9, 24, 8, 25, 5, 28, 12, 21, 13, 20, 4, 29, 3, 30, 14, 19, 11, 22, 6, 27, 7, 26, 10, 23, 15, 18, 2, 31];
 const TOUR_GN = ["A", "B", "C", "D", "E", "F", "G", "H"];
 const tourFirst = () => new Date(2026, 11, 14).getTime();
-/* 2.99 (Pauls Wunsch „damit das eigentliche Level noch etwas wichtiger ist“): Der positive Teil der Formkurve wirkt 15 % schwächer
-   (100 % → 42,5 % statt 50 % des Abstands; der Abzug unter 50 % bleibt). Auf Pauls Wunsch sofort, auch im laufenden Turnier T1;
+/* 2.99 (Pauls Wunsch „damit das eigentliche Level noch etwas wichtiger ist“): Der positive Teil der Formkurve wirkt 20 % schwächer
+   (100 % → 40 % statt 50 % des Abstands; der Abzug unter 50 % bleibt). Auf Pauls Wunsch sofort, auch im laufenden Turnier T1;
    schon ausgetragene Kämpfe (T.res) bleiben. Betrifft nur Pauls Form, nicht die Rivalen. */
-const TOUR_GF = 0.85;
+const TOUR_GF = 0.8;   // 2.99: 0,85 → 3.00: 0,8 (Pauls Wunsch „−20 % statt −15 %“)
 const tourGf = () => TOUR_GF;
 const tourG = W => { const v = curveAt(TOUR.gm, W); return v > 0 ? v * tourGf() : v; };
 /* Tageswertung aus den Teilen (2.85): an Arbeitstagen 25 % Softwareanalyse, Rest × 0,75; Samstag nur, wenn es hilft */
