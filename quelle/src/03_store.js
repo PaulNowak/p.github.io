@@ -444,7 +444,7 @@ function undoEntry(id) {
     if (i < 0) continue;
     const e = LOGS[mk][i];
     if (e.back) return false;   // Testphase-Talent (2.62): nicht rückgängig, keine Erstattung
-    if (e.k === "bet" && typeof betUndoOk === "function" && !betUndoOk(e)) return false;   // Einsatz nur bis Ende Tag 2 (2.92)
+    if (e.k === "bet" && typeof betUndoOk === "function" && !betUndoOk(e)) return false;   // Einsatz endgültig (2.98)
     if (e.k === "task") {
       for (const [nid, gain] of e.x || []) { const n = S.nodes[nid]; if (n) n.xp = Math.max(0, (n.xp || 0) - gain); }
       for (const [nid, idx, amt] of e.q || []) { const r = S.nodes[nid]?.reqs?.[idx]; if (r) r.done = Math.max(0, (r.done || 0) - amt); }

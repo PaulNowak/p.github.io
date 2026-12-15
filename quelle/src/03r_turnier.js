@@ -484,7 +484,8 @@ function placeBet(kind, goal, frac) {
   const e = { id: uid(), t: now, k: "bet", bet: b.id, name: `Einsatz: ${betGoalTxt(b)} · Quote ×${fmtQ(q)}`, g: -stake, his: true };
   const mk = monthKey(now); (LOGS[mk] = LOGS[mk] || []).push(e); touch(); saveState(); saveLog(mk); return e;
 }
-function betUndoOk(e) { const b = ((S && S.bets) || []).find(x => x.id === e.bet); return !b || (!b.done && S.tour && b.tour === S.tour.id && betOpen(S.tour)); }
+/* 2.98 (Pauls Wunsch): Einsätze sind endgültig – kein Zurücknehmen mehr (auch nicht im Verlauf). Nur ein Eintrag ohne zugehörigen Einsatz bleibt löschbar. */
+function betUndoOk(e) { const b = ((S && S.bets) || []).find(x => x.id === e.bet); return !b; }
 function undoBet(e) { if (e.k === "bet" && S.bets) S.bets = S.bets.filter(b => b.id !== e.bet); }
 function betSettle(T, p) {
   const out = [];
@@ -497,12 +498,11 @@ function betSettle(T, p) {
 }
 const betValTxt = b => b.kind === "form" ? `${fmt(b.val * 100)} %` : tourPlaceTxt([b.val, b.val]);
 function betStatusHtml(T, c, b, now) {
-  const eid = (() => { for (const mk in LOGS) { const e = LOGS[mk].find(x => x.k === "bet" && x.bet === b.id); if (e) return e.id; } return null; })();
   let st;
   if (b.done) st = b.win ? `<b style="color:var(--ok)">✓ gewonnen ${goldTxt(b.paid || Math.round(b.stake * b.q), true)}</b> · ${betValTxt(b)}` : `<b style="color:#FF9A7A">✗ verloren</b> · ${betValTxt(b)}`;
   else if (b.kind === "form") { const a = betDayS(T, dayAdd(dayStart(now), -1)), v = betAvg(a); st = v == null ? "zählt ab dem ersten vollen Turniertag" : `bisher <b class="num" style="color:${v * 100 >= b.goal ? "var(--ok)" : "var(--ink)"}">${fmt(v * 100)} %</b> (${a.length} ${a.length === 1 ? "Tag" : "Tage"})`; }
   else st = c.place ? (c.place[0] <= b.goal ? `<b style="color:var(--ok)">✓ geschafft</b> · Auszahlung am Turnierende` : `<b style="color:#FF9A7A">✗ verfehlt</b> · ${tourPlaceTxt(c.place)}`) : "läuft";
-  return `<div style="display:flex;gap:10px;align-items:center"><div class="small" style="flex:1;min-width:0"><b>${b.kind === "form" ? "Form-Ziel" : "Platz-Ziel"}: ${esc(betGoalTxt(b))}</b><br><span class="muted">Einsatz ${goldTxt(b.stake)} × ${fmtQ(b.q)} = ${goldTxt(Math.round(b.stake * b.q))}${b.p != null ? ` · Chance beim Setzen ${betPctTxt(b.p)}` : ""} · </span>${st}</div>${eid && betUndoOk({ bet: b.id }) ? `<button class="link small" data-act="undo" data-id="${esc(eid)}">Zurücknehmen</button>` : ""}</div>`;
+  return `<div style="display:flex;gap:10px;align-items:center"><div class="small" style="flex:1;min-width:0"><b>${b.kind === "form" ? "Form-Ziel" : "Platz-Ziel"}: ${esc(betGoalTxt(b))}</b><br><span class="muted">Einsatz ${goldTxt(b.stake)} × ${fmtQ(b.q)} = ${goldTxt(Math.round(b.stake * b.q))}${b.p != null ? ` · Chance beim Setzen ${betPctTxt(b.p)}` : ""} · </span>${st}</div></div>`;
 }
 function tourBetHtml(T, c, now = Date.now()) {
   const bs = betsOf(T), open = betOpen(T, now); if (!bs.length && !open) return "";
@@ -512,7 +512,7 @@ function tourBetHtml(T, c, now = Date.now()) {
     const M = betModel(T, now), sel = UI.bet && UI.bet.tour === T.id ? UI.bet : null;
     const chip = (kind, goal, label) => { const p = betPOf(kind, goal, M), q = betQOf(kind, goal, M), off = has(kind) || q < BET.min, on = !off && sel && sel.kind === kind && sel.goal === goal;
       return `<button class="gearbuy" style="--gc:${on ? "var(--gold)" : "var(--line)"};${on ? "background:rgba(227,174,74,.16);" : ""}" data-act="betgoal" data-id="${kind}:${goal}" ${off ? "disabled" : ""}><b>${esc(label)}</b><span class="small muted num">${q < BET.min ? "zu sicher" : `×${fmtQ(q)}`} · ${betPctTxt(p)}</span></button>`; };
-    h += `<div class="small muted">Setz Gold auf dein eigenes Ziel – erreichst du es, gibt es Einsatz × Quote zurück, sonst ist der Einsatz weg. Die Quote richtet sich nach deiner Chance bei deinem jetzigen Stand (Prozent unter der Quote). Möglich bis ${tourTimeTxt(dayAdd(T.start, 1)).split(" ").slice(0, 2).join(" ")}, 24 Uhr.</div>`;
+    h += `<div class="small muted">Setz Gold auf dein eigenes Ziel – erreichst du es, gibt es Einsatz × Quote zurück, sonst ist der Einsatz weg. Gesetzt ist gesetzt: Ein Einsatz lässt sich nicht zurücknehmen. Die Quote richtet sich nach deiner Chance bei deinem jetzigen Stand (Prozent unter der Quote). Möglich bis ${tourTimeTxt(dayAdd(T.start, 1)).split(" ").slice(0, 2).join(" ")}, 24 Uhr.</div>`;
     if (!has("form")) { const gs = betFormGoals(M.B);
       h += `<div class="small"><b>Form-Ziel</b> <span class="muted">· Ø Tageswertung im Turnier, Frei-Tage zählen nicht · ab 90 % immer mindestens ×1,2 (95 %: ×1,3) · dein Stand ${fmt(M.B * 100)} % (Schnitt ${M.avg != null ? fmt(M.avg * 100) + " %" : "–"}, Form ${fmt(M.W * 100)} %, der höhere zählt)</span></div>${gs.length ? `<div class="gearrow">${gs.map(g => chip("form", g, `≥ ${g} %`)).join("")}</div>` : `<div class="small muted">Kein Form-Ziel möglich.</div>`}`; }
     if (!has("place")) h += `<div class="small"><b>Platz-Ziel</b> <span class="muted">· mit deinem Stand wärst du etwa Nr. ${M.R} im Feld (Turnier-Kampfwert ${fmt1(M.Tp)})</span></div><div class="gearrow">${BET_PLACE.map(([g, nm]) => chip("place", g, nm)).join("")}</div>`;
@@ -551,7 +551,7 @@ document.addEventListener("click", ev => {
   const b = ev.target.closest("[data-act]"); if (!b || !S) return;
   const a = b.dataset.act, id = b.dataset.id || "";
   if (a === "betgoal") { const [kind, g] = id.split(":"); UI.bet = { tour: S.tour && S.tour.id, kind, goal: +g }; render(); }
-  else if (a === "betstake") { const [kind, g, f] = id.split(":"); if (!armed(b, "Setzen?")) return; const e = placeBet(kind, +g, +f); if (!e) { toast("Einsatz nicht möglich (Frist vorbei, schon gesetzt oder zu wenig Gold)."); return; } UI.bet = null; render(); toast(`💰 ${esc(e.name)} · ${goldTxt(e.g)}`, e.id); }
+  else if (a === "betstake") { const [kind, g, f] = id.split(":"); if (!armed(b, "Endgültig setzen?")) return; const e = placeBet(kind, +g, +f); if (!e) { toast("Einsatz nicht möglich (Frist vorbei, schon gesetzt oder zu wenig Gold)."); return; } UI.bet = null; render(); toast(`💰 ${esc(e.name)} · ${goldTxt(e.g)} · endgültig`); }
   else if (a === "hallbuy") { if (!armed(b, "Ausbauen?")) return; const e = buyHall(); if (!e) { toast("Nicht genug Gold."); return; } render(); toast(`🏆 ${esc(e.name)} · ${goldTxt(e.g)}`, e.id); }
 });
 
