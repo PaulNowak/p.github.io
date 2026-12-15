@@ -485,7 +485,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.02";
+const APP_VERSION = "3.03";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -6350,17 +6350,23 @@ function tourKoNext(T, c) {   // nächster K.-o.-Gegner, sobald bekannt
   return null;
 }
 let tourLiveMem = { k: "" };
+/* 3.03 (Pauls Wunsch): Kämpfe an einem späteren Tag. Dafür zählt der heutige Tag voll in die Form (um Mitternacht abgerechnet, auch nach unten);
+   Tage dazwischen werden als gleichbleibend angenommen, der Kampftag selbst hebt nur. */
+function tourWSettle(sc, now = Date.now()) { const y = dayAdd(dayStart(now), -1), h = tourWDays(y), Wp = h[y] ? h[y].W : 0.5; return clamp(Wp + TOUR.alpha * (tourSOf(sc) - Wp), 0, 1); }
+const tourIsFut = (n, now = Date.now()) => dayStart(n.t) > dayStart(now);
 function tourLive(T, n) {   // Chance jetzt und mit allen Tageszielen
   const now = Date.now(), key = `${ver}|${n.k}|${Math.floor(now / 60000)}`; if (tourLiveMem.k === key && tourLiveMem.S === S) return tourLiveMem.v;
-  const t = Math.min(now, n.t), w = tourWAt(t), sMax = Object.assign({}, w.sc, { g: 1 }); sMax.s = tourSOf(sMax);
-  const wm = tourWAt(t, sMax), c = tourChance(T, n.k, n.opp, n.day, w.W, n.t), cm = tourChance(T, n.k, n.opp, n.day, wm.W, n.t);
-  const v = { w, c, cm, wm }; tourLiveMem = { k: key, S, v }; return v;
+  const t = Math.min(now, n.t), fut = tourIsFut(n, now), w = tourWAt(t), sMax = Object.assign({}, w.sc, { g: 1 }); sMax.s = tourSOf(sMax);
+  const Wof = sc => fut ? tourWSettle(sc, now) : tourWAt(t, sc).W;
+  const W0 = fut ? Wof(w.sc) : w.W, Wm = Wof(sMax), wm = Object.assign({}, tourWAt(t, sMax), { W: Wm });
+  const c = tourChance(T, n.k, n.opp, n.day, W0, n.t), cm = tourChance(T, n.k, n.opp, n.day, Wm, n.t);
+  const v = { w, c, cm, wm, fut, W0, Wof }; tourLiveMem = { k: key, S, v }; return v;
 }
 /* 2.81 (Pauls Wunsch): Was bis zur Kampfzeit noch drin ist, Schritt für Schritt aufbauend (der Tag hebt die Form nur, wenn er besser ist als gestern,
    darum einzeln oft fast nichts): alle Tagesziele → + Training (Wochendosis bis heute) → + Haus 90 % → + neuer Rekord. */
 function tourSteps(T, n, lv) {
   const t = Math.min(Date.now(), n.t), sc0 = lv.w.sc, sc = Object.assign({}, sc0), out = [];
-  const calc = () => { sc.s = tourSOf(sc); const c = tourChance(T, n.k, n.opp, n.day, tourWAt(t, sc).W, n.t); return { p: c.p, Tp: c.Tp }; };
+  const calc = () => { sc.s = tourSOf(sc); const c = tourChance(T, n.k, n.opp, n.day, lv.Wof ? lv.Wof(sc) : tourWAt(t, sc).W, n.t); return { p: c.p, Tp: c.Tp }; };
   if (sc.g < 0.999) { const gs = dayGoals(dayStart(t)), open = gs.filter(g => g[1] < 1 - 1e-9).length; sc.g = 1; out.push(Object.assign({ label: "Alle Tagesziele", sub: `noch ${open} von ${gs.length} offen` }, calc())); }
   if (sc.tr < 0.999) { const it = healthItem("ghTraini"), N = S.nodes.ghTraini, wd = ((new Date(dayStart(t)).getDay() + 6) % 7) + 1, miss = Math.max(0, wd / 7 - (N ? trainCov(N, t).cov : 0));
     sc.tr = 1; out.push(Object.assign({ label: "+ Training", sub: `noch ${Math.max(1, Math.ceil(miss * it.parts[0].dose))} harte Sätze oder ${Math.max(1, Math.ceil(miss * it.parts[1].dose))} min Zone 2` }, calc())); }
@@ -6372,7 +6378,7 @@ function tourSteps(T, n, lv) {
 function tourStepsHtml(T, n, lv) {
   const st = tourSteps(T, n, lv); let prev = lv.c.p;
   const row = (label, sub, p, Tp, d) => `<div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline"><span style="min-width:0;overflow-wrap:anywhere"><b class="small">${label}</b>${sub ? `<span class="small muted" style="display:block">${sub}</span>` : ""}</span><span class="num" style="white-space:nowrap;text-align:right"><b>${Math.round(p * 100)} %</b><span class="small muted" style="display:block">${d != null ? `${d >= 0 ? "+" : "−"}${Math.abs(d)} · ` : ""}Kampfwert ${fmt1(Tp)}</span></span></div>`;
-  return `<div class="sheetcard" style="gap:10px"><div class="small muted">Bis ${fmtClock(hourOf(n.t))} Uhr noch drin, jeweils zusätzlich:</div>${row("Jetzt", "", lv.c.p, lv.c.Tp, null)}${st.length ? st.map(x => { const d = Math.round(x.p * 100) - Math.round(prev * 100); prev = x.p; return row(x.label, x.sub, x.p, x.Tp, d); }).join("") : `<div class="small muted">Mehr geht heute nicht: Tagesziele, Training und Haus sind voll.</div>`}</div>`;
+  return `<div class="sheetcard" style="gap:10px"><div class="small muted">${lv.fut ? "Heute bis Mitternacht noch drin, jeweils zusätzlich:" : `Bis ${fmtClock(hourOf(n.t))} Uhr noch drin, jeweils zusätzlich:`}</div>${row(lv.fut ? "Wenn der Tag so endet" : "Jetzt", "", lv.c.p, lv.c.Tp, null)}${st.length ? st.map(x => { const d = Math.round(x.p * 100) - Math.round(prev * 100); prev = x.p; return row(x.label, x.sub, x.p, x.Tp, d); }).join("") : `<div class="small muted">Mehr geht heute nicht: Tagesziele, Training und Haus sind voll.</div>`}</div>`;
 }
 const tourRang = Tv => tierOf(Tv);
 function tourCardHtml() {
@@ -6388,8 +6394,8 @@ function tourCardHtml() {
   if (n && n.k !== "next") {
     const lv = tourLive(T, n), rk = tourRang(lv.c.Tp), today = dayStart(n.t) === dayStart(now);
     body += `<div style="display:flex;align-items:center;gap:10px"><div style="flex:1;min-width:0"><div style="font-weight:700;overflow-wrap:anywhere">${today ? "Heute" : tourTimeTxt(n.t).split(" ").slice(0, 2).join(" ")} ${fmtClock(hourOf(n.t))} gegen ${esc(tourName(n.opp))} <span class="muted num" style="font-weight:600">${fmt1(lv.c.To)} ${tourArrow(T, n.opp, n.day)}</span></div>
-      <div class="small muted">Siegchance jetzt <b class="num" style="color:var(--ink)">${Math.round(lv.c.p * 100)} %</b>${lv.cm.p > lv.c.p + 0.005 && today ? ` · mit allen Tageszielen <b class="num" style="color:var(--ink)">${Math.round(lv.cm.p * 100)} %</b>` : ""}</div>
-      <div class="small muted">Form ${fmt(lv.w.W * 100)} % → <b style="color:${rk[1]}">${rk[0]}</b> (Kampfwert ${fmt1(lv.c.Tp)})</div></div>${btn}</div>`;
+      <div class="small muted">${lv.fut ? "Siegchance, wenn heute so endet" : "Siegchance jetzt"} <b class="num" style="color:var(--ink)">${Math.round(lv.c.p * 100)} %</b>${lv.cm.p > lv.c.p + 0.005 && (today || lv.fut) ? ` · mit allen Tageszielen <b class="num" style="color:var(--ink)">${Math.round(lv.cm.p * 100)} %</b>` : ""}</div>
+      <div class="small muted">Form ${fmt((lv.fut ? lv.W0 : lv.w.W) * 100)} %${lv.fut ? " (nach heute)" : ""} → <b style="color:${rk[1]}">${rk[0]}</b> (Kampfwert ${fmt1(lv.c.Tp)})</div></div>${btn}</div>`;
   } else if (n) body += `<div style="display:flex;align-items:center;gap:10px"><div style="flex:1;min-width:0" class="small muted">${esc(n.label)} ${tourTimeTxt(n.t)} gegen ${esc(tourName(n.opp))}</div>${btn}</div>`;
   else body += `<div style="display:flex;align-items:center;gap:10px"><div style="flex:1;min-width:0" class="small muted">${c.done ? "Das nächste Turnier beginnt am Tag nach dem Finale." : c.place ? `Für dich ist das Turnier vorbei · ${tourPlaceTxt(c.place)}` : c.pi && row + 1 <= TOUR.direct ? `Gruppenphase geschafft: Platz ${row + 1} – sicher im Gold-K.-o. (ab Tag 23).` : c.pi && row + 1 > TOUR.direct + 1 && row + 1 <= TOUR.silver ? `Gruppenphase vorbei: Platz ${row + 1} – sicher im Silber-K.-o. um die Plätze 33–64 (ab Tag 23).` : c.pi && row + 1 > TOUR.silver + 1 ? `Gruppenphase vorbei: Platz ${row + 1} – ausgeschieden. Dein Endplatz (65–100) steht nach den Entscheidungsduellen fest.` : c.pi ? "Entscheidungsduelle laufen – warte auf deinen nächsten Kampf." : "Warte auf die nächste Runde."}</div>${btn}</div>`;
   const last = c.mine.filter(m => m.x).slice(-1)[0];
@@ -6460,11 +6466,12 @@ function openTourDuel(k) {
       ${rep.length ? `<div class="sheetcard duelrep" style="gap:6px"><b class="small" style="color:var(--ink)">Kampfbericht</b>${rep.map(x => `<span class="small">${x}</span>`).join("")}</div>` : ""}
       <div class="small muted">Tageswertung bis ${fmtClock(hourOf(m.t))} Uhr: Tagesziele ${fmt(r.sc[0] * 100)} % · Training ${fmt(r.sc[1] * 100)} % · Haus ${fmt(r.sc[2] * 100)} %${r.sc[3] ? ` · Erfolge +${fmt(r.sc[3] * 100)} %` : ""}</div>`;
   } else {
-    const lv = tourLive(T, m), today = dayStart(m.t) === dayStart(Date.now());
+    const lv = tourLive(T, m), now = Date.now(), nx2 = c.mine.filter(x => !x.x && x.t > now - 60000).sort((a, b) => a.t - b.t).slice(0, 2), today = nx2.includes(m) || dayStart(m.t) === dayStart(now);   // 3.03: die nächsten zwei Kämpfe mit Schritten
+    const gapD = Math.round((dayStart(m.t) - dayStart(now)) / DAY);
     body = `<div class="duelhead"><div><span class="ravatar" style="width:56px;height:56px">${avatarHtml()}</span><b style="display:block;margin-top:6px">Du</b><span class="small muted num">Kampfwert ${fmt1(lv.c.Tp)}</span></div>
-      <div class="duelchance"><span class="num">${Math.round(lv.c.p * 100)}<small>%</small></span><span class="small muted">Siegchance jetzt</span></div>
+      <div class="duelchance"><span class="num">${Math.round(lv.c.p * 100)}<small>%</small></span><span class="small muted">${lv.fut ? "Siegchance, wenn der Tag so endet" : "Siegchance jetzt"}</span></div>
       <div><span class="ravatar" style="width:56px;height:56px;--tc:${tr[1]}">${img ? `<img src="${img}" alt="">` : rivalSvg(m.opp, tr[1])}</span><b style="display:block;margin-top:6px;overflow-wrap:anywhere">${esc(rn)}</b><span class="small muted num">Kampfwert ${fmt1(lv.c.To)} ${tourArrow(T, m.opp, m.day)}</span></div></div>
-      ${today ? tourStepsHtml(T, m, lv) + `<div class="small muted">Der heutige Tag zählt etwa ein Fünftel in die Form und nur, wenn er sie hebt. Die Chance hängt auch vom Kampfstil des Gegners ab.</div>` : `<div class="small muted">Tagesziele, Training (Wochendosis) und ein ordentliches Haus heben am Kampftag die Form, ein neuer Rekord gibt +25 % Tageswertung.</div>`}`;
+      ${today ? tourStepsHtml(T, m, lv) + (lv.fut ? `<div class="small muted">Für diesen Kampf zählt der heutige Tag voll in die Form (etwa ein Fünftel, um Mitternacht abgerechnet) – auch nach unten, wenn er schwächer ist als deine Form.${gapD > 1 ? " Die Tage bis dahin sind als gleichbleibend angenommen." : ""} Am Kampftag zählt der Tag bis ${fmtClock(hourOf(m.t))} Uhr nur, wenn er die Form hebt. Die Chance hängt auch vom Kampfstil des Gegners ab.</div>` : `<div class="small muted">Der heutige Tag zählt etwa ein Fünftel in die Form und nur, wenn er sie hebt. Die Chance hängt auch vom Kampfstil des Gegners ab.</div>`) : `<div class="small muted">Tagesziele, Training (Wochendosis) und ein ordentliches Haus heben am Kampftag die Form, ein neuer Rekord gibt +25 % Tageswertung.</div>`}`;
   }
   openSheet(`${sheetHead("Turnier-Duell", `${esc(m.label)} · ${tourTimeTxt(m.t)} Uhr`)}<div class="duel">${body}</div>`, { kind: "tourduel", id: k });
 }
