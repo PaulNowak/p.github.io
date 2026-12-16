@@ -485,7 +485,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.11";
+const APP_VERSION = "3.12";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -6052,7 +6052,9 @@ document.addEventListener("submit", ev => { const f = ev.target.closest('form[da
    - Frei (Urlaub, krank, Feiertag): S.workOff[Tagesbeginn] = 1, der Tag zählt nirgends.
    - Turnier-Tageswertung: an Arbeitstagen 25 % Softwareanalyse (h ÷ 7), die übrigen Teile rücken auf 75 % (Tagesziele 41,25 · Training 15 · Haus 18,75);
      freie Tage und Wochenende wie bisher (55/20/25). Samstag zählt nur, wenn es den Tag hebt. */
-const DEV = { node: "stLeist1", task: "tStEntw1", full: 7, goal: 6, mid: 4, days: 28, w: 0.25 };
+const DEV = { node: "stLeist1", task: "tStEntw1", full: 7, max: 10, goal: 6, mid: 4, days: 28, w: 0.25 };
+/* 3.12 (Pauls Wunsch): 7 h = 100 %, aber mehr bleibt nicht unbelohnt. Stunden über 7 zählen je Tag bis 10 h mit (`DEV.max`):
+   im 28-Tage-Schnitt (ein 8-h-Tag gleicht einen 6-h-Tag aus; Level höchstens 100) und in der Turnier-Tageswertung (8 h = 114 %, 10 h = 143 %). */
 const devTid = () => S && S.tasks && S.tasks[DEV.task] ? DEV.task : null;
 const devWd = d0 => (new Date(d0).getDay() + 6) % 7;   // 0 = Mo … 6 = So
 const devOff = d0 => !!(S && S.workOff && S.workOff[d0]);
@@ -6068,9 +6070,9 @@ function devDayMap() {
 const devHours = d0 => devDayMap()[d0] || 0;
 function devAvg(now = Date.now()) {
   const t0 = dayStart(now), M = devDayMap(), st = devStart(); let sum = 0, n = 0, extra = 0;
-  for (let k = 1; k <= DEV.days; k++) { const d = dayAdd(t0, -k); if (d < st) break; if (devExpected(d)) { sum += Math.min(DEV.full, M[d] || 0); n++; } else if (!devOff(d)) extra += M[d] || 0; }
+  for (let k = 1; k <= DEV.days; k++) { const d = dayAdd(t0, -k); if (d < st) break; if (devExpected(d)) { sum += Math.min(DEV.max, M[d] || 0); n++; } else if (!devOff(d)) extra += M[d] || 0; }
   const ht = M[t0] || 0;
-  if (devExpected(t0)) { const h = Math.min(DEV.full, ht); if (n && (sum + extra + h) / (n + 1) > (sum + extra) / n) { sum += h; n++; } }   // heute nur nach oben, erst ab dem zweiten Arbeitstag
+  if (devExpected(t0)) { const h = Math.min(DEV.max, ht); if (n && (sum + extra + h) / (n + 1) > (sum + extra) / n) { sum += h; n++; } }   // heute nur nach oben, erst ab dem zweiten Arbeitstag
   else if (!devOff(t0)) extra += ht;
   if (!n) return null;
   return { v: Math.min(DEV.full, (sum + extra) / n), n, sum, extra };
@@ -6080,16 +6082,16 @@ AUTO_WERT[DEV.node] = () => { const a = devAvg(); return a ? a.v : null; };
 function devDay(d0, end = d0 + DAY - 1) {
   if (!devTid() || d0 < devStart() || devOff(d0)) return { mode: "off", v: 0 };
   const tid = devTid(); let h = 0; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === tid && e.t >= d0 && e.t <= end) h += +e.a || 0;
-  return { mode: devWd(d0) < 5 && d0 > devStart() ? "work" : "opt", v: Math.min(1, h / DEV.full), h };   // Starttag nur, wenn es hilft
+  return { mode: devWd(d0) < 5 && d0 > devStart() ? "work" : "opt", v: Math.min(DEV.max, h) / DEV.full, h };   // Starttag nur, wenn es hilft; über 7 h mehr als 100 % (3.12)
 }
 const devLevelOf = h => clamp(30 + 70 * (h - 3) / 4, 0, 100);
 /* Erledigen: Karte „Arbeit“ (Mo–Sa, Sonntag nur mit Eintrag) */
 function devCardHtml() {
   const tid = devTid(), N = S.nodes[DEV.node]; if (!tid || !N) return "";
   const t0 = dayStart(Date.now()), wd = devWd(t0), h = devHours(t0), off = devOff(t0); if (wd === 6 && !h && !off) return "";
-  const frac = Math.min(1, h / DEV.full), opt = wd >= 5;
+  const frac = Math.min(1, h / DEV.full), pct = Math.min(DEV.max, h) / DEV.full, opt = wd >= 5;
   const chip = `<span class="lchips"><button type="button" class="lchip" data-act="devoff" data-id="${t0}" aria-pressed="${off}" aria-label="Heute frei (Urlaub, krank, Feiertag)" title="Frei">🏖</button><span>${off ? "heute frei · zählt nirgends" : "frei? (Urlaub, krank, Feiertag)"}</span></span>`;
-  const sub = off ? `heute frei${h ? ` · ${fmtAmt(h)} h eingetragen, zählen nicht` : ""}` : `${h ? `heute ${fmtAmt(h)} h · ${fmt(frac * 100)} %` : "heute noch nichts"} · 4 h mittel · 6 h Ziel · 7 h = 100 %${opt ? "<br>Samstag freiwillig: zählt, wenn es hilft" : ""}`;
+  const sub = off ? `heute frei${h ? ` · ${fmtAmt(h)} h eingetragen, zählen nicht` : ""}` : `${h ? `heute ${fmtAmt(h)} h · ${fmt(pct * 100)} %${h > DEV.full ? " 🔥" : ""}` : "heute noch nichts"} · 4 h mittel · 6 h Ziel · 7 h = 100 % · bis 10 h zählt mehr${opt ? "<br>Samstag freiwillig: zählt, wenn es hilft" : ""}`;
   const a = devAvg(), i = model().info[DEV.node];
   const row = goalRow("💻 Softwareanalyse", sub + chip, off ? null : frac, off ? "" : qBtn(tid, 0.5, "+½ h") + qBtn(tid, 1, "+1 h") + moreBtn(tid));
   return `<section class="sheetcard" style="gap:12px;--pc:${colorOf("fdd59cf2")}"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><h3 style="margin:0">Arbeit</h3><button class="link small" data-act="open" data-id="${DEV.node}">${a ? `Ø ${fmtAmt(Math.round(a.v * 10) / 10)} h · Level ${fmt1(i.level)}` : "Softwareanalyse ›"}</button></div>${row}<div class="small muted">Nur Softwareanalyse: Analyse, Umsetzung, Tests, Doku an Stories. Austausch, Termine, Boards und Sprintplanung zählen nicht.</div></section>`;
@@ -6101,7 +6103,7 @@ function devPageHtml() {
     rows += `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span class="small"><b>${WD[wdOf(d)]} ${new Date(d).getDate()}.${new Date(d).getMonth() + 1}.</b> <span class="muted">${off ? "frei" : wd < 5 ? "Arbeitstag" : "freiwillig"}</span></span><span class="small num" style="white-space:nowrap">${h ? fmtAmt(h) + " h" : "–"} <button type="button" class="lchip" data-act="devoff" data-id="${d}" aria-pressed="${off}" aria-label="${off ? "Frei aufheben" : "Als frei markieren"}" title="Frei">🏖</button></span></div>`; }
   return `<section><div class="sechead"><h3>Messwert</h3></div><div class="sheetcard" style="gap:12px">
     <div class="kv"><div class="stat"><b class="num">${a ? fmtAmt(Math.round(a.v * 10) / 10) : "–"}</b><span>Ø h pro Arbeitstag</span></div><div class="stat"><b class="num">3</b><span>Referenz = Lvl 30</span></div><div class="stat"><b class="num">7</b><span>Ziel = Lvl 100</span></div></div>
-    <div class="small muted">${a ? `Letzte 28 Tage: ${a.n} Arbeitstage, ${fmtAmt(Math.round((a.sum + a.extra) * 10) / 10)} h${a.extra ? ` (davon ${fmtAmt(a.extra)} h am Wochenende)` : ""}.` : "Noch kein abgeschlossener Arbeitstag – der Messwert zählt ab dem ersten vorbeigegangenen Arbeitstag mit Eintrag, Status rechnet bis dahin wie bisher."} 4 h ≈ Level 47,5 · 5 h ≈ 65 · 6 h (Ziel) ≈ 82,5 · 7 h = 100. Mo–Fr zählen als Arbeitstage, außer „Frei“. Wochenend-Stunden kommen dazu, ohne einen Tag zu zählen. Heute zählt, sobald es den Schnitt hebt. Im Turnier zählt die Softwareanalyse an Arbeitstagen 25 % der Tageswertung.</div>
+    <div class="small muted">${a ? `Letzte 28 Tage: ${a.n} Arbeitstage, ${fmtAmt(Math.round((a.sum + a.extra) * 10) / 10)} h${a.extra ? ` (davon ${fmtAmt(a.extra)} h am Wochenende)` : ""}.` : "Noch kein abgeschlossener Arbeitstag – der Messwert zählt ab dem ersten vorbeigegangenen Arbeitstag mit Eintrag, Status rechnet bis dahin wie bisher."} 4 h ≈ Level 47,5 · 5 h ≈ 65 · 6 h (Ziel) ≈ 82,5 · 7 h = 100. Mo–Fr zählen als Arbeitstage, außer „Frei“. Mehr als 7 h zählt je Tag bis 10 h mit (8 h = 114 %). Wochenend-Stunden kommen dazu, ohne einen Tag zu zählen. Heute zählt, sobald es den Schnitt hebt. Im Turnier zählt die Softwareanalyse an Arbeitstagen 25 % der Tageswertung.</div>
     <div style="display:grid;gap:6px">${rows}</div>
     <div class="small muted">🏖 = frei (Urlaub, krank, Feiertag): Der Tag zählt weder im Schnitt noch im Turnier. Eintragen unter Erledigen → Arbeit.</div></div></section>`;
 }
@@ -6540,7 +6542,7 @@ function viewTour() {
       <div style="text-align:right"><div class="small muted">Turnier-Rang (vorübergehend)</div><div style="font-weight:800;font-size:22px;color:${rk[1]}">${rk[0]}</div><div class="small muted num">Kampfwert ${fmt1(Tp)} (ohne Form ${fmt1(KW)})</div>${bo.gap || bo.dT ? `<div class="small muted num">inkl. ${bo.gap ? `Form ${fmt(w.W * 100)} → ${fmt(Wb * 100)} %` : ""}${bo.gap && bo.dT ? " · " : ""}${bo.dT ? `+${fmtAmt(bo.dT)} Kampfwert` : ""} aus der Waffenkammer</div>` : ""}</div></div>
     ${bar(w.W)}
     <div class="small muted">Heute bisher: Tagesziele ${fmt(sc.g * 100)} % · Training ${fmt(sc.tr * 100)} % · Haus ${fmt(sc.ha * 100)} %${sc.wm === "work" || (sc.wm === "opt" && sc.wk) ? ` · Softwareanalyse ${fmt(sc.wk * 100)} %` : ""}${sc.b ? ` · Erfolge +${fmt(sc.b * 100)} %` : ""} → Tageswertung ${fmt(sc.s * 100)} %${sc.rg ? ` <b style="color:${LOSS_COL}">(${sc.rgx.ic} ${sc.rgx.name} +${fmt(sc.rg * 100)} %)</b>` : ""} (Form bis gestern ${fmt(w.Wp * 100)} %)</div>${tourRageLine()}
-    <details class="duelhow"><summary class="small muted">So entsteht die Form</summary><p class="small muted">Jeden Tag: 55 % Tagesziele + 20 % Training (Wochendosis bis heute) + 25 % Haus (Zustand ÷ 90 %). An Arbeitstagen (Mo–Fr, nicht frei) zählt die Softwareanalyse 25 % (7 h = 100 %), die übrigen Teile zusammen 75 %; am Wochenende zählt sie nur, wenn sie den Tag hebt. Ein neuer Rekord zählt +25 %, eine Bestwert-Bestätigung +10 % (höchstens +25 % am Tag). Die Form ist der gleitende Schnitt: jeder Tag zählt etwa ein Fünftel. Am Kampftag zählt der Tag bis zur Kampfzeit nur, wenn er die Form hebt – abgerechnet wird um Mitternacht. Die Form schließt einen Teil des Abstands zu 100: 50 % = dein Kampfwert, ${[0.6, 0.7, 0.8, 0.9, 0.95, 1].map(x => `${fmt(x * 100)} % → ${fmt(tourG(x) * 100)} %`).join(", ")} des Abstands; unter 50 % sinkt er (30 % → −10 %). Je höher die Form, desto mehr bringt jeder Prozentpunkt (am meisten zwischen 90 und 95 %). Weil höchstens ${fmt(tourG(1) * 100)} % des Abstands geschlossen werden, entscheidet dein Level immer mit. Ausrüstung und Kampferfahrung heben den Kampfwert, Turnierroutine und Tränke die Turnierform (Schatz → Waffenkammer). Kampfwert und Form zusammen reichen bis 100; Ausrüstung, Kampferfahrung und Tränke können dich darüber heben.</p></details></section>`;
+    <details class="duelhow"><summary class="small muted">So entsteht die Form</summary><p class="small muted">Jeden Tag: 55 % Tagesziele + 20 % Training (Wochendosis bis heute) + 25 % Haus (Zustand ÷ 90 %). An Arbeitstagen (Mo–Fr, nicht frei) zählt die Softwareanalyse 25 % (7 h = 100 %, bis 10 h mehr), die übrigen Teile zusammen 75 %; am Wochenende zählt sie nur, wenn sie den Tag hebt. Ein neuer Rekord zählt +25 %, eine Bestwert-Bestätigung +10 % (höchstens +25 % am Tag). Die Form ist der gleitende Schnitt: jeder Tag zählt etwa ein Fünftel. Am Kampftag zählt der Tag bis zur Kampfzeit nur, wenn er die Form hebt – abgerechnet wird um Mitternacht. Die Form schließt einen Teil des Abstands zu 100: 50 % = dein Kampfwert, ${[0.6, 0.7, 0.8, 0.9, 0.95, 1].map(x => `${fmt(x * 100)} % → ${fmt(tourG(x) * 100)} %`).join(", ")} des Abstands; unter 50 % sinkt er (30 % → −10 %). Je höher die Form, desto mehr bringt jeder Prozentpunkt (am meisten zwischen 90 und 95 %). Weil höchstens ${fmt(tourG(1) * 100)} % des Abstands geschlossen werden, entscheidet dein Level immer mit. Ausrüstung und Kampferfahrung heben den Kampfwert, Turnierroutine und Tränke die Turnierform (Schatz → Waffenkammer). Kampfwert und Form zusammen reichen bis 100; Ausrüstung, Kampferfahrung und Tränke können dich darüber heben.</p></details></section>`;
   h += tourBetHtml(T, c, now);   // Einsatz (2.92)
   /* Pauls Kämpfe */
   const nx = tourNext(T, c, now);
