@@ -1,6 +1,6 @@
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.12";
+const APP_VERSION = "3.13";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -181,6 +181,15 @@ const finCfg = () => Object.assign({}, FIN_DEFAULTS, S.fin || {});
    Steigt das Grundgehalt, steigt der Stundensatz im selben Verhältnis. */
 const OT_PER_EURO = 37.18 / 73400;
 const otRate = f => (+f.brutto || 0) * OT_PER_EURO;
+/* 3.13 (Pauls Wunsch, ersetzt 2.20): Mehrarbeit bringt XP und Gold, wenn die Gesamtbilanz positiv ist. Kurzfristig sinkt Freiheit
+   (Arbeitszeit = 28-Tage-Schnitt), das Einkommen zählt dagegen 12 Monate im Status. Darum wird der Freiheits-Verlust nach seiner Wirkdauer
+   gewichtet: × 28/365. Die Level zeigen weiter ehrlich den kurzen Freizeit-Abzug; nur die XP (und damit das Gold) des Eintrags rechnen über die ganze Zeit. */
+const OT_TIME = 28 / 365;
+function otBalance(e) {
+  const anc = new Set(); for (let n = S.nodes[WORK_TALENT], g = 0; n && g++ < 20; n = S.nodes[n.parent]) anc.add(n.id);   // Freiheit = Vorfahr der Freizeit
+  const raw = e.xa.slice(); e.xa = raw.map(([id, v]) => [id, anc.has(id) && v < 0 ? Math.round(v * OT_TIME) : v]).filter(([, v]) => Math.abs(v) >= 1);
+  e.xaRaw = raw; e.xl = e.xa.reduce((a, v) => a + v[1], 0); e.ot = 1; return e;
+}
 function overtimeYear() { const from = Date.now() - 365 * 864e5; let h = 0; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.t >= from && e.k === "task" && e.task === WORK_TASK) h += +e.a || 0; return h; }
 const finExp = f => FIN_BASE_EXP + (+f.stromkosten || 0) + (+f.heizkosten || 0) + finRate(f);
 const INPUTS = {

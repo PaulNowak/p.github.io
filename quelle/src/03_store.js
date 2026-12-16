@@ -288,6 +288,11 @@ function migrate() {
     }
     S.rulesV = 66; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
+  if ((S.rulesV || 0) < 67) {   // 3.13: bisherige Mehrarbeit-Einträge nach der Gesamtbilanz neu gewichten (Freiheits-Verlust × 28/365), Gold bleibt
+    let n = 0; for (const mk in LOGS) { let ch = false; for (const e of LOGS[mk]) if (e.k === "task" && e.task === WORK_TASK && e.xa && !e.ot) { otBalance(e); ch = true; n++; } if (ch) saveLog(mk); }
+    S.rulesV = 67; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
+  }
+
 
 
   if (S.pillarsV !== 1) {
@@ -395,6 +400,7 @@ function logTask(taskId, amount, time, his) {
   const tn = (t.links || []).filter(l => l.sf > 0).map(l => l.node);
   if (tn.length) resyncTrain(tn, [time]);   // Trainingsreiz: XP dieses Satzes und der Woche neu
   { const lx = levelXp(tb, mult); e.xl = lx.xl; if (lx.xa.length) e.xa = lx.xa; }   // XP aus Level-Einfluss (1.49), auch negativ (Mehrarbeit: Gehalt gegen Freizeit)
+  if (taskId === WORK_TASK && e.xa && typeof otBalance === "function") otBalance(e);   // 3.13: Mehrarbeit nach Gesamtbilanz über die Wirkdauer
   const bonus = isDaily(t) ? syncBonuses(time) : [];
   const loot = his ? null : rewardTask(e, before);   // Gold, Truhen, Rekord-Level
   saveState(); saveLog(mk);
