@@ -485,7 +485,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.09";
+const APP_VERSION = "3.10";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -3837,6 +3837,7 @@ function goldMult(e) {
   const t = S.tasks[e.task];
   if (t && t.ord) m += perkV("praemie") / 100 + artBonus("haus");
   else { const top = (e.xa || []).filter(p => p[1] > 0).sort((a, b) => b[1] - a[1])[0]; if (top) m += artBonus(top[0]); }
+  const rg = typeof rageAt === "function" ? rageAt(e.t || Date.now()) : null; if (rg) { m *= 1 + rg.r; e.rage = rg.r; }   // Rage-Modus (3.10)
   return m;
 }
 
@@ -6235,8 +6236,39 @@ function tourLogsUntil(end, fn) {
   finally { for (let k = cut.length - 1; k >= 0; k--) { const [mk, i, e] = cut[k]; LOGS[mk].splice(i, 0, e); } ver = v0; CACHE = c0;
     if (fsx != null) { if (!fHad) delete S.fast; else if (fOld === undefined) delete S.fast.start; else S.fast.start = fOld; } }
 }
-/* Tageswertung bis zum Zeitpunkt t (Einträge danach zählen nicht) */
+/* ---------- Rage-Modus (3.10, Pauls Wunsch) ----------
+   Verliert Paul einen Turnierkampf, obwohl seine Chance über 50 % lag, kommt er für 24 h in einen Rage-Modus. Kein Bonus auf den Kampfwert –
+   stattdessen bringt Grind in dieser Zeit mehr: Was die Tageswertung ab der Niederlage zulegt, zählt ×(1 + r), und Gold aus Einträgen ×(1 + r).
+   Stufen nach der verspielten Chance: über 50 % Ärger ×1,25 · ab 65 % Wut ×1,5 · ab 80 % Rage ×2. Mehrere zugleich: die stärkste zählt.
+   Die Tageswertung steigt höchstens bis 100 % (bzw. bis zum Wert mit Erfolgs-Zuschlag). Wird nur aus T.res abgeleitet, kein eigener Zustand. */
+const RAGE = { h: 24, tiers: [[0.8, 1, "Rage", "🔥"], [0.65, 0.5, "Wut", "😠"], [0.5, 0.25, "Ärger", "😤"]] };
+const rageTier = p => p > 0.5 ? RAGE.tiers.find(x => p >= x[0]) : null;
+let rageMem = { k: "" };
+function tourRages(T = S && S.tour) {
+  if (!T || !T.res) return []; const k = T.id + "|" + Object.keys(T.res).length; if (rageMem.k === k && rageMem.T === T) return rageMem.v;
+  const v = []; for (const key in T.res) { const r = T.res[key], ti = !r.win && r.t && rageTier(r.p); if (ti) v.push({ k: key, from: r.t, until: r.t + RAGE.h * 3600e3, r: ti[1], name: ti[2], ic: ti[3], p: r.p, opp: r.opp }); }
+  v.sort((a, b) => a.from - b.from); rageMem = { k, T, v }; return v;
+}
+const rageKey = (T = S && S.tour) => tourRages(T).map(x => x.from).join(",");
+function rageAt(t, T = S && S.tour) { let b = null; for (const x of tourRages(T)) if (t >= x.from && t < x.until && (!b || x.r > b.r)) b = x; return b; }
+const rageFmt = x => `×${String(1 + x.r).replace(".", ",")}`;
+let rageSMem = { v: null, m: {} };
+function rageS(d0, a) { if (rageSMem.v !== ver) rageSMem = { v: ver, m: {} }; const k = d0 + "|" + a; if (rageSMem.m[k] == null) rageSMem.m[k] = tourScoreBase(d0, a).s; return rageSMem.m[k]; }
+/* s = Tageswertung (ohne Rage) des Tages d0 bis end → mit Rage-Zuschlag auf den Zuwachs im Rage-Fenster */
+function rageAdd(d0, end, s) {
+  const T = S && S.tour, L = tourRages(T); if (!L.length) return { s, add: 0, rg: null };
+  let add = 0, rg = null;
+  for (const x of L) { const a = Math.max(d0, x.from), b = Math.min(end, x.until); if (b <= a) continue;
+    const s0 = rageS(d0, a), s1 = b >= end ? s : rageS(d0, b), v = x.r * Math.max(0, s1 - s0); if (v > add) { add = v; rg = x; } }
+  return { s: add > 0 ? Math.min(Math.max(s, 1), s + add) : s, add, rg };
+}
+/* Tageswertung bis zum Zeitpunkt t mit Rage-Zuschlag (3.10); tourScoreBase ohne */
 function tourScore(d0, t) {
+  const sc = tourScoreBase(d0, t), end = Math.min(t, d0 + DAY - 1, Date.now()), ra = rageAdd(d0, end, sc.s);
+  return ra.add > 0 ? Object.assign({}, sc, { s0: sc.s, s: ra.s, rg: ra.add, rgx: ra.rg, rgDone: 1 }) : sc;
+}
+/* Tageswertung bis zum Zeitpunkt t (Einträge danach zählen nicht) */
+function tourScoreBase(d0, t) {
   const end = Math.min(t, d0 + DAY - 1, Date.now());
   const calc = () => {
     const gs = dayGoals(d0), g = gs.length ? gs.reduce((s, x) => s + x[1], 0) / gs.length : 0;
@@ -6260,18 +6292,20 @@ function tourSigs(days) {
 }
 let tourWMem = { k: "" };
 function tourWDays(upto) {
-  const T = S.tour, key = `${ver}|${upto}|${T && T.id}`; if (tourWMem.k === key && tourWMem.S === S) return tourWMem.v;
+  const T = S.tour, key = `${ver}|${upto}|${T && T.id}|${rageKey(T)}`; if (tourWMem.k === key && tourWMem.S === S) return tourWMem.v;
   const f = firstEntry(healthSrc()), from = Math.max(dayAdd(T.start, -21), f === Infinity ? upto : dayStart(f));
   const days = []; for (let d = from; d <= upto; d = dayAdd(d, 1)) days.push(d);
   const sig = tourSigs(days), v = {}; let W = 0.5;
-  for (const d of days) { const sg = sig[d] + (typeof devOff === "function" && devOff(d) ? "|off" : ""); let m = tourDayMem[d]; if (!m || m.sig !== sg || m.S !== S) m = tourDayMem[d] = { sig: sg, S, sc: tourScore(d, d + DAY - 1) };   // Frei-Tage im Schlüssel (2.85)
+  const rgs = tourRages(T);   // Rage (3.10) im Schlüssel der Tage
+  for (const d of days) { const sg = sig[d] + (typeof devOff === "function" && devOff(d) ? "|off" : "") + rgs.filter(x => x.from < d + DAY && x.until > d).map(x => `|rg${x.from}:${x.r}`).join(""); let m = tourDayMem[d]; if (!m || m.sig !== sg || m.S !== S) m = tourDayMem[d] = { sig: sg, S, sc: tourScore(d, d + DAY - 1) };   // Frei-Tage im Schlüssel (2.85)
     W = clamp(W + TOUR.alpha * (m.sc.s - W), 0, 1); v[d] = { W, sc: m.sc }; }
   tourWMem = { k: key, S, v }; return v;
 }
 /* Form zum Zeitpunkt t: gestern abgerechnet, heute nur nach oben */
 function tourWAt(t, sOverride) {
   const d0 = dayStart(t), y = dayAdd(d0, -1), hist = tourWDays(y), Wp = hist[y] ? hist[y].W : 0.5;
-  const sc = sOverride || tourScore(d0, t);
+  let sc = sOverride || tourScore(d0, t);
+  if (sOverride && !sOverride.rgDone) { const ra = rageAdd(d0, Math.min(t, d0 + DAY - 1), sOverride.s); if (ra.add > 0) sc = Object.assign({}, sOverride, { s0: sOverride.s, s: ra.s, rg: ra.add, rgx: ra.rg }); }   // Rage auch in Vorschauen (3.10)
   return { W: Math.min(1, Wp + TOUR.alpha * Math.max(0, sc.s - Wp)), Wp, sc };
 }
 function tourMyVec(dL) { const st = sysStats(); return DUEL_ORDER.map(ab => { const x = st.find(y => y.ab === ab); if (!x) return 1; const L = x.L + ((dL && dL[x.id]) || 0); return typeof combatL === "function" ? combatL(ab, L) : clamp(L, 1, 100); }); }   // dL: Level-Änderung je Attribut-ID (3.04, Prognose)   // inkl. Ausrüstung (2.48)
@@ -6396,7 +6430,7 @@ function tourTick(now = Date.now()) {
   }
   if (mine.length > (T.seen || 0)) { const nw = mine.slice(T.seen || 0); T.seen = mine.length; saveState();
     const last = nw[nw.length - 1], r = last.r || T.res[last.k];
-    if (r && typeof toast === "function") setTimeout(() => toast(`⚔ ${last.label}: ${tourUpset(r) ? `<b style="color:${UPSET_COL}">⚡ Überraschungssieg</b>` : r.win ? `<b style="color:var(--ok)">Sieg</b>` : `<b style="color:${LOSS_COL}">Niederlage</b>`} gegen ${esc(tourName(last.opp))} (Chance ${Math.round(r.p * 100)} %)${tourUpset(r) && goldCfg().chests ? " · seltene Truhe" : ""}${nw.length > 1 ? ` · ${nw.length} neue Ergebnisse` : ""}`), 300); }
+    if (r && typeof toast === "function") setTimeout(() => toast(`⚔ ${last.label}: ${tourUpset(r) ? `<b style="color:${UPSET_COL}">⚡ Überraschungssieg</b>` : r.win ? `<b style="color:var(--ok)">Sieg</b>` : `<b style="color:${LOSS_COL}">Niederlage</b>`} gegen ${esc(tourName(last.opp))} (Chance ${Math.round(r.p * 100)} %)${tourUpset(r) && goldCfg().chests ? " · seltene Truhe" : ""}${nw.length > 1 ? ` · ${nw.length} neue Ergebnisse` : ""}${!r.win && rageTier(r.p) ? (() => { const ti = rageTier(r.p); return `<br><b style="color:${LOSS_COL}">${ti[3]} ${ti[2]}-Modus</b>: 24 h zählt alles, was du erledigst, ×${String(1 + ti[1]).replace(".", ",")} – in der Tageswertung (Form) und beim Gold.`; })() : ""}`), 300); }
   return c;
 }
 /* Endplatz-Prämie in Gold (2.48, Pauls Wunsch: lohnt ab Silber-K.-o., steigt im Gold-K.-o. gravierend) */
@@ -6415,7 +6449,7 @@ function tourKoNext(T, c) {   // nächster K.-o.-Gegner, sobald bekannt
 let tourLiveMem = { k: "" };
 /* 3.03 (Pauls Wunsch): Kämpfe an einem späteren Tag. Dafür zählt der heutige Tag voll in die Form (um Mitternacht abgerechnet, auch nach unten);
    Tage dazwischen werden als gleichbleibend angenommen, der Kampftag selbst hebt nur. */
-function tourWSettle(sc, now = Date.now()) { const y = dayAdd(dayStart(now), -1), h = tourWDays(y), Wp = h[y] ? h[y].W : 0.5; return clamp(Wp + TOUR.alpha * (tourSOf(sc) - Wp), 0, 1); }
+function tourWSettle(sc, now = Date.now()) { const d0 = dayStart(now), y = dayAdd(d0, -1), h = tourWDays(y), Wp = h[y] ? h[y].W : 0.5; return clamp(Wp + TOUR.alpha * (rageAdd(d0, d0 + DAY - 1, tourSOf(sc)).s - Wp), 0, 1); }
 const tourIsFut = (n, now = Date.now()) => dayStart(n.t) > dayStart(now);
 function tourLive(T, n) {   // Chance jetzt und mit allen Tageszielen
   const now = Date.now(), key = `${ver}|${n.k}|${Math.floor(now / 60000)}`; if (tourLiveMem.k === key && tourLiveMem.S === S) return tourLiveMem.v;
@@ -6470,6 +6504,7 @@ function tourCardHtml() {
   else body += `<div style="display:flex;align-items:center;gap:10px"><div style="flex:1;min-width:0" class="small muted">${c.done ? "Das nächste Turnier beginnt am Tag nach dem Finale." : c.place ? `Für dich ist das Turnier vorbei · ${tourPlaceTxt(c.place)}` : c.pi && row + 1 <= TOUR.direct ? `Gruppenphase geschafft: Platz ${row + 1} – sicher im Gold-K.-o. (ab Tag 23).` : c.pi && row + 1 > TOUR.direct + 1 && row + 1 <= TOUR.silver ? `Gruppenphase vorbei: Platz ${row + 1} – sicher im Silber-K.-o. um die Plätze 33–64 (ab Tag 23).` : c.pi && row + 1 > TOUR.silver + 1 ? `Gruppenphase vorbei: Platz ${row + 1} – ausgeschieden. Dein Endplatz (65–100) steht nach den Entscheidungsduellen fest.` : c.pi ? "Entscheidungsduelle laufen – warte auf deinen nächsten Kampf." : "Warte auf die nächste Runde."}</div>${btn}</div>`;
   const last = c.mine.filter(m => m.x).slice(-1)[0];
   if (last && last.r && now - last.t < 18 * 3600e3) body += `<button class="link small" style="text-align:left" data-act="tourduel" data-id="${esc(last.k)}">Zuletzt ${fmtClock(hourOf(last.t))} Uhr: <b style="color:${tourResCol(last.r)}">${tourUpset(last.r) ? "⚡ Überraschungssieg" : last.r.win ? "Sieg" : "Niederlage"}</b> gegen ${esc(tourName(last.opp))} (Chance ${Math.round(last.r.p * 100)} %) · Bericht</button>`;
+  body += tourRageLine(now);   // Rage (3.10)
   body += `<div class="small muted">🏆 ${tourGoalTxt()}</div>`;   // Laufbahn (2.89)
   { const bl = tourBetLine(T, now); if (bl) body += `<button class="link small" style="text-align:left" data-act="touropen">${esc(bl)} ›</button>`; }   // Einsatz (2.92)
   return `<section class="sheetcard tourcard" style="gap:8px"><div class="eyebrow">⚔ ${esc(head)}</div>${body}</section>`;
@@ -6494,7 +6529,7 @@ function viewTour() {
     <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><div><div class="small muted">Deine Turnierform</div><div class="bignum num" style="font-size:36px;white-space:nowrap">${fmt(w.W * 100)} %</div></div>
       <div style="text-align:right"><div class="small muted">Turnier-Rang (vorübergehend)</div><div style="font-weight:800;font-size:22px;color:${rk[1]}">${rk[0]}</div><div class="small muted num">Kampfwert ${fmt1(Tp)} (ohne Form ${fmt1(KW)})</div>${bo.gap || bo.dT ? `<div class="small muted num">inkl. ${bo.gap ? `Form ${fmt(w.W * 100)} → ${fmt(Wb * 100)} %` : ""}${bo.gap && bo.dT ? " · " : ""}${bo.dT ? `+${fmtAmt(bo.dT)} Kampfwert` : ""} aus der Waffenkammer</div>` : ""}</div></div>
     ${bar(w.W)}
-    <div class="small muted">Heute bisher: Tagesziele ${fmt(sc.g * 100)} % · Training ${fmt(sc.tr * 100)} % · Haus ${fmt(sc.ha * 100)} %${sc.wm === "work" || (sc.wm === "opt" && sc.wk) ? ` · Softwareanalyse ${fmt(sc.wk * 100)} %` : ""}${sc.b ? ` · Erfolge +${fmt(sc.b * 100)} %` : ""} → Tageswertung ${fmt(sc.s * 100)} % (Form bis gestern ${fmt(w.Wp * 100)} %)</div>
+    <div class="small muted">Heute bisher: Tagesziele ${fmt(sc.g * 100)} % · Training ${fmt(sc.tr * 100)} % · Haus ${fmt(sc.ha * 100)} %${sc.wm === "work" || (sc.wm === "opt" && sc.wk) ? ` · Softwareanalyse ${fmt(sc.wk * 100)} %` : ""}${sc.b ? ` · Erfolge +${fmt(sc.b * 100)} %` : ""} → Tageswertung ${fmt(sc.s * 100)} %${sc.rg ? ` <b style="color:${LOSS_COL}">(${sc.rgx.ic} ${sc.rgx.name} +${fmt(sc.rg * 100)} %)</b>` : ""} (Form bis gestern ${fmt(w.Wp * 100)} %)</div>${tourRageLine()}
     <details class="duelhow"><summary class="small muted">So entsteht die Form</summary><p class="small muted">Jeden Tag: 55 % Tagesziele + 20 % Training (Wochendosis bis heute) + 25 % Haus (Zustand ÷ 90 %). An Arbeitstagen (Mo–Fr, nicht frei) zählt die Softwareanalyse 25 % (7 h = 100 %), die übrigen Teile zusammen 75 %; am Wochenende zählt sie nur, wenn sie den Tag hebt. Ein neuer Rekord zählt +25 %, eine Bestwert-Bestätigung +10 % (höchstens +25 % am Tag). Die Form ist der gleitende Schnitt: jeder Tag zählt etwa ein Fünftel. Am Kampftag zählt der Tag bis zur Kampfzeit nur, wenn er die Form hebt – abgerechnet wird um Mitternacht. Die Form schließt einen Teil des Abstands zu 100: 50 % = dein Kampfwert, ${[0.6, 0.7, 0.8, 0.9, 0.95, 1].map(x => `${fmt(x * 100)} % → ${fmt(tourG(x) * 100)} %`).join(", ")} des Abstands; unter 50 % sinkt er (30 % → −10 %). Je höher die Form, desto mehr bringt jeder Prozentpunkt (am meisten zwischen 90 und 95 %). Weil höchstens ${fmt(tourG(1) * 100)} % des Abstands geschlossen werden, entscheidet dein Level immer mit. Ausrüstung und Kampferfahrung heben den Kampfwert, Turnierroutine und Tränke die Turnierform (Schatz → Waffenkammer). Kampfwert und Form zusammen reichen bis 100; Ausrüstung, Kampferfahrung und Tränke können dich darüber heben.</p></details></section>`;
   h += tourBetHtml(T, c, now);   // Einsatz (2.92)
   /* Pauls Kämpfe */
@@ -6531,7 +6566,7 @@ function openTourDuel(k) {
     const rnd = duelRng(Math.floor(tourHash("rep", k, T.seed) * 4294967296)); let log = []; for (let j = 0; j < 60; j++) { const l = []; if (duelFight(r.A, r.B, rnd, l) === r.win) { log = l; break; } if (!j) log = l; }
     const rep = duelReport(log, rows, rn);
     body = `<div class="duelhead"><div><span class="ravatar" style="width:56px;height:56px">${avatarHtml()}</span><b style="display:block;margin-top:6px">Du</b><span class="small muted num" style="display:block">Kampfwert ${fmt1(r.Tp)}</span><span class="small muted num">Form ${fmt(r.W * 100)} %</span></div>
-      <div class="duelchance"><span class="num" style="color:${tourResCol(r)}">${tourUpset(r) ? "⚡ Sieg" : r.win ? "Sieg" : "Niederl."}</span>${tourUpset(r) ? `<b class="small" style="color:${UPSET_COL}">Überraschungssieg!</b>` : ""}<span class="small muted">Chance ${Math.round(r.p * 100)} %</span></div>
+      <div class="duelchance"><span class="num" style="color:${tourResCol(r)}">${tourUpset(r) ? "⚡ Sieg" : r.win ? "Sieg" : "Niederl."}</span>${tourUpset(r) ? `<b class="small" style="color:${UPSET_COL}">Überraschungssieg!</b>` : ""}${!r.win && rageTier(r.p) ? `<b class="small" style="color:${LOSS_COL}">${rageTier(r.p)[3]} ${rageTier(r.p)[2]}-Modus ×${String(1 + rageTier(r.p)[1]).replace(".", ",")}</b>` : ""}<span class="small muted">Chance ${Math.round(r.p * 100)} %</span></div>
       <div><span class="ravatar" style="width:56px;height:56px;--tc:${tr[1]}">${img ? `<img src="${img}" alt="">` : rivalSvg(m.opp, tr[1])}</span><b style="display:block;margin-top:6px;overflow-wrap:anywhere">${esc(rn)}</b><span class="small muted num">Kampfwert ${fmt1(r.To)}</span></div></div>
       ${rep.length ? `<div class="sheetcard duelrep" style="gap:6px"><b class="small" style="color:var(--ink)">Kampfbericht</b>${rep.map(x => `<span class="small">${x}</span>`).join("")}</div>` : ""}
       <div class="small muted">Tageswertung bis ${fmtClock(hourOf(m.t))} Uhr: Tagesziele ${fmt(r.sc[0] * 100)} % · Training ${fmt(r.sc[1] * 100)} % · Haus ${fmt(r.sc[2] * 100)} %${r.sc[3] ? ` · Erfolge +${fmt(r.sc[3] * 100)} %` : ""}</div>`;
@@ -6681,6 +6716,12 @@ document.addEventListener("click", ev => {
   else if (a === "betstake") { const [kind, g, f] = id.split(":"); if (!armed(b, "Endgültig setzen?")) return; const e = placeBet(kind, +g, +f); if (!e) { toast("Einsatz nicht möglich (Frist vorbei, schon gesetzt oder zu wenig Gold)."); return; } UI.bet = null; render(); toast(`💰 ${esc(e.name)} · ${goldTxt(e.g)} · endgültig`); }
   else if (a === "hallbuy") { if (!armed(b, "Ausbauen?")) return; const e = buyHall(); if (!e) { toast("Nicht genug Gold."); return; } render(); toast(`🏆 ${esc(e.name)} · ${goldTxt(e.g)}`, e.id); }
 });
+
+/* Rage-Hinweis (3.10): Erledigen-Karte und Turnierseite */
+function tourRageLine(now = Date.now()) {
+  const x = rageAt(now); if (!x) return "";
+  return `<div class="small" style="color:${LOSS_COL}"><b>${x.ic} ${x.name}-Modus</b> bis ${tourTimeTxt(x.until)} · Niederlage gegen ${esc(tourName(x.opp))} trotz ${Math.round(x.p * 100)} % – was du jetzt erledigst, zählt ${rageFmt(x)}: Zuwachs der Tageswertung (Form) und Gold.</div>`;
+}
 
 
 /* ========== Wasserfasten (2.45, Pauls Wunsch „im Optimalfall einmal die Woche 36 h, alle 3 Tage sinnvoll möglich,
