@@ -268,6 +268,27 @@ function migrate() {
     S.chRecheck = new Date(2026, 11, 15).getTime();
     S.rulesV = 65; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
+  if ((S.rulesV || 0) < 66) {   // 3.09 (Pauls Wunsch): Softwareanalyse rückwirkend für die Arbeitstage ab November nachtragen, je Tag eine Summe,
+    // im Schnitt genau 4,75 h, leicht schwankend (Viertelstunden 4,25–5,25 h), damit der 28-Tage-Schnitt ruhig bleibt. Nur Mo–Fr ohne Eintrag und ohne „Frei“,
+    // bis zum Tag vor dem bisherigen Start; historisch (kein Gold, keine Truhen, keine Abzeichen). Der Start rückt auf den 2. November.
+    const tid = "tStEntw1", t = S.tasks && S.tasks[tid];
+    if (t) {
+      const have = new Set(); for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === tid) have.add(dayStart(e.t));
+      const d0 = new Date(2026, 10, 2).getTime(), end = Math.min(dayStart(S.devStart || Date.now()), new Date(2026, 11, 14).getTime());
+      const PAT = [[0, .25, -.25, .5, -.5, 0], [.25, 0, -.5, .25, 0, 0], [-.25, .5, 0, -.25, .25, -.25]], days = [];
+      for (let d = d0; d < end; d = dayAdd(d, 1)) { const wd = (new Date(d).getDay() + 6) % 7; if (wd < 5 && !have.has(d) && !(S.workOff && S.workOff[d])) days.push(d); }
+      const hs = days.map((d, k) => 4.75 + PAT[Math.floor(k / 6) % 3][k % 6]);
+      let diff = Math.round((4.75 * hs.length - hs.reduce((a, b) => a + b, 0)) * 4) / 4;   // auf genau Ø 4,75 ausgleichen
+      for (let k = hs.length - 1; k >= 0 && Math.abs(diff) > 1e-9; k--) { const st = Math.sign(diff) * 0.25; if (hs[k] + st >= 4.25 && hs[k] + st <= 5.25) { hs[k] += st; diff -= st; } }
+      const mks = new Set(); let sum = 0;
+      days.forEach((d, k) => { const e = { id: uid(), t: d + 17 * 3600e3, k: "task", task: tid, name: t.name, unit: t.unit || "h", a: hs[k], x: [], q: [], his: true }; const mk = monthKey(e.t); (LOGS[mk] = LOGS[mk] || []).push(e); mks.add(mk); sum += hs[k]; });
+      for (const mk of mks) { LOGS[mk].sort((a, b) => a.t - b.t); saveLog(mk); }
+      t.count = (t.count || 0) + sum;
+      if (days.length && (!S.devStart || dayStart(S.devStart) > d0)) S.devStart = d0;
+    }
+    S.rulesV = 66; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
+  }
+
 
   if (S.pillarsV !== 1) {
     S.pillarsV = 1; touch();
