@@ -279,6 +279,10 @@ for (const r of RIVALS) if (RIVAL_BASE_243[r[0]] != null) r[3] = RIVAL_BASE_243[
   /* 2.11 (Pauls Wunsch): Die Top 3 starten 2 Level tiefer und wachsen in etwa einem Jahr wieder hinein (+2 Level / 52 Wochen) */
   for (const r of RIVALS) if (["rv52", "rv01", "rv53"].includes(r[0])) { r[4] = 2 / 52; r[7] = r[3] + 2; }   // 2.12: Deckel = alter Wert, nicht darüber hinaus
 })();
+/* 3.19 (Pauls Wunsch): Kim Sangshik („Der E-Rang-Veteran“) gehört in Liga E – Grundlevel 18,5 statt 36, kein Trend (ein Veteran stagniert),
+   mit seiner Schwankung ≈ 17–20. Nach dem Trend-Ausgleich gesetzt, damit die Trends aller anderen Rivalen gleich bleiben.
+   Im laufenden Turnier bleibt er, wie ausgelost (T.lv); ab dem nächsten Turnier mit dem neuen Level. */
+for (const r of RIVALS) if (r[0] === "rv95") { r[3] = 18.5; r[4] = 0; }
 /* 2.55 (Pauls Wunsch, 13.12.2026): Duelle der Rivalen innerhalb ihrer Welt sollen realistisch ausgehen, z. B. soll Thomas Andre gegen
    andere aus Solo Leveling fast immer gewinnen – aber spannend bleiben. Rivalen kämpfen im Turnier mit Φ(ΔKampfwert / 7,5) plus kleiner
    Tagesform (±1–2): 5 Level Abstand ≈ 75 %, 10 ≈ 91 %. Durchgespielt (Kanon-Paare je Welt, jetzt und in einem Jahr):
