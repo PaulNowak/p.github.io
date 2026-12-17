@@ -123,7 +123,7 @@ const noGold = tid => ["ghClean1", "ghKoffe1"].some(id => (S.nodes[id]?.src || [
 function rewardTask(e, before) {
   const g = goldCfg(); if (!g.on) return null;
   const ng = noGold(e.task);   // ab 1.70: Süßes, Junk Food, Alkohol, Koffein: keine Zufallsfunde; ab 1.71 kosten sie Gold im Verhältnis der verlorenen XP (1 Gold je 1000 XP, wie beim Verdienen)
-  e.g = ng ? (-sround(Math.max(0, -xpOf(e)) / 1000 * g.rate) || 0) : 1 + sround(Math.max(0, sumX(e.x)) / 1000 * g.rate) + healthGold(e) + ordGold(e);   // ab 1.33: Gesundheit gibt Gold je Tagesziel
+  e.g = ng ? (-sround(Math.max(0, -xpOf(e)) / 1000 * g.rate) || 0) : 1 + sround(Math.max(0, sumX(e.x) + (typeof baXpOf === "function" ? baXpOf(e) : 0)) / 1000 * g.rate) + healthGold(e) + ordGold(e);   // ab 1.33: Gesundheit gibt Gold je Tagesziel
   if (e.g > 0 && !ng) e.g = Math.max(1, Math.round(e.g * goldMult(e)));   // Talente + Artefakte (1.83)
   touch();   // Level-Cache verwerfen: die XP dieses Eintrags sind schon verbucht
   const out = { g: e.g, chests: [] }, m = model(), rec = [];
@@ -295,7 +295,7 @@ function checkBadges() {
 function viewLoot() {
   let h = topbar(`<h2>Schatz</h2>`);
   const g = goldCfg(), lc = luckCfg();
-  if (g.on) { h += lootTabs(); if (UI.lootTab === "talente") return h + viewPerks(); if (UI.lootTab === "waffen") return h + viewArmory(); if (UI.lootTab === "sammlung") return h + viewArts(); }   // 1.83
+  if (g.on) { h += lootTabs(); if (UI.lootTab === "talente") return h + viewPerks(); if (UI.lootTab === "waffen") return h + viewArmory(); if (UI.lootTab === "sammlung") return h + viewArts(); if (UI.lootTab === "bonus") return h + viewBonusAttr(); }   // 1.83
   if (!g.on) return h + `<div class="empty">Gold, Truhen und Belohnungen sind ausgeschaltet.<br><br><button class="btn" data-act="settings" data-panel="game">Einstellungen öffnen</button></div>`;
   const st = rewardStats();
   h += `<div class="sheetcard goldcard"><div class="goldhead"><div><div class="eyebrow">Dein Gold</div><div class="goldbig num">${coin}${st.bal < 0 ? "−" : ""}${fmt(Math.abs(st.bal))}</div></div>

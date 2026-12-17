@@ -1,6 +1,6 @@
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.14";
+const APP_VERSION = "3.15";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -115,6 +115,7 @@ function model() {
     const tw = roots.reduce((s, c) => s + Math.max(0, +c.weight || 0), 0);
     for (const r of roots) { const ri = info[r.id]; ri.share = norm ? (tw ? Math.max(0, +r.weight || 0) / tw : 0) : (+r.weight || 0) / 100; L += ri.level * ri.share; }
   }
+  if (typeof baApply === "function") L += baApply(roots, info);   // ★ Bonus-Attribut aufs stärkste Attribut (3.15)
   CACHE = { kids, info, roots, level: L, pillars: pil };
   return CACHE;
 }

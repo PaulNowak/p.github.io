@@ -403,6 +403,7 @@ function logTask(taskId, amount, time, his) {
   if (taskId === WORK_TASK && e.xa && typeof otBalance === "function") otBalance(e);   // 3.13: Mehrarbeit nach Gesamtbilanz über die Wirkdauer
   const bonus = isDaily(t) ? syncBonuses(time) : [];
   const loot = his ? null : rewardTask(e, before);   // Gold, Truhen, Rekord-Level
+  if (typeof baOnLog === "function") { const bc = baOnLog(e); if (bc && bc.length && loot) loot.chests.push(...bc); }   // ★ Bonus-Attribut: neue Level → Truhen (3.15)
   saveState(); saveLog(mk);
   const ups = detectLevelUps(before);
   const badges = checkBadges();
@@ -476,6 +477,7 @@ function undoEntry(id) {
     const e = LOGS[mk][i];
     if (e.back) return false;   // Testphase-Talent (2.62): nicht rückgängig, keine Erstattung
     if (e.k === "bet" && typeof betUndoOk === "function" && !betUndoOk(e)) return false;   // Einsatz endgültig (2.98)
+    if (e.k === "ba" && typeof baUndoOk === "function" && !baUndoOk(e)) return false;   // ★ nur die letzte Stufe, Freischalten endgültig (3.15)
     if (e.k === "task") {
       for (const [nid, gain] of e.x || []) { const n = S.nodes[nid]; if (n) n.xp = Math.max(0, (n.xp || 0) - gain); }
       for (const [nid, idx, amt] of e.q || []) { const r = S.nodes[nid]?.reqs?.[idx]; if (r) r.done = Math.max(0, (r.done || 0) - amt); }
@@ -488,6 +490,7 @@ function undoEntry(id) {
     undoPerk(e);   // Talent zurück (1.83)
     if (typeof undoGear === "function") undoGear(e);   // Waffenkammer (2.48)
     if (typeof undoBet === "function") undoBet(e);   // Einsatz (2.92)
+    if (typeof baUndo === "function") baUndo(e);   // ★ Bonus-Attribut (3.15)
     if (e.rec) undoRecords(e);   // Rekord-Level wieder freigeben, damit ein korrigierter Eintrag die Truhe erneut bringt
     const g0 = typeof goldBalance === "function" ? goldBalance() : 0, chOwn = (e.ch || []).length;
     for (const c of e.ch || []) if (typeof chestRevertArt === "function") chestRevertArt(c);   // Artefakt aus geöffneter Truhe zurück (2.59)

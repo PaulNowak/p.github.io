@@ -30,7 +30,7 @@ function sysStats(now = Date.now()) {
 }
 const sysDelta = d => d == null || Math.abs(d) < 0.1 ? "" : `<span class="small" style="color:${d > 0 ? "#6CF0B0" : "#FF9A7A"}" title="${d > 0 ? "steigt" : "sinkt"} (7 Tage)">${d > 0 ? "▲" : "▼"}</span>`;
 function sysStatsHtml() {
-  return `<div class="sysstats">${sysStats().map(s => `<div class="sysstat"><span><b>${esc(s.ab)}</b><span class="small muted" style="display:block">${esc(typeof duelRole === "function" && duelRole(s.ab) || s.ab)}</span></span><span class="num" style="font-size:24px;font-weight:800;white-space:nowrap">${sysDelta(s.d7)} ${Math.floor(s.L)}</span></div>`).join("")}</div>`;
+  return `<div class="sysstats">${sysStats().map(s => `<div class="sysstat"><span><b>${esc(s.ab)}</b><span class="small muted" style="display:block">${esc(typeof duelRole === "function" && duelRole(s.ab) || s.ab)}</span></span><span class="num" style="font-size:24px;font-weight:800;white-space:nowrap">${sysDelta(s.d7)} ${Math.floor(s.L)}</span></div>`).join("")}${typeof baSysStatHtml === "function" ? baSysStatHtml() : ""}</div>`;
 }
 
 /* ---------- Statusfenster ---------- */

@@ -26,6 +26,7 @@ function render() {
   $("#tabs").hidden = false;
   const hn = healthTick();   // Gesundheits-Zyklen auswerten (ab 1.35)
   try { if (typeof tourTick === "function") tourTick(); } catch (e) { console.error(e); }   // Turnier (2.46): Kämpfe auflösen
+  try { if (typeof baTick === "function") baTick(); } catch (e) { console.error(e); }   // ★ starke Tage, Durchbruch (3.15)
   if (S.cleanupNews) { const c = S.cleanupNews; delete S.cleanupNews; saveState(); setTimeout(() => toast(`Aufgeräumt: ${c.tasks} alte Aufgaben und ${c.nodes} alte Skills gelöscht. Dein Verlauf bleibt erhalten.`), 600); }
   if (hn) setTimeout(() => { const l = hn[hn.length - 1]; toast(`Gesundheit, Zyklus ${l.k}: ` + l.row.map(r => `${S.nodes[r[0]]?.name} ${r[2] >= r[1] ? "+" : "−"}${fmt1(Math.abs(r[2] - r[1]))}`).join(" · ")); }, 300);
   try { awayTick(); seenTick(); histTick(); } catch (e) {}
@@ -87,7 +88,8 @@ function viewHome() {
   if (radarRoots.length >= 3) h += `<section><div class="sechead"><h2>Profil</h2><span class="small muted">${nextRank(L) && nextRank(L)[0] <= 100 ? `Gestrichelt: Rang ${esc(nextRank(L)[1])} (Level ${nextRank(L)[0]})` : "Verhältnis deiner Attribute"}</span></div><div class="sheetcard radarcard" data-act="toggleprofile" role="button" tabindex="0" aria-expanded="${UI.profileOpen}">${radar(radarRoots, UI.profileOpen)}<div class="radar-more">${UI.profileOpen ? "Weniger anzeigen ▴" : "Tippen für Details ▾"}</div></div>${UI.profileOpen ? insights(radarRoots) + pillarBox() : ""}</section>`;
   h += `<section><div class="sechead"><h2>Attribute</h2><button class="link" data-act="addnode" data-parent="">+ Attribut</button></div><div class="list">`;
   h += roots.length ? roots.map(r => attrCard(r.id)).join("") : `<div class="empty">Noch keine Attribute. Lege dein erstes an, z. B. „Kraft“ oder „Freiheit“.<br><br><button class="btn primary" data-act="addnode" data-parent="">Attribut anlegen</button></div>`;
-  return h + `</div></section>`;
+  h += `</div></section>`;
+  return h + (typeof baHomeHtml === "function" ? baHomeHtml() : "");   // ★ Bonus-Attribut (3.15)
 }
 
 const emblem = (id, cls = "") => `<span class="emblem ${cls}" style="--pc:${colorOf(id)}" aria-hidden="true">${esc((S.nodes[id].name || "?").trim().charAt(0).toUpperCase())}</span>`;
@@ -163,7 +165,7 @@ function attrCard(id) {
     <button class="attr-head" data-act="open" data-id="${esc(id)}">${emblem(id)}
       <span class="main"><span class="eyebrow">${m.pillars ? (i.pillar ? `${pct(i.share)} · ${esc(i.pillar)}` : "Zählt nicht zum Level") : `${pct(i.share)} Gewicht`}</span><span class="title">${esc(n.name)}</span></span>
       <span class="lvbox"><b class="num"${lvStyle(L)}>${Math.floor(L)}</b>${clsBadge(L)}</span></button>
-    ${bar(L / 100, "seg")}${typeof gearLineHtml === "function" ? gearLineHtml(id) : ""}${typeof bonusLineHtml === "function" ? bonusLineHtml(id) : ""}`;   // Boni (2.58)
+    ${bar(L / 100, "seg")}${typeof gearLineHtml === "function" ? gearLineHtml(id) : ""}${typeof bonusLineHtml === "function" ? bonusLineHtml(id) : ""}${typeof baLineHtml === "function" ? baLineHtml(id) : ""}`;   // Boni (2.58)
   if (kids.length) h += `<div class="subs">${kids.map(c => subRow(c, id)).join("")}</div>`;
   else if (!i.group) h += `<div class="small muted">${nodeExtra(id)}</div>`;
   return h + `</div>`;

@@ -1,0 +1,294 @@
+/* ========== ★ Bonus-Attribut (3.15) ==========
+   Pauls Idee (17.12.2026): Ein eigenes Attribut für ein persönliches Ziel. Es wird über genau eine Aufgabe gefüllt (freie Einheit, z. B. Minuten),
+   beginnt immer bei Level 0 und zählt als echter Bonus auf das stärkste Attribut – aber nur so viel, wie man sich mit Gold erarbeitet hat:
+   Bonus = Wertung % × min(Level, Reife-Grenze). Konzept: claude/grind-konzept-bonus-attribut.md.
+   - Freischalten 20.000 Gold (Wertung 1 %, Reife bis Level 10, Ruhegrenze 30 Tage inklusive).
+   - Reife: nächste Stufe erst kaufbar, wenn das Level die Grenze erreicht hat („Durchbruch“). Wertung und Ruhegrenze jederzeit.
+   - Ruhen statt Verfall: ohne Eintrag länger als die Ruhegrenze zählt der Bonus 0, das Level bleibt.
+   - Nachlass: jeder Tag mit Turnierform ≥ 80 % (um Mitternacht abgerechnet) ist ein „starker Tag“. Tag 1–100: 50 % × (1 − e^(−n/50)),
+     danach je starker Tag ein fester kleiner Betrag (0,038 % des Listenpreises), kostenlos erst nach 1.600 starken Tagen.
+   - XP kommen aus dem Verlauf (Menge × XP je Einheit × Zufallsfaktor), dadurch wirken Rückgängig, Datum ändern und Backup von selbst.
+   Gold kauft nie Level: ohne Übung bleibt der Bonus 0. */
+const BA = {
+  unlock: 20000,
+  R: [10, 20, 30, 40, 50, 60, 70, 80, 90, 100], RP: [0, 4000, 8000, 14000, 22000, 35000, 50000, 70000, 95000, 125000],
+  W: [1, 2, 3, 5, 7, 10, 13, 16, 20], WP: [0, 5000, 10000, 20000, 35000, 55000, 80000, 110000, 150000],
+  Z: [30, 45, 60, 90, 120, 180], ZP: [0, 2000, 4000, 8000, 15000, 25000],
+  strongW: 0.8,
+  MS: [[10, "Lehrling", 2, 1], [25, "Geselle", 3, 1], [50, "Adept", 4, 1], [75, "Meister", 5, 1], [100, "Großmeister", 5, 3]],
+  UNITS: [["Minuten", "Min", 120000, 5], ["Stunden", "Std", 2000, 0.25], ["Mal", "Mal", 2000, 1], ["Seiten", "Seiten", 40000, 1], ["Kilometer", "km", 10000, 1]]
+};
+const baF = v => (Math.round((v || 0) * 100) / 100).toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });   // Bonus mit 2 Stellen
+const baOn = () => !!(S && S.ba && S.ba.on);
+const baTask = () => baOn() && S.tasks[S.ba.task] ? S.tasks[S.ba.task] : null;
+const baPerUnit = () => 1e6 / Math.max(1, +S.ba.mastery || 1);
+const baIsEntry = e => e && e.k === "task" && baOn() && e.task === S.ba.task && e.t >= (S.ba.t0 || 0) - 1000;   // erst ab Freischalten bzw. Neuausrichtung
+const baXpOf = e => baIsEntry(e) ? Math.max(0, +e.a || 0) * baPerUnit() * (e.m || 1) : 0;
+
+/* Summen aus dem Verlauf (zwischengespeichert bis zur nächsten Änderung) */
+let baMem = { ver: -1 };
+function baStats() {
+  if (baMem.ver === ver && baMem.S === S) return baMem.v;
+  const v = { xp: 0, amt: 0, n: 0, last: null };
+  if (baOn()) for (const mk in LOGS) for (const e of LOGS[mk]) if (baIsEntry(e)) { v.xp += baXpOf(e); v.amt += +e.a || 0; v.n++; if (v.last == null || e.t > v.last) v.last = e.t; }
+  v.L = Math.min(100, levelForXp(v.xp));
+  baMem = { ver, S, v }; return v;
+}
+const baLevel = () => baStats().L;
+const baCap = () => BA.R[(S.ba && S.ba.r) || 0];
+const baW = () => BA.W[(S.ba && S.ba.w) || 0] / 100;
+const baRestDays = () => BA.Z[(S.ba && S.ba.z) || 0];
+/* Ruht der Bonus? (Tage seit dem letzten Eintrag, bzw. seit dem Start, wenn noch nichts eingetragen ist) */
+function baRest(now = Date.now()) {
+  if (!baOn()) return { rest: false };
+  const st = baStats(), from = st.last != null ? st.last : (S.ba.t0 || now), days = (now - from) / DAY, lim = baRestDays();
+  return { rest: st.n > 0 && days > lim, days, left: Math.max(0, lim - days), lim };
+}
+/* Bonus in Level aufs stärkste Attribut */
+function baBonus(now = Date.now()) {
+  if (!baOn() || !baTask()) return 0;
+  if (baRest(now).rest) return 0;
+  return baW() * Math.min(baLevel(), baCap());
+}
+/* Aus model(): Bonus aufs stärkste zählende Attribut, was über 100 ginge, ins nächste. Gibt den Zuwachs fürs Charakter-Level zurück. */
+function baApply(roots, info) {
+  let B = 0; try { B = baBonus(); } catch (e) { B = 0; }
+  if (!(B > 0)) return 0;
+  const rs = roots.filter(r => (info[r.id].share || 0) > 0).sort((a, b) => info[b.id].level - info[a.id].level);
+  let add = 0;
+  for (const r of rs) { if (B <= 1e-9) break; const i = info[r.id], room = Math.max(0, 100 - i.level), d = Math.min(room, B); if (d <= 0) continue; i.ba = (i.ba || 0) + d; i.level += d; add += d * i.share; B -= d; }
+  return add;
+}
+/* Starke Tage und Nachlass */
+const baStrongN = () => ((S && S.baSD) || []).length;
+function baDisc(n = baStrongN()) {
+  const d100 = 0.5 * (1 - Math.exp(-2));
+  return n <= 100 ? 0.5 * (1 - Math.exp(-n / 50)) : Math.min(1, d100 + (n - 100) * (1 - d100) / 1500);
+}
+const baPrice = list => Math.max(0, Math.round(list * (1 - baDisc())));
+const baDayStep = list => baStrongN() >= 100 && baDisc() < 1 ? list * (1 - 0.5 * (1 - Math.exp(-2))) / 1500 : null;
+function baSyncStrong() {
+  if (!S || !S.tour || typeof tourWDays !== "function") return [];
+  const y = dayAdd(dayStart(Date.now()), -1); let h; try { h = tourWDays(y); } catch (e) { return []; }
+  const have = new Set(S.baSD || []), add = [];
+  for (const k in h) { const d = +k; if (d <= y && h[k].W >= BA.strongW - 1e-9 && !have.has(d)) { add.push([d, h[k].W]); have.add(d); } }
+  if (add.length) { S.baSD = [...have].sort((a, b) => a - b); saveState(); }
+  return add;
+}
+/* Aus render(): starke Tage nachtragen, Durchbruch melden */
+function baTick() {
+  if (!S) return;
+  const add = baSyncStrong();
+  if (add.length) { const w = add[add.length - 1][1]; setTimeout(() => toast(`💪 <b>Starker Tag</b> · Form ${fmt(w * 100)} %${add.length > 1 ? ` · ${add.length} neue` : ""}<br>★ Nachlass aufs Bonus-Attribut jetzt <b>${fmt1(baDisc() * 100)} %</b> (${baStrongN()} starke Tage)`), 900); }
+  if (baOn() && S.ba.r < BA.R.length - 1 && baLevel() >= baCap() - 1e-9 && (S.ba.bt || 0) < baCap()) {
+    S.ba.bt = baCap(); saveState();
+    setTimeout(() => toast(`★ <b>Grenze erreicht</b> · ${esc(S.ba.name)} Level ${fmt(baCap())}<br>Durchbruch möglich: Reife ${BA.R[S.ba.r + 1]} für ${fmt(baPrice(BA.RP[S.ba.r + 1]))} Gold (Schatz → ★ Bonus)`), 1300);
+  }
+}
+/* Meilensteine */
+const baTitle = L => { let t = null; for (const [lv, name] of BA.MS) if (L >= lv) t = name; return t; };
+/* Nach einem Eintrag (aus logTask): neue ganze Level → Truhe, Meilensteine → größere Truhe und Titel */
+function baOnLog(e) {
+  if (!baIsEntry(e) || e.his) return [];
+  const st = baStats(), L = Math.floor(st.L + 1e-9), best = S.ba.best || 0, out = [];
+  e.bax = Math.round(baXpOf(e));
+  if (L <= best) return out;
+  e.bab = best; S.ba.best = L;
+  let n = 0;
+  for (let lv = best + 1; lv <= L; lv++) {
+    const ms = BA.MS.find(x => x[0] === lv);
+    if (ms) out.push(addChest(e, ms[2], `★ ${S.ba.name}: ${ms[1]} (Level ${lv})`, ms[3]));
+    else if (n < 3) { out.push(addChest(e, 2, `★ ${S.ba.name} Level ${lv}`)); n++; }
+  }
+  return out;
+}
+function baUndo(e) {
+  if (e.k === "task" && e.bab != null && S.ba) S.ba.best = Math.min(S.ba.best || 0, e.bab);
+  if (e.k === "ba" && S.ba) {
+    if (e.kind === "r" && S.ba.r === e.lv) S.ba.r = e.lv - 1;
+    else if (e.kind === "w" && S.ba.w === e.lv) S.ba.w = e.lv - 1;
+    else if (e.kind === "z" && S.ba.z === e.lv) S.ba.z = e.lv - 1;
+  }
+}
+/* Rückgängig nur für die jeweils letzte Stufe eines Pfads; Freischalten ist endgültig */
+const baUndoOk = e => e.k !== "ba" || (e.kind !== "unlock" && S.ba && S.ba[e.kind] === e.lv);
+function baLogEntry(e) { const mk = monthKey(e.t); (LOGS[mk] = LOGS[mk] || []).push(e); touch(); saveState(); saveLog(mk); return e; }
+
+/* Kaufen */
+function baUnlock(cfg) {
+  if (baOn()) return null;
+  const price = baPrice(BA.unlock); if (goldBalance() < price) return null;
+  const now = Date.now(), tid = "ba" + uid();
+  if (!S.tags.bonus) S.tags.bonus = "★ Bonus-Attribut";
+  S.tasks[tid] = { id: tid, order: Object.keys(S.tasks).length, since: now, name: cfg.task, tag: "bonus", unit: cfg.unit, step: cfg.step || 1, limit: null, count: 0, prio: false, desc: `★ ${cfg.name}: zählt für dein Bonus-Attribut`, links: [], synced: true, ba: true };
+  S.ba = { on: true, name: cfg.name, ab: cfg.ab, task: tid, mastery: cfg.mastery, t0: now, w: 0, r: 0, z: 0, best: 0, bt: 0 };
+  return baLogEntry({ id: uid(), t: now, k: "ba", kind: "unlock", lv: 0, name: `★ Bonus-Attribut freigeschaltet: ${cfg.name}`, g: -price, his: true });
+}
+function baBuy(kind) {
+  if (!baOn()) return null;
+  const P = { r: BA.RP, w: BA.WP, z: BA.ZP }[kind], cur = S.ba[kind] || 0; if (!P || cur >= P.length - 1) return null;
+  if (kind === "r" && baLevel() < baCap() - 1e-9) return null;   // Durchbruch erst an der Grenze
+  const price = baPrice(P[cur + 1]); if (goldBalance() < price) return null;
+  S.ba[kind] = cur + 1;
+  const nm = kind === "r" ? `Reife ${BA.R[cur + 1]} (Durchbruch)` : kind === "w" ? `Wertung ${BA.W[cur + 1]} %` : `Ruhegrenze ${BA.Z[cur + 1]} Tage`;
+  return baLogEntry({ id: uid(), t: Date.now(), k: "ba", kind, lv: cur + 1, name: `★ ${S.ba.name}: ${nm}`, g: -price, his: true });
+}
+/* Was bringt der nächste Kauf je Pfad (in Level Bonus)? */
+function baNext() {
+  const L = baLevel(), c = baCap(), w = baW(), out = {};
+  if (S.ba.r < BA.R.length - 1) { const c2 = BA.R[S.ba.r + 1], p = baPrice(BA.RP[S.ba.r + 1]); out.r = { to: c2, price: p, list: BA.RP[S.ba.r + 1], gain: w * (Math.min(L, c2) - Math.min(L, c)), ok: L >= c - 1e-9 }; }
+  if (S.ba.w < BA.W.length - 1) { const w2 = BA.W[S.ba.w + 1] / 100, p = baPrice(BA.WP[S.ba.w + 1]); out.w = { to: BA.W[S.ba.w + 1], price: p, list: BA.WP[S.ba.w + 1], gain: (w2 - w) * Math.min(L, c), ok: true }; }
+  if (S.ba.z < BA.Z.length - 1) { const p = baPrice(BA.ZP[S.ba.z + 1]); out.z = { to: BA.Z[S.ba.z + 1], price: p, list: BA.ZP[S.ba.z + 1], ok: true }; }
+  const cand = ["r", "w"].filter(k => out[k] && out[k].ok && out[k].gain > 1e-6).sort((a, b) => out[a].price / out[a].gain - out[b].price / out[b].gain);
+  out.best = cand[0] || null;
+  return out;
+}
+/* Das stärkste Attribut, auf das der Bonus gerade geht */
+function baTarget() { const m = model(); let best = null; for (const r of m.roots) { const i = m.info[r.id]; if ((i.ba || 0) > 0 && (!best || i.ba > best.i.ba)) best = { r, i }; } return best; }
+
+/* ---------- Anzeige ---------- */
+const baBarHtml = (L, cap) => { const a = Math.min(L, cap), b = Math.max(0, L - cap);
+  return `<div style="position:relative;margin-top:16px"><div style="position:relative;height:10px;border-radius:6px;background:rgba(127,127,127,.18);overflow:hidden"><i style="position:absolute;left:0;top:0;bottom:0;width:${a.toFixed(2)}%;background:var(--gold)"></i><i style="position:absolute;left:${a.toFixed(2)}%;top:0;bottom:0;width:${b.toFixed(2)}%;background:rgba(150,150,150,.5)"></i></div>${cap < 100 ? `<span style="position:absolute;left:calc(${cap}% - 1px);top:-14px;width:2px;height:24px;background:var(--ink);border-radius:1px" aria-hidden="true"></span><span class="small muted num" style="position:absolute;left:${cap}%;top:-17px;transform:translateX(${cap > 85 ? "-105%" : "4px"});white-space:nowrap">Grenze ${cap}</span>` : ""}</div>`; };
+function baDiscHtml() {
+  const n = baStrongN(), d = baDisc();
+  return `<div class="small muted">💪 <b>${fmt(n)}</b> starke ${n === 1 ? "Tag" : "Tage"} (Turnierform ≥ ${fmt(BA.strongW * 100)} %) · Nachlass <b style="color:var(--ok)">${fmt1(d * 100)} %</b>${n < 100 ? ` · nächster starker Tag +${fmt1((baDisc(n + 1) - d) * 100)} %` : d < 1 ? " · ab jetzt je starker Tag ein fester Betrag weniger" : " · alles kostenlos"}</div>`;
+}
+const baPriceTxt = (list, price) => price < list ? `<s class="muted num">${fmt(list)}</s> ${goldTxt(price)}` : goldTxt(price);
+/* Zeile auf der Attribut-Karte (Held) */
+function baLineHtml(id) {
+  if (!baOn()) return ""; const i = model().info[id]; if (!i || !((i.ba || 0) >= 0.005)) return "";
+  return `<div class="small muted bonusline">★ ${esc(S.ba.name)} <b class="num" style="color:var(--gold)">+${baF(i.ba)}</b> Level</div>`;
+}
+/* ★-Zeile im Statusfenster */
+function baSysStatHtml() {
+  if (!baOn()) return ""; const L = baLevel(), t = baTarget(), B = baBonus(), rs = baRest();
+  return `<div class="sysstat"><span><b style="color:var(--gold)">★ ${esc(S.ba.ab)}</b><span class="small muted" style="display:block">${rs.rest ? "ruht" : B > 0 && t ? `+${baF(B)} auf ${esc(t.r.name)}` : "Bonus-Attribut"}</span></span><span class="num" style="font-size:24px;font-weight:800;white-space:nowrap">${Math.floor(L)}</span></div>`;
+}
+/* Karte auf der Held-Seite */
+function baHomeHtml() {
+  if (!S || !(typeof goldCfg === "function" && goldCfg().on)) return "";
+  if (!baOn()) return `<section><div class="sechead"><h2>★ Bonus-Attribut</h2></div><button class="sheetcard" data-act="baopen" style="text-align:left;gap:4px;width:100%"><b>Dein persönliches Ziel als Bonus</b><span class="small muted">Freischalten im Schatz für ${goldTxt(baPrice(BA.unlock))}${baDisc() > 0 ? ` (−${fmt1(baDisc() * 100)} %)` : ""} · zählt auf dein stärkstes Attribut ›</span></button></section>`;
+  const st = baStats(), L = st.L, c = baCap(), B = baBonus(), rs = baRest(), t = baTarget(), tt = baTitle(L);
+  return `<section><div class="sechead"><h2>★ ${esc(S.ba.name)}</h2><button class="link" data-act="baopen">Ausbauen</button></div>
+    <div class="sheetcard" style="gap:6px"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><span class="small muted">${tt ? esc(tt) + " · " : ""}Bonus-Attribut · ${esc(S.ba.ab)}</span><b class="num" style="font-size:24px;color:var(--gold)">${Math.floor(L)}</b></div>
+    ${baBarHtml(L, c)}
+    <div class="small muted" style="margin-top:4px">${rs.rest ? `💤 ruht seit ${fmt(rs.days - rs.lim)} ${Math.round(rs.days - rs.lim) === 1 ? "Tag" : "Tagen"} – ein Eintrag weckt den Bonus wieder` : B > 0 ? `Bonus <b class="num" style="color:var(--gold)">+${baF(B)}</b> Level${t ? ` auf ${esc(t.r.name)}` : ""} · ${fmt(BA.W[S.ba.w])} % bis Level ${c}` : st.n ? "Noch kein Bonus" : "Trag deine erste Einheit ein"}${!rs.rest && st.n ? ` · ruht in ${fmt(Math.ceil(rs.left))} Tagen ohne Eintrag` : ""}</div>
+    ${L >= c - 1e-9 && S.ba.r < BA.R.length - 1 ? `<div class="small" style="color:var(--gold)">Grenze erreicht – Durchbruch möglich</div>` : ""}</div></section>`;
+}
+/* Schatz → ★ Bonus */
+function viewBonusAttr() {
+  baSyncStrong();
+  let h = "";
+  if (!baOn()) {
+    const p = baPrice(BA.unlock), can = goldBalance() >= p;
+    h += `<section class="sheetcard" style="gap:10px"><div class="eyebrow">★ Bonus-Attribut</div><h3 style="margin:0">Dein persönliches Ziel als echter Bonus</h3>
+      <div class="small muted">Ein eigenes Attribut für etwas, das dir wichtig ist – ein Instrument, eine Sprache, ein Projekt. Du füllst es mit genau einer Aufgabe, es beginnt bei Level 0 und zählt auf dein stärkstes Attribut. Wie viel davon zählt, schaltest du mit Gold frei:</div>
+      <div class="small"><b>Bonus = Wertung % × Level (höchstens bis zur Reife-Grenze)</b></div>
+      <div class="small muted">Start: Wertung 1 %, Reife bis Level 10, Ruhegrenze 30 Tage. Ohne Übung bleibt der Bonus 0 – Gold allein bringt nie Level.</div>
+      ${baDiscHtml()}
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span class="num">${baPriceTxt(BA.unlock, p)}</span><button class="btn primary" data-act="basetup"${can ? "" : " disabled"}>${can ? "Freischalten" : "Noch zu wenig Gold"}</button></div></section>`;
+    return h;
+  }
+  const st = baStats(), L = st.L, c = baCap(), B = baBonus(), rs = baRest(), t = baTarget(), nx = baNext(), tk = baTask(), tt = baTitle(L);
+  const xpNow = st.xp, Lf = Math.floor(L), toNext = Lf < 100 ? xpForLevel(Lf + 1) - xpNow : 0, per = baPerUnit(), m = model(), share = t ? (t.i.share || 0) : 0;
+  h += `<section class="sheetcard" style="gap:8px"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><div><div class="eyebrow">★ Bonus-Attribut${tt ? " · " + esc(tt) : ""}</div><h3 style="margin:0">${esc(S.ba.name)} <span class="muted small">${esc(S.ba.ab)}</span></h3></div><b class="num" style="font-size:30px;color:var(--gold)">${Math.floor(L)}</b></div>
+    ${baBarHtml(L, c)}
+    <div class="small muted" style="margin-top:4px">${Lf < 100 ? `noch ${fmt(toNext)} XP bis Level ${Lf + 1} · ≈ ${fmtAmt(Math.ceil(toNext / per * 10) / 10)} ${esc(tk ? tk.unit : "")}` : "Meisterschaft erreicht"} · insgesamt ${fmtAmt(st.amt)} ${esc(tk ? tk.unit : "")} · je ${esc(tk ? tk.unit : "Einheit")} ${fmt1(per)} XP</div>
+    <div class="small">${rs.rest ? `💤 <b>Ruht</b> seit ${fmt(rs.days - rs.lim)} Tagen – ein Eintrag weckt den Bonus wieder.` : B > 0 ? `Bonus <b class="num" style="color:var(--gold)">+${baF(B)}</b> Level${t ? ` auf <b>${esc(t.r.name)}</b> (dein stärkstes Attribut)` : ""} → Charakter ≈ +${baF(B * share)} · Kampfwert ≈ +${baF(B * 0.35)}` : st.n ? "Noch kein Bonus." : "Trag deine erste Einheit ein – dann wächst das Level."}</div>
+    ${L > c + 1e-9 ? `<div class="small" style="color:var(--gold)">${fmt(L - c)} Level warten über der Grenze ${c}${nx.r ? ` · Durchbruch für ${fmt(nx.r.price)} Gold: +${baF(nx.r.gain)} Bonus` : ""}</div>` : ""}
+    <div class="small muted">${!rs.rest && st.n ? `ruht nach ${fmt(rs.lim)} Tagen ohne Eintrag (noch ${fmt(Math.ceil(rs.left))})` : `Ruhegrenze ${fmt(rs.lim)} Tage`}</div>
+    <div class="btnrow">${tk ? `<button class="btn primary" data-act="logsheet" data-id="${esc(tk.id)}" style="flex:1">Eintragen</button>` : ""}<button class="btn" data-act="basetup">${tk ? "Bearbeiten" : "Aufgabe festlegen"}</button></div></section>`;
+  h += `<section class="sheetcard" style="gap:6px;margin-top:12px">${baDiscHtml()}${nx.best ? `<div class="small">Bester nächster Kauf: <b>${nx.best === "r" ? "Reife" : "Wertung"}</b> (+${baF(nx[nx.best].gain)} Bonus für ${fmt(nx[nx.best].price)} Gold)</div>` : ""}</section>`;
+  const row = (k, title, now, nx1, sub, dis, why) => {
+    const st1 = baDayStep(nx1 ? nx1.list : 0);
+    return `<div class="sheetcard" style="gap:6px${nx.best === k ? ";border-color:var(--gold)" : ""}"><div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline"><b>${title}</b><span class="small muted num">${now}</span></div>
+      <div class="small muted">${sub}</div>
+      ${nx1 ? `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span class="small num">→ ${nx1.label} · ${baPriceTxt(nx1.list, nx1.price)}${st1 ? `<span class="muted" style="display:block">jeder starke Tag −${fmtAmt(Math.round(st1 * 10) / 10)} Gold</span>` : ""}</span><button class="btn${nx.best === k ? " primary" : ""}" data-act="babuy" data-id="${k}"${dis ? " disabled" : ""}>${why || "Kaufen"}</button></div>` : `<div class="small" style="color:var(--gold)">Höchste Stufe erreicht</div>`}</div>`; };
+  const gold = goldBalance();
+  h += `<div style="display:grid;gap:10px;margin-top:12px">`;
+  h += row("r", "Reife · Grenze", `bis Level ${c}`, nx.r && Object.assign({ label: `bis Level ${nx.r.to}` }, nx.r), nx.r ? (nx.r.ok ? `Durchbruch möglich: +${baF(nx.r.gain)} Bonus` : `Erst kaufbar, wenn ${esc(S.ba.name)} Level ${c} erreicht (jetzt ${fmt1(L)})`) : "Alles zählt bis Level 100.", nx.r && (!nx.r.ok || gold < nx.r.price), nx.r && !nx.r.ok ? `ab Level ${c}` : nx.r && gold < nx.r.price ? "zu wenig Gold" : "");
+  h += row("w", "Wertung · Anteil", `${fmt(BA.W[S.ba.w])} %`, nx.w && Object.assign({ label: `${nx.w.to} %` }, nx.w), nx.w ? `+${baF(nx.w.gain)} Bonus bei Level ${fmt1(Math.min(L, c))}` : "Höchste Wertung.", nx.w && gold < nx.w.price, nx.w && gold < nx.w.price ? "zu wenig Gold" : "");
+  h += row("z", "Ruhegrenze", `${fmt(rs.lim)} Tage`, nx.z && Object.assign({ label: `${nx.z.to} Tage` }, nx.z), "So lange darf eine Pause dauern, bevor der Bonus ruht.", nx.z && gold < nx.z.price, nx.z && gold < nx.z.price ? "zu wenig Gold" : "");
+  h += `</div>`;
+  h += `<section class="sheetcard" style="gap:6px;margin-top:12px"><b class="small">Meilensteine</b><div class="small muted">${BA.MS.map(([lv, name]) => `${L >= lv ? "✓ " : ""}${lv} ${esc(name)}`).join(" · ")} · jedes neue Level eine Truhe</div>
+    <div class="small muted">Wertung ${BA.W.map(x => x + " %").join(" → ")} · Reife bis ${BA.R.join(" → ")} · Ruhegrenze ${BA.Z.join(" → ")} Tage</div></section>`;
+  return h;
+}
+/* Einrichten / Bearbeiten / Neu ausrichten */
+function openBaSetup() {
+  const on = baOn(), tk = baTask(), ba = S.ba || {};
+  const uDef = BA.UNITS.find(u => tk && u[1] === tk.unit) || BA.UNITS[0];
+  const custom = tk && !BA.UNITS.some(u => u[1] === tk.unit);
+  const opts = BA.UNITS.map(u => `<option value="${esc(u[1])}" data-m="${u[2]}" data-s="${u[3]}"${!custom && u === uDef ? " selected" : ""}>${esc(u[0])}</option>`).join("") + `<option value="__own"${custom ? " selected" : ""}>Eigene Einheit</option>`;
+  const h = `${sheetHead(on ? "★ " + esc(ba.name) : "★ Bonus-Attribut freischalten", on ? "Bearbeiten oder neu ausrichten" : `Preis ${fmt(baPrice(BA.unlock))} Gold`)}
+    <form data-form="basetup" style="display:grid;gap:14px">
+      <div class="grid2"><div class="field"><label for="ba-name">Name des Attributs</label><input class="input" id="ba-name" value="${esc(ba.name || "")}" placeholder="z. B. Gitarre" required></div>
+        <div class="field"><label for="ba-ab">Kürzel</label><input class="input" id="ba-ab" value="${esc(ba.ab || "")}" maxlength="4" placeholder="GIT"></div></div>
+      <div class="field"><label for="ba-task">Aufgabe (genau eine)</label><input class="input" id="ba-task" value="${esc(tk ? tk.name : "")}" placeholder="z. B. Gitarre üben"></div>
+      <div class="grid2"><div class="field"><label for="ba-unit">Einheit</label><select class="input" id="ba-unit">${opts}</select></div>
+        <div class="field"><label for="ba-own">Eigene Einheit</label><input class="input" id="ba-own" value="${esc(custom ? tk.unit : "")}" placeholder="z. B. Lektionen"></div></div>
+      <div class="field"><label for="ba-mas">Menge bis Meisterschaft (Level 100)</label><input class="input num" id="ba-mas" inputmode="decimal" value="${esc(fmtAmt(ba.mastery || uDef[2]))}"></div>
+      <div class="small muted" id="ba-hint"></div>
+      ${on ? `<div class="small muted">Name und Kürzel ändern sich sofort. Ändern sich Aufgabe, Einheit oder Menge bis Meisterschaft, wird das Attribut <b>neu ausgerichtet</b>: Das Level beginnt wieder bei 0, deine gekauften Stufen bleiben.</div>` : `<div class="small muted">Das Level beginnt immer bei 0. Gekauft wird endgültig.</div>`}
+      <div class="btnrow"><button class="btn primary" type="submit" style="flex:1">${on ? "Speichern" : `Für ${fmt(baPrice(BA.unlock))} Gold freischalten`}</button></div></form>`;
+  openSheet(h, { kind: "basetup" });
+  const upd = () => { const sel = $("#ba-unit"), o = sel.selectedOptions[0], own = sel.value === "__own", mas = parseNum($("#ba-mas").value) || 0, u = own ? ($("#ba-own").value.trim() || "Einheiten") : sel.value;
+    $("#ba-own").closest(".field").style.opacity = own ? "1" : ".45";
+    if (mas > 0) { const per = 1e6 / mas, d = mas / 2000 * 365 / 365; const yr = lvMas => { const x = xpForLevel(lvMas); return x / per; };
+      $("#ba-hint").innerHTML = `Je ${esc(u)} ${fmt1(per)} XP · Level 10 nach ${fmtAmt(Math.round(yr(10)))} · 50 nach ${fmtAmt(Math.round(yr(50)))} · 100 nach ${fmtAmt(mas)} ${esc(u)}`; } };
+  $("#ba-unit").addEventListener("change", () => { const o = $("#ba-unit").selectedOptions[0]; if (o && o.dataset.m) $("#ba-mas").value = fmtAmt(+o.dataset.m); upd(); });
+  $("#ba-mas").addEventListener("input", upd); $("#ba-own").addEventListener("input", upd); upd();
+}
+function saveBaSetup(btn) {
+  const name = $("#ba-name").value.trim(); if (!name) { toast("Bitte gib dem Attribut einen Namen."); return; }
+  const ab = ($("#ba-ab").value.trim() || name.replace(/[^A-Za-zÄÖÜäöü]/g, "").slice(0, 3)).toUpperCase().slice(0, 4) || "BON";
+  const sel = $("#ba-unit"), own = sel.value === "__own", unit = own ? ($("#ba-own").value.trim() || "Einheiten") : sel.value;
+  const step = own ? 1 : +(sel.selectedOptions[0].dataset.s || 1), mastery = parseNum($("#ba-mas").value);
+  if (!(mastery > 0)) { toast("Bitte gib die Menge bis zur Meisterschaft an."); return; }
+  const task = $("#ba-task").value.trim() || name;
+  if (!baOn()) {
+    if (!armed(btn, `Endgültig für ${fmt(baPrice(BA.unlock))} freischalten?`)) return;
+    const e = baUnlock({ name, ab, task, unit, step, mastery }); if (!e) { toast("Nicht genug Gold."); return; }
+    closeSheet(); render(); toast(`★ <b>${esc(name)}</b> freigeschaltet · ${goldTxt(e.g)}<br>Trag unter Erledigen „${esc(task)}“ ein – jedes Level zählt.`); return;
+  }
+  const tk = baTask(), changed = !tk || tk.name !== task || tk.unit !== unit || Math.abs((+S.ba.mastery || 0) - mastery) > 1e-9;
+  if (changed && baStats().n > 0 && !armed(btn, "Neu ausrichten? Level beginnt bei 0")) return;
+  S.ba.name = name; S.ba.ab = ab;
+  if (changed) {
+    if (tk) Object.assign(tk, { name: task, unit, step });
+    else { const tid = "ba" + uid(); S.tasks[tid] = { id: tid, order: Object.keys(S.tasks).length, since: Date.now(), name: task, tag: "bonus", unit, step, limit: null, count: 0, prio: false, desc: `★ ${name}: zählt für dein Bonus-Attribut`, links: [], synced: true, ba: true }; S.ba.task = tid; if (!S.tags.bonus) S.tags.bonus = "★ Bonus-Attribut"; }
+    S.ba.mastery = mastery; S.ba.t0 = Date.now(); S.ba.best = 0; S.ba.bt = 0;
+  } else if (tk) tk.desc = `★ ${name}: zählt für dein Bonus-Attribut`;
+  touch(); saveState(); closeSheet(); render(); toast(changed ? `★ ${esc(name)} neu ausgerichtet – Level 0, deine Stufen bleiben.` : "Gespeichert.");
+}
+/* Abzeichen */
+BADGES.push(
+  { id: "ba1", icon: "★", name: "Berufung", desc: "Bonus-Attribut freigeschaltet", tier: 1, val: () => baOn() ? 1 : 0, goal: 1 },
+  { id: "ba25", icon: "★", name: "Geselle", desc: "Bonus-Attribut Level 25", tier: 2, val: () => baOn() ? Math.floor(baLevel()) : 0, goal: 25 },
+  { id: "ba100", icon: "★", name: "Großmeister", desc: "Bonus-Attribut Level 100", tier: 3, val: () => baOn() ? Math.floor(baLevel()) : 0, goal: 100 }
+);
+/* Ereignisse */
+document.addEventListener("click", ev => {
+  const b = ev.target.closest("[data-act]"); if (!b || !S) return;
+  const a = b.dataset.act, id = b.dataset.id;
+  if (a === "baopen") { closeSheet(); UI.tab = "loot"; UI.lootTab = "bonus"; render(); window.scrollTo(0, 0); }
+  else if (a === "basetup") openBaSetup();
+  else if (a === "babuy") {
+    const nx = baNext(), n = nx[id]; if (!n) return;
+    if (!armed(b, `${fmt(n.price)} Gold?`)) return;
+    const e = baBuy(id); if (!e) { toast(id === "r" && !n.ok ? "Erst an der Grenze möglich." : "Nicht genug Gold."); return; }
+    const nb = checkBadges(); render();
+    toast(`★ ${esc(e.name)} · ${goldTxt(e.g)}${id !== "z" ? `<br>Bonus jetzt <b class="num">+${baF(baBonus())}</b> Level` : ""}${nb.length ? `<br>🏅 Abzeichen: ${nb.map(x => esc(x.name)).join(", ")}` : ""}`, e.id);
+  }
+});
+document.addEventListener("submit", ev => { const f = ev.target.closest('form[data-form="basetup"]'); if (!f) return; ev.preventDefault(); saveBaSetup(f.querySelector('button[type="submit"]')); });
+/* Erledigen: eigene kleine Karte für die eine Aufgabe */
+function baTasksHtml() {
+  const tk = baTask(); if (!tk) return "";
+  const d0 = dayStart(Date.now()); let today = 0; for (const mk in LOGS) for (const e of LOGS[mk]) if (baIsEntry(e) && e.t >= d0) today += +e.a || 0;
+  const L = baLevel(), B = baBonus(), rs = baRest(), st = tk.step || 1;
+  return `<section><div class="sechead"><h3>★ ${esc(S.ba.name)}</h3><button class="link" data-act="baopen">Level ${fmt(Math.floor(L))} ›</button></div><div class="sheetcard">
+    ${goalRow(esc(tk.name), `${today > 0 ? `heute ${fmtAmt(today)} ${esc(tk.unit)}` : "heute noch nichts"} · ${rs.rest ? "💤 ruht" : B >= 0.005 ? `Bonus +${baF(B)}` : "noch kein Bonus"}`, null, qBtn(tk.id, st, `+${fmtAmt(st)}`) + moreBtn(tk.id))}</div></section>`;
+}
+/* Zeile im Eintrags-Toast */
+function baToastLine(e) { if (!e || !e.bax) return ""; return `<br>★ <b>${esc(S.ba.name)}</b> <span class="num">+${fmt(e.bax)} XP</span> · Level ${fmt1(baLevel())}${(e.bab != null) ? " · neues Level!" : ""}`; }

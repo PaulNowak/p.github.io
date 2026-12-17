@@ -638,7 +638,7 @@ function taskGroups() {
   const m = model(), live = id => { const i = m.info[id]; if (!i) return false; const root = i.path[0] || id; return (m.info[root]?.share || 0) > 0 || root === "ghMuskel"; };
   const sets = [], more = [], archive = [];
   for (const t of Object.values(S.tasks)) {
-    if (health.has(t.id) || isLightExtra(t.id) || t.ord || (typeof fastTid === "function" && t.id === fastTid()) || (typeof heatTid === "function" && t.id === heatTid())) continue;   // 2.57: Sauna/Bad steht in der Training-Karte   // Ordnung hat eine eigene Karte (1.76), Wasserfasten eine eigene Zeile (2.45)
+    if (t.ba || health.has(t.id) || isLightExtra(t.id) || t.ord || (typeof fastTid === "function" && t.id === fastTid()) || (typeof heatTid === "function" && t.id === heatTid())) continue;   // 2.57: Sauna/Bad steht in der Training-Karte   // Ordnung hat eine eigene Karte (1.76), Wasserfasten eine eigene Zeile (2.45)
     const sf = (t.links || []).some(l => l.sf > 0 && S.nodes[l.node]);
     if (sf) sets.push(t);
     else if (t.id === WORK_TASK || (t.links || []).some(l => S.nodes[l.node] && live(l.node))) more.push(t);
@@ -732,6 +732,7 @@ function viewTasks() {
     h += card("ghTraini", b);
   }
   h += koerperCardHtml();   // Körperwerte (2.65)
+  if (typeof baTasksHtml === "function") h += baTasksHtml();   // ★ Bonus-Attribut (3.15)
   /* Weitere und Archiv */
   const more = [...G.sets, ...G.more];   // Übungen mit Muskel-Verknüpfung, aber ohne Einheit „Sätze“, landen hier
   if (more.length) h += `<section><div class="sechead"><h3>Weitere</h3><button class="link" data-act="newtask">+ Aufgabe</button></div><div class="list">${more.map(t => taskRow(t)).join("")}</div></section>`;
