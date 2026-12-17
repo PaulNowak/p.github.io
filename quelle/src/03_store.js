@@ -292,6 +292,20 @@ function migrate() {
     let n = 0; for (const mk in LOGS) { let ch = false; for (const e of LOGS[mk]) if (e.k === "task" && e.task === WORK_TASK && e.xa && !e.ot) { otBalance(e); ch = true; n++; } if (ch) saveLog(mk); }
     S.rulesV = 67; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
+  if ((S.rulesV || 0) < 68) {   // 3.17 (Pauls Wunsch): Kraft-Verfall auf ein Drittel; Kraft-Bestwerte aus dem Sommer auf August 2026 datieren
+    for (const n of Object.values(S.nodes)) if (n.kind === "wert" && n.decay && n.decay.rate > 0 && underAttr(n.id, KRAFT_ATTR)) { n.decay.r0 = n.decay.r0 || n.decay.rate; n.decay.rate = Math.round(n.decay.r0 / 3 * 1000) / 1000; }
+    const AUG = new Date(2026, 7, 15, 12, 0, 0).getTime(), D1 = new Date(2026, 11, 1).getTime(), moved = {};
+    for (const id of Object.keys(LOCKS["181f50d7012026"] || {})) {
+      const n = S.nodes[id]; if (!n || !n.hist || !n.hist.length || typeof prBestAll !== "function") continue;
+      const b = prBestAll(n); if (!b || b.t < D1 || b.t >= D1 + DAY) continue;   // nur der Startwert vom 01.12.
+      for (const p of n.hist) if (p[0] === b.t) p[0] = AUG;
+      n.hist.sort((x, y) => x[0] - y[0]); moved[id] = b.t;
+    }
+    const mks = new Set();
+    for (const mk of Object.keys(LOGS)) { const keep = []; for (const e of LOGS[mk]) { if (e.k === "wert" && moved[e.node] === e.t) { e.t = AUG; e.aug = 1; const nk = monthKey(AUG); (LOGS[nk] = LOGS[nk] || []).push(e); mks.add(nk); mks.add(mk); } else keep.push(e); } if (keep.length !== LOGS[mk].length) LOGS[mk] = keep; }
+    for (const mk of mks) { LOGS[mk].sort((a, b) => a.t - b.t); saveLog(mk); }
+    S.rulesV = 68; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
+  }
 
 
 

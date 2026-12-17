@@ -49,6 +49,7 @@ const lastMeasured = id => { let t = 0; for (const p of S.nodes[id]?.hist || [])
 function measureState(now = Date.now()) {
   const out = [];
   for (const g of MEASURE) {
+    if (g.id === "kraft" && !(S.settings && S.settings.kraftRem)) continue;   // 3.17: Kraft-Test-Erinnerung nur, wenn eingeschaltet (Standard aus)
     const ids = g.ids().filter(id => S.nodes[id]); if (!ids.length) continue;
     const last = ids.map(lastMeasured), due = ids.filter((id, k) => !last[k] || now - last[k] >= g.every * DAY);
     const next = Math.min(...last.map(t => (t || now) + g.every * DAY)), seen = last.filter(Boolean), oldest = seen.length ? Math.min(...seen) : 0;
@@ -334,7 +335,9 @@ const REM_DEFS = [
   { id: "fin", name: "Finanzen aktualisieren", when: "monatlich am 1.", t: "19:00", on: true, sum: "Grind: Finanzen aktualisieren", desc: "Vermögen und Rücklagen in Grind eintragen." },
   { id: "bk", name: "Backup als Datei", when: "sonntags", t: "20:00", on: false, sum: "Grind: Backup speichern", desc: "Einstellungen → Daten → Backup speichern (z. B. in iCloud Drive)." }
 ];
-const remCfg = () => { const R = (S && S.rem) || {}; return REM_DEFS.map(d => Object.assign({}, d, R[d.id] || {})); };
+const remCfg = () => { const R = (S && S.rem) || {}, kr = !!(S && S.settings && S.settings.kraftRem); return REM_DEFS.map(d => Object.assign({}, d, d.id === "test" && !kr ? { name: "Ausdauer-Test", sum: "Grind: Ausdauer-Test", desc: "Neue Messung eintragen. Ein Bestwert bringt Gold und Truhen." } : {}, R[d.id] || {}, d.id === "test" && !kr ? { name: "Ausdauer-Test", sum: "Grind: Ausdauer-Test" } : {})); };
+/* 3.17: Schalter „Kraft-Test erinnern“ in Einstellungen → Spiel (nicht schreibgeschützt) */
+document.addEventListener("change", ev => { const c = ev.target; if (!c || c.id !== "st-kraftrem" || !S) return; S.settings.kraftRem = !!c.checked; saveState(); touch(); render(); toast(c.checked ? "Kraft-Test: Erinnerung alle 4 Wochen an." : "Kraft-Test: keine Erinnerung mehr."); });
 function remStart(d, now) {
   const p = d.t.split(":").map(Number), at = (t) => { const x = new Date(t); x.setHours(p[0] || 0, p[1] || 0, 0, 0); return x.getTime(); };
   if (d.id === "wr") { const ws = weekStart(now); return at(ws) > now ? at(ws) : at(weekAdd(ws, 1)); }

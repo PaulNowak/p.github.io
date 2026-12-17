@@ -485,7 +485,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.16";
+const APP_VERSION = "3.17";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -1103,6 +1103,20 @@ function migrate() {
   if ((S.rulesV || 0) < 67) {   // 3.13: bisherige Mehrarbeit-Einträge nach der Gesamtbilanz neu gewichten (Freiheits-Verlust × 28/365), Gold bleibt
     let n = 0; for (const mk in LOGS) { let ch = false; for (const e of LOGS[mk]) if (e.k === "task" && e.task === WORK_TASK && e.xa && !e.ot) { otBalance(e); ch = true; n++; } if (ch) saveLog(mk); }
     S.rulesV = 67; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
+  }
+  if ((S.rulesV || 0) < 68) {   // 3.17 (Pauls Wunsch): Kraft-Verfall auf ein Drittel; Kraft-Bestwerte aus dem Sommer auf August 2026 datieren
+    for (const n of Object.values(S.nodes)) if (n.kind === "wert" && n.decay && n.decay.rate > 0 && underAttr(n.id, KRAFT_ATTR)) { n.decay.r0 = n.decay.r0 || n.decay.rate; n.decay.rate = Math.round(n.decay.r0 / 3 * 1000) / 1000; }
+    const AUG = new Date(2026, 7, 15, 12, 0, 0).getTime(), D1 = new Date(2026, 11, 1).getTime(), moved = {};
+    for (const id of Object.keys(LOCKS["181f50d7012026"] || {})) {
+      const n = S.nodes[id]; if (!n || !n.hist || !n.hist.length || typeof prBestAll !== "function") continue;
+      const b = prBestAll(n); if (!b || b.t < D1 || b.t >= D1 + DAY) continue;   // nur der Startwert vom 01.12.
+      for (const p of n.hist) if (p[0] === b.t) p[0] = AUG;
+      n.hist.sort((x, y) => x[0] - y[0]); moved[id] = b.t;
+    }
+    const mks = new Set();
+    for (const mk of Object.keys(LOGS)) { const keep = []; for (const e of LOGS[mk]) { if (e.k === "wert" && moved[e.node] === e.t) { e.t = AUG; e.aug = 1; const nk = monthKey(AUG); (LOGS[nk] = LOGS[nk] || []).push(e); mks.add(nk); mks.add(mk); } else keep.push(e); } if (keep.length !== LOGS[mk].length) LOGS[mk] = keep; }
+    for (const mk of mks) { LOGS[mk].sort((a, b) => a.t - b.t); saveLog(mk); }
+    S.rulesV = 68; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
 
 
@@ -5723,6 +5737,7 @@ const lastMeasured = id => { let t = 0; for (const p of S.nodes[id]?.hist || [])
 function measureState(now = Date.now()) {
   const out = [];
   for (const g of MEASURE) {
+    if (g.id === "kraft" && !(S.settings && S.settings.kraftRem)) continue;   // 3.17: Kraft-Test-Erinnerung nur, wenn eingeschaltet (Standard aus)
     const ids = g.ids().filter(id => S.nodes[id]); if (!ids.length) continue;
     const last = ids.map(lastMeasured), due = ids.filter((id, k) => !last[k] || now - last[k] >= g.every * DAY);
     const next = Math.min(...last.map(t => (t || now) + g.every * DAY)), seen = last.filter(Boolean), oldest = seen.length ? Math.min(...seen) : 0;
@@ -6008,7 +6023,9 @@ const REM_DEFS = [
   { id: "fin", name: "Finanzen aktualisieren", when: "monatlich am 1.", t: "19:00", on: true, sum: "Grind: Finanzen aktualisieren", desc: "Vermögen und Rücklagen in Grind eintragen." },
   { id: "bk", name: "Backup als Datei", when: "sonntags", t: "20:00", on: false, sum: "Grind: Backup speichern", desc: "Einstellungen → Daten → Backup speichern (z. B. in iCloud Drive)." }
 ];
-const remCfg = () => { const R = (S && S.rem) || {}; return REM_DEFS.map(d => Object.assign({}, d, R[d.id] || {})); };
+const remCfg = () => { const R = (S && S.rem) || {}, kr = !!(S && S.settings && S.settings.kraftRem); return REM_DEFS.map(d => Object.assign({}, d, d.id === "test" && !kr ? { name: "Ausdauer-Test", sum: "Grind: Ausdauer-Test", desc: "Neue Messung eintragen. Ein Bestwert bringt Gold und Truhen." } : {}, R[d.id] || {}, d.id === "test" && !kr ? { name: "Ausdauer-Test", sum: "Grind: Ausdauer-Test" } : {})); };
+/* 3.17: Schalter „Kraft-Test erinnern“ in Einstellungen → Spiel (nicht schreibgeschützt) */
+document.addEventListener("change", ev => { const c = ev.target; if (!c || c.id !== "st-kraftrem" || !S) return; S.settings.kraftRem = !!c.checked; saveState(); touch(); render(); toast(c.checked ? "Kraft-Test: Erinnerung alle 4 Wochen an." : "Kraft-Test: keine Erinnerung mehr."); });
 function remStart(d, now) {
   const p = d.t.split(":").map(Number), at = (t) => { const x = new Date(t); x.setHours(p[0] || 0, p[1] || 0, 0, 0); return x.getTime(); };
   if (d.id === "wr") { const ws = weekStart(now); return at(ws) > now ? at(ws) : at(weekAdd(ws, 1)); }
@@ -8228,6 +8245,7 @@ function openSettings(panel) {
     <label class="switch"><span><b>Verfall aktiv</b><br><span class="small muted">Skills mit Verfall verlieren täglich anteilig XP.</span></span><input type="checkbox" id="st-decay" ${st.decay !== false ? "checked" : ""}${lockAttr()}></label>
     <p class="small muted" style="margin:0">XP: Jeder Eintrag bringt XP im Verhältnis zu seinem Einfluss auf dein Charakterlevel (1 Level = ${fmt(XP_PER_LEVEL)} XP). Bei Gesundheit zählt die Form, also sofort und nicht erst am Zyklusende.</p>
     <div class="field"><span class="lbl">Serie: ein Tag zählt ab</span><div class="seg" role="group">${SERIE_OPTS.map(v => `<button type="button" data-act="serthr" data-v="${v}" aria-pressed="${serieThr() === v}"${lockAttr()}>${fmt(v * 100)} %</button>`).join("")}</div><span class="hint">der Tagesziele (Durchschnitt). Alle 7 Tage gibt es einen Serienschutz, höchstens 2 auf Vorrat; er rettet einen verpassten Tag.</span></div>
+    <label class="switch"><span><b>Kraft-Test erinnern</b><br><span class="small muted">Alle 4 Wochen „Kraft-Test fällig“ in Erledigen und im Kalender. Standard aus, damit nichts zum schweren Testen drängt.</span></span><input type="checkbox" id="st-kraftrem" ${st.kraftRem ? "checked" : ""}></label>
     <button type="button" class="btn" data-act="remopen">🔔 Erinnerungen im Kalender</button>
     ${rewardSettingsHtml()}
     <div style="display:grid;gap:8px"><h3>Ränge & Klassen</h3>
