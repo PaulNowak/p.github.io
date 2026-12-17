@@ -110,7 +110,7 @@ function cfReward(res, n, best) {
 }
 /* ---------- Fortschritt (2.82, Pauls Wunsch „Werte über dem aktuellen Messwert belohnen“) ----------
    Kraft- und Ausdauer-Test besser als die letzte Messung (nicht der durch Verfall gesunkene Wert), aber kein Rekord und keine Bestätigung:
-   Gold ≈ 0,1–0,5 Tagesgold nach Level-Sprung, in der Turnier-Tageswertung wie eine Bestätigung (+10 %). Höchstens einmal je Messwert in 28 Tagen
+   Gold ≈ 0,1–0,5 Tagesgold nach Level-Sprung, in der Turnier-Tageswertung +5 % (3.17, Pauls Wunsch; bis 3.16 wie eine Bestätigung +10 %). Höchstens einmal je Messwert in 28 Tagen
    (ein Test alle 4 Wochen; Auf und Ab bringt so nichts). Das Level bleibt der echte Messwert (die XP kommen wie immer aus dem Level-Einfluss). */
 const FX_DAYS = 28;
 function fxRef(n, skipT, now = Date.now()) {
