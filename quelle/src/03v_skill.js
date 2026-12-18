@@ -9,7 +9,7 @@
    - Wirkung im Rundenkampf (03k_rank.js duelFightSk) für Rivalen-Duelle und voll im Turnier (Unterschied kommt ganz auf die Siegchance). */
 const SK_ET = { from: 50, step: 5, n: 11 };
 const SK_COST = [0, 6, 16, 30, 48, 70, 95, 122, 152, 185, 220];   // kumuliert je Rang
-const SK_MAXR = 10;
+const SK_MAXR = 10, SK_INT_H = 5.5;   // INT-Ladung: Softwareanalyse Ø der letzten 5 Arbeitstage ÷ 5,5 h (3.24)
 const SK_SLOTS = [
   [[100, 0, 0]],
   [[50, 3000, 30], [75, 15000, 100], [100, 40000, 180]],
@@ -31,7 +31,7 @@ const SKILLS = [
   { id: "schw", ab: "PER", ic: "🎯", name: "Schwachstelle", sub: "Volltreffer zählen mehr", p: r => ({ weak: 0.3 * r, crit: 0.05 * r }), txt: x => `Volltreffer ×${fmt1(2 + x.weak).replace(".", ",")} statt ×2 · +${fmt(x.crit * 100)} Prozentpunkte Volltreffer` }];
 const skDef = id => SKILLS.find(s => s.id === id);
 const SK_AB = ["STR", "AGI", "VIT", "INT", "PER"];
-const SK_CHARGE_TXT = { STR: "≥ 6 harte Sätze in 7 Tagen", AGI: "2 Läufe oder 90 min Zone 2 in 7 Tagen", VIT: "Tagesziele der letzten 7 Tage ≥ 60 %", INT: "Softwareanalyse der letzten 5 Arbeitstage auf deinem Schnitt", PER: "Arbeitszeit im Schnitt höchstens 42 h" };
+const SK_CHARGE_TXT = { STR: "≥ 6 harte Sätze in 7 Tagen", AGI: "2 Läufe oder 90 min Zone 2 in 7 Tagen", VIT: "Tagesziele der letzten 7 Tage ≥ 60 %", INT: "Softwareanalyse Ø 5,5 h an den letzten 5 Arbeitstagen", PER: "Arbeitszeit im Schnitt höchstens 42 h" };
 function skState() { if (!S.sk) S.sk = { start: Date.now(), base: {}, et: {}, rk: {}, slot: [1, 0, 0, 0, 0], act: [null, null, null, null, null], sw: 0, rkLog: [] }; return S.sk; }
 const skIdx = L => L >= SK_ET.from - 1e-9 ? Math.min(SK_ET.n, Math.floor((L - SK_ET.from) / SK_ET.step + 1e-9) + 1) : 0;
 const skLvOf = idx => SK_ET.from + (idx - 1) * SK_ET.step;
@@ -83,7 +83,7 @@ function skCharge(ab, t = Date.now()) {
   try {
     if (ab === "STR") x = keepSetsAt(keepSetList(), t) / KEEP_SETS;
     else if (ab === "AGI") { const z = typeof zoneMainTid === "function" ? zoneMainTid() : null; let min = 0, runs = 0; if (z) for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === z && e.t > t - 7 * DAY && e.t <= t) { min += +e.a || 0; if (e.run) runs++; } x = z ? Math.max(min / 90, runs / 2) : 1; }
-    else if (ab === "INT") { if (typeof devTid === "function" && devTid()) { const M = devDayMap(), a = devAvg(t); let n = 0, h = 0; for (let d = dayAdd(dayStart(t), -1), g = 0; n < 5 && g < 21; d = dayAdd(d, -1), g++) if (devExpected(d)) { h += Math.min(DEV.max, M[d] || 0); n++; } x = n && a ? (h / n) / Math.max(1, a.v) : 1; } }
+    else if (ab === "INT") { if (typeof devTid === "function" && devTid()) { const M = devDayMap(); let n = 0, h = 0; for (let d = dayAdd(dayStart(t), -1), g = 0; n < 5 && g < 21; d = dayAdd(d, -1), g++) if (devExpected(d)) { h += Math.min(DEV.max, M[d] || 0); n++; } x = n ? (h / n) / SK_INT_H : 1; } }   // 3.24: feste 5,5 h statt eigener Schnitt (Pauls Wunsch)
     else if (ab === "PER") { const n = S.nodes["49ace320"], c = n ? +n.cur : NaN; x = isFinite(c) ? (c <= 42 ? 1 : 1 - (c - 42) / 8 * 0.7) : 1; }
     else if (ab === "VIT") { let s = 0, n = 0; for (let k2 = 1; k2 <= 7; k2++) { const gs = dayGoals(dayAdd(dayStart(t), -k2)); if (gs.length) { s += gs.reduce((a, y) => a + y[1], 0) / gs.length; n++; } } x = n ? (s / n) / 0.6 : 1; }
   } catch (e) { x = 1; }
