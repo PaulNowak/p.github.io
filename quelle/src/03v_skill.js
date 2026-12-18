@@ -108,6 +108,37 @@ function skEvenOdds() {
   if (sp && typeof tourMyVec === "function") { const A = tourMyVec(), B = duelFit([6, 6, 6, 6, 6], duelF(A)), seed = 987654321; v = { p0: duelChance(A, B, seed, 2000), p1: duelChance(A, B, seed, 2000, sp) }; }
   skEvenMem = { k, v }; return v;
 }
+/* 3.25 (Pauls Wunsch): Was bringen die nächsten Ränge? Siegchance-Gewinn mit deinem Profil, volle Ladung, voller Platz,
+   gegen einen gleich starken (ausgeglichenen) Gegner und gegen einen 5 Level stärkeren. Gleicher Zufall mit und ohne (fairer Vergleich). */
+const SK_GAPS = [0, 5];
+let skGainMem = { k: "", v: {} };
+function skGain(sp, gap) {
+  const A = typeof tourMyVec === "function" ? tourMyVec() : [50, 50, 50, 50, 50], k0 = `${ver}|${A.map(x => Math.round(x)).join(",")}`;
+  if (skGainMem.k !== k0) skGainMem = { k: k0, v: {} };
+  const key = gap + "|" + JSON.stringify(sp); if (skGainMem.v[key] != null) return skGainMem.v[key];
+  const B = duelFit([6, 6, 6, 6, 6], duelF(A) + gap), seed = 424242 + gap, n = 1000, bk = "base|" + gap;
+  if (skGainMem.v[bk] == null) skGainMem.v[bk] = duelChance(A, B, seed, n);
+  return (skGainMem.v[key] = duelChance(A, B, seed, n, sp) - skGainMem.v[bk]);
+}
+const skPp = x => `${x >= 0 ? "+" : "−"}${fmt(Math.abs(x * 100))}`;
+function openSkRanks(id) {
+  const d = skDef(id); if (!d) return; const r0 = skRank(id), P = skPoints();
+  const rows = []; for (let r = 1; r <= SK_MAXR; r++) { const sp = d.p(r), g = SK_GAPS.map(gp => skGain(sp, gp)), need = SK_COST[r] - SK_COST[r0];
+    rows.push(`<div class="sheetcard" style="gap:4px;padding:10px 12px${r === r0 ? ";border-color:var(--gold)" : ""}"><div style="display:flex;justify-content:space-between;gap:8px"><b>Rang ${r}${r === r0 ? " · jetzt" : ""}</b><span class="small muted num">${SK_COST[r]} Punkte gesamt${r > r0 ? ` · noch ${fmt(Math.max(0, need - P.free[d.ab]))}` : ""}</span></div>
+      <span class="small">${esc(d.txt(sp))}</span><span class="small num">enger Kampf <b>${skPp(g[0])}</b> · 5 Level dahinter <b>${skPp(g[1])}</b> Prozentpunkte</span></div>`); }
+  openSheet(`${sheetHead("Alle Ränge", `${d.ic} ${d.name} · ${d.ab}`)}
+    <div class="small muted" style="margin-bottom:8px">Siegchance-Gewinn mit deinem jetzigen Profil, voll geladen und auf einem 100-%-Platz, gegen einen gleich starken und einen 5 Level stärkeren Gegner.</div>
+    <div style="display:grid;gap:8px">${rows.join("")}<button class="btn" data-act="close">Schließen</button></div>`);
+}
+function openSkCompare() {
+  const rows = SKILLS.map(d => { const g5 = SK_GAPS.map(gp => skGain(d.p(5), gp)), g10 = SK_GAPS.map(gp => skGain(d.p(10), gp));
+    return `<div class="sheetcard" style="gap:4px;padding:10px 12px"><div style="display:flex;justify-content:space-between;gap:8px"><b>${d.ic} ${esc(d.name)}</b><span class="small muted">${d.ab} · Rang ${skRank(d.id)}</span></div>
+      <span class="small num">Rang 5: eng <b>${skPp(g5[0])}</b> · dahinter <b>${skPp(g5[1])}</b></span><span class="small num">Rang 10: eng <b>${skPp(g10[0])}</b> · dahinter <b>${skPp(g10[1])}</b></span>
+      <button class="link small" style="text-align:left" data-act="skranks" data-id="${d.id}">alle Ränge</button></div>`; }).join("");
+  openSheet(`${sheetHead("Fähigkeiten vergleichen", "Rang 5 und Rang 10")}
+    <div class="small muted" style="margin-bottom:8px">Prozentpunkte Siegchance mit deinem jetzigen Profil, voll geladen, voller Platz. „eng“ = gleich starker Gegner, „dahinter“ = 5 Level stärker. Wie viel du davon erreichst, hängt an deinen Etappen; die Werte ändern sich mit deinem Profil.</div>
+    <div style="display:grid;gap:8px">${rows}<button class="btn" data-act="close">Schließen</button></div>`);
+}
 /* ---------- Aktionen ---------- */
 function skBuyRank(id) {
   const d = skDef(id), sk = skState(), r = skRank(id); if (!d || r >= SK_MAXR) return "Höchster Rang erreicht.";
@@ -153,6 +184,7 @@ function skAbCard(ab, P) {
       <span class="small">${r ? `Jetzt: <b>${esc(d.txt(d.p(r)))}</b>` : `<span class="muted">noch nicht gelernt</span>`}</span>
       ${c != null ? `<div class="perk-next"><span class="small">Rang ${r + 1}: <b>${esc(d.txt(d.p(r + 1)))}</b><br><span class="muted">${can ? "jetzt möglich" : `noch ${fmt(c - P.free[ab])} Punkte`}</span></span>
         <button class="btn${can ? " gold" : ""}" data-act="skrank" data-id="${d.id}" ${can ? "" : "disabled"} aria-label="${esc(d.name)} Rang ${r + 1} für ${c} Punkte">${c} P</button></div>` : `<span class="small" style="color:var(--gold);font-weight:700">Höchster Rang erreicht</span>`}
+      <button class="link small" style="text-align:left" data-act="skranks" data-id="${d.id}">Alle Ränge ansehen: was die nächsten bringen</button>
       ${und ? `<button class="link small" style="text-align:left" data-act="skundo" data-id="${d.id}">↶ Rang ${r} zurückgeben (bis 24 h nach dem Lernen)</button>` : ""}</div></div>`; }).join("");
   return `<section><div class="sechead"><h3>${esc(ab)} <span class="small muted">${esc(typeof duelRole === "function" ? duelRole(ab) : "")}</span></h3><span class="small muted num">${fmt(P.free[ab])} von ${fmt(P.earn[ab])} Punkten frei</span></div>
     <div class="sheetcard" style="gap:6px;margin-bottom:10px"><div class="small" style="display:flex;justify-content:space-between;gap:8px"><b>Ladung ${fmt(ch * 100)}\u00a0%</b><span class="muted">${esc(SK_CHARGE_TXT[ab])}</span></div>${bar(ch, "thin")}
@@ -172,6 +204,7 @@ function viewSkills() {
         <button class="btn${can ? " gold" : ""}" style="width:auto;padding:6px 10px;font-size:14px;flex:none" data-act="skslot" data-id="${i}" ${can ? "" : "disabled"} aria-label="Platz ${i + 1} ${st ? "ausbauen" : "öffnen"} für ${fmt(nx[1])} Gold">${coin}${fmt(nx[1])}</button></div>` : i > 0 ? `<span class="small" style="color:var(--gold)">voll ausgebaut</span>` : ""}</div>`;
   }
   h += `${eo ? `<div class="small">Deine aktiven Fähigkeiten im engen Kampf (gleich starker Gegner, jetzige Ladung): <b class="num">${fmt(eo.p0 * 100)} % → ${fmt(eo.p1 * 100)} %</b></div>` : ""}
+    <button class="btn" data-act="skcompare">Alle Fähigkeiten vergleichen</button>
     <div class="small muted">Wechseln einmal am Tag. Wirkung im Rundenkampf: in Rivalen-Duellen und im Turnier, dort voll auf die Siegchance.</div></div></section>`;
   for (const ab of SK_AB) h += skAbCard(ab, P);
   return h;
@@ -191,5 +224,7 @@ document.addEventListener("click", ev => {
   else if (a === "skundo") { if (skUndoRank(id)) { render(); toast("Rang zurückgegeben"); } }
   else if (a === "skslot") { const i = +id, nx = skSlotNext(i); if (!nx) return; if (!armed(b, `${fmt(nx[1])} Gold?`)) return; const r = skBuySlot(i); if (typeof r === "string") { toast(esc(r)); return; } render(); toast(`Platz ${i + 1}: ${nx[0]} % · ${goldTxt(r.g)}`, r.id); }
   else if (a === "skslotpick") openSkSlot(+id);
+  else if (a === "skranks") openSkRanks(id);
+  else if (a === "skcompare") openSkCompare();
   else if (a === "skassign") { const [i, sid] = id.split(":"); const err = skAssign(+i, sid || null); if (err) { toast(esc(err)); return; } closeSheet(); render(); toast(sid ? `${skDef(sid).ic} ${esc(skDef(sid).name)} auf Platz ${+i + 1}` : `Platz ${+i + 1} geleert`); }
 });
