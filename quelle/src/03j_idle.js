@@ -157,7 +157,7 @@ function awayTick() {
     if (S.ord && typeof ordHouseZ === "function") {
       let zs = 0, zw = 0; for (const t of ordTasks()) { const c = ordCond(t, seen, ordLastBefore(t.id, seen)); if (c == null) continue; const w = Math.max(0.1, +t.ord.w || 1); zs += w * c; zw += w; }
       const z0 = zw ? zs / zw : null, z1 = ordHouseZ(now); if (z0 != null && z1 != null && Math.abs(z1 - z0) >= 0.01) items.push({ icon: "⌂", text: `Hauszustand ${Math.round(z0 * 100)} → ${Math.round(z1 * 100)} %`, good: z1 > z0, act: "haus" });
-      const due = ordTasks().map(t => ({ t, c: ordCond(t, now) })).filter(x => x.c != null && ordDue(x.t, now).due).sort(ordSortFn).map(x => x.t);   // Erdgeschoss zuerst (1.89)
+      const due0 = ordTasks().map(t => ({ t, c: ordCond(t, now) })).filter(x => x.c != null && ordDue(x.t, now).due); const due = ordRanked(due0, now).map(x => x.t);   // größter Gewinn zuerst (3.34)
       if (due.length) items.push({ icon: "!", text: `${due.length} Haus-Aufgaben fällig: ${due.slice(0, perkL("rueckblick") ? 99 : 3).map(t => t.name).join(", ")}${!perkL("rueckblick") && due.length > 3 ? " …" : ""}`, act: "haus" });
     }
     const nc = goldCfg().on ? rewardStats().closed.length : 0; if (nc) items.push({ icon: "▣", text: `${nc} ${nc === 1 ? "Truhe wartet" : "Truhen warten"} auf dich`, good: true, act: "loot" });
