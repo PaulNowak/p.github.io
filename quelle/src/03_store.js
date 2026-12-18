@@ -314,6 +314,10 @@ function migrate() {
     if (!S.sk) S.sk = { start: Date.now(), base: {}, et: {}, rk: {}, slot: [1, 0, 0, 0, 0], act: [null, null, null, null, null], sw: 0, rkLog: [] };
     S.rulesV = 70; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
+  if ((S.rulesV || 0) < 71) {   // 3.32: langsame Finanzwerte mit Etappen alle 2,5 Level – Startstand dieser Messwerte beim nächsten Auswerten neu (Start war am 18.12.)
+    if (S.sk) for (const id of ["stBrutto", "stNetto1", "05ad260a", "80d926d7", "fpassiv1"]) { if (S.sk.base) delete S.sk.base[id]; if (S.sk.et) delete S.sk.et[id]; }
+    S.rulesV = 71; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
+  }
 
 
 
