@@ -306,6 +306,11 @@ function migrate() {
     for (const mk of mks) { LOGS[mk].sort((a, b) => a.t - b.t); saveLog(mk); }
     S.rulesV = 68; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
+  if ((S.rulesV || 0) < 69) {   // 3.21: Hall of Fame (Endplätze aller Teilnehmer je Turnier)
+    S.hof = S.hof || [];
+    S.rulesV = 69; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
+  }
+
 
 
 

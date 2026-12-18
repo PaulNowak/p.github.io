@@ -485,7 +485,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.20";
+const APP_VERSION = "3.21";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -1118,6 +1118,11 @@ function migrate() {
     for (const mk of mks) { LOGS[mk].sort((a, b) => a.t - b.t); saveLog(mk); }
     S.rulesV = 68; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
+  if ((S.rulesV || 0) < 69) {   // 3.21: Hall of Fame (Endplätze aller Teilnehmer je Turnier)
+    S.hof = S.hof || [];
+    S.rulesV = 69; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
+  }
+
 
 
 
@@ -4888,6 +4893,7 @@ function openDuel(id) {
       <div class="small muted" style="text-align:center">${esc(rivalNick(r))}</div>
       ${rep.length ? `<div class="sheetcard duelrep" style="gap:6px"><b class="small" style="color:var(--ink)">Kampfbericht</b>${rep.map(x => `<span class="small">${x}</span>`).join("")}</div>` : ""}
       <div class="sheetcard" style="gap:12px">${d.rows.map(bars).join("")}</div>
+      ${typeof hofCardHtml === "function" ? hofCardHtml(id) : ""}
       <div class="sheetcard duelfc" style="gap:6px">${lvTxt ? `<span class="small">${lvTxt}</span>` : ""}<span class="small muted">${fc}</span></div>
       <details class="duelhow"><summary class="small muted">So wird gerechnet</summary>
         <p class="small muted">Ihr kämpft Zug um Zug, 1.000-mal – daraus kommt die Siegchance (am selben Tag gleich). Beide kämpfen mit ihren Stärken: das beste Attribut kommt in 35 % der Aktionen zum Einsatz, dann 25, 18, 12 und 10 %. Nach derselben Gewichtung entsteht der Kampfwert.</p>
@@ -6479,6 +6485,7 @@ function tourTick(now = Date.now()) {
     const mk = monthKey(e.t); (LOGS[mk] = LOGS[mk] || []).push(e); saveLog(mk);
     T.paid = true; T.place = p[0]; T.pl = p; T.w = mine.filter(m => m.r && m.r.win).length; T.Wend = r3(tourWAt(now).W);
     const lastF = mine.filter(m => m.r || T.res[m.k]).slice(-1)[0]; hallAdd(T, p[0], lastF && lastF.opp);   // Ruhmeshalle (2.92)
+    hofAdd(T, c);   // Hall of Fame (3.21)
     const bets = betSettle(T, p); if (bets.length) setTimeout(() => toast(bets.map(b => b.win ? `💰 Einsatz gewonnen: ${esc(betGoalTxt(b))} ${goldTxt(b.paid || 0, true)}` : `💰 Einsatz verloren: ${esc(betGoalTxt(b))} (${betValTxt(b)})`).join("<br>")), 1500);   // Einsatz (2.92)
     const c0 = tourClassOf(S.tourBest); S.tourBest = Math.min(S.tourBest || 999, p[0]); const c1 = tourClassOf(S.tourBest);
     if (p[0] === 1) { S.tourWins = tourWinsNow() + 1; const st = tourStarsOf(S.tourWins); if (st > 0) { e.name += ` · Meister-Stern ★${st}`; e.star = st; const nc = tourClsNext(); setTimeout(() => toast(`🏆 Meister-Stern <b>★${st}</b> – ab dem nächsten Turnier sind die Gegner +${nc.T} stärker, die Prämien +${Math.round((nc.prize - 1) * 100)} %.`), 900); } }   // Endlos-Modus (2.89)
@@ -6582,7 +6589,7 @@ function viewTour() {
   const cl = tourCls(T), ncl = TOUR_CLS[(T.cls || 0) + 1] || (T.cls === 3 ? { name: `Meister ★${((T.star || 0) + 1)}`, why: "nächsten Turniersieg", T: cl.T + TOUR_STAR.T, prize: Math.round((cl.prize + TOUR_STAR.prize) * 100) / 100 } : null);
   h += `<section class="sheetcard" style="gap:10px"><div class="eyebrow">${esc(T.id.slice(1).split("-").reverse().join("."))} – ${fmtDate(dayAdd(T.start, TOUR.days - 1))} · Tag ${clamp(tourDayOf(T, now), 0, TOUR.days)}/${TOUR.days}</div>
     <div class="small"><b>Turnierklasse: ${esc(cl.name)}</b>${cl.T ? ` <span class="muted">· Gegner +${cl.T} Kampfwert · Prämien +${Math.round((cl.prize - 1) * 100)} %</span>` : ""}${ncl ? `<span class="muted" style="display:block">Nächste Klasse „${esc(ncl.name)}“ nach dem ${esc(ncl.why)}: Gegner +${ncl.T}, Prämien +${Math.round((ncl.prize - 1) * 100)} %.</span>` : ""}</div>
-    ${tourLadderHtml(T)}${tourHallHtml()}
+    ${tourLadderHtml(T)}${tourHallHtml()}${tourHofHtml()}
     <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><div><div class="small muted">Deine Turnierform</div><div class="bignum num" style="font-size:36px;white-space:nowrap">${fmt(w.W * 100)} %</div></div>
       <div style="text-align:right"><div class="small muted">Turnier-Rang (vorübergehend)</div><div style="font-weight:800;font-size:22px;color:${rk[1]}">${rk[0]}</div><div class="small muted num">Kampfwert ${fmt1(Tp)} (ohne Form ${fmt1(KW)})</div>${bo.gap || bo.dT ? `<div class="small muted num">inkl. ${bo.gap ? `Form ${fmt(w.W * 100)} → ${fmt(Wb * 100)} %` : ""}${bo.gap && bo.dT ? " · " : ""}${bo.dT ? `+${fmtAmt(bo.dT)} Kampfwert` : ""} aus der Waffenkammer</div>` : ""}</div></div>
     ${bar(w.W)}
@@ -6626,6 +6633,7 @@ function openTourDuel(k) {
       <div class="duelchance"><span class="num" style="color:${tourResCol(r)}">${tourUpset(r) ? "⚡ Sieg" : r.win ? "Sieg" : "Niederl."}</span>${tourUpset(r) ? `<b class="small" style="color:${UPSET_COL}">Überraschungssieg!</b>` : ""}${!r.win && rageTier(r.p) ? `<b class="small" style="color:${LOSS_COL}">${rageTier(r.p)[3]} ${rageTier(r.p)[2]}-Modus ×${String(1 + rageTier(r.p)[1]).replace(".", ",")}</b>` : ""}<span class="small muted">Chance ${Math.round(r.p * 100)} %</span></div>
       <div><span class="ravatar" style="width:56px;height:56px;--tc:${tr[1]}">${img ? `<img src="${img}" alt="">` : rivalSvg(m.opp, tr[1])}</span><b style="display:block;margin-top:6px;overflow-wrap:anywhere">${esc(rn)}</b><span class="small muted num">Kampfwert ${fmt1(r.To)}</span></div></div>
       ${rep.length ? `<div class="sheetcard duelrep" style="gap:6px"><b class="small" style="color:var(--ink)">Kampfbericht</b>${rep.map(x => `<span class="small">${x}</span>`).join("")}</div>` : ""}
+      ${hofCardHtml(m.opp)}
       <div class="small muted">Tageswertung bis ${fmtClock(hourOf(m.t))} Uhr: Tagesziele ${fmt(r.sc[0] * 100)} % · Training ${fmt(r.sc[1] * 100)} % · Haus ${fmt(r.sc[2] * 100)} %${r.sc[3] ? ` · Erfolge +${fmt(r.sc[3] * 100)} %` : ""}</div>`;
   } else {
     const lv = tourLive(T, m), now = Date.now(), nx2 = c.mine.filter(x => !x.x && x.t > now - 60000).sort((a, b) => a.t - b.t).slice(0, 2), today = nx2.includes(m) || dayStart(m.t) === dayStart(now);   // 3.03: die nächsten zwei Kämpfe mit Schritten
@@ -6646,7 +6654,9 @@ BADGES.push(
 function tourGoalTxt() { const best = S.tourBest || 999, k = tourClassOf(best), st = tourStarsOf(tourWinsNow()), nm = k === 3 && st ? `Meister ★${st}` : TOUR_CLS[k].name;
   return `Klasse ${nm} · nächstes Ziel: ${k === 0 ? "Achtelfinale → Herausforderer" : k === 1 ? "Halbfinale → Elite" : k === 2 ? "Turniersieg → Meister" : `weiterer Sieg → ★${st + 1}`}`; }
 /* Titel im Charakter-Kopf ab dem ersten Turniersieg (2.89) */
-function tourTitleHtml() { const w = tourWinsNow(); if (!w) return ""; const st = tourStarsOf(w); return `<div class="small bonusline" style="color:var(--gold)">🏆 Turniermeister${st ? ` ★${st}` : ""} · ${w} ${w === 1 ? "Turniersieg" : "Turniersiege"}</div>`; }
+function tourTitleHtml() { const x = hofStats("me"), hl = x.n ? `<div class="small muted bonusline">🏛 ${x.n} ${x.n === 1 ? "Turnier" : "Turniere"} · Bestplatz ${x.best} · Ø Platz ${fmt(x.avg)}${x.g ? ` · Gold-K.-o. ${x.g}×` : ""}${x.sw ? ` · 🏅 Silber-Sieg ${x.sw}×` : ""}</div>` : "";   // Hall of Fame (3.21)
+  return tourTitleHtml0() + hl; }
+function tourTitleHtml0() { const w = tourWinsNow(); if (!w) return ""; const st = tourStarsOf(w); return `<div class="small bonusline" style="color:var(--gold)">🏆 Turniermeister${st ? ` ★${st}` : ""} · ${w} ${w === 1 ? "Turniersieg" : "Turniersiege"}</div>`; }
 
 /* ---------- Einsatz auf dich selbst (2.92, Pauls Wunsch; Quoten nach Wahrscheinlichkeit ab 2.94) ----------
    Bis Ende Tag 2 eines Turniers Gold auf ein eigenes Ziel setzen (höchstens 50 % des Golds, je Art ein Einsatz pro Turnier).
@@ -6778,6 +6788,55 @@ document.addEventListener("click", ev => {
 function tourRageLine(now = Date.now()) {
   const x = rageAt(now); if (!x) return "";
   return `<div class="small" style="color:${LOSS_COL}"><b>${x.ic} ${x.name}-Modus</b> bis ${tourTimeTxt(x.until)} · Niederlage gegen ${esc(tourName(x.opp))} trotz ${Math.round(x.p * 100)} % – was du jetzt erledigst, zählt ${rageFmt(x)}: Zuwachs der Tageswertung (Form) und Gold.</div>`;
+}
+
+/* ---------- Hall of Fame (3.21, Pauls Wunsch: Turnierergebnisse für alle, auch Rivalen; Leistungen am Profil) ----------
+   Bei der Abrechnung jedes Turniers: Endplatz aller 100 Teilnehmer (S.hof, bleibt für immer). Daraus Ehrentafel je Turnier,
+   ewige Tabelle (Titel, Finale, Halbfinale, Viertelfinale, Gold-K.-o., Silber-Sieg, Bestplatz) und die Erfolge am Profil (Rivale und du). */
+function hofAdd(T, c) {
+  if (!c || !c.placeOf || (S.hof || []).some(x => x.id === T.id)) return;
+  const pl = {}; for (const id of Object.keys(T.lv).concat(["me"])) { const p = c.placeOf(id); if (p) pl[id] = p[0]; }
+  S.hof = (S.hof || []).concat([{ id: T.id, start: T.start, cls: tourCls(T).name, pl }]);
+}
+function hofStats(id) {
+  const L = (S && S.hof) || [], x = { n: 0, t: 0, f: 0, s: 0, q: 0, g: 0, sw: 0, best: null, sum: 0, last: null };
+  for (const h of L) { const p = h.pl && h.pl[id]; if (p == null) continue; x.n++; x.sum += p; if (p === 1) x.t++; else if (p === 2) x.f++; else if (p <= 4) x.s++; else if (p <= 8) x.q++;
+    if (p <= 32) x.g++; if (p === 33) x.sw++; if (x.best == null || p < x.best) x.best = p; if (!x.last || h.start > x.last.start) x.last = { start: h.start, p }; }
+  x.avg = x.n ? x.sum / x.n : null; return x;
+}
+const hofName = id => id === "me" ? "Du" : tourName(id);
+const hofMon = t => new Date(t).toLocaleDateString("de-DE", { month: "short", year: "numeric" });
+function hofLineTxt(x) {
+  if (!x || !x.n) return "";
+  const a = []; if (x.t) a.push(`🏆 ${x.t}`); if (x.f) a.push(`🥈 ${x.f}`); if (x.s) a.push(`🥉 ${x.s}`); if (x.q) a.push(`Viertelfinale ${x.q}`);
+  a.push(`Gold-K.-o. ${x.g}/${x.n}`); if (x.sw) a.push(`🏅 Silber-Sieg ${x.sw}`);
+  return `${a.join(" · ")} · Bestplatz ${x.best} · Ø Platz ${fmt(x.avg)} · zuletzt Platz ${x.last.p} (${hofMon(x.last.start)})`;
+}
+/* Rivale im laufenden Turnier: Gruppe, Platz, Bilanz */
+function hofLiveTxt(id) {
+  const T = S && S.tour; if (!T || !T.lv || T.lv[id] == null) return "";
+  try { const c = tourCalc(T); if (c.done) return ""; const pl = c.placeOf && c.placeOf(id);
+    for (let gi = 0; gi < c.groups.length; gi++) { const i = c.groups[gi].findIndex(x => x.id === id); if (i >= 0) { const g = c.groups[gi][i]; return `Laufendes Turnier: Gruppe ${TOUR_GN[gi]} · Platz ${i + 1} (${g.w}–${g.l})${pl ? ` · ${tourPlaceTxt(pl)}` : ""}`; } } } catch (e) { }
+  return "";
+}
+function hofCardHtml(id) {
+  const x = hofStats(id), live = hofLiveTxt(id); if (!x.n && !live) return "";
+  return `<div class="sheetcard" style="gap:6px"><b class="small" style="color:var(--ink)">🏛 Turnier-Erfolge</b>${x.n ? `<span class="small">${x.n} ${x.n === 1 ? "Turnier" : "Turniere"} · ${hofLineTxt(x)}</span>` : `<span class="small muted">Noch kein Turnier beendet.</span>`}${live ? `<span class="small muted">${esc(live)}</span>` : ""}</div>`;
+}
+function tourHofHtml() {
+  const L = ((S && S.hof) || []).slice().sort((a, b) => b.start - a.start), T = S.tour;
+  let body;
+  if (!L.length) body = `<div class="small muted" style="margin:8px 0">Noch leer. Nach jedem Turnier stehen hier Sieger, Finalist, Halbfinalisten und der Silber-Sieger – und die ewige Tabelle aller Teilnehmer${T ? ` (das laufende Turnier endet am ${fmtDate(tourAt(T, TOUR.days, 1))})` : ""}.</div>`;
+  else {
+    const who = (h, p) => Object.keys(h.pl).filter(id => h.pl[id] === p).map(id => `<b${id === "me" ? ' style="color:var(--gold)"' : ""}>${esc(hofName(id))}</b>`).join(", ") || "–";
+    const tafel = L.slice(0, 12).map(h => `<div class="small" style="padding:6px 0;border-top:1px solid var(--line)"><b>${esc(hofMon(h.start))}</b> <span class="muted">· ${esc(h.cls || "Normal")}</span><br>🏆 ${who(h, 1)} · 🥈 ${who(h, 2)} · 🥉 ${who(h, 3)} · 4. ${who(h, 4)}<br><span class="muted">🏅 Silber: ${who(h, 33)} · du: Platz ${h.pl.me ?? "–"}</span></div>`).join("");
+    const all = {}; for (const h of L) for (const id in h.pl) all[id] = 1;
+    const rows = Object.keys(all).map(id => [id, hofStats(id)]).sort((a, b) => b[1].t - a[1].t || b[1].f - a[1].f || b[1].s - a[1].s || b[1].q - a[1].q || a[1].avg - b[1].avg);
+    const me = rows.findIndex(r => r[0] === "me"), show = rows.slice(0, 10); if (me >= 10) show.push(rows[me]);
+    const tab = show.map(([id, x]) => `<div class="small" style="display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:6px;padding:3px 0${id === "me" ? ";color:var(--gold)" : ""}"><span class="num muted">${rows.findIndex(r => r[0] === id) + 1}.</span><span style="overflow-wrap:anywhere">${esc(hofName(id))}</span><span class="num">${x.t ? `🏆${x.t} ` : ""}${x.f ? `🥈${x.f} ` : ""}${x.s ? `🥉${x.s} ` : ""}Ø ${fmt(x.avg)}</span></div>`).join("");
+    body = `<div class="small muted" style="margin-top:8px">Ewige Tabelle · nach Titeln, Finals, Halbfinals, dann Ø Platz</div>${tab}<div class="small muted" style="margin-top:10px">Ehrentafel</div>${tafel}`;
+  }
+  return `<details class="duelhow"><summary class="small"><b>🏛 Hall of Fame</b> <span class="muted">· ${L.length} ${L.length === 1 ? "Turnier" : "Turniere"}</span></summary>${body}</details>`;
 }
 
 
