@@ -485,7 +485,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.26";
+const APP_VERSION = "3.27";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -7825,20 +7825,23 @@ let skEvenMem = { k: "" };
 function skEvenOdds() {
   const sp = skParams(), k = `${ver}|${JSON.stringify(sp)}`; if (skEvenMem.k === k) return skEvenMem.v;
   let v = null;
-  if (sp && typeof tourMyVec === "function") { const A = tourMyVec(), B = duelFit([6, 6, 6, 6, 6], duelF(A)), seed = 987654321; v = { p0: duelChance(A, B, seed, 2000), p1: duelChance(A, B, seed, 2000, sp) }; }
+  if (sp && typeof tourMyVec === "function") { const A = tourMyVec(); v = { p0: skRefChance(A, 0, null), p1: skRefChance(A, 0, sp) }; }   // 3.26: echte Rivalen-Profile
   skEvenMem = { k, v }; return v;
 }
 /* 3.25 (Pauls Wunsch): Was bringen die nächsten Ränge? Siegchance-Gewinn mit deinem Profil, volle Ladung, voller Platz,
    gegen einen gleich starken (ausgeglichenen) Gegner und gegen einen 5 Level stärkeren. Gleicher Zufall mit und ohne (fairer Vergleich). */
 const SK_GAPS = [0, 5];
+/* 3.26: Vergleich gegen echte Rivalen-Profile (jedes 4. aus RIVAL_PROFILE, ≈ 25) statt gegen einen künstlich ausgeglichenen Gegner –
+   der hatte keine „stärkste Waffe“ und benachteiligte z. B. Analyse (Pauls Einwand). Je Profil 80 Kämpfe, gleicher Zufall mit/ohne. */
+const skRefProfs = () => Object.values(RIVAL_PROFILE).filter((_, i) => i % 4 === 0);
+function skRefChance(A, gap, sp) { const K = duelF(A); let w = 0, n = 0; skRefProfs().forEach((pr, j) => { const B = duelFit(pr, K + gap, 200), rnd = duelRng(7919 * (j + 1) + gap); for (let k = 0; k < 80; k++) { if (duelFight(A, B, rnd, null, sp)) w++; n++; } }); return w / n; }
 let skGainMem = { k: "", v: {} };
 function skGain(sp, gap) {
   const A = typeof tourMyVec === "function" ? tourMyVec() : [50, 50, 50, 50, 50], k0 = `${ver}|${A.map(x => Math.round(x)).join(",")}`;
   if (skGainMem.k !== k0) skGainMem = { k: k0, v: {} };
   const key = gap + "|" + JSON.stringify(sp); if (skGainMem.v[key] != null) return skGainMem.v[key];
-  const B = duelFit([6, 6, 6, 6, 6], duelF(A) + gap), seed = 424242 + gap, n = 1000, bk = "base|" + gap;
-  if (skGainMem.v[bk] == null) skGainMem.v[bk] = duelChance(A, B, seed, n);
-  return (skGainMem.v[key] = duelChance(A, B, seed, n, sp) - skGainMem.v[bk]);
+  const bk = "base|" + gap; if (skGainMem.v[bk] == null) skGainMem.v[bk] = skRefChance(A, gap, null);
+  return (skGainMem.v[key] = skRefChance(A, gap, sp) - skGainMem.v[bk]);
 }
 const skPp = x => `${x >= 0 ? "+" : "−"}${fmt(Math.abs(x * 100))}`;
 function openSkRanks(id) {
@@ -7847,7 +7850,7 @@ function openSkRanks(id) {
     rows.push(`<div class="sheetcard" style="gap:4px;padding:10px 12px${r === r0 ? ";border-color:var(--gold)" : ""}"><div style="display:flex;justify-content:space-between;gap:8px"><b>Rang ${r}${r === r0 ? " · jetzt" : ""}</b><span class="small muted num">${SK_COST[r]} Punkte gesamt${r > r0 ? ` · noch ${fmt(Math.max(0, need - P.free[d.ab]))}` : ""}</span></div>
       <span class="small">${esc(d.txt(sp))}</span><span class="small num">enger Kampf <b>${skPp(g[0])}</b> · 5 Level dahinter <b>${skPp(g[1])}</b> Prozentpunkte</span></div>`); }
   openSheet(`${sheetHead("Alle Ränge", `${d.ic} ${d.name} · ${d.ab}`)}
-    <div class="small muted" style="margin-bottom:8px">Siegchance-Gewinn mit deinem jetzigen Profil, voll geladen und auf einem 100-%-Platz, gegen einen gleich starken und einen 5 Level stärkeren Gegner.</div>
+    <div class="small muted" style="margin-bottom:8px">Siegchance-Gewinn mit deinem jetzigen Profil, voll geladen und auf einem 100-%-Platz, gegen echte Rivalen-Profile (25 Rivalen): gleich stark und 5 Level stärker.</div>
     <div style="display:grid;gap:8px">${rows.join("")}<button class="btn" data-act="close">Schließen</button></div>`);
 }
 function openSkCompare() {
@@ -7856,7 +7859,7 @@ function openSkCompare() {
       <span class="small num">Rang 5: eng <b>${skPp(g5[0])}</b> · dahinter <b>${skPp(g5[1])}</b></span><span class="small num">Rang 10: eng <b>${skPp(g10[0])}</b> · dahinter <b>${skPp(g10[1])}</b></span>
       <button class="link small" style="text-align:left" data-act="skranks" data-id="${d.id}">alle Ränge</button></div>`; }).join("");
   openSheet(`${sheetHead("Fähigkeiten vergleichen", "Rang 5 und Rang 10")}
-    <div class="small muted" style="margin-bottom:8px">Prozentpunkte Siegchance mit deinem jetzigen Profil, voll geladen, voller Platz. „eng“ = gleich starker Gegner, „dahinter“ = 5 Level stärker. Wie viel du davon erreichst, hängt an deinen Etappen; die Werte ändern sich mit deinem Profil.</div>
+    <div class="small muted" style="margin-bottom:8px">Prozentpunkte Siegchance mit deinem jetzigen Profil, voll geladen, voller Platz. Gerechnet gegen 25 echte Rivalen-Profile: „eng“ = gleich stark, „dahinter“ = 5 Level stärker. Wie viel du davon erreichst, hängt an deinen Etappen; die Werte ändern sich mit deinem Profil.</div>
     <div style="display:grid;gap:8px">${rows}<button class="btn" data-act="close">Schließen</button></div>`);
 }
 /* ---------- Aktionen ---------- */
@@ -7923,7 +7926,7 @@ function viewSkills() {
       ${nx && i > 0 ? `<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><span class="small muted">${st ? `Ausbau auf ${nx[0]}\u00a0%` : `Öffnen mit ${nx[0]}\u00a0%`}: ${fmt(nx[2])} Fähigkeitspunkte${P.total >= nx[2] ? " ✓" : ` (noch ${fmt(nx[2] - P.total)})`} + Gold${!prevOpen ? ` · erst Platz ${i} öffnen` : ""}</span>
         <button class="btn${can ? " gold" : ""}" style="width:auto;padding:6px 10px;font-size:14px;flex:none" data-act="skslot" data-id="${i}" ${can ? "" : "disabled"} aria-label="Platz ${i + 1} ${st ? "ausbauen" : "öffnen"} für ${fmt(nx[1])} Gold">${coin}${fmt(nx[1])}</button></div>` : i > 0 ? `<span class="small" style="color:var(--gold)">voll ausgebaut</span>` : ""}</div>`;
   }
-  h += `${eo ? `<div class="small">Deine aktiven Fähigkeiten im engen Kampf (gleich starker Gegner, jetzige Ladung): <b class="num">${fmt(eo.p0 * 100)} % → ${fmt(eo.p1 * 100)} %</b></div>` : ""}
+  h += `${eo ? `<div class="small">Deine aktiven Fähigkeiten im engen Kampf (gleich starke Rivalen, jetzige Ladung): <b class="num">${fmt(eo.p0 * 100)} % → ${fmt(eo.p1 * 100)} %</b></div>` : ""}
     <button class="btn" data-act="skcompare">Alle Fähigkeiten vergleichen</button>
     <div class="small muted">Wechseln einmal am Tag. Wirkung im Rundenkampf: in Rivalen-Duellen und im Turnier, dort voll auf die Siegchance.</div></div></section>`;
   for (const ab of SK_AB) h += skAbCard(ab, P);
