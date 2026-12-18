@@ -124,7 +124,7 @@ function goldMult(e) {
   const t = S.tasks[e.task];
   if (t && t.ord) m += perkV("praemie") / 100 + artBonus("haus");
   else { const top = (e.xa || []).filter(p => p[1] > 0).sort((a, b) => b[1] - a[1])[0]; if (top) m += artBonus(top[0]); }
-  const rg = typeof rageAt === "function" ? rageAt(e.t || Date.now()) : null; if (rg) { m *= 1 + rg.r; e.rage = rg.r; }   // Rage-Modus (3.10)
+  const rg = typeof rageAt === "function" ? rageAt(e.t || Date.now()) : null; if (rg) { m *= 1 + rg.r; e.rage = rg.r; }   // Rage-Modus (3.10) und Glückssieg (3.22)
   return m;
 }
 
