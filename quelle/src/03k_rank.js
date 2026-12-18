@@ -778,7 +778,7 @@ function duelPlan(v) { const o = [0, 1, 2, 3, 4].sort((a, b) => v[b] - v[a]), p 
 /* 3.23 Spezialfähigkeiten: Kampf mit Fähigkeiten von Seite 0 (Paul). Ohne Fähigkeiten läuft exakt der alte Kampf (gleiche Zufallsfolge). */
 function duelFightSk(A, B, rnd, log, sk) {
   const P = DUEL_P, S2 = [A, B], K = [duelF(A), duelF(B)], H = [P.hb + P.hv * A[2], P.hb + P.hv * B[2]], hp = H.slice(), pl = [duelPlan(A), duelPlan(B)];
-  const bBest = [0, 1, 2, 3, 4].reduce((b, k) => B[k] > B[b] ? k : b, 0), seen = {}, mark = (s, r, t) => { if (log && !seen[s]) { seen[s] = 1; log.push({ k: "sk", s, r, t }); } };
+  const bBest = [0, 1, 2, 3, 4].reduce((b, k) => B[k] > B[b] ? k : b, 0), aTop = Math.max(...A), seen = {}, mark = (s, r, t) => { if (log && !seen[s]) { seen[s] = 1; log.push({ k: "sk", s, r, t }); } };
   let zer = 0, myHits = 0, lastUsed = false;
   let t = rnd() < Math.min(1, 1 / (1 + Math.exp(-(A[1] - B[1]) / P.ini)) + (sk.ini || 0)) ? 0 : 1;
   if (log) log.push({ k: "start", t });
@@ -786,9 +786,11 @@ function duelFightSk(A, B, rnd, log, sk) {
     let again = true, ctr = false;
     while (again) {
       again = false;
-      const x = S2[t], y = S2[1 - t], def = i => K[1 - t] + P.be * (y[DUEL_CTR[i]] - K[1 - t]) - (t === 0 ? zer : 0), att = i => K[t] + P.be * (x[i] - K[t]) - (t === 1 && r >= 3 && sk.ana && i === bBest ? sk.ana : 0);
+      const strong = t === 1 && sk.dfb ? rnd() < sk.dfb : false;   // 3.31 Analyse: Abwehr mit deinem besten Wert
+      if (strong) mark("dfb", r, 0);
+      const x = S2[t], y = S2[1 - t], def = i => K[1 - t] + P.be * ((strong ? aTop : y[DUEL_CTR[i]]) - K[1 - t]) - (t === 0 ? zer : 0), att = i => K[t] + P.be * (x[i] - K[t]) - (t === 1 && r >= 3 && sk.ana && i === bBest ? sk.ana : 0);
       if (sk.ana && r === 3) mark("ana", r, 0);
-      const tacP = x[3] / P.tac + (t === 0 && r >= 3 && sk.ana ? sk.ana / 100 : 0);
+      const tacP = x[3] / P.tac + (t === 0 && r >= 3 && sk.ana ? sk.ana / 100 : 0) + (t === 0 && sk.tac ? sk.tac : 0);   // sk.tac: Analyse ab 3.31 (ab Zug 1)
       let i, tac = false;
       if (rnd() < tacP) { tac = true; i = [0, 1, 2, 3, 4].reduce((b, k) => att(k) - def(k) > att(b) - def(b) ? k : b, 0); }
       else { let u = rnd(); i = 0; while (i < 4 && (u -= pl[t][i]) > 0) i++; }
@@ -860,7 +862,7 @@ function duelReport(log, rows, rname) {
   if (st) out.push([0, st.t === 0 ? "Du bist schneller und greifst zuerst an." : `${R} ist schneller und greift zuerst an.`]);
   const best = t => log.filter(e => e.k === "hit" && e.t === t).sort((a, b) => b.p - a.p)[0];
   for (const t of [1 - winner, winner]) { const e = best(t); if (e) out.push([e.r, line(e)]); }
-  const SKL = { ko: "💥 Vernichtungsschlag – ein Treffer, sofort K.o.", decoy: `🎩 Vorbereitet – der Treffer von ${R} geht ins Leere.`, last: "🛡 Unverwüstlich – du gehst zu Boden und stehst wieder auf.", extra: "⚡ Blitzstart – du setzt sofort nach.", counter: "👁 Sechster Sinn – du spürst den Angriff und konterst sofort.", ana: `🧠 Analyse – du hast ${R} durchschaut.`, bers: "🔥 Berserker – angeschlagen schlägst du umso härter zu.", zerm: `🌀 Zermürben – die Abwehr von ${R} bröckelt.`, weak: "🎯 Schwachstelle – dein Volltreffer sitzt genau." };
+  const SKL = { ko: "💥 Vernichtungsschlag – ein Treffer, sofort K.o.", decoy: `🎩 Vorbereitet – der Treffer von ${R} geht ins Leere.`, last: "🛡 Unverwüstlich – du gehst zu Boden und stehst wieder auf.", extra: "⚡ Blitzstart – du setzt sofort nach.", counter: "👁 Sechster Sinn – du spürst den Angriff und konterst sofort.", ana: `🧠 Analyse – du hast ${R} durchschaut.`, dfb: `🧠 Analyse – du fängst den Angriff von ${R} dort ab, wo du am stärksten bist.`, bers: "🔥 Berserker – angeschlagen schlägst du umso härter zu.", zerm: `🌀 Zermürben – die Abwehr von ${R} bröckelt.`, weak: "🎯 Schwachstelle – dein Volltreffer sitzt genau." };
   for (const e of log) if (e.k === "sk" && SKL[e.s]) out.push([e.r + 0.25, `Zug ${e.r}: ${SKL[e.s]}`]);   // Fähigkeiten (3.23)
   if (end && end.k === "ko") out.push([end.r + 0.5, `Zug ${end.r}: K.o. – ${winner === 0 ? "du gewinnst" : R + " gewinnt"}.`]);
   else if (end) out.push([99, `Nach 30 Zügen ${winner === 0 ? "stehst du besser da und gewinnst" : "steht " + R + " besser da und gewinnt"} nach Punkten.`]);

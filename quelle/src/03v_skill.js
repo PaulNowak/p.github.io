@@ -26,7 +26,7 @@ const SKILLS = [
   { id: "blitz", ab: "AGI", ic: "⚡", name: "Blitzstart", sub: "zuerst und doppelt zuschlagen", p: r => ({ ini: Math.min(1, 0.15 * r), extra: Math.min(0.9, 0.06 * r + 0.06 * skEx(r)) }), txt: x => `+${fmt(x.ini * 100)} Prozentpunkte erster Schlag · ${pct0(x.extra)} Chance nachzusetzen` },
   { id: "zerm", ab: "AGI", ic: "🌀", name: "Zermürben", sub: "je länger, desto stärker", p: r => ({ zerm: 1.45 * skM5(r) + 3.6 * skEx(r) }), txt: x => `jeder Treffer senkt die Abwehr des Gegners um ${fmt1(x.zerm)}` },
   { id: "vorb", ab: "INT", ic: "🎩", name: "Auf alles vorbereitet", sub: "Treffer gehen ins Leere", p: r => ({ decoy: 0.06 * skM5(r) + 0.045 * skEx(r) }), txt: x => `${pct0(x.decoy)} der gegnerischen Treffer gehen ins Leere` },
-  { id: "ana", ab: "INT", ic: "🧠", name: "Analyse", sub: "ab Zug 3 durchschaut", p: r => ({ ana: 2.8 * skM5(r) + 7.2 * skEx(r) }), txt: x => `ab Zug 3: stärkste Waffe des Gegners −${fmt1(x.ana)}, deine Taktik +${fmt1(x.ana)} Prozentpunkte` },
+  { id: "ana", ab: "INT", ic: "🧠", name: "Analyse", sub: "kämpfen, wo du stark bist", p: r => ({ tac: 0.06 * r, dfb: 0.05 * r }), txt: x => `${pct0(x.dfb)} der Angriffe wehrst du mit deinem besten Wert ab · +${fmt(x.tac * 100)} Prozentpunkte Taktik (Angriff auf die größte Lücke)` },   // 3.31 neu: hilft unausgeglichenen Profilen (Pauls Wunsch, Urahara)
   { id: "unv", ab: "VIT", ic: "🛡", name: "Unverwüstlich", sub: "einmal wieder aufstehen", p: r => ({ last: Math.min(1, 0.14 * r), lastHp: 0.1 + 0.1 * skEx(r) }), txt: x => `${pct0(x.last)} Chance, einen K.o. zu überstehen (mit ${fmt(x.lastHp * 100)}\u00a0% Lebenspunkten)` },
   { id: "haut", ab: "VIT", ic: "🪨", name: "Eiserne Haut", sub: "weniger Schaden", p: r => ({ haut: 0.06 * skM5(r) + 0.045 * skEx(r) }), txt: x => `${pct0(x.haut)} weniger Schaden` },
   { id: "sinn", ab: "PER", ic: "👁", name: "Sechster Sinn", sub: "Volltreffer und Konter", p: r => ({ crit: 0.08 * r, counter: Math.min(0.8, 0.08 * r) }), txt: x => `+${fmt(x.crit * 100)} Prozentpunkte Volltreffer · ${pct0(x.counter)} Konter` },
@@ -98,7 +98,7 @@ function skParams(t = Date.now()) {
     const q = f * skCharge(d.ab, t), p = d.p(r); for (const k in p) out[k] = (out[k] || 0) + (k === "lastHp" ? p[k] : p[k] * q); any = true; });
   if (!any) return null;
   if (out.ini) out.ini = Math.min(1, out.ini); if (out.extra) out.extra = Math.min(0.9, out.extra); if (out.counter) out.counter = Math.min(0.9, out.counter); if (out.last) out.last = Math.min(1, out.last);
-  if (out.decoy) out.decoy = Math.min(0.75, out.decoy); if (out.haut) out.haut = Math.min(0.75, out.haut); if (out.ko) out.ko = Math.min(0.75, out.ko);
+  if (out.decoy) out.decoy = Math.min(0.75, out.decoy); if (out.dfb) out.dfb = Math.min(0.75, out.dfb); if (out.tac) out.tac = Math.min(0.75, out.tac); if (out.haut) out.haut = Math.min(0.75, out.haut); if (out.ko) out.ko = Math.min(0.75, out.ko);
   for (const k in out) out[k] = Math.round(out[k] * 1000) / 1000;
   return out;
 }
