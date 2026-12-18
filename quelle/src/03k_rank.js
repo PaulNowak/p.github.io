@@ -775,7 +775,48 @@ const duelRole = ab => DUEL_ROLE[DUEL_ORDER.indexOf(ab)] || "";
 const DUEL_P = { hb: 30, hv: 0.2, ini: 40, sc: 12, be: 0.4, tau: 15, tac: 250, crit: 400, n: 1000 };
 function duelRng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 function duelPlan(v) { const o = [0, 1, 2, 3, 4].sort((a, b) => v[b] - v[a]), p = [0, 0, 0, 0, 0]; o.forEach((i, r) => { p[i] = DUEL_W[r]; }); return p; }
-function duelFight(A, B, rnd, log) {
+/* 3.23 Spezialfähigkeiten: Kampf mit Fähigkeiten von Seite 0 (Paul). Ohne Fähigkeiten läuft exakt der alte Kampf (gleiche Zufallsfolge). */
+function duelFightSk(A, B, rnd, log, sk) {
+  const P = DUEL_P, S2 = [A, B], K = [duelF(A), duelF(B)], H = [P.hb + P.hv * A[2], P.hb + P.hv * B[2]], hp = H.slice(), pl = [duelPlan(A), duelPlan(B)];
+  const bBest = [0, 1, 2, 3, 4].reduce((b, k) => B[k] > B[b] ? k : b, 0), seen = {}, mark = (s, r, t) => { if (log && !seen[s]) { seen[s] = 1; log.push({ k: "sk", s, r, t }); } };
+  let zer = 0, myHits = 0, lastUsed = false;
+  let t = rnd() < Math.min(1, 1 / (1 + Math.exp(-(A[1] - B[1]) / P.ini)) + (sk.ini || 0)) ? 0 : 1;
+  if (log) log.push({ k: "start", t });
+  for (let r = 1; r <= 30; r++) {
+    let again = true, ctr = false;
+    while (again) {
+      again = false;
+      const x = S2[t], y = S2[1 - t], def = i => K[1 - t] + P.be * (y[DUEL_CTR[i]] - K[1 - t]) - (t === 0 ? zer : 0), att = i => K[t] + P.be * (x[i] - K[t]) - (t === 1 && r >= 3 && sk.ana && i === bBest ? sk.ana : 0);
+      if (sk.ana && r === 3) mark("ana", r, 0);
+      const tacP = x[3] / P.tac + (t === 0 && r >= 3 && sk.ana ? sk.ana / 100 : 0);
+      let i, tac = false;
+      if (rnd() < tacP) { tac = true; i = [0, 1, 2, 3, 4].reduce((b, k) => att(k) - def(k) > att(b) - def(b) ? k : b, 0); }
+      else { let u = rnd(); i = 0; while (i < 4 && (u -= pl[t][i]) > 0) i++; }
+      const e = att(i) - def(i);
+      if (rnd() < 1 / (1 + Math.exp(-e / P.sc))) {
+        if (t === 1 && sk.decoy && rnd() < sk.decoy) { mark("decoy", r, 1); }
+        else {
+          let d = (6 + x[i] / 10) * Math.exp(e / P.tau) * (0.5 + rnd()); const crit = rnd() < x[4] / P.crit + (t === 0 ? (sk.crit || 0) : 0);
+          if (crit) d *= t === 0 ? 2 + (sk.weak || 0) : 2; if (crit && t === 0 && sk.weak) mark("weak", r, 0);
+          if (t === 0 && sk.bers) { const f = 1 + sk.bers * (1 - Math.max(0, hp[0]) / H[0]); d *= f; if (f >= 1.5) mark("bers", r, 0); }
+          if (t === 1 && sk.haut) d *= 1 - sk.haut;
+          let ko1 = false; if (t === 0 && sk.ko && rnd() < sk.ko) { d = 1e9; ko1 = true; mark("ko", r, 0); }
+          hp[1 - t] -= d; if (log) log.push({ k: "hit", t, i, p: Math.min(1, d / H[1 - t]), crit, tac, r, sk: ko1 ? "ko" : undefined });
+          if (t === 0 && sk.zerm) { zer += sk.zerm; if (++myHits === 3) mark("zerm", r, 0); }
+          if (t === 1 && hp[0] <= 0 && sk.last && !lastUsed && rnd() < sk.last) { hp[0] = H[0] * (sk.lastHp || 0.1); lastUsed = true; mark("last", r, 0); }
+          if (hp[1 - t] <= 0) { if (log) log.push({ k: "ko", t, r }); return t === 0; }
+          if (t === 0 && sk.extra && rnd() < sk.extra) { mark("extra", r, 0); again = true; continue; }
+          if (t === 1 && sk.counter && rnd() < sk.counter) { mark("counter", r, 0); t = 0; again = true; ctr = true; continue; }
+        }
+      }
+    }
+    if (ctr) t = 1;
+    t = 1 - t;
+  }
+  const w = hp[0] / H[0] > hp[1] / H[1]; if (log) log.push({ k: "time", t: w ? 0 : 1 }); return w;
+}
+function duelFight(A, B, rnd, log, sk) {
+  if (sk) return duelFightSk(A, B, rnd, log, sk);
   const P = DUEL_P, S = [A, B], K = [duelF(A), duelF(B)], H = [P.hb + P.hv * A[2], P.hb + P.hv * B[2]], hp = H.slice(), pl = [duelPlan(A), duelPlan(B)];
   let t = rnd() < 1 / (1 + Math.exp(-(A[1] - B[1]) / P.ini)) ? 0 : 1;
   if (log) log.push({ k: "start", t });
@@ -794,18 +835,18 @@ function duelFight(A, B, rnd, log) {
   }
   const w = hp[0] / H[0] > hp[1] / H[1]; if (log) log.push({ k: "time", t: w ? 0 : 1 }); return w;
 }
-function duelChance(A, B, seed, n = DUEL_P.n) { const rnd = duelRng(seed); let w = 0; for (let k = 0; k < n; k++) if (duelFight(A, B, rnd)) w++; return w / n; }
+function duelChance(A, B, seed, n = DUEL_P.n, sk) { const rnd = duelRng(seed); let w = 0; for (let k = 0; k < n; k++) if (duelFight(A, B, rnd, null, sk)) w++; return w / n; }
 function duelVec(d, key) { return DUEL_ORDER.map(ab => { const x = d.rows.find(y => y.ab === ab); return x ? clamp(x[key], 1, 100) : 1; }); }
 function duelSim(r, d, now = Date.now()) {
-  const A = duelVec(d, "me"), B = duelVec(d, "rv"), seed = Math.floor(hashStr(r[0] + ":" + toDateInput(now)) * 4294967296), p = duelChance(A, B, seed);
+  const A = duelVec(d, "me"), B = duelVec(d, "rv"), seed = Math.floor(hashStr(r[0] + ":" + toDateInput(now)) * 4294967296), sk = typeof skParams === "function" ? skParams(now) : null, p = duelChance(A, B, seed, DUEL_P.n, sk), p0 = sk ? duelChance(A, B, seed) : p;   // Fähigkeiten (3.23)
   // bester Hebel: welches eigene Attribut +5 bringt am meisten (gleicher Zufall → fairer Vergleich)
   let lever = null;
-  DUEL_ORDER.forEach((ab, i) => { if (!d.rows.some(y => y.ab === ab) || A[i] >= 100) return; const a2 = A.slice(); a2[i] = Math.min(100, a2[i] + 5); const q = duelChance(a2, B, seed); if (!lever || q > lever.q) lever = { ab, i, q }; });
+  DUEL_ORDER.forEach((ab, i) => { if (!d.rows.some(y => y.ab === ab) || A[i] >= 100) return; const a2 = A.slice(); a2[i] = Math.min(100, a2[i] + 5); const q = duelChance(a2, B, seed, DUEL_P.n, sk); if (!lever || q > lever.q) lever = { ab, i, q }; });
   if (lever && lever.q - p < 0.005) lever = null;
   // Kampfbericht: ein Kampf mit dem wahrscheinlicheren Ausgang
   const want = p >= 0.5, rnd = duelRng(seed ^ 0x5bd1e995); let log = [];
-  for (let k = 0; k < 40; k++) { const l = []; if (duelFight(A, B, rnd, l) === want) { log = l; break; } if (!k) log = l; }
-  return { p, A, B, K: duelF(A), lever, log };
+  for (let k = 0; k < 40; k++) { const l = []; if (duelFight(A, B, rnd, l, sk) === want) { log = l; break; } if (!k) log = l; }
+  return { p, p0, sk, A, B, K: duelF(A), lever, log };
 }
 const DUEL_HOW = ["mit voller Wucht", "mit Tempo", "mit Dauerdruck", "mit einem taktischen Zug", "aus dem Instinkt"];
 function duelReport(log, rows, rname) {
@@ -819,6 +860,8 @@ function duelReport(log, rows, rname) {
   if (st) out.push([0, st.t === 0 ? "Du bist schneller und greifst zuerst an." : `${R} ist schneller und greift zuerst an.`]);
   const best = t => log.filter(e => e.k === "hit" && e.t === t).sort((a, b) => b.p - a.p)[0];
   for (const t of [1 - winner, winner]) { const e = best(t); if (e) out.push([e.r, line(e)]); }
+  const SKL = { ko: "💥 Vernichtungsschlag – ein Treffer, sofort K.o.", decoy: `🎩 Vorbereitet – der Treffer von ${R} geht ins Leere.`, last: "🛡 Unverwüstlich – du gehst zu Boden und stehst wieder auf.", extra: "⚡ Blitzstart – du setzt sofort nach.", counter: "👁 Sechster Sinn – du spürst den Angriff und konterst sofort.", ana: `🧠 Analyse – du hast ${R} durchschaut.`, bers: "🔥 Berserker – angeschlagen schlägst du umso härter zu.", zerm: `🌀 Zermürben – die Abwehr von ${R} bröckelt.`, weak: "🎯 Schwachstelle – dein Volltreffer sitzt genau." };
+  for (const e of log) if (e.k === "sk" && SKL[e.s]) out.push([e.r + 0.25, `Zug ${e.r}: ${SKL[e.s]}`]);   // Fähigkeiten (3.23)
   if (end && end.k === "ko") out.push([end.r + 0.5, `Zug ${end.r}: K.o. – ${winner === 0 ? "du gewinnst" : R + " gewinnt"}.`]);
   else if (end) out.push([99, `Nach 30 Zügen ${winner === 0 ? "stehst du besser da und gewinnst" : "steht " + R + " besser da und gewinnt"} nach Punkten.`]);
   return out.sort((a, b) => a[0] - b[0]).map(x => x[1]);
@@ -846,7 +889,7 @@ function openDuel(id) {
   openSheet(`${sheetHead("Duell", `${tr[0]}${w.w || r[9] ? " · " + (w.w || r[9]) : ""}`)}
     <div class="duel">
       <div class="duelhead"><div><span class="ravatar" style="width:64px;height:64px">${avatarHtml()}</span><b style="display:block;margin-top:6px">Du</b><span class="num" style="font-size:22px;font-weight:800">${fmt1(L)}</span><span class="small muted" style="display:block">Kampfwert ${fmt1(sim.K)}</span></div>
-        <div class="duelchance"><span class="num" style="color:${pCol}">${pTxt}<small>%</small></span><span class="small muted">Siegchance</span></div>
+        <div class="duelchance"><span class="num" style="color:${pCol}">${pTxt}<small>%</small></span><span class="small muted">Siegchance</span>${sim.sk && Math.round((sim.p - sim.p0) * 100) ? `<span class="small" style="color:var(--ok)">Fähigkeiten ${sim.p >= sim.p0 ? "+" : "−"}${Math.abs(Math.round((sim.p - sim.p0) * 100))}</span>` : ""}</div>
         <div><span class="ravatar" style="width:64px;height:64px;--tc:${tr[1]}">${img ? `<img src="${img}" alt="">` : rivalSvg(id, tr[1])}</span><b style="display:block;margin-top:6px;overflow-wrap:anywhere">${esc(rn)}</b><span class="num" style="font-size:22px;font-weight:800;color:${tr[1]}">${fmt1(d.L)}</span><span class="small muted" style="display:block">Kampfwert ${fmt1(duelF(sim.B))}</span></div></div>
       <div class="small muted" style="text-align:center">${esc(rivalNick(r))}</div>
       ${rep.length ? `<div class="sheetcard duelrep" style="gap:6px"><b class="small" style="color:var(--ink)">Kampfbericht</b>${rep.map(x => `<span class="small">${x}</span>`).join("")}</div>` : ""}

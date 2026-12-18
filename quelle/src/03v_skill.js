@@ -1,0 +1,195 @@
+/* ========== Spezialfähigkeiten (3.23, Pauls Konzept vom 18.12.2026, Doku grind-konzept-spezialfaehigkeiten.md) ==========
+   - Etappen: Jeder Messwert eines Attributs hat Etappen bei Messwert-Level 50, 55 … 100 (11). Jede erreichte Etappe bringt
+     Anteil des Messwerts am Attribut × 20 Punkte (ein Attribut gleichmäßig auf L80 = 140, auf L100 = 220).
+     Nur echte Messungen ab dem Start (kein Rückblick): STR/AGI aus Messpunkten (hist) ab S.sk.start; INT/PER/VIT nur Etappen über dem
+     Stand beim Start (vorhandenes Vermögen, Haus, bisheriges Verhalten zählt nicht); VIT aus dem Talent-Level, höchster erreichter Stand.
+   - Je Attribut zwei Fähigkeiten (A/B), frei wählbar, Rang 1–10, bezahlt mit den Punkten dieses Attributs (Rang 5 = 70, Rang 10 = 220).
+   - Plätze: Platz 1 frei (100 %), Platz 2–5 mit Gold UND verdienten Punkten, je Platz drei Ausbaustufen (bis 100/75/60/50 %).
+   - Ladung: volle Wirkung nur mit laufendem Grind im Attribut, sonst anteilig, mindestens 30 %.
+   - Wirkung im Rundenkampf (03k_rank.js duelFightSk) für Rivalen-Duelle und voll im Turnier (Unterschied kommt ganz auf die Siegchance). */
+const SK_ET = { from: 50, step: 5, n: 11 };
+const SK_COST = [0, 6, 16, 30, 48, 70, 95, 122, 152, 185, 220];   // kumuliert je Rang
+const SK_MAXR = 10;
+const SK_SLOTS = [
+  [[100, 0, 0]],
+  [[50, 3000, 30], [75, 15000, 100], [100, 40000, 180]],
+  [[40, 30000, 200], [60, 60000, 280], [75, 100000, 360]],
+  [[30, 100000, 380], [45, 150000, 480], [60, 200000, 580]],
+  [[25, 200000, 600], [40, 300000, 750], [50, 400000, 900]]];
+const skEx = r => Math.max(0, r - 5), skM5 = r => Math.min(r, 5);
+const pct0 = x => `${fmt(x * 100)}\u00a0%`;
+const SKILLS = [
+  { id: "vern", ab: "STR", ic: "💥", name: "Vernichtungsschlag", sub: "Waffe des Außenseiters", p: r => ({ ko: 0.0525 * r }), txt: x => `${pct0(x.ko)} je Treffer sofort K.o.` },
+  { id: "bers", ab: "STR", ic: "🔥", name: "Berserker", sub: "Comeback, wenn es eng wird", p: r => ({ bers: 0.48 * skM5(r) + 1.5 * skEx(r) }), txt: x => `bis +${fmt(x.bers * 100)}\u00a0% Schaden, je weniger Lebenspunkte du hast` },
+  { id: "blitz", ab: "AGI", ic: "⚡", name: "Blitzstart", sub: "zuerst und doppelt zuschlagen", p: r => ({ ini: Math.min(1, 0.15 * r), extra: Math.min(0.9, 0.06 * r + 0.06 * skEx(r)) }), txt: x => `+${fmt(x.ini * 100)} Prozentpunkte erster Schlag · ${pct0(x.extra)} Chance nachzusetzen` },
+  { id: "zerm", ab: "AGI", ic: "🌀", name: "Zermürben", sub: "je länger, desto stärker", p: r => ({ zerm: 2.4 * skM5(r) + 6 * skEx(r) }), txt: x => `jeder Treffer senkt die Abwehr des Gegners um ${fmt1(x.zerm)}` },
+  { id: "vorb", ab: "INT", ic: "🎩", name: "Auf alles vorbereitet", sub: "Treffer gehen ins Leere", p: r => ({ decoy: 0.06 * skM5(r) + 0.045 * skEx(r) }), txt: x => `${pct0(x.decoy)} der gegnerischen Treffer gehen ins Leere` },
+  { id: "ana", ab: "INT", ic: "🧠", name: "Analyse", sub: "ab Zug 3 durchschaut", p: r => ({ ana: 2.8 * skM5(r) + 4.5 * skEx(r) }), txt: x => `ab Zug 3: stärkste Waffe des Gegners −${fmt1(x.ana)}, deine Taktik +${fmt1(x.ana)} Prozentpunkte` },
+  { id: "unv", ab: "VIT", ic: "🛡", name: "Unverwüstlich", sub: "einmal wieder aufstehen", p: r => ({ last: Math.min(1, 0.12 * r), lastHp: 0.1 + 0.08 * skEx(r) }), txt: x => `${pct0(x.last)} Chance, einen K.o. zu überstehen (mit ${fmt(x.lastHp * 100)}\u00a0% Lebenspunkten)` },
+  { id: "haut", ab: "VIT", ic: "🪨", name: "Eiserne Haut", sub: "weniger Schaden", p: r => ({ haut: 0.06 * skM5(r) + 0.045 * skEx(r) }), txt: x => `${pct0(x.haut)} weniger Schaden` },
+  { id: "sinn", ab: "PER", ic: "👁", name: "Sechster Sinn", sub: "Volltreffer und Konter", p: r => ({ crit: 0.09 * r, counter: Math.min(0.9, 0.09 * r) }), txt: x => `+${fmt(x.crit * 100)} Prozentpunkte Volltreffer · ${pct0(x.counter)} Konter` },
+  { id: "schw", ab: "PER", ic: "🎯", name: "Schwachstelle", sub: "Volltreffer zählen mehr", p: r => ({ weak: 0.3 * r, crit: 0.05 * r }), txt: x => `Volltreffer ×${fmt1(2 + x.weak).replace(".", ",")} statt ×2 · +${fmt(x.crit * 100)} Prozentpunkte Volltreffer` }];
+const skDef = id => SKILLS.find(s => s.id === id);
+const SK_AB = ["STR", "AGI", "VIT", "INT", "PER"];
+const SK_CHARGE_TXT = { STR: "≥ 6 harte Sätze in 7 Tagen", AGI: "2 Läufe oder 90 min Zone 2 in 7 Tagen", VIT: "Tagesziele der letzten 7 Tage ≥ 60 %", INT: "Softwareanalyse der letzten 5 Arbeitstage auf deinem Schnitt", PER: "Arbeitszeit im Schnitt höchstens 42 h" };
+function skState() { if (!S.sk) S.sk = { start: Date.now(), base: {}, et: {}, rk: {}, slot: [1, 0, 0, 0, 0], act: [null, null, null, null, null], sw: 0, rkLog: [] }; return S.sk; }
+const skIdx = L => L >= SK_ET.from - 1e-9 ? Math.min(SK_ET.n, Math.floor((L - SK_ET.from) / SK_ET.step + 1e-9) + 1) : 0;
+const skLvOf = idx => SK_ET.from + (idx - 1) * SK_ET.step;
+/* Messwerte eines Attributs mit Anteil am Attribut; VIT: die Gesundheits-Talente */
+function skMeasures(ab) {
+  const m = model(), st = sysStats().find(s => s.ab === ab); if (!st) return [];
+  const out = [], walk = (id, sh, d) => { for (const c of m.kids[id] || []) { const i = m.info[c.id]; if (!i || i.skip) continue; const s = sh * (i.share || 0); if (!(s > 0)) continue;
+    if ((ab === "VIT" && d === 0) || !(m.kids[c.id] || []).length) out.push({ id: c.id, n: c, sh: s, L: i.level || 0 }); else walk(c.id, s, d + 1); } };
+  walk(st.id, 1, 0); return out;
+}
+const skLvVal = (n, v) => levelForValue(Object.assign({}, n, { cur: v }));
+/* Etappen je Messwert: {got (zählt), now (erreicht absolut), base} */
+function skEval() {
+  const sk = skState(), out = {}; let ch = false;
+  for (const ab of SK_AB) {
+    out[ab] = [];
+    for (const x of skMeasures(ab)) {
+      let reached = 0, base = 0;
+      if ((ab === "STR" || ab === "AGI") && x.n.kind === "wert") {
+        for (const h of x.n.hist || []) if (h[0] >= sk.start) reached = Math.max(reached, skIdx(skLvVal(x.n, Array.isArray(h[1]) ? h[1][0] : h[1])));
+      } else {
+        const now = skIdx(x.L);
+        if (ab === "INT" || ab === "PER" || ab === "VIT") { if (sk.base[x.id] == null) { sk.base[x.id] = now; ch = true; } base = sk.base[x.id]; }
+        if ((sk.et[x.id] || 0) < now) { sk.et[x.id] = now; ch = true; }
+        reached = sk.et[x.id] || 0;
+      }
+      const got = Math.max(0, reached - base);
+      out[ab].push({ id: x.id, n: x.n, sh: x.sh, L: x.L, reached, base, got, pts: got * x.sh * 20 });
+    }
+  }
+  if (ch) saveState();
+  return out;
+}
+let skPtsMem = { k: "" };
+function skPoints() {
+  const k = `${ver}|${dayStart(Date.now())}`; if (skPtsMem.k === k && skPtsMem.S === S) return skPtsMem.v;
+  const ev = skEval(), v = { ev, earn: {}, spent: {}, free: {}, total: 0 };
+  for (const ab of SK_AB) { v.earn[ab] = Math.floor(ev[ab].reduce((s, x) => s + x.pts, 0) + 1e-6); v.spent[ab] = SKILLS.filter(s => s.ab === ab).reduce((s, d) => s + SK_COST[skRank(d.id)], 0); v.free[ab] = v.earn[ab] - v.spent[ab]; v.total += v.earn[ab]; }
+  skPtsMem = { k, S, v }; return v;
+}
+const skRank = id => Math.min(SK_MAXR, (S && S.sk && S.sk.rk && S.sk.rk[id]) || 0);
+const skSlotPct = i => { const st = (S && S.sk && S.sk.slot ? S.sk.slot[i] : i === 0 ? 1 : 0) || 0; return st ? SK_SLOTS[i][st - 1][0] / 100 : 0; };
+/* Ladung 0,3–1 je Attribut zum Zeitpunkt t */
+let skChMem = { k: "" };
+function skCharge(ab, t = Date.now()) {
+  const k = `${ver}|${Math.floor(t / 3600e3)}`; if (skChMem.k !== k || skChMem.S !== S) skChMem = { k, S, v: {} };
+  if (skChMem.v[ab] != null) return skChMem.v[ab];
+  let x = 1;
+  try {
+    if (ab === "STR") x = keepSetsAt(keepSetList(), t) / KEEP_SETS;
+    else if (ab === "AGI") { const z = typeof zoneMainTid === "function" ? zoneMainTid() : null; let min = 0, runs = 0; if (z) for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === z && e.t > t - 7 * DAY && e.t <= t) { min += +e.a || 0; if (e.run) runs++; } x = z ? Math.max(min / 90, runs / 2) : 1; }
+    else if (ab === "INT") { if (typeof devTid === "function" && devTid()) { const M = devDayMap(), a = devAvg(t); let n = 0, h = 0; for (let d = dayAdd(dayStart(t), -1), g = 0; n < 5 && g < 21; d = dayAdd(d, -1), g++) if (devExpected(d)) { h += Math.min(DEV.max, M[d] || 0); n++; } x = n && a ? (h / n) / Math.max(1, a.v) : 1; } }
+    else if (ab === "PER") { const n = S.nodes["49ace320"], c = n ? +n.cur : NaN; x = isFinite(c) ? (c <= 42 ? 1 : 1 - (c - 42) / 8 * 0.7) : 1; }
+    else if (ab === "VIT") { let s = 0, n = 0; for (let k2 = 1; k2 <= 7; k2++) { const gs = dayGoals(dayAdd(dayStart(t), -k2)); if (gs.length) { s += gs.reduce((a, y) => a + y[1], 0) / gs.length; n++; } } x = n ? (s / n) / 0.6 : 1; }
+  } catch (e) { x = 1; }
+  return (skChMem.v[ab] = clamp(x, 0.3, 1));
+}
+/* Kampf-Parameter für Paul (Seite 0): aktive Plätze × Rang × Ladung; null ohne aktive Fähigkeit */
+function skParams(t = Date.now()) {
+  if (!S || !S.sk) return null; const sk = S.sk, out = {}; let any = false;
+  (sk.act || []).forEach((id, i) => { const d = id && skDef(id), r = d ? skRank(id) : 0, f = skSlotPct(i); if (!d || !r || !f) return;
+    const q = f * skCharge(d.ab, t), p = d.p(r); for (const k in p) out[k] = (out[k] || 0) + (k === "lastHp" ? p[k] : p[k] * q); any = true; });
+  if (!any) return null;
+  if (out.ini) out.ini = Math.min(1, out.ini); if (out.extra) out.extra = Math.min(0.9, out.extra); if (out.counter) out.counter = Math.min(0.9, out.counter); if (out.last) out.last = Math.min(1, out.last);
+  if (out.decoy) out.decoy = Math.min(0.75, out.decoy); if (out.haut) out.haut = Math.min(0.75, out.haut); if (out.ko) out.ko = Math.min(0.75, out.ko);
+  for (const k in out) out[k] = Math.round(out[k] * 1000) / 1000;
+  return out;
+}
+/* Wirkung im engen Kampf (gleich starker Gegner, ausgeglichenes Profil): Siegchance ohne → mit */
+let skEvenMem = { k: "" };
+function skEvenOdds() {
+  const sp = skParams(), k = `${ver}|${JSON.stringify(sp)}`; if (skEvenMem.k === k) return skEvenMem.v;
+  let v = null;
+  if (sp && typeof tourMyVec === "function") { const A = tourMyVec(), B = duelFit([6, 6, 6, 6, 6], duelF(A)), seed = 987654321; v = { p0: duelChance(A, B, seed, 2000), p1: duelChance(A, B, seed, 2000, sp) }; }
+  skEvenMem = { k, v }; return v;
+}
+/* ---------- Aktionen ---------- */
+function skBuyRank(id) {
+  const d = skDef(id), sk = skState(), r = skRank(id); if (!d || r >= SK_MAXR) return "Höchster Rang erreicht.";
+  const P = skPoints(), c = SK_COST[r + 1] - SK_COST[r]; if (P.free[d.ab] < c) return `Dafür fehlen ${fmt(c - P.free[d.ab])} ${d.ab}-Punkte.`;
+  sk.rk[id] = r + 1; (sk.rkLog = sk.rkLog || []).push({ id, r: r + 1, t: Date.now() }); sk.rkLog = sk.rkLog.slice(-40); touch(); saveState(); return null;
+}
+const skUndoRankOk = id => { const L = (S.sk && S.sk.rkLog) || [], x = L.filter(y => y.id === id).pop(); return x && x.r === skRank(id) && Date.now() - x.t < DAY ? x : null; };
+function skUndoRank(id) { const x = skUndoRankOk(id); if (!x) return false; S.sk.rk[id] = x.r - 1; S.sk.rkLog = S.sk.rkLog.filter(y => y !== x); if (!S.sk.rk[id]) S.sk.act = S.sk.act.map(a => a === id ? null : a); touch(); saveState(); return true; }
+function skSlotNext(i) { const st = skState().slot[i] || 0; return st < SK_SLOTS[i].length ? SK_SLOTS[i][st] : null; }
+function skBuySlot(i) {
+  const sk = skState(), nx = skSlotNext(i); if (!nx || i === 0) return "Schon voll ausgebaut.";
+  if (i > 1 && !sk.slot[i - 1]) return `Erst Platz ${i} öffnen.`;
+  const P = skPoints(); if (P.total < nx[2]) return `Dafür fehlen ${fmt(nx[2] - P.total)} Fähigkeitspunkte.`;
+  if (goldBalance() < nx[1]) return "Nicht genug Gold.";
+  const now = Date.now(), mk = monthKey(now), st = (sk.slot[i] || 0) + 1, e = { id: uid(), t: now, k: "skslot", slot: i, st, name: `Fähigkeits-Platz ${i + 1}: ${nx[0]} %`, g: -nx[1], his: true };
+  sk.slot[i] = st; (LOGS[mk] = LOGS[mk] || []).push(e); touch(); saveState(); saveLog(mk); return e;
+}
+function undoSkSlot(e) { if (e.k !== "skslot" || !S.sk) return; if ((S.sk.slot[e.slot] || 0) === e.st) { S.sk.slot[e.slot] = e.st - 1; if (!S.sk.slot[e.slot]) S.sk.act[e.slot] = null; } }
+const skSwitchLeft = () => { const w = ((S.sk && S.sk.sw) || 0) + DAY - Date.now(); return w > 0 ? w : 0; };
+function skAssign(i, id) {
+  const sk = skState(); if (!sk.slot[i]) return "Platz noch geschlossen.";
+  if (id && !skRank(id)) return "Erst Rang 1 lernen.";
+  const swap = !!sk.act[i] || (id && sk.act.includes(id));   // nur Tauschen/Leeren zählt als Wechsel; ein leerer Platz lässt sich jederzeit füllen
+  if (swap && skSwitchLeft()) return `Nächster Wechsel ab ${fmtClock(hourOf(Date.now() + skSwitchLeft()))} Uhr (einmal am Tag).`;
+  sk.act = sk.act.map(a => a === id ? null : a); sk.act[i] = id || null; if (swap) sk.sw = Date.now(); touch(); saveState(); return null;
+}
+/* ---------- Anzeige ---------- */
+function skValTxt(n, L) {
+  const ref = refOf(n), goal = goalOf(n); if (ref == null || goal == null) return `Level ${fmt(L)}`;
+  const v = n.scale === "log" ? ref * Math.exp((L - 30) / 70 * Math.log(goal / ref)) : ref + (L - 30) / 70 * (goal - ref), u = n.unit || "";
+  if (u === "s") { const s = Math.round(v / 5) * 5; return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; }
+  if (/€/.test(u) || Math.abs(v) >= 10000) return `${fmt(Math.round(v / 1000))}k${u && !/€/.test(u) ? " " + u : " €"}`;
+  return `${fmtAmt(u === "kg" ? Math.round(v / 2.5) * 2.5 : Math.round(v * 10) / 10)}${u ? " " + u : ""}`;
+}
+function skAbCard(ab, P) {
+  const st = sysStats().find(s => s.ab === ab), ev = P.ev[ab] || [], ch = skCharge(ab);
+  const rows = ev.slice().sort((a, b) => b.sh - a.sh).map(x => { const nx = Math.max(x.reached, x.base) + 1, done = nx > SK_ET.n;
+    const nextTxt = done ? "alle Etappen erreicht" : `nächste Etappe: <b>${esc(x.n.kind === "wert" || refOf(x.n) != null ? skValTxt(x.n, skLvOf(nx)) : `Level ${skLvOf(nx)}`)}</b>${x.n.kind === "wert" && (ab === "STR" || ab === "AGI") ? "" : ` (jetzt Level ${fmt(x.L)})`}`;
+    return `<div class="small" style="display:flex;justify-content:space-between;gap:8px"><span>${esc(x.n.name)} <span class="muted">· ${nextTxt}</span></span><span class="num muted" style="white-space:nowrap">${x.got}/${SK_ET.n - x.base} · ${fmt1(x.sh * 20)} P</span></div>`; }).join("");
+  const cards = SKILLS.filter(s => s.ab === ab).map(d => { const r = skRank(d.id), c = r < SK_MAXR ? SK_COST[r + 1] - SK_COST[r] : null, can = c != null && P.free[ab] >= c, und = skUndoRankOk(d.id), slot = (S.sk.act || []).indexOf(d.id);
+    return `<div class="perk${r ? " on" : ""}"><div class="perk-main"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><b>${d.ic} ${esc(d.name)}</b><span class="small muted num">Rang ${r} / ${SK_MAXR}</span></div>
+      <span class="small muted">${esc(d.sub)}${slot >= 0 ? ` · aktiv auf Platz ${slot + 1}` : ""}</span>
+      <span class="small">${r ? `Jetzt: <b>${esc(d.txt(d.p(r)))}</b>` : `<span class="muted">noch nicht gelernt</span>`}</span>
+      ${c != null ? `<div class="perk-next"><span class="small">Rang ${r + 1}: <b>${esc(d.txt(d.p(r + 1)))}</b><br><span class="muted">${can ? "jetzt möglich" : `noch ${fmt(c - P.free[ab])} Punkte`}</span></span>
+        <button class="btn${can ? " gold" : ""}" data-act="skrank" data-id="${d.id}" ${can ? "" : "disabled"} aria-label="${esc(d.name)} Rang ${r + 1} für ${c} Punkte">${c} P</button></div>` : `<span class="small" style="color:var(--gold);font-weight:700">Höchster Rang erreicht</span>`}
+      ${und ? `<button class="link small" style="text-align:left" data-act="skundo" data-id="${d.id}">↶ Rang ${r} zurückgeben (bis 24 h nach dem Lernen)</button>` : ""}</div></div>`; }).join("");
+  return `<section><div class="sechead"><h3>${esc(ab)} <span class="small muted">${esc(typeof duelRole === "function" ? duelRole(ab) : "")}</span></h3><span class="small muted num">${fmt(P.free[ab])} von ${fmt(P.earn[ab])} Punkten frei</span></div>
+    <div class="sheetcard" style="gap:6px;margin-bottom:10px"><div class="small" style="display:flex;justify-content:space-between;gap:8px"><b>Ladung ${fmt(ch * 100)}\u00a0%</b><span class="muted">${esc(SK_CHARGE_TXT[ab])}</span></div>${bar(ch, "thin")}
+      <details class="duelhow"><summary class="small muted">Etappen · ${ev.reduce((s, x) => s + x.got, 0)} erreicht</summary><div style="display:grid;gap:6px;margin-top:6px">${rows || `<span class="small muted">Keine Messwerte.</span>`}</div></details></div>
+    <div class="perktree free">${cards}</div></section>`;
+}
+function viewSkills() {
+  const sk = skState(), P = skPoints(), bal = goldBalance(), eo = skEvenOdds();
+  let h = `<div class="small muted" style="margin-bottom:12px">Fähigkeiten verdienst du dir mit echten Messungen: Jeder Messwert hat Etappen ab Level 50 in 5er-Schritten bis 100. Jede erreichte Etappe bringt Punkte für das Attribut (nach dem Anteil des Messwerts; ein Attribut auf Level 80 ≈ 140 Punkte). Gezählt wird nur, was du ab dem Start erreichst: bei Kraft und Ausdauer jeder neue Test, bei Status, Freiheit und Gesundheit nur Etappen über deinem Stand beim Start. Mit den Punkten lernst du Ränge (Rang 5 = 70, Rang 10 = 220 Punkte). Aktiv wirkt eine Fähigkeit nur auf einem Platz, und voll nur mit laufendem Grind (Ladung).</div>`;
+  h += `<section><div class="sechead"><h3>Plätze</h3><span class="small muted num">${fmt(P.total)} Punkte verdient</span></div><div class="sheetcard" style="gap:10px">`;
+  for (let i = 0; i < 5; i++) {
+    const st = sk.slot[i] || 0, pc = skSlotPct(i), id = sk.act[i], d = id && skDef(id), nx = skSlotNext(i), prevOpen = i < 2 || sk.slot[i - 1];
+    const can = nx && i > 0 && prevOpen && P.total >= nx[2] && bal >= nx[1];
+    h += `<div style="display:grid;gap:4px"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><span><b>Platz ${i + 1}</b> <span class="small muted">${st ? `Wirkung ${fmt(pc * 100)}\u00a0%` : "geschlossen"}</span></span>
+      ${st ? `<button class="btn" style="width:auto;padding:6px 10px;font-size:14px" data-act="skslotpick" data-id="${i}">${d ? `${d.ic} ${esc(d.name)}` : "Fähigkeit wählen"}</button>` : ""}</div>
+      ${nx && i > 0 ? `<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><span class="small muted">${st ? `Ausbau auf ${nx[0]}\u00a0%` : `Öffnen mit ${nx[0]}\u00a0%`}: ${fmt(nx[2])} Fähigkeitspunkte${P.total >= nx[2] ? " ✓" : ` (noch ${fmt(nx[2] - P.total)})`} + Gold${!prevOpen ? ` · erst Platz ${i} öffnen` : ""}</span>
+        <button class="btn${can ? " gold" : ""}" style="width:auto;padding:6px 10px;font-size:14px;flex:none" data-act="skslot" data-id="${i}" ${can ? "" : "disabled"} aria-label="Platz ${i + 1} ${st ? "ausbauen" : "öffnen"} für ${fmt(nx[1])} Gold">${coin}${fmt(nx[1])}</button></div>` : i > 0 ? `<span class="small" style="color:var(--gold)">voll ausgebaut</span>` : ""}</div>`;
+  }
+  h += `${eo ? `<div class="small">Deine aktiven Fähigkeiten im engen Kampf (gleich starker Gegner, jetzige Ladung): <b class="num">${fmt(eo.p0 * 100)} % → ${fmt(eo.p1 * 100)} %</b></div>` : ""}
+    <div class="small muted">Wechseln einmal am Tag. Wirkung im Rundenkampf: in Rivalen-Duellen und im Turnier, dort voll auf die Siegchance.</div></div></section>`;
+  for (const ab of SK_AB) h += skAbCard(ab, P);
+  return h;
+}
+function openSkSlot(i) {
+  const sk = skState(), own = SKILLS.filter(d => skRank(d.id)), cur = sk.act[i], left = !!skSwitchLeft() && !!cur;
+  openSheet(`${sheetHead(`Platz ${i + 1}`, `Wirkung ${fmt(skSlotPct(i) * 100)} %`)}
+    <div style="display:grid;gap:8px">${own.length ? own.map(d => `<button class="btn${d.id === cur ? " primary" : ""}" data-act="skassign" data-id="${i}:${d.id}" ${left ? "disabled" : ""}>${d.ic} ${esc(d.name)} · Rang ${skRank(d.id)}${(sk.act.indexOf(d.id) >= 0 && sk.act.indexOf(d.id) !== i) ? ` (jetzt Platz ${sk.act.indexOf(d.id) + 1})` : ""}</button>`).join("") : `<div class="small muted">Noch keine Fähigkeit gelernt.</div>`}
+      ${cur ? `<button class="btn" data-act="skassign" data-id="${i}:" ${left ? "disabled" : ""}>Platz leeren</button>` : ""}
+      ${left ? `<div class="small muted">Nächster Wechsel ab ${fmtClock(hourOf(Date.now() + skSwitchLeft()))} Uhr (einmal am Tag).</div>` : ""}
+      <button class="btn" data-act="close">Schließen</button></div>`);
+}
+document.addEventListener("click", ev => {
+  const b = ev.target.closest("[data-act]"); if (!b || !S) return;
+  const a = b.dataset.act, id = b.dataset.id;
+  if (a === "skrank") { const d = skDef(id); if (!d) return; const r = skRank(id), c = SK_COST[r + 1] - SK_COST[r]; if (!armed(b, `Rang ${r + 1} für ${c} Punkte?`)) return; const err = skBuyRank(id); if (err) { toast(esc(err)); return; } render(); toast(`${d.ic} ${esc(d.name)} Rang ${r + 1} gelernt`); }
+  else if (a === "skundo") { if (skUndoRank(id)) { render(); toast("Rang zurückgegeben"); } }
+  else if (a === "skslot") { const i = +id, nx = skSlotNext(i); if (!nx) return; if (!armed(b, `${fmt(nx[1])} Gold?`)) return; const r = skBuySlot(i); if (typeof r === "string") { toast(esc(r)); return; } render(); toast(`Platz ${i + 1}: ${nx[0]} % · ${goldTxt(r.g)}`, r.id); }
+  else if (a === "skslotpick") openSkSlot(+id);
+  else if (a === "skassign") { const [i, sid] = id.split(":"); const err = skAssign(+i, sid || null); if (err) { toast(esc(err)); return; } closeSheet(); render(); toast(sid ? `${skDef(sid).ic} ${esc(skDef(sid).name)} auf Platz ${+i + 1}` : `Platz ${+i + 1} geleert`); }
+});

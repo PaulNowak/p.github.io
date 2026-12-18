@@ -177,7 +177,7 @@ function awayCardHtml() {
 /* ---------- Ansicht im Schatz-Tab: Talente und Sammlung ---------- */
 function lootTabs() {
   const t = UI.lootTab || "schatz";
-  return `<div class="chiprow" role="group" aria-label="Bereich" style="margin-bottom:14px">${[["schatz", "Schatz"], ["bonus", "★ Bonus"], ["waffen", "Waffenkammer"], ["talente", "Talente"], ["sammlung", "Sammlung"]].map(([k, l]) => `<button data-act="loottab" data-id="${k}" aria-pressed="${k === t}">${l}${k === "sammlung" ? ` <span class="muted num">${ARTS.filter(a => artL(a.id)).length}/${ARTS.length}</span>` : ""}</button>`).join("")}</div>`;
+  return `<div class="chiprow" role="group" aria-label="Bereich" style="margin-bottom:14px">${[["schatz", "Schatz"], ["bonus", "★ Bonus"], ["waffen", "Waffenkammer"], ["talente", "Talente"], ["skills", "Fähigkeiten"], ["sammlung", "Sammlung"]].map(([k, l]) => `<button data-act="loottab" data-id="${k}" aria-pressed="${k === t}">${l}${k === "sammlung" ? ` <span class="muted num">${ARTS.filter(a => artL(a.id)).length}/${ARTS.length}</span>` : ""}</button>`).join("")}</div>`;
 }
 /* Echte Zahlen für den Ertrag der Gold-Talente (2.53): Rekorde, Bestätigungen, Fasten, Turnier. Fehlt etwas, wird mit einer
    genannten Annahme gerechnet, damit man trotzdem vergleichen kann. */

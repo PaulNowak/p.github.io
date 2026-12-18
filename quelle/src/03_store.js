@@ -310,6 +310,10 @@ function migrate() {
     S.hof = S.hof || [];
     S.rulesV = 69; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
+  if ((S.rulesV || 0) < 70) {   // 3.23: Spezialfähigkeiten – Start (gezählt wird nur ab jetzt); Startstand INT/PER beim ersten Auswerten
+    if (!S.sk) S.sk = { start: Date.now(), base: {}, et: {}, rk: {}, slot: [1, 0, 0, 0, 0], act: [null, null, null, null, null], sw: 0, rkLog: [] };
+    S.rulesV = 70; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
+  }
 
 
 
@@ -510,6 +514,7 @@ function undoEntry(id) {
     if (typeof undoGear === "function") undoGear(e);   // Waffenkammer (2.48)
     if (typeof undoBet === "function") undoBet(e);   // Einsatz (2.92)
     if (typeof baUndo === "function") baUndo(e);   // ★ Bonus-Attribut (3.15)
+    if (typeof undoSkSlot === "function") undoSkSlot(e);   // Fähigkeits-Platz (3.23)
     if (e.rec) undoRecords(e);   // Rekord-Level wieder freigeben, damit ein korrigierter Eintrag die Truhe erneut bringt
     const g0 = typeof goldBalance === "function" ? goldBalance() : 0, chOwn = (e.ch || []).length;
     for (const c of e.ch || []) if (typeof chestRevertArt === "function") chestRevertArt(c);   // Artefakt aus geöffneter Truhe zurück (2.59)

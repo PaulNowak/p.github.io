@@ -295,7 +295,7 @@ function checkBadges() {
 function viewLoot() {
   let h = topbar(`<h2>Schatz</h2>`);
   const g = goldCfg(), lc = luckCfg();
-  if (g.on) { h += lootTabs(); if (UI.lootTab === "talente") return h + viewPerks(); if (UI.lootTab === "waffen") return h + viewArmory(); if (UI.lootTab === "sammlung") return h + viewArts(); if (UI.lootTab === "bonus") return h + viewBonusAttr(); }   // 1.83
+  if (g.on) { h += lootTabs(); if (UI.lootTab === "talente") return h + viewPerks(); if (UI.lootTab === "skills" && typeof viewSkills === "function") return h + viewSkills(); if (UI.lootTab === "waffen") return h + viewArmory(); if (UI.lootTab === "sammlung") return h + viewArts(); if (UI.lootTab === "bonus") return h + viewBonusAttr(); }   // 1.83
   if (!g.on) return h + `<div class="empty">Gold, Truhen und Belohnungen sind ausgeschaltet.<br><br><button class="btn" data-act="settings" data-panel="game">Einstellungen öffnen</button></div>`;
   const st = rewardStats();
   h += `<div class="sheetcard goldcard"><div class="goldhead"><div><div class="eyebrow">Dein Gold</div><div class="goldbig num">${coin}${st.bal < 0 ? "−" : ""}${fmt(Math.abs(st.bal))}</div></div>
