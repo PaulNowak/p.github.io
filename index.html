@@ -485,7 +485,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.29";
+const APP_VERSION = "3.30";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -7738,16 +7738,18 @@ const SK_SLOTS = [
   [[25, 200000, 600], [40, 300000, 750], [50, 400000, 900]]];
 const skEx = r => Math.max(0, r - 5), skM5 = r => Math.min(r, 5);
 const pct0 = x => `${fmt(x * 100)}\u00a0%`;
+/* 3.30 (Pauls Einwand: Sechster Sinn, Berserker und Zermürben zu stark, die beiden letzten vor allem im ausgeglichenen Build):
+   Berserker und Zermürben ×0,6, Sechster Sinn 8 statt 9 % je Rang, Unverwüstlich 14 statt 12 % je Rang (bis 60 % Lebenspunkte). */
 const SKILLS = [
   { id: "vern", ab: "STR", ic: "💥", name: "Vernichtungsschlag", sub: "Waffe des Außenseiters", p: r => ({ ko: 0.0525 * r }), txt: x => `${pct0(x.ko)} je Treffer sofort K.o.` },
-  { id: "bers", ab: "STR", ic: "🔥", name: "Berserker", sub: "Comeback, wenn es eng wird", p: r => ({ bers: 0.48 * skM5(r) + 1.5 * skEx(r) }), txt: x => `bis +${fmt(x.bers * 100)}\u00a0% Schaden, je weniger Lebenspunkte du hast` },
+  { id: "bers", ab: "STR", ic: "🔥", name: "Berserker", sub: "Comeback, wenn es eng wird", p: r => ({ bers: 0.29 * skM5(r) + 0.9 * skEx(r) }), txt: x => `bis +${fmt(x.bers * 100)}\u00a0% Schaden, je weniger Lebenspunkte du hast` },
   { id: "blitz", ab: "AGI", ic: "⚡", name: "Blitzstart", sub: "zuerst und doppelt zuschlagen", p: r => ({ ini: Math.min(1, 0.15 * r), extra: Math.min(0.9, 0.06 * r + 0.06 * skEx(r)) }), txt: x => `+${fmt(x.ini * 100)} Prozentpunkte erster Schlag · ${pct0(x.extra)} Chance nachzusetzen` },
-  { id: "zerm", ab: "AGI", ic: "🌀", name: "Zermürben", sub: "je länger, desto stärker", p: r => ({ zerm: 2.4 * skM5(r) + 6 * skEx(r) }), txt: x => `jeder Treffer senkt die Abwehr des Gegners um ${fmt1(x.zerm)}` },
+  { id: "zerm", ab: "AGI", ic: "🌀", name: "Zermürben", sub: "je länger, desto stärker", p: r => ({ zerm: 1.45 * skM5(r) + 3.6 * skEx(r) }), txt: x => `jeder Treffer senkt die Abwehr des Gegners um ${fmt1(x.zerm)}` },
   { id: "vorb", ab: "INT", ic: "🎩", name: "Auf alles vorbereitet", sub: "Treffer gehen ins Leere", p: r => ({ decoy: 0.06 * skM5(r) + 0.045 * skEx(r) }), txt: x => `${pct0(x.decoy)} der gegnerischen Treffer gehen ins Leere` },
   { id: "ana", ab: "INT", ic: "🧠", name: "Analyse", sub: "ab Zug 3 durchschaut", p: r => ({ ana: 2.8 * skM5(r) + 7.2 * skEx(r) }), txt: x => `ab Zug 3: stärkste Waffe des Gegners −${fmt1(x.ana)}, deine Taktik +${fmt1(x.ana)} Prozentpunkte` },
-  { id: "unv", ab: "VIT", ic: "🛡", name: "Unverwüstlich", sub: "einmal wieder aufstehen", p: r => ({ last: Math.min(1, 0.12 * r), lastHp: 0.1 + 0.08 * skEx(r) }), txt: x => `${pct0(x.last)} Chance, einen K.o. zu überstehen (mit ${fmt(x.lastHp * 100)}\u00a0% Lebenspunkten)` },
+  { id: "unv", ab: "VIT", ic: "🛡", name: "Unverwüstlich", sub: "einmal wieder aufstehen", p: r => ({ last: Math.min(1, 0.14 * r), lastHp: 0.1 + 0.1 * skEx(r) }), txt: x => `${pct0(x.last)} Chance, einen K.o. zu überstehen (mit ${fmt(x.lastHp * 100)}\u00a0% Lebenspunkten)` },
   { id: "haut", ab: "VIT", ic: "🪨", name: "Eiserne Haut", sub: "weniger Schaden", p: r => ({ haut: 0.06 * skM5(r) + 0.045 * skEx(r) }), txt: x => `${pct0(x.haut)} weniger Schaden` },
-  { id: "sinn", ab: "PER", ic: "👁", name: "Sechster Sinn", sub: "Volltreffer und Konter", p: r => ({ crit: 0.09 * r, counter: Math.min(0.9, 0.09 * r) }), txt: x => `+${fmt(x.crit * 100)} Prozentpunkte Volltreffer · ${pct0(x.counter)} Konter` },
+  { id: "sinn", ab: "PER", ic: "👁", name: "Sechster Sinn", sub: "Volltreffer und Konter", p: r => ({ crit: 0.08 * r, counter: Math.min(0.8, 0.08 * r) }), txt: x => `+${fmt(x.crit * 100)} Prozentpunkte Volltreffer · ${pct0(x.counter)} Konter` },
   { id: "schw", ab: "PER", ic: "🎯", name: "Schwachstelle", sub: "Volltreffer zählen mehr", p: r => ({ weak: 0.3 * r, crit: 0.05 * r }), txt: x => `Volltreffer ×${fmt1(2 + x.weak).replace(".", ",")} statt ×2 · +${fmt(x.crit * 100)} Prozentpunkte Volltreffer` }];
 const skDef = id => SKILLS.find(s => s.id === id);
 const SK_AB = ["STR", "AGI", "VIT", "INT", "PER"];
