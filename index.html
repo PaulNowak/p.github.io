@@ -485,7 +485,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.32";
+const APP_VERSION = "3.33";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -7735,6 +7735,7 @@ function baToastLine(e) { if (!e || !e.bax) return ""; return `<br>★ <b>${esc(
    - Wirkung im Rundenkampf (03k_rank.js duelFightSk) für Rivalen-Duelle und voll im Turnier (Unterschied kommt ganz auf die Siegchance). */
 const SK_ET = { from: 50, step: 5, n: 11 };
 const SK_COST = [0, 6, 16, 30, 48, 70, 95, 122, 152, 185, 220];   // kumuliert je Rang
+const SK_FLEX = 0.1, SK_CONV = 2;   // freier Anteil, Umtausch 2 : 1 (3.33)
 const SK_MAXR = 10, SK_INT_H = 5.5;   // INT-Ladung: Softwareanalyse Ø der letzten 5 Arbeitstage ÷ 5,5 h (3.24)
 const SK_SLOTS = [
   [[100, 0, 0]],
@@ -7804,8 +7805,19 @@ function skEval() {
 let skPtsMem = { k: "" };
 function skPoints() {
   const k = `${ver}|${dayStart(Date.now())}`; if (skPtsMem.k === k && skPtsMem.S === S) return skPtsMem.v;
-  const ev = skEval(), v = { ev, earn: {}, spent: {}, free: {}, total: 0 };
-  for (const ab of SK_AB) { v.earn[ab] = Math.floor(ev[ab].reduce((s, x) => s + x.pts, 0) + 1e-6); v.spent[ab] = SKILLS.filter(s => s.ab === ab).reduce((s, d) => s + SK_COST[skRank(d.id)], 0); v.free[ab] = v.earn[ab] - v.spent[ab]; v.total += v.earn[ab]; }
+  /* 3.33 (Pauls Wunsch): 10 % aller verdienten Punkte gehen in einen freien Topf (ohne Verlust auf jedes Attribut verteilbar),
+     dazu Umtausch 2 : 1 zwischen Attributen. raw = verdient, own = 80 % davon, fx = aus dem Topf zugeteilt, cv = Umtausch. */
+  const ev = skEval(), sk = skState(), v = { ev, raw: {}, earn: {}, spent: {}, free: {}, total: 0, pool: 0, poolFree: 0 };
+  const fx = {}, cin = {}, cout = {}; for (const ab of SK_AB) { fx[ab] = 0; cin[ab] = 0; cout[ab] = 0; }
+  for (const a of sk.fx || []) fx[a.ab] = (fx[a.ab] || 0) + a.n;
+  for (const c of sk.cv || []) { cout[c.from] += c.n; cin[c.to] += c.n / 2; }
+  let rawSum = 0;
+  for (const ab of SK_AB) {
+    const raw = ev[ab].reduce((s, x) => s + x.pts, 0); v.raw[ab] = raw; rawSum += raw;
+    v.spent[ab] = SKILLS.filter(s => s.ab === ab).reduce((s, d) => s + SK_COST[skRank(d.id)], 0);
+    v.earn[ab] = Math.floor(raw * (1 - SK_FLEX) + fx[ab] + cin[ab] - cout[ab] + 1e-6); v.free[ab] = v.earn[ab] - v.spent[ab];
+  }
+  v.total = Math.floor(rawSum + 1e-6); v.pool = Math.floor(rawSum * SK_FLEX + 1e-6); v.poolFree = v.pool - Object.values(fx).reduce((a, b) => a + b, 0);
   skPtsMem = { k, S, v }; return v;
 }
 const skRank = id => Math.min(SK_MAXR, (S && S.sk && S.sk.rk && S.sk.rk[id]) || 0);
@@ -7878,6 +7890,33 @@ function openSkCompare() {
     <div class="small muted" style="margin-bottom:8px">Prozentpunkte Siegchance mit deinem jetzigen Profil, voll geladen, voller Platz. Gerechnet gegen 25 echte Rivalen-Profile: „eng“ = gleich stark, „dahinter“ = 5 Level stärker. Wie viel du davon erreichst, hängt an deinen Etappen; die Werte ändern sich mit deinem Profil.</div>
     <div style="display:grid;gap:8px">${rows}<button class="btn" data-act="close">Schließen</button></div>`);
 }
+/* ---------- Punkte verteilen (3.33) ---------- */
+function skFlexGive(ab, n) { const P = skPoints(), sk = skState(); n = Math.min(Math.floor(n), P.poolFree); if (!(n > 0)) return "Keine freien Punkte im Topf.";
+  (sk.fx = sk.fx || []).push({ ab, n, t: Date.now() }); touch(); saveState(); return null; }
+function skConvert(from, to, n) { const P = skPoints(), sk = skState(); n = Math.floor(n / SK_CONV) * SK_CONV; if (from === to) return "Bitte zwei verschiedene Attribute wählen.";
+  if (!(n >= SK_CONV)) return `Mindestens ${SK_CONV} Punkte.`; if (P.free[from] < n) return `${from} hat nur ${fmt(Math.max(0, P.free[from]))} freie Punkte.`;
+  (sk.cv = sk.cv || []).push({ from, to, n, t: Date.now() }); touch(); saveState(); return null; }
+/* Rückgängig innerhalb von 24 h, solange die Punkte im Ziel noch frei sind */
+function skMoveUndo(kind, i) { const sk = skState(), L = kind === "fx" ? sk.fx : sk.cv, x = L && L[i]; if (!x || Date.now() - x.t > DAY) return "Nur bis 24 h danach.";
+  const P = skPoints(), tgt = kind === "fx" ? x.ab : x.to, back = kind === "fx" ? x.n : x.n / SK_CONV; if (P.free[tgt] < back) return "Die Punkte sind schon ausgegeben.";
+  L.splice(i, 1); touch(); saveState(); return null; }
+function openSkFlex() {
+  const P = skPoints(), sk = skState(), now = Date.now(), opt = sel => SK_AB.map(ab => `<option value="${ab}"${ab === sel ? " selected" : ""}>${ab} (${fmt(Math.max(0, P.free[ab]))})</option>`).join("");
+  const rows = SK_AB.map(ab => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span><b>${ab}</b> <span class="small muted">${fmt(P.free[ab])} frei</span></span><span style="display:flex;gap:6px">${[1, 5, 10].map(k => `<button class="btn" style="width:auto;padding:6px 10px;font-size:14px" data-act="skflex" data-id="${ab}:${k}" ${P.poolFree >= k ? "" : "disabled"}>+${k}</button>`).join("")}<button class="btn" style="width:auto;padding:6px 10px;font-size:14px" data-act="skflex" data-id="${ab}:${P.poolFree}" ${P.poolFree > 0 ? "" : "disabled"}>alle</button></span></div>`).join("");
+  const recent = [...(sk.fx || []).map((x, i) => ["fx", i, x, `Topf → ${x.ab}: ${x.n}`]), ...(sk.cv || []).map((x, i) => ["cv", i, x, `${x.from} → ${x.to}: ${x.n} → ${x.n / SK_CONV}`])].filter(r => now - r[2].t < DAY).sort((a, b) => b[2].t - a[2].t)
+    .map(([k, i, x, t]) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="small">${esc(t)} <span class="muted">· ${fmtClock(hourOf(x.t))} Uhr</span></span><button class="link small" data-act="skmoveundo" data-id="${k}:${i}">↶ zurück</button></div>`).join("");
+  openSheet(`${sheetHead("Punkte verteilen", `${fmt(P.poolFree)} im freien Topf`)}
+    <div style="display:grid;gap:12px">
+      <div class="sheetcard" style="gap:8px"><b class="small">Freier Topf</b><span class="small muted">10 % aller verdienten Punkte (insgesamt ${fmt(P.pool)}) – ohne Verlust auf jedes Attribut verteilbar.</span>${rows}</div>
+      <div class="sheetcard" style="gap:8px"><b class="small">Umtausch 2 : 1</b><span class="small muted">Freie Punkte eines Attributs umwandeln: 2 Punkte werden zu 1 Punkt im anderen.</span>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><label class="small">von<select class="input" id="sk-from">${opt("STR")}</select></label><label class="small">nach<select class="input" id="sk-to">${opt("INT")}</select></label></div>
+        <div style="display:flex;gap:8px;align-items:center"><input class="input num" id="sk-n" inputmode="numeric" value="10" style="flex:1" aria-label="Punkte abgeben"><button class="btn primary" style="width:auto" data-act="skconv">Umtauschen</button></div>
+        <span class="small muted" id="sk-conv-prev">10 Punkte → 5 Punkte</span></div>
+      ${recent ? `<div class="sheetcard" style="gap:6px"><b class="small">Letzte 24 h</b>${recent}</div>` : ""}
+      <button class="btn" data-act="close">Schließen</button></div>`);
+  const upd = () => { const n = Math.floor((+$("#sk-n")?.value || 0) / SK_CONV) * SK_CONV, el = $("#sk-conv-prev"); if (el) el.textContent = `${fmt(n)} Punkte → ${fmt(n / SK_CONV)} Punkte`; };
+  $("#sk-n")?.addEventListener("input", upd);
+}
 /* ---------- Aktionen ---------- */
 function skBuyRank(id) {
   const d = skDef(id), sk = skState(), r = skRank(id); if (!d || r >= SK_MAXR) return "Höchster Rang erreicht.";
@@ -7931,7 +7970,7 @@ function skAbCard(ab, P) {
 }
 function viewSkills() {
   const sk = skState(), P = skPoints(), bal = goldBalance(), eo = skEvenOdds();
-  let h = `<div class="small muted" style="margin-bottom:12px">Fähigkeiten verdienst du dir mit echten Messungen: Jeder Messwert hat Etappen ab Level 50 in 5er-Schritten bis 100 (langsame Finanzwerte alle 2,5 Level). Jede erreichte Etappe bringt Punkte für das Attribut, nach dem Anteil des Messwerts. Jedes Attribut ist von deinem Startstand bis Level 100 insgesamt 220 Punkte wert: Wer hoch startet, bekommt für die wenigen restlichen Etappen mehr. Gezählt wird nur, was du ab dem Start erreichst: bei Kraft und Ausdauer jeder neue Test, bei Status, Freiheit und Gesundheit nur Etappen über deinem Stand beim Start. Mit den Punkten lernst du Ränge (Rang 5 = 70, Rang 10 = 220 Punkte). Aktiv wirkt eine Fähigkeit nur auf einem Platz, und voll nur mit laufendem Grind (Ladung).</div>`;
+  let h = `<div class="small muted" style="margin-bottom:12px">Fähigkeiten verdienst du dir mit echten Messungen: Jeder Messwert hat Etappen ab Level 50 in 5er-Schritten bis 100 (langsame Finanzwerte alle 2,5 Level). Jede erreichte Etappe bringt Punkte für das Attribut, nach dem Anteil des Messwerts. Jedes Attribut ist von deinem Startstand bis Level 100 insgesamt 220 Punkte wert: Wer hoch startet, bekommt für die wenigen restlichen Etappen mehr. Gezählt wird nur, was du ab dem Start erreichst: bei Kraft und Ausdauer jeder neue Test, bei Status, Freiheit und Gesundheit nur Etappen über deinem Stand beim Start. Mit den Punkten lernst du Ränge (Rang 5 = 70, Rang 10 = 220 Punkte). 10 % aller Punkte kommen in einen freien Topf, den du beliebig verteilst; dazu kannst du Punkte 2 : 1 umtauschen. Aktiv wirkt eine Fähigkeit nur auf einem Platz, und voll nur mit laufendem Grind (Ladung).</div>`;
   h += `<section><div class="sechead"><h3>Plätze</h3><span class="small muted num">${fmt(P.total)} Punkte verdient</span></div><div class="sheetcard" style="gap:10px">`;
   for (let i = 0; i < 5; i++) {
     const st = sk.slot[i] || 0, pc = skSlotPct(i), id = sk.act[i], d = id && skDef(id), nx = skSlotNext(i), prevOpen = i < 2 || sk.slot[i - 1];
@@ -7943,6 +7982,7 @@ function viewSkills() {
   }
   h += `${eo ? `<div class="small">Deine aktiven Fähigkeiten im engen Kampf (gleich starke Rivalen, jetzige Ladung): <b class="num">${fmt(eo.p0 * 100)} % → ${fmt(eo.p1 * 100)} %</b></div>` : ""}
     <button class="btn" data-act="skcompare">Alle Fähigkeiten vergleichen</button>
+    <button class="btn${P.poolFree > 0 ? " gold" : ""}" data-act="skflexopen">Punkte verteilen${P.poolFree > 0 ? ` · ${fmt(P.poolFree)} im freien Topf` : ""}</button>
     <div class="small muted">Wechseln einmal am Tag. Wirkung im Rundenkampf: in Rivalen-Duellen und im Turnier, dort voll auf die Siegchance.</div></div></section>`;
   for (const ab of SK_AB) h += skAbCard(ab, P);
   return h;
@@ -7964,6 +8004,10 @@ document.addEventListener("click", ev => {
   else if (a === "skslotpick") openSkSlot(+id);
   else if (a === "skranks") openSkRanks(id);
   else if (a === "skcompare") openSkCompare();
+  else if (a === "skflexopen") openSkFlex();
+  else if (a === "skflex") { const [ab, n] = id.split(":"); const err = skFlexGive(ab, +n); if (err) { toast(esc(err)); return; } render(); openSkFlex(); toast(`+${fmt(+n)} Punkte für ${ab}`); }
+  else if (a === "skconv") { const f = $("#sk-from")?.value, t = $("#sk-to")?.value, n = +$("#sk-n")?.value || 0; const err = skConvert(f, t, n); if (err) { toast(esc(err)); return; } const m = Math.floor(n / SK_CONV) * SK_CONV; render(); openSkFlex(); toast(`${f} → ${t}: ${fmt(m)} → ${fmt(m / SK_CONV)} Punkte`); }
+  else if (a === "skmoveundo") { const [k, i] = id.split(":"); const err = skMoveUndo(k, +i); if (err) { toast(esc(err)); return; } render(); openSkFlex(); toast("Zurückgenommen"); }
   else if (a === "skassign") { const [i, sid] = id.split(":"); const err = skAssign(+i, sid || null); if (err) { toast(esc(err)); return; } closeSheet(); render(); toast(sid ? `${skDef(sid).ic} ${esc(skDef(sid).name)} auf Platz ${+i + 1}` : `Platz ${+i + 1} geleert`); }
 });
 
