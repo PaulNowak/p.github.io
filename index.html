@@ -485,7 +485,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.28";
+const APP_VERSION = "3.29";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -7744,7 +7744,7 @@ const SKILLS = [
   { id: "blitz", ab: "AGI", ic: "⚡", name: "Blitzstart", sub: "zuerst und doppelt zuschlagen", p: r => ({ ini: Math.min(1, 0.15 * r), extra: Math.min(0.9, 0.06 * r + 0.06 * skEx(r)) }), txt: x => `+${fmt(x.ini * 100)} Prozentpunkte erster Schlag · ${pct0(x.extra)} Chance nachzusetzen` },
   { id: "zerm", ab: "AGI", ic: "🌀", name: "Zermürben", sub: "je länger, desto stärker", p: r => ({ zerm: 2.4 * skM5(r) + 6 * skEx(r) }), txt: x => `jeder Treffer senkt die Abwehr des Gegners um ${fmt1(x.zerm)}` },
   { id: "vorb", ab: "INT", ic: "🎩", name: "Auf alles vorbereitet", sub: "Treffer gehen ins Leere", p: r => ({ decoy: 0.06 * skM5(r) + 0.045 * skEx(r) }), txt: x => `${pct0(x.decoy)} der gegnerischen Treffer gehen ins Leere` },
-  { id: "ana", ab: "INT", ic: "🧠", name: "Analyse", sub: "ab Zug 3 durchschaut", p: r => ({ ana: 2.8 * skM5(r) + 4.5 * skEx(r) }), txt: x => `ab Zug 3: stärkste Waffe des Gegners −${fmt1(x.ana)}, deine Taktik +${fmt1(x.ana)} Prozentpunkte` },
+  { id: "ana", ab: "INT", ic: "🧠", name: "Analyse", sub: "ab Zug 3 durchschaut", p: r => ({ ana: 2.8 * skM5(r) + 7.2 * skEx(r) }), txt: x => `ab Zug 3: stärkste Waffe des Gegners −${fmt1(x.ana)}, deine Taktik +${fmt1(x.ana)} Prozentpunkte` },
   { id: "unv", ab: "VIT", ic: "🛡", name: "Unverwüstlich", sub: "einmal wieder aufstehen", p: r => ({ last: Math.min(1, 0.12 * r), lastHp: 0.1 + 0.08 * skEx(r) }), txt: x => `${pct0(x.last)} Chance, einen K.o. zu überstehen (mit ${fmt(x.lastHp * 100)}\u00a0% Lebenspunkten)` },
   { id: "haut", ab: "VIT", ic: "🪨", name: "Eiserne Haut", sub: "weniger Schaden", p: r => ({ haut: 0.06 * skM5(r) + 0.045 * skEx(r) }), txt: x => `${pct0(x.haut)} weniger Schaden` },
   { id: "sinn", ab: "PER", ic: "👁", name: "Sechster Sinn", sub: "Volltreffer und Konter", p: r => ({ crit: 0.09 * r, counter: Math.min(0.9, 0.09 * r) }), txt: x => `+${fmt(x.crit * 100)} Prozentpunkte Volltreffer · ${pct0(x.counter)} Konter` },
