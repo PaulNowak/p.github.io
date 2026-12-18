@@ -33,7 +33,7 @@ const coin = '<i class="coin" aria-hidden="true"></i>';
 const goldTxt = (g, sign) => `<span class="goldtxt num">${coin}${sign && g > 0 ? "+" : g < 0 ? "−" : ""}${fmt(Math.abs(g))}</span>`;
 
 const CHEST_TIERS = {
-  1: { name: "Gewöhnliche Truhe", short: "Gewöhnlich", color: "#C8874A", loot: [0.15, 0.4, 0] },
+  1: { name: "Gewöhnliche Truhe", short: "Gewöhnlich", color: "#C8874A", loot: [0.13, 0.36, 0] },   // 3.38: etwas weniger (vorher 0,15–0,4), damit der Blitz nicht zu viel bringt
   2: { name: "Seltene Truhe", short: "Selten", color: "#4DA8FF", loot: [0.4, 1, 0.15] },
   3: { name: "Epische Truhe", short: "Episch", color: "#A98BFF", loot: [1.2, 2.5, 0.4] },
   4: { name: "Legendäre Truhe", short: "Legendär", color: "#F2A93B", loot: [2.5, 4.5, 0.6] },   // 2.25: für schwere Quests
@@ -118,12 +118,14 @@ function dqRecheck(day) {
 const dropTier = () => { const u = rng(), v = typeof perkV === "function" ? perkV("glueck") : [0, 0]; return u < 0.03 + v[1] / 100 ? 3 : u < 0.2 + v[0] / 100 ? 2 : 1; };   // Glückspilz (1.83)
 
 /* Einträge, die nichts Gutes belohnen sollen (ab 1.70) */
+const WORK_GOLD_H = 15;
 const noGold = tid => ["ghClean1", "ghKoffe1"].some(id => (S.nodes[id]?.src || []).includes(tid));
 /* Nach einem Eintrag: Gold, Rekord-Level, zufälliger Fund */
 function rewardTask(e, before) {
   const g = goldCfg(); if (!g.on) return null;
   const ng = noGold(e.task);   // ab 1.70: Süßes, Junk Food, Alkohol, Koffein: keine Zufallsfunde; ab 1.71 kosten sie Gold im Verhältnis der verlorenen XP (1 Gold je 1000 XP, wie beim Verdienen)
   e.g = ng ? (-sround(Math.max(0, -xpOf(e)) / 1000 * g.rate) || 0) : 1 + sround(Math.max(0, sumX(e.x) + (typeof baXpOf === "function" ? baXpOf(e) : 0)) / 1000 * g.rate) + healthGold(e) + ordGold(e);   // ab 1.33: Gesundheit gibt Gold je Tagesziel
+  if (!ng && +e.a > 0 && (e.task === WORK_TASK || (typeof DEV !== "undefined" && e.task === DEV.task))) e.g = Math.max(e.g, Math.round(WORK_GOLD_H * +e.a));   // 3.38: Softwareanalyse und Mehrarbeit mindestens 15 Gold je Stunde
   if (e.g > 0 && !ng) e.g = Math.max(1, Math.round(e.g * goldMult(e)));   // Talente + Artefakte (1.83)
   touch();   // Level-Cache verwerfen: die XP dieses Eintrags sind schon verbucht
   const out = { g: e.g, chests: [] }, m = model(), rec = [];
@@ -174,14 +176,14 @@ function rewardStats() {
     else if (!e.his && (e.k === "task" || e.k === "bonus")) {
       if (e.k === "task") { st.tasks++; if (e.perf) st.perfect++; if (e.r === "krit") st.crit++; if (isSet[e.task]) st.sets += e.a; first = Math.min(first, e.t); }
       else if (e.kind === "perfect") st.perfect++;
-      if (e.g > 0 && e.t >= from) { st.recent += e.g; if (e.t >= today) st.today += e.g; }
+      if (e.g > 0 && e.t >= from) { st.recent += e.g; if (e.t >= today) st.today += e.g; if (e.k === "task" && (e.task === WORK_TASK || (typeof DEV !== "undefined" && e.task === DEV.task))) st.recentWork = (st.recentWork || 0) + e.g; }
     }
     for (const c of e.ch || []) chest(c, mk, e);
   }
   for (const c of S.ch || []) chest(c, null, null);
   st.closed.sort((a, b) => b.c.t - a.c.t); st.opened.sort((a, b) => (b.ot || 0) - (a.ot || 0));
   const days = first === Infinity ? 1 : clamp(Math.floor((today - dayStart(first)) / DAY) + 1, 1, 14);
-  st.avgDay = st.recent / days;
+  st.avgDay = st.recent / days; st.avgDayLoot = (st.recent - (st.recentWork || 0)) / days;   // Truhen ohne Arbeits-Gold (3.38), sonst würden sie mitwachsen
   rewardCache = st;
   return st;
 }
@@ -193,7 +195,7 @@ function findChest(cid) {
 }
 function openChest(cid) {
   const f = findChest(cid); if (!f || f.c.open) return null;
-  const c = f.c, D = Math.max(10, rewardStats().avgDay), [lo, hi, vp] = (CHEST_TIERS[c.tier] || CHEST_TIERS[1]).loot;
+  const c = f.c, D = Math.max(10, rewardStats().avgDayLoot ?? rewardStats().avgDay), [lo, hi, vp] = (CHEST_TIERS[c.tier] || CHEST_TIERS[1]).loot;
   let g = D * (lo + rng() * (hi - lo)) * (c.m > 1 ? c.m : 1);
   if (vp && S.shop.length && rng() < vp) {
     const pool = S.shop.filter(r => c.tier >= 3 || r.price <= D * 3);
