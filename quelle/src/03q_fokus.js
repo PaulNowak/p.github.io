@@ -337,6 +337,7 @@ const REM_DEFS = [
 ];
 const remCfg = () => { const R = (S && S.rem) || {}, kr = !!(S && S.settings && S.settings.kraftRem); return REM_DEFS.map(d => Object.assign({}, d, d.id === "test" && !kr ? { name: "Ausdauer-Test", sum: "Grind: Ausdauer-Test", desc: "Neue Messung eintragen. Ein Bestwert bringt Gold und Truhen." } : {}, R[d.id] || {}, d.id === "test" && !kr ? { name: "Ausdauer-Test", sum: "Grind: Ausdauer-Test" } : {})); };
 /* 3.17: Schalter „Kraft-Test erinnern“ in Einstellungen → Spiel (nicht schreibgeschützt) */
+document.addEventListener("change", ev => { const c = ev.target; if (!c || c.id !== "st-duel1" || !S) return; S.settings.duel1 = !!c.checked; saveState(); touch(); render(); toast(c.checked ? "Klassisches Duell aktiv (Backup)" : "Duell 2.0 aktiv"); });   // 3.48
 document.addEventListener("change", ev => { const c = ev.target; if (!c || c.id !== "st-kraftrem" || !S) return; S.settings.kraftRem = !!c.checked; saveState(); touch(); render(); toast(c.checked ? "Kraft-Test: Erinnerung alle 4 Wochen an." : "Kraft-Test: keine Erinnerung mehr."); });
 function remStart(d, now) {
   const p = d.t.split(":").map(Number), at = (t) => { const x = new Date(t); x.setHours(p[0] || 0, p[1] || 0, 0, 0); return x.getTime(); };

@@ -83,13 +83,15 @@ function gearSk(over) {
   for (const slot in GEAR_FX) { const b = over && over.slot === slot ? over.b : gearBCur(slot); if (b > 0) { out[GEAR_FX[slot].k] = b * GEAR_FX[slot].per; any = true; } }
   return any ? out : null;
 }
-const gearFxTxt = (slot, b, short) => { const f = GEAR_FX[slot]; return `+${fmtAmt(Math.round(b * f.per * 10) / 10)} ${short ? f.us : f.u}`; };
+/* 3.48: In Duell 2.0 wirken Rüstung und Waffe mit eigenen Faktoren (DUEL2_P.gh/gd), damit Mythisch etwa so viel bringt wie im klassischen Kampf */
+const gearFxMul = slot => duelVer() === 2 ? (slot === "ruestung" ? DUEL2_P.gh : DUEL2_P.gd) : 1;
+const gearFxTxt = (slot, b, short) => { const f = GEAR_FX[slot]; return `+${fmtAmt(Math.round(b * f.per * gearFxMul(slot) * 10) / 10)} ${short ? f.us : f.u}`; };
 /* 3.40: echte Wirkung als Siegchance gegen gleich starke Gegner (24 Profile × 300 Kämpfe, gleicher Zufall), in Prozentpunkten.
    Zwischengespeichert je Kampf-Profil und Ausrüstung. */
 let gearOddsMem = { k: "" };
 function gearOdds() {
   const st = sysStats(), base = DUEL_ORDER.map(ab => { const x = st.find(y => y.ab === ab); return x ? x.L : 1; }), cur = DUEL_ORDER.map((ab, j) => clamp(combatL(ab, base[j]), 1, 200));
-  const k = JSON.stringify([cur.map(x => Math.round(x * 10)), (S && S.gear) || {}, (S && S.gearPlus) || {}]); if (gearOddsMem.k === k && gearOddsMem.S === S) return gearOddsMem.v;
+  const k = JSON.stringify([duelVer(), cur.map(x => Math.round(x * 10)), (S && S.gear) || {}, (S && S.gearPlus) || {}]); if (gearOddsMem.k === k && gearOddsMem.S === S) return gearOddsMem.v;
   const K = duelF(cur), opps = []; for (let s = 1; s <= 24; s++) { const r = duelRng(s * 7919); opps.push(duelFit([0, 0, 0, 0, 0].map(() => 1 + r() * 9), K)); }
   const gs0 = gearSk(), ch = (v, sk) => { let w = 0; opps.forEach((o, i) => { w += duelChance(v, o, 1000 + i, 300, sk || undefined); }); return w / opps.length * 100; };
   const p0 = ch(cur, gs0), v = {};

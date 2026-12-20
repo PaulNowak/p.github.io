@@ -36,6 +36,17 @@ const SKILLS = [
   { id: "sinn", ab: "PER", ic: "👁", name: "Sechster Sinn", sub: "Volltreffer und Konter", p: r => ({ crit: 0.08 * r, counter: Math.min(0.8, 0.08 * r) }), txt: x => `+${fmt(x.crit * 100)} Prozentpunkte Volltreffer · ${pct0(x.counter)} Konter` },
   { id: "schw", ab: "PER", ic: "🎯", name: "Schwachstelle", sub: "Volltreffer zählen mehr", p: r => ({ weak: 0.3 * r, crit: 0.05 * r }), txt: x => `Volltreffer ×${fmt1(2 + x.weak).replace(".", ",")} statt ×2 · +${fmt(x.crit * 100)} Prozentpunkte Volltreffer` }];
 const skDef = id => SKILLS.find(s => s.id === id);
+/* 3.48 Duell 2.0: Stärke je Fähigkeit so abgestimmt, dass Rang 5 und 10 im neuen Kampf etwa so viel bringen wie im klassischen (Paul + ausgeglichen).
+   Im klassischen Duell (Backup) gelten die Werte unverändert. */
+const SK2_F = { vern: 0.65, bers: 0.55, blitz: 0.81, zerm: 1.05, vorb: 0.89, ana: 0.85, unv: 1.22, haut: 0.88, sinn: 0.93, schw: 0.78 };
+/* Abgleich (Summe eng + 5 dahinter gegen 25 Rivalen-Profile, Rang 5 Paul/ausgeglichen · Rang 10 Paul/ausgeglichen), klassisch → Duell 2.0:
+   Vernichtungsschlag 28/33·52/59 → 37/26·67/42 · Berserker 28/36·50/63 → 29/26·72/50 · Blitzstart 25/21·53/48 → 26/17·65/38
+   Zermürben 20/34·44/62 → 22/29·57/53 · Vorbereitet 25/28·55/58 → 32/27·60/45 · Analyse 24/13·53/25 → 26/14·55/21
+   Unverwüstlich 25/22·50/51 → 25/20·56/47 · Eiserne Haut 20/29·49/59 → 25/28·54/49 · Sechster Sinn 29/34·53/61 → 36/29·65/45 · Schwachstelle 25/30·50/58 → 28/28·60/47.
+   Im neuen Kampf liegt Paul bei gleichem Formel-Kampfwert etwas zurück (gemessen 47 statt 52,8), darum helfen Fähigkeiten ihm etwas mehr als einem ausgeglichenen Profil. */
+const SK_CAP = { ini: 1, extra: 0.9, counter: 0.9, last: 1, decoy: 0.75, dfb: 0.75, tac: 0.75, haut: 0.75, ko: 0.75 };
+function skP(d, r) { const p = d.p(r), f = duelVer() === 2 ? SK2_F[d.id] || 1 : 1; if (f === 1) return p; const o = {};
+  for (const k in p) o[k] = k === "lastHp" ? p[k] : SK_CAP[k] ? Math.min(SK_CAP[k], p[k] * f) : p[k] * f; return o; }
 const SK_AB = ["STR", "AGI", "VIT", "INT", "PER"];
 const SK_CHARGE_TXT = { STR: "≥ 6 harte Sätze in 7 Tagen", AGI: "2 Läufe oder 90 min Zone 2 in 7 Tagen", VIT: "Tagesziele der letzten 7 Tage ≥ 60 %", INT: "Softwareanalyse Ø 5,5 h an den letzten 5 Arbeitstagen", PER: "Arbeitszeit im Schnitt höchstens 42 h" };
 function skState() { if (!S.sk) S.sk = { start: Date.now(), base: {}, et: {}, rk: {}, slot: [1, 0, 0, 0, 0], act: [null, null, null, null, null], sw: 0, rkLog: [] }; return S.sk; }
@@ -120,7 +131,7 @@ function skCharge(ab, t = Date.now()) {
 function skParams(t = Date.now()) {
   if (!S || !S.sk) return null; const sk = S.sk, out = {}; let any = false;
   (sk.act || []).forEach((id, i) => { const d = id && skDef(id), r = d ? skRank(id) : 0, f = skSlotPct(i); if (!d || !r || !f) return;
-    const q = f * skCharge(d.ab, t), p = d.p(r); for (const k in p) out[k] = (out[k] || 0) + (k === "lastHp" ? p[k] : p[k] * q); any = true; });
+    const q = f * skCharge(d.ab, t), p = skP(d, r); for (const k in p) out[k] = (out[k] || 0) + (k === "lastHp" ? p[k] : p[k] * q); any = true; });
   if (!any) return null;
   if (out.ini) out.ini = Math.min(1, out.ini); if (out.extra) out.extra = Math.min(0.9, out.extra); if (out.counter) out.counter = Math.min(0.9, out.counter); if (out.last) out.last = Math.min(1, out.last);
   if (out.decoy) out.decoy = Math.min(0.75, out.decoy); if (out.dfb) out.dfb = Math.min(0.75, out.dfb); if (out.tac) out.tac = Math.min(0.75, out.tac); if (out.haut) out.haut = Math.min(0.75, out.haut); if (out.ko) out.ko = Math.min(0.75, out.ko);
@@ -130,7 +141,7 @@ function skParams(t = Date.now()) {
 /* Wirkung im engen Kampf (gleich starker Gegner, ausgeglichenes Profil): Siegchance ohne → mit */
 let skEvenMem = { k: "" };
 function skEvenOdds() {
-  const sp = skParams(), k = `${ver}|${JSON.stringify(sp)}`; if (skEvenMem.k === k) return skEvenMem.v;
+  const sp = skParams(), k = `${ver}|${duelVer()}|${JSON.stringify(sp)}`; if (skEvenMem.k === k) return skEvenMem.v;
   let v = null;
   if (sp && typeof tourMyVec === "function") { const A = tourMyVec(); v = { p0: skRefChance(A, 0, null), p1: skRefChance(A, 0, sp) }; }   // 3.26: echte Rivalen-Profile
   skEvenMem = { k, v }; return v;
@@ -144,7 +155,7 @@ const skRefProfs = () => Object.values(RIVAL_PROFILE).filter((_, i) => i % 4 ===
 function skRefChance(A, gap, sp) { const K = duelF(A); let w = 0, n = 0; skRefProfs().forEach((pr, j) => { const B = duelFit(pr, K + gap, 200), rnd = duelRng(7919 * (j + 1) + gap); for (let k = 0; k < 80; k++) { if (duelFight(A, B, rnd, null, sp)) w++; n++; } }); return w / n; }
 let skGainMem = { k: "", v: {} };
 function skGain(sp, gap) {
-  const A = typeof tourMyVec === "function" ? tourMyVec() : [50, 50, 50, 50, 50], k0 = `${ver}|${A.map(x => Math.round(x)).join(",")}`;
+  const A = typeof tourMyVec === "function" ? tourMyVec() : [50, 50, 50, 50, 50], k0 = `${ver}|${duelVer()}|${A.map(x => Math.round(x)).join(",")}`;
   if (skGainMem.k !== k0) skGainMem = { k: k0, v: {} };
   const key = gap + "|" + JSON.stringify(sp); if (skGainMem.v[key] != null) return skGainMem.v[key];
   const bk = "base|" + gap; if (skGainMem.v[bk] == null) skGainMem.v[bk] = skRefChance(A, gap, null);
@@ -153,7 +164,7 @@ function skGain(sp, gap) {
 const skPp = x => `${x >= 0 ? "+" : "−"}${fmt(Math.abs(x * 100))}`;
 function openSkRanks(id) {
   const d = skDef(id); if (!d) return; const r0 = skRank(id), P = skPoints();
-  const rows = []; for (let r = 1; r <= SK_MAXR; r++) { const sp = d.p(r), g = SK_GAPS.map(gp => skGain(sp, gp)), need = SK_COST[r] - SK_COST[r0];
+  const rows = []; for (let r = 1; r <= SK_MAXR; r++) { const sp = skP(d, r), g = SK_GAPS.map(gp => skGain(sp, gp)), need = SK_COST[r] - SK_COST[r0];
     rows.push(`<div class="sheetcard" style="gap:4px;padding:10px 12px${r === r0 ? ";border-color:var(--gold)" : ""}"><div style="display:flex;justify-content:space-between;gap:8px"><b>Rang ${r}${r === r0 ? " · jetzt" : ""}</b><span class="small muted num">${SK_COST[r]} Punkte gesamt${r > r0 ? ` · noch ${fmt(Math.max(0, need - P.free[d.ab]))}` : ""}</span></div>
       <span class="small">${esc(d.txt(sp))}</span><span class="small num">enger Kampf <b>${skPp(g[0])}</b> · 5 Level dahinter <b>${skPp(g[1])}</b> Prozentpunkte</span></div>`); }
   openSheet(`${sheetHead("Alle Ränge", `${d.ic} ${d.name} · ${d.ab}`)}
@@ -161,7 +172,7 @@ function openSkRanks(id) {
     <div style="display:grid;gap:8px">${rows.join("")}<button class="btn" data-act="close">Schließen</button></div>`);
 }
 function openSkCompare() {
-  const rows = SKILLS.map(d => { const g5 = SK_GAPS.map(gp => skGain(d.p(5), gp)), g10 = SK_GAPS.map(gp => skGain(d.p(10), gp));
+  const rows = SKILLS.map(d => { const g5 = SK_GAPS.map(gp => skGain(skP(d, 5), gp)), g10 = SK_GAPS.map(gp => skGain(skP(d, 10), gp));
     return `<div class="sheetcard" style="gap:4px;padding:10px 12px"><div style="display:flex;justify-content:space-between;gap:8px"><b>${d.ic} ${esc(d.name)}</b><span class="small muted">${d.ab} · Rang ${skRank(d.id)}</span></div>
       <span class="small num">Rang 5: eng <b>${skPp(g5[0])}</b> · dahinter <b>${skPp(g5[1])}</b></span><span class="small num">Rang 10: eng <b>${skPp(g10[0])}</b> · dahinter <b>${skPp(g10[1])}</b></span>
       <button class="link small" style="text-align:left" data-act="skranks" data-id="${d.id}">alle Ränge</button></div>`; }).join("");
@@ -238,8 +249,8 @@ function skAbCard(ab, P) {
   const cards = SKILLS.filter(s => s.ab === ab).map(d => { const r = skRank(d.id), c = r < SK_MAXR ? SK_COST[r + 1] - SK_COST[r] : null, can = c != null && P.free[ab] >= c, und = skUndoRankOk(d.id), slot = (S.sk.act || []).indexOf(d.id);
     return `<div class="perk${r ? " on" : ""}"><div class="perk-main"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><b>${d.ic} ${esc(d.name)}</b><span class="small muted num">Rang ${r} / ${SK_MAXR}</span></div>
       <span class="small muted">${esc(d.sub)}${slot >= 0 ? ` · aktiv auf Platz ${slot + 1}` : ""}</span>
-      <span class="small">${r ? `Jetzt: <b>${esc(d.txt(d.p(r)))}</b>` : `<span class="muted">noch nicht gelernt</span>`}</span>
-      ${c != null ? `<div class="perk-next"><span class="small">Rang ${r + 1}: <b>${esc(d.txt(d.p(r + 1)))}</b><br><span class="muted">${can ? "jetzt möglich" : `noch ${fmt(c - P.free[ab])} Punkte`}</span></span>
+      <span class="small">${r ? `Jetzt: <b>${esc(d.txt(skP(d, r)))}</b>` : `<span class="muted">noch nicht gelernt</span>`}</span>
+      ${c != null ? `<div class="perk-next"><span class="small">Rang ${r + 1}: <b>${esc(d.txt(skP(d, r + 1)))}</b><br><span class="muted">${can ? "jetzt möglich" : `noch ${fmt(c - P.free[ab])} Punkte`}</span></span>
         <button class="btn${can ? " gold" : ""}" data-act="skrank" data-id="${d.id}" ${can ? "" : "disabled"} aria-label="${esc(d.name)} Rang ${r + 1} für ${c} Punkte">${c} P</button></div>` : `<span class="small" style="color:var(--gold);font-weight:700">Höchster Rang erreicht</span>`}
       ${und ? `<button class="link small" style="text-align:left" data-act="skundo" data-id="${d.id}">↶ Rang ${r} zurückgeben (bis 24 h nach dem Lernen)</button>` : ""}</div></div>`; }).join("");
   return `<section><div class="sechead"><h3>${esc(ab)} <span class="small muted">${esc(typeof duelRole === "function" ? duelRole(ab) : "")}</span></h3><span class="small muted num">${fmt(P.free[ab])} von ${fmt(P.earn[ab])} Punkten frei</span></div>

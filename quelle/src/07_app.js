@@ -26,6 +26,7 @@ function openSettings(panel) {
     <p class="small muted" style="margin:0">XP: Jeder Eintrag bringt XP im Verhältnis zu seinem Einfluss auf dein Charakterlevel (1 Level = ${fmt(XP_PER_LEVEL)} XP). Bei Gesundheit zählt die Form, also sofort und nicht erst am Zyklusende.</p>
     <div class="field"><span class="lbl">Serie: ein Tag zählt ab</span><div class="seg" role="group">${SERIE_OPTS.map(v => `<button type="button" data-act="serthr" data-v="${v}" aria-pressed="${serieThr() === v}"${lockAttr()}>${fmt(v * 100)} %</button>`).join("")}</div><span class="hint">der Tagesziele (Durchschnitt). Alle 7 Tage gibt es einen Serienschutz, höchstens 2 auf Vorrat; er rettet einen verpassten Tag.</span></div>
     <label class="switch"><span><b>Kraft-Test erinnern</b><br><span class="small muted">Alle 4 Wochen „Kraft-Test fällig“ in Erledigen und im Kalender. Standard aus, damit nichts zum schweren Testen drängt.</span></span><input type="checkbox" id="st-kraftrem" ${st.kraftRem ? "checked" : ""}></label>
+    <label class="switch"><span><b>Klassisches Duell (Backup)</b><br><span class="small muted">Rivalen-Duelle und Turnier mit dem alten Kampfsystem rechnen, mit den bisherigen Werten für Ausrüstung und Fähigkeiten. Standard aus: Duell 2.0, jedes Attribut wirkt über seine Rolle.</span></span><input type="checkbox" id="st-duel1" ${st.duel1 ? "checked" : ""}></label>
     <button type="button" class="btn" data-act="remopen">🔔 Erinnerungen im Kalender</button>
     ${rewardSettingsHtml()}
     <div style="display:grid;gap:8px"><h3>Ränge & Klassen</h3>

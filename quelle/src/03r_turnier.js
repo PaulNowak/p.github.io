@@ -241,7 +241,7 @@ const r1 = x => Math.round(x * 10) / 10, r3 = x => Math.round(x * 1000) / 1000;
 function tourResolve(T, key, opp, t, day, kind) {
   const w = tourWAt(t), c = tourChance(T, key, opp, day, w.W, t), u = tourHash(T.seed, "u", key), win = u < c.p;
   if (c.bo && c.bo.held) c.bo.held.used = key;   // Heldentrank verbraucht
-  const r = { t, opp, kind, p: r3(c.p), u: r3(u), win, W: r3(w.W), Tp: r1(c.Tp), To: r1(c.To), A: c.A.map(r1), B: c.B.map(r1), sc: [w.sc.g, w.sc.tr, w.sc.ha, w.sc.b].map(x => Math.round(x * 100) / 100), bW: r3(c.bo.dW || 0), bT: r1(c.bo.dT || 0) }; if (c.sk) { r.sk = c.sk; r.skD = r3(c.skD); if (c.gD) r.gD = r3(c.gD); }   // Fähigkeiten (3.23), Rüstung/Stiefel (3.40)
+  const r = { t, opp, kind, p: r3(c.p), u: r3(u), win, W: r3(w.W), Tp: r1(c.Tp), To: r1(c.To), A: c.A.map(r1), B: c.B.map(r1), sc: [w.sc.g, w.sc.tr, w.sc.ha, w.sc.b].map(x => Math.round(x * 100) / 100), bW: r3(c.bo.dW || 0), bT: r1(c.bo.dT || 0) }; if (duelVer() === 2) r.dv = 2;   // 3.48: mit Duell 2.0 gerechnet if (c.sk) { r.sk = c.sk; r.skD = r3(c.skD); if (c.gD) r.gD = r3(c.gD); }   // Fähigkeiten (3.23), Rüstung/Stiefel (3.40)
   T.res[key] = r;
   if (win) {   // Belohnung je Sieg (nie XP)
     const D = Math.max(10, rewardStats().avgDay || 0) * tourCls(T).prize, g = goldCfg();   // ab 2.90 auch das Sieg- und Revanche-Gold mit Klassen-Zuschlag (Pauls Wunsch)
@@ -480,7 +480,7 @@ function openTourDuel(k) {
   let body = "";
   if (r) {
     const st = sysStats(), rows = DUEL_ORDER.map((ab, i) => ({ ab, name: (st.find(y => y.ab === ab) || {}).name || ab, me: r.A[i], rv: r.B[i] }));
-    const rnd = duelRng(Math.floor(tourHash("rep", k, T.seed) * 4294967296)); let log = []; for (let j = 0; j < 400; j++) { const l = []; if (duelFight(r.A, r.B, rnd, l, r.sk) === r.win) { log = l; break; } if (!j) log = l; }
+    const rnd = duelRng(Math.floor(tourHash("rep", k, T.seed) * 4294967296)); let log = []; for (let j = 0; j < 400; j++) { const l = []; if (duelFight(r.A, r.B, rnd, l, r.sk, r.dv || 1) === r.win) { log = l; break; } if (!j) log = l; }
     const rep = duelReport(log, rows, rn);
     body = `<div class="duelhead"><div><span class="ravatar" style="width:56px;height:56px">${avatarHtml()}</span><b style="display:block;margin-top:6px">Du</b><span class="small muted num" style="display:block">Kampfwert ${fmt1(r.Tp)}</span><span class="small muted num">Form ${fmt(r.W * 100)} %</span></div>
       <div class="duelchance"><span class="num" style="color:${tourResCol(r)}">${tourUpset(r) ? "⚡ Sieg" : r.win ? "Sieg" : "Niederl."}</span>${tourUpset(r) ? `<b class="small" style="color:${UPSET_COL}">Überraschungssieg!</b>` : ""}${boostOf(r) ? `<b class="small" style="color:${boostOf(r).col}">${boostOf(r).ic} ${boostOf(r).lbl} ${rageFmt(boostOf(r))}</b>` : ""}<span class="small muted">Chance ${Math.round(r.p * 100)} %</span></div>

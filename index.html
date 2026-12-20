@@ -485,7 +485,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.47";
+const APP_VERSION = "3.48";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -4912,7 +4912,60 @@ function duelFightSk(A, B, rnd, log, sk) {
   }
   const w = hp[0] / H[0] > hp[1] / H[1]; if (log) log.push({ k: "time", t: w ? 0 : 1 }); return w;
 }
-function duelFight(A, B, rnd, log, sk) {
+/* 3.48 Duell 2.0 (Pauls Entscheidung 20.12.): Rollen statt Rang. Das alte System bleibt als Backup (Optionen → „Klassisches Duell“).
+   dv: 1 = klassisch, 2 = Duell 2.0; ohne Angabe gilt die Einstellung. */
+const duelVer = () => S && S.settings && S.settings.duel1 ? 1 : 2;
+function duelFight(A, B, rnd, log, sk, dv) { return (dv || duelVer()) === 2 ? duelFight2(A, B, rnd, log, sk) : duelFight1(A, B, rnd, log, sk); }
+/* Duell 2.0 – jedes Attribut wirkt über seine Rolle (Simulation und Abstimmung: Projekt-Dokument grind-duell-2-0-simulation):
+   STR Wucht = Schaden × e^((STR−50)/60) · VIT Härte = Lebenspunkte 50 × e^((VIT−50)/60) · AGI Tempo = Aktionen pro Zeit × e^((AGI−50)/90)
+   INT Taktik = Lücke finden (0,15 + 0,006 × (INT−50)) und Treffsicherheit · PER Instinkt = Volltreffer (0,15 + 0,018 × (PER−50)) und Ausweichen.
+   Angriff gegen Abwehr direkt aus den Attributen (Gegenwerte wie DUEL_CTR), ohne Kampfwert-Anker. Zeitachse statt fester Züge: Der Schnellere
+   handelt öfter und meist zuerst; nach 30 Zeiteinheiten entscheidet der Anteil der Lebenspunkte. Level-Abstände wie im alten Kampf
+   (5 dahinter ≈ 15 %, 10 ≈ 3 %, 30 chancenlos). Fähigkeiten und Ausrüstung (sk) wirken für Seite 0 (Paul). gh/gd: Rüstung/Waffe in Duell 2.0. */
+const DUEL2_P = { sc: 30, tau: 45, tS: 60, tV: 60, tA: 90, hb: 50, d0: 8, tac0: 0.15, tacS: 0.006, crit0: 0.15, critS: 0.018, acc: 60, pe: 60, T: 30, gh: 0.88, gd: 0.54 };   // gh/gd: Mythisch (Summe eng + 5 dahinter) Rüstung Paul 19 → 23, ausgeglichen 26 → 21 · Waffe 29 → 33, 33 → 29
+function duelFight2(A, B, rnd, log, sk) {
+  sk = sk || {}; const P = DUEL2_P, S2 = [A, B], pl = [duelPlan(A), duelPlan(B)];
+  const H = [P.hb * Math.exp((A[2] - 50) / P.tV) + (sk.hpA || 0) * P.gh, P.hb * Math.exp((B[2] - 50) / P.tV)], hp = H.slice();
+  const sp = [Math.exp((A[1] + (sk.agiA || 0) - 50) / P.tA), Math.exp((B[1] - 50) / P.tA)], nx = [(0.5 + rnd()) / sp[0], (0.5 + rnd()) / sp[1]];
+  if (sk.ini && rnd() < sk.ini) nx[0] = 0;   // Blitzstart: zuerst
+  const bBest = [0, 1, 2, 3, 4].reduce((b, k) => B[k] > B[b] ? k : b, 0), aTop = Math.max(...A), seen = {}, mark = (s, r, t) => { if (log && !seen[s]) { seen[s] = 1; log.push({ k: "sk", s, r, t }); } };
+  const dmgA = (P.d0 + (sk.dmgA || 0) * P.gd) / P.d0, tb = [clamp(P.tac0 + P.tacS * (A[3] - 50), 0, 0.9), clamp(P.tac0 + P.tacS * (B[3] - 50), 0, 0.9)];
+  const cb = [clamp(P.crit0 + P.critS * (A[4] - 50), 0.01, 0.8), clamp(P.crit0 + P.critS * (B[4] - 50), 0.01, 0.8)], ds = [Math.exp((A[0] - 50) / P.tS), Math.exp((B[0] - 50) / P.tS)];
+  const hb0 = [(A[3] - B[3]) / P.acc - (B[4] - 50) / P.pe, (B[3] - A[3]) / P.acc - (A[4] - 50) / P.pe];
+  let zer = 0, myHits = 0, lastUsed = false;
+  if (log) log.push({ k: "start", t: nx[0] <= nx[1] ? 0 : 1 });
+  for (let g = 0; g < 600; g++) {
+    const t = nx[0] <= nx[1] ? 0 : 1, now = nx[t]; if (now > P.T) break;
+    nx[t] = now + (0.6 + 0.8 * rnd()) / sp[t];
+    const r = Math.min(30, Math.floor(now) + 1), x = S2[t], y = S2[1 - t];
+    const strong = t === 1 && sk.dfb ? rnd() < sk.dfb : false;   // Analyse: Abwehr mit deinem besten Wert
+    if (strong) mark("dfb", r, 0);
+    if (sk.ana && r >= 3) mark("ana", r, 0);
+    const anaA = t === 1 && r >= 3 && sk.ana ? sk.ana : 0, zr = t === 0 ? zer : 0;
+    const tacP = tb[t] + (t === 0 ? (sk.tac || 0) + (r >= 3 && sk.ana ? sk.ana / 100 : 0) : 0);
+    let i = 0, tac = false;
+    if (rnd() < tacP) { tac = true; let bv = -1e9; for (let k = 0; k < 5; k++) { const v = x[k] - (k === bBest ? anaA : 0) - ((strong ? aTop : y[DUEL_CTR[k]]) - zr); if (v > bv) { bv = v; i = k; } } }
+    else { let u = rnd(); while (i < 4 && (u -= pl[t][i]) > 0) i++; }
+    const e = x[i] - (i === bBest ? anaA : 0) - ((strong ? aTop : y[DUEL_CTR[i]]) - zr);
+    if (rnd() < 1 / (1 + Math.exp(-(e / P.sc + hb0[t])))) {
+      if (t === 1 && sk.decoy && rnd() < sk.decoy) { mark("decoy", r, 1); continue; }
+      let d = P.d0 * (t === 0 ? dmgA : 1) * ds[t] * Math.exp(e / P.tau) * (0.5 + rnd());
+      const crit = rnd() < cb[t] + (t === 0 ? (sk.crit || 0) : 0);
+      if (crit) d *= t === 0 ? 2 + (sk.weak || 0) : 2; if (crit && t === 0 && sk.weak) mark("weak", r, 0);
+      if (t === 0 && sk.bers) { const f = 1 + sk.bers * (1 - Math.max(0, hp[0]) / H[0]); d *= f; if (f >= 1.5) mark("bers", r, 0); }
+      if (t === 1 && sk.haut) d *= 1 - sk.haut;
+      let ko1 = false; if (t === 0 && sk.ko && rnd() < sk.ko) { d = 1e9; ko1 = true; mark("ko", r, 0); }
+      hp[1 - t] -= d; if (log) log.push({ k: "hit", t, i, p: Math.min(1, d / H[1 - t]), crit, tac, r, sk: ko1 ? "ko" : undefined });
+      if (t === 0 && sk.zerm) { zer += sk.zerm; if (++myHits === 3) mark("zerm", r, 0); }
+      if (t === 1 && hp[0] <= 0 && sk.last && !lastUsed && rnd() < sk.last) { hp[0] = H[0] * (sk.lastHp || 0.1); lastUsed = true; mark("last", r, 0); }
+      if (hp[1 - t] <= 0) { if (log) log.push({ k: "ko", t, r }); return t === 0; }
+      if (t === 0 && sk.extra && rnd() < sk.extra) { mark("extra", r, 0); nx[0] = now; }   // Blitzstart: nachsetzen
+      if (t === 1 && sk.counter && rnd() < sk.counter) { mark("counter", r, 0); nx[0] = Math.min(nx[0], now); }   // Sechster Sinn: Konter
+    }
+  }
+  const w = hp[0] / H[0] > hp[1] / H[1]; if (log) log.push({ k: "time", t: w ? 0 : 1 }); return w;
+}
+function duelFight1(A, B, rnd, log, sk) {
   if (sk) return duelFightSk(A, B, rnd, log, sk);
   const P = DUEL_P, S = [A, B], K = [duelF(A), duelF(B)], H = [P.hb + P.hv * A[2], P.hb + P.hv * B[2]], hp = H.slice(), pl = [duelPlan(A), duelPlan(B)];
   let t = rnd() < 1 / (1 + Math.exp(-(A[1] - B[1]) / P.ini)) ? 0 : 1;
@@ -4934,7 +4987,7 @@ function duelFight(A, B, rnd, log, sk) {
 }
 /* 3.40: Fähigkeiten und Kampfwirkung von Rüstung/Stiefel zusammenführen (null, wenn keins von beiden) */
 const fightSk = (a, g) => !a && !g ? null : Object.assign({}, a || {}, g || {});
-function duelChance(A, B, seed, n = DUEL_P.n, sk) { const rnd = duelRng(seed); let w = 0; for (let k = 0; k < n; k++) if (duelFight(A, B, rnd, null, sk)) w++; return w / n; }
+function duelChance(A, B, seed, n = DUEL_P.n, sk, dv) { const rnd = duelRng(seed), v = dv || duelVer(); let w = 0; for (let k = 0; k < n; k++) if (duelFight(A, B, rnd, null, sk, v)) w++; return w / n; }
 function duelVec(d, key) { return DUEL_ORDER.map(ab => { const x = d.rows.find(y => y.ab === ab); return x ? clamp(x[key], 1, 100) : 1; }); }
 function duelSim(r, d, now = Date.now()) {
   const A = duelVec(d, "me"), B = duelVec(d, "rv"), seed = Math.floor(hashStr(r[0] + ":" + toDateInput(now)) * 4294967296), skO = typeof skParams === "function" ? skParams(now) : null, gs = typeof gearSk === "function" ? gearSk() : null, sk = fightSk(skO, gs), p = duelChance(A, B, seed, DUEL_P.n, sk || undefined), p0 = skO ? duelChance(A, B, seed, DUEL_P.n, gs || undefined) : p;   // Fähigkeiten (3.23), Rüstung/Stiefel (3.40)
@@ -4997,7 +5050,7 @@ function openDuel(id) {
       <div class="sheetcard duelfc" style="gap:6px">${lvTxt ? `<span class="small">${lvTxt}</span>` : ""}<span class="small muted">${fc}</span></div>
       <details class="duelhow"><summary class="small muted">So wird gerechnet</summary>
         <p class="small muted">Ihr kämpft Zug um Zug, 1.000-mal – daraus kommt die Siegchance (am selben Tag gleich). Beide kämpfen mit ihren Stärken: das beste Attribut kommt in 35 % der Aktionen zum Einsatz, dann 25, 18, 12 und 10 %. Nach derselben Gewichtung entsteht der Kampfwert.</p>
-        <p class="small muted">STR = Wucht (gegen Härte) · AGI = Tempo (erster Schlag, gegen Tempo) · VIT = Härte (Lebenspunkte, Druck gegen Wucht) · INT = Taktik (sucht die größte Lücke, gegen Instinkt) · PER = Instinkt (Volltreffer, gegen Taktik). Waffe: fester Schaden auf jeden Treffer · Rüstung: feste Lebenspunkte.</p>
+        <p class="small muted">${duelVer() === 2 ? `Duell 2.0 – jedes Attribut wirkt über seine Rolle: STR = Wucht (mehr Schaden) · AGI = Tempo (öfter und meist zuerst handeln) · VIT = Härte (mehr Lebenspunkte) · INT = Taktik (Lücken finden, besser treffen) · PER = Instinkt (Volltreffer, ausweichen). Jeder Angriff trifft auf den passenden Gegenwert. Nach 30 Zügen entscheiden die verbliebenen Lebenspunkte.` : `Klassisches Duell (Backup): STR = Wucht (gegen Härte) · AGI = Tempo (erster Schlag, gegen Tempo) · VIT = Härte (Lebenspunkte, Druck gegen Wucht) · INT = Taktik (sucht die größte Lücke, gegen Instinkt) · PER = Instinkt (Volltreffer, gegen Taktik).`} Waffe: fester Schaden auf jeden Treffer · Rüstung: feste Lebenspunkte.</p>
         <p class="small muted">Die Skala endet bei 100 – niemand ist „doppelt so gut“. Entscheidend ist der Abstand: etwa 15 Level trennen den Durchschnitt von den besten 12 %. Ein Treffer gelingt eher und trifft härter, je weiter Angriff über der Abwehr liegt (Kampfwert plus 40 % der Stärke oder Schwäche im eingesetzten Wert). Faustregel: 5 Level dahinter ≈ 25 %, 10 ≈ 8 %, 20 ≈ 1 %, ab 30 praktisch chancenlos. Die Rangliste zählt weiter nach Level.</p></details>
       <div class="btnrow"><button class="btn" data-act="rivaledit" data-id="${esc(id)}" style="flex:1">Name und Bild ändern</button></div>
     </div>`, { kind: "duel", id });
@@ -6135,6 +6188,7 @@ const REM_DEFS = [
 ];
 const remCfg = () => { const R = (S && S.rem) || {}, kr = !!(S && S.settings && S.settings.kraftRem); return REM_DEFS.map(d => Object.assign({}, d, d.id === "test" && !kr ? { name: "Ausdauer-Test", sum: "Grind: Ausdauer-Test", desc: "Neue Messung eintragen. Ein Bestwert bringt Gold und Truhen." } : {}, R[d.id] || {}, d.id === "test" && !kr ? { name: "Ausdauer-Test", sum: "Grind: Ausdauer-Test" } : {})); };
 /* 3.17: Schalter „Kraft-Test erinnern“ in Einstellungen → Spiel (nicht schreibgeschützt) */
+document.addEventListener("change", ev => { const c = ev.target; if (!c || c.id !== "st-duel1" || !S) return; S.settings.duel1 = !!c.checked; saveState(); touch(); render(); toast(c.checked ? "Klassisches Duell aktiv (Backup)" : "Duell 2.0 aktiv"); });   // 3.48
 document.addEventListener("change", ev => { const c = ev.target; if (!c || c.id !== "st-kraftrem" || !S) return; S.settings.kraftRem = !!c.checked; saveState(); touch(); render(); toast(c.checked ? "Kraft-Test: Erinnerung alle 4 Wochen an." : "Kraft-Test: keine Erinnerung mehr."); });
 function remStart(d, now) {
   const p = d.t.split(":").map(Number), at = (t) => { const x = new Date(t); x.setHours(p[0] || 0, p[1] || 0, 0, 0); return x.getTime(); };
@@ -6502,7 +6556,7 @@ const r1 = x => Math.round(x * 10) / 10, r3 = x => Math.round(x * 1000) / 1000;
 function tourResolve(T, key, opp, t, day, kind) {
   const w = tourWAt(t), c = tourChance(T, key, opp, day, w.W, t), u = tourHash(T.seed, "u", key), win = u < c.p;
   if (c.bo && c.bo.held) c.bo.held.used = key;   // Heldentrank verbraucht
-  const r = { t, opp, kind, p: r3(c.p), u: r3(u), win, W: r3(w.W), Tp: r1(c.Tp), To: r1(c.To), A: c.A.map(r1), B: c.B.map(r1), sc: [w.sc.g, w.sc.tr, w.sc.ha, w.sc.b].map(x => Math.round(x * 100) / 100), bW: r3(c.bo.dW || 0), bT: r1(c.bo.dT || 0) }; if (c.sk) { r.sk = c.sk; r.skD = r3(c.skD); if (c.gD) r.gD = r3(c.gD); }   // Fähigkeiten (3.23), Rüstung/Stiefel (3.40)
+  const r = { t, opp, kind, p: r3(c.p), u: r3(u), win, W: r3(w.W), Tp: r1(c.Tp), To: r1(c.To), A: c.A.map(r1), B: c.B.map(r1), sc: [w.sc.g, w.sc.tr, w.sc.ha, w.sc.b].map(x => Math.round(x * 100) / 100), bW: r3(c.bo.dW || 0), bT: r1(c.bo.dT || 0) }; if (duelVer() === 2) r.dv = 2;   // 3.48: mit Duell 2.0 gerechnet if (c.sk) { r.sk = c.sk; r.skD = r3(c.skD); if (c.gD) r.gD = r3(c.gD); }   // Fähigkeiten (3.23), Rüstung/Stiefel (3.40)
   T.res[key] = r;
   if (win) {   // Belohnung je Sieg (nie XP)
     const D = Math.max(10, rewardStats().avgDay || 0) * tourCls(T).prize, g = goldCfg();   // ab 2.90 auch das Sieg- und Revanche-Gold mit Klassen-Zuschlag (Pauls Wunsch)
@@ -6741,7 +6795,7 @@ function openTourDuel(k) {
   let body = "";
   if (r) {
     const st = sysStats(), rows = DUEL_ORDER.map((ab, i) => ({ ab, name: (st.find(y => y.ab === ab) || {}).name || ab, me: r.A[i], rv: r.B[i] }));
-    const rnd = duelRng(Math.floor(tourHash("rep", k, T.seed) * 4294967296)); let log = []; for (let j = 0; j < 400; j++) { const l = []; if (duelFight(r.A, r.B, rnd, l, r.sk) === r.win) { log = l; break; } if (!j) log = l; }
+    const rnd = duelRng(Math.floor(tourHash("rep", k, T.seed) * 4294967296)); let log = []; for (let j = 0; j < 400; j++) { const l = []; if (duelFight(r.A, r.B, rnd, l, r.sk, r.dv || 1) === r.win) { log = l; break; } if (!j) log = l; }
     const rep = duelReport(log, rows, rn);
     body = `<div class="duelhead"><div><span class="ravatar" style="width:56px;height:56px">${avatarHtml()}</span><b style="display:block;margin-top:6px">Du</b><span class="small muted num" style="display:block">Kampfwert ${fmt1(r.Tp)}</span><span class="small muted num">Form ${fmt(r.W * 100)} %</span></div>
       <div class="duelchance"><span class="num" style="color:${tourResCol(r)}">${tourUpset(r) ? "⚡ Sieg" : r.win ? "Sieg" : "Niederl."}</span>${tourUpset(r) ? `<b class="small" style="color:${UPSET_COL}">Überraschungssieg!</b>` : ""}${boostOf(r) ? `<b class="small" style="color:${boostOf(r).col}">${boostOf(r).ic} ${boostOf(r).lbl} ${rageFmt(boostOf(r))}</b>` : ""}<span class="small muted">Chance ${Math.round(r.p * 100)} %</span></div>
@@ -7352,13 +7406,15 @@ function gearSk(over) {
   for (const slot in GEAR_FX) { const b = over && over.slot === slot ? over.b : gearBCur(slot); if (b > 0) { out[GEAR_FX[slot].k] = b * GEAR_FX[slot].per; any = true; } }
   return any ? out : null;
 }
-const gearFxTxt = (slot, b, short) => { const f = GEAR_FX[slot]; return `+${fmtAmt(Math.round(b * f.per * 10) / 10)} ${short ? f.us : f.u}`; };
+/* 3.48: In Duell 2.0 wirken Rüstung und Waffe mit eigenen Faktoren (DUEL2_P.gh/gd), damit Mythisch etwa so viel bringt wie im klassischen Kampf */
+const gearFxMul = slot => duelVer() === 2 ? (slot === "ruestung" ? DUEL2_P.gh : DUEL2_P.gd) : 1;
+const gearFxTxt = (slot, b, short) => { const f = GEAR_FX[slot]; return `+${fmtAmt(Math.round(b * f.per * gearFxMul(slot) * 10) / 10)} ${short ? f.us : f.u}`; };
 /* 3.40: echte Wirkung als Siegchance gegen gleich starke Gegner (24 Profile × 300 Kämpfe, gleicher Zufall), in Prozentpunkten.
    Zwischengespeichert je Kampf-Profil und Ausrüstung. */
 let gearOddsMem = { k: "" };
 function gearOdds() {
   const st = sysStats(), base = DUEL_ORDER.map(ab => { const x = st.find(y => y.ab === ab); return x ? x.L : 1; }), cur = DUEL_ORDER.map((ab, j) => clamp(combatL(ab, base[j]), 1, 200));
-  const k = JSON.stringify([cur.map(x => Math.round(x * 10)), (S && S.gear) || {}, (S && S.gearPlus) || {}]); if (gearOddsMem.k === k && gearOddsMem.S === S) return gearOddsMem.v;
+  const k = JSON.stringify([duelVer(), cur.map(x => Math.round(x * 10)), (S && S.gear) || {}, (S && S.gearPlus) || {}]); if (gearOddsMem.k === k && gearOddsMem.S === S) return gearOddsMem.v;
   const K = duelF(cur), opps = []; for (let s = 1; s <= 24; s++) { const r = duelRng(s * 7919); opps.push(duelFit([0, 0, 0, 0, 0].map(() => 1 + r() * 9), K)); }
   const gs0 = gearSk(), ch = (v, sk) => { let w = 0; opps.forEach((o, i) => { w += duelChance(v, o, 1000 + i, 300, sk || undefined); }); return w / opps.length * 100; };
   const p0 = ch(cur, gs0), v = {};
@@ -7851,6 +7907,17 @@ const SKILLS = [
   { id: "sinn", ab: "PER", ic: "👁", name: "Sechster Sinn", sub: "Volltreffer und Konter", p: r => ({ crit: 0.08 * r, counter: Math.min(0.8, 0.08 * r) }), txt: x => `+${fmt(x.crit * 100)} Prozentpunkte Volltreffer · ${pct0(x.counter)} Konter` },
   { id: "schw", ab: "PER", ic: "🎯", name: "Schwachstelle", sub: "Volltreffer zählen mehr", p: r => ({ weak: 0.3 * r, crit: 0.05 * r }), txt: x => `Volltreffer ×${fmt1(2 + x.weak).replace(".", ",")} statt ×2 · +${fmt(x.crit * 100)} Prozentpunkte Volltreffer` }];
 const skDef = id => SKILLS.find(s => s.id === id);
+/* 3.48 Duell 2.0: Stärke je Fähigkeit so abgestimmt, dass Rang 5 und 10 im neuen Kampf etwa so viel bringen wie im klassischen (Paul + ausgeglichen).
+   Im klassischen Duell (Backup) gelten die Werte unverändert. */
+const SK2_F = { vern: 0.65, bers: 0.55, blitz: 0.81, zerm: 1.05, vorb: 0.89, ana: 0.85, unv: 1.22, haut: 0.88, sinn: 0.93, schw: 0.78 };
+/* Abgleich (Summe eng + 5 dahinter gegen 25 Rivalen-Profile, Rang 5 Paul/ausgeglichen · Rang 10 Paul/ausgeglichen), klassisch → Duell 2.0:
+   Vernichtungsschlag 28/33·52/59 → 37/26·67/42 · Berserker 28/36·50/63 → 29/26·72/50 · Blitzstart 25/21·53/48 → 26/17·65/38
+   Zermürben 20/34·44/62 → 22/29·57/53 · Vorbereitet 25/28·55/58 → 32/27·60/45 · Analyse 24/13·53/25 → 26/14·55/21
+   Unverwüstlich 25/22·50/51 → 25/20·56/47 · Eiserne Haut 20/29·49/59 → 25/28·54/49 · Sechster Sinn 29/34·53/61 → 36/29·65/45 · Schwachstelle 25/30·50/58 → 28/28·60/47.
+   Im neuen Kampf liegt Paul bei gleichem Formel-Kampfwert etwas zurück (gemessen 47 statt 52,8), darum helfen Fähigkeiten ihm etwas mehr als einem ausgeglichenen Profil. */
+const SK_CAP = { ini: 1, extra: 0.9, counter: 0.9, last: 1, decoy: 0.75, dfb: 0.75, tac: 0.75, haut: 0.75, ko: 0.75 };
+function skP(d, r) { const p = d.p(r), f = duelVer() === 2 ? SK2_F[d.id] || 1 : 1; if (f === 1) return p; const o = {};
+  for (const k in p) o[k] = k === "lastHp" ? p[k] : SK_CAP[k] ? Math.min(SK_CAP[k], p[k] * f) : p[k] * f; return o; }
 const SK_AB = ["STR", "AGI", "VIT", "INT", "PER"];
 const SK_CHARGE_TXT = { STR: "≥ 6 harte Sätze in 7 Tagen", AGI: "2 Läufe oder 90 min Zone 2 in 7 Tagen", VIT: "Tagesziele der letzten 7 Tage ≥ 60 %", INT: "Softwareanalyse Ø 5,5 h an den letzten 5 Arbeitstagen", PER: "Arbeitszeit im Schnitt höchstens 42 h" };
 function skState() { if (!S.sk) S.sk = { start: Date.now(), base: {}, et: {}, rk: {}, slot: [1, 0, 0, 0, 0], act: [null, null, null, null, null], sw: 0, rkLog: [] }; return S.sk; }
@@ -7935,7 +8002,7 @@ function skCharge(ab, t = Date.now()) {
 function skParams(t = Date.now()) {
   if (!S || !S.sk) return null; const sk = S.sk, out = {}; let any = false;
   (sk.act || []).forEach((id, i) => { const d = id && skDef(id), r = d ? skRank(id) : 0, f = skSlotPct(i); if (!d || !r || !f) return;
-    const q = f * skCharge(d.ab, t), p = d.p(r); for (const k in p) out[k] = (out[k] || 0) + (k === "lastHp" ? p[k] : p[k] * q); any = true; });
+    const q = f * skCharge(d.ab, t), p = skP(d, r); for (const k in p) out[k] = (out[k] || 0) + (k === "lastHp" ? p[k] : p[k] * q); any = true; });
   if (!any) return null;
   if (out.ini) out.ini = Math.min(1, out.ini); if (out.extra) out.extra = Math.min(0.9, out.extra); if (out.counter) out.counter = Math.min(0.9, out.counter); if (out.last) out.last = Math.min(1, out.last);
   if (out.decoy) out.decoy = Math.min(0.75, out.decoy); if (out.dfb) out.dfb = Math.min(0.75, out.dfb); if (out.tac) out.tac = Math.min(0.75, out.tac); if (out.haut) out.haut = Math.min(0.75, out.haut); if (out.ko) out.ko = Math.min(0.75, out.ko);
@@ -7945,7 +8012,7 @@ function skParams(t = Date.now()) {
 /* Wirkung im engen Kampf (gleich starker Gegner, ausgeglichenes Profil): Siegchance ohne → mit */
 let skEvenMem = { k: "" };
 function skEvenOdds() {
-  const sp = skParams(), k = `${ver}|${JSON.stringify(sp)}`; if (skEvenMem.k === k) return skEvenMem.v;
+  const sp = skParams(), k = `${ver}|${duelVer()}|${JSON.stringify(sp)}`; if (skEvenMem.k === k) return skEvenMem.v;
   let v = null;
   if (sp && typeof tourMyVec === "function") { const A = tourMyVec(); v = { p0: skRefChance(A, 0, null), p1: skRefChance(A, 0, sp) }; }   // 3.26: echte Rivalen-Profile
   skEvenMem = { k, v }; return v;
@@ -7959,7 +8026,7 @@ const skRefProfs = () => Object.values(RIVAL_PROFILE).filter((_, i) => i % 4 ===
 function skRefChance(A, gap, sp) { const K = duelF(A); let w = 0, n = 0; skRefProfs().forEach((pr, j) => { const B = duelFit(pr, K + gap, 200), rnd = duelRng(7919 * (j + 1) + gap); for (let k = 0; k < 80; k++) { if (duelFight(A, B, rnd, null, sp)) w++; n++; } }); return w / n; }
 let skGainMem = { k: "", v: {} };
 function skGain(sp, gap) {
-  const A = typeof tourMyVec === "function" ? tourMyVec() : [50, 50, 50, 50, 50], k0 = `${ver}|${A.map(x => Math.round(x)).join(",")}`;
+  const A = typeof tourMyVec === "function" ? tourMyVec() : [50, 50, 50, 50, 50], k0 = `${ver}|${duelVer()}|${A.map(x => Math.round(x)).join(",")}`;
   if (skGainMem.k !== k0) skGainMem = { k: k0, v: {} };
   const key = gap + "|" + JSON.stringify(sp); if (skGainMem.v[key] != null) return skGainMem.v[key];
   const bk = "base|" + gap; if (skGainMem.v[bk] == null) skGainMem.v[bk] = skRefChance(A, gap, null);
@@ -7968,7 +8035,7 @@ function skGain(sp, gap) {
 const skPp = x => `${x >= 0 ? "+" : "−"}${fmt(Math.abs(x * 100))}`;
 function openSkRanks(id) {
   const d = skDef(id); if (!d) return; const r0 = skRank(id), P = skPoints();
-  const rows = []; for (let r = 1; r <= SK_MAXR; r++) { const sp = d.p(r), g = SK_GAPS.map(gp => skGain(sp, gp)), need = SK_COST[r] - SK_COST[r0];
+  const rows = []; for (let r = 1; r <= SK_MAXR; r++) { const sp = skP(d, r), g = SK_GAPS.map(gp => skGain(sp, gp)), need = SK_COST[r] - SK_COST[r0];
     rows.push(`<div class="sheetcard" style="gap:4px;padding:10px 12px${r === r0 ? ";border-color:var(--gold)" : ""}"><div style="display:flex;justify-content:space-between;gap:8px"><b>Rang ${r}${r === r0 ? " · jetzt" : ""}</b><span class="small muted num">${SK_COST[r]} Punkte gesamt${r > r0 ? ` · noch ${fmt(Math.max(0, need - P.free[d.ab]))}` : ""}</span></div>
       <span class="small">${esc(d.txt(sp))}</span><span class="small num">enger Kampf <b>${skPp(g[0])}</b> · 5 Level dahinter <b>${skPp(g[1])}</b> Prozentpunkte</span></div>`); }
   openSheet(`${sheetHead("Alle Ränge", `${d.ic} ${d.name} · ${d.ab}`)}
@@ -7976,7 +8043,7 @@ function openSkRanks(id) {
     <div style="display:grid;gap:8px">${rows.join("")}<button class="btn" data-act="close">Schließen</button></div>`);
 }
 function openSkCompare() {
-  const rows = SKILLS.map(d => { const g5 = SK_GAPS.map(gp => skGain(d.p(5), gp)), g10 = SK_GAPS.map(gp => skGain(d.p(10), gp));
+  const rows = SKILLS.map(d => { const g5 = SK_GAPS.map(gp => skGain(skP(d, 5), gp)), g10 = SK_GAPS.map(gp => skGain(skP(d, 10), gp));
     return `<div class="sheetcard" style="gap:4px;padding:10px 12px"><div style="display:flex;justify-content:space-between;gap:8px"><b>${d.ic} ${esc(d.name)}</b><span class="small muted">${d.ab} · Rang ${skRank(d.id)}</span></div>
       <span class="small num">Rang 5: eng <b>${skPp(g5[0])}</b> · dahinter <b>${skPp(g5[1])}</b></span><span class="small num">Rang 10: eng <b>${skPp(g10[0])}</b> · dahinter <b>${skPp(g10[1])}</b></span>
       <button class="link small" style="text-align:left" data-act="skranks" data-id="${d.id}">alle Ränge</button></div>`; }).join("");
@@ -8053,8 +8120,8 @@ function skAbCard(ab, P) {
   const cards = SKILLS.filter(s => s.ab === ab).map(d => { const r = skRank(d.id), c = r < SK_MAXR ? SK_COST[r + 1] - SK_COST[r] : null, can = c != null && P.free[ab] >= c, und = skUndoRankOk(d.id), slot = (S.sk.act || []).indexOf(d.id);
     return `<div class="perk${r ? " on" : ""}"><div class="perk-main"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><b>${d.ic} ${esc(d.name)}</b><span class="small muted num">Rang ${r} / ${SK_MAXR}</span></div>
       <span class="small muted">${esc(d.sub)}${slot >= 0 ? ` · aktiv auf Platz ${slot + 1}` : ""}</span>
-      <span class="small">${r ? `Jetzt: <b>${esc(d.txt(d.p(r)))}</b>` : `<span class="muted">noch nicht gelernt</span>`}</span>
-      ${c != null ? `<div class="perk-next"><span class="small">Rang ${r + 1}: <b>${esc(d.txt(d.p(r + 1)))}</b><br><span class="muted">${can ? "jetzt möglich" : `noch ${fmt(c - P.free[ab])} Punkte`}</span></span>
+      <span class="small">${r ? `Jetzt: <b>${esc(d.txt(skP(d, r)))}</b>` : `<span class="muted">noch nicht gelernt</span>`}</span>
+      ${c != null ? `<div class="perk-next"><span class="small">Rang ${r + 1}: <b>${esc(d.txt(skP(d, r + 1)))}</b><br><span class="muted">${can ? "jetzt möglich" : `noch ${fmt(c - P.free[ab])} Punkte`}</span></span>
         <button class="btn${can ? " gold" : ""}" data-act="skrank" data-id="${d.id}" ${can ? "" : "disabled"} aria-label="${esc(d.name)} Rang ${r + 1} für ${c} Punkte">${c} P</button></div>` : `<span class="small" style="color:var(--gold);font-weight:700">Höchster Rang erreicht</span>`}
       ${und ? `<button class="link small" style="text-align:left" data-act="skundo" data-id="${d.id}">↶ Rang ${r} zurückgeben (bis 24 h nach dem Lernen)</button>` : ""}</div></div>`; }).join("");
   return `<section><div class="sechead"><h3>${esc(ab)} <span class="small muted">${esc(typeof duelRole === "function" ? duelRole(ab) : "")}</span></h3><span class="small muted num">${fmt(P.free[ab])} von ${fmt(P.earn[ab])} Punkten frei</span></div>
@@ -8762,6 +8829,7 @@ function openSettings(panel) {
     <p class="small muted" style="margin:0">XP: Jeder Eintrag bringt XP im Verhältnis zu seinem Einfluss auf dein Charakterlevel (1 Level = ${fmt(XP_PER_LEVEL)} XP). Bei Gesundheit zählt die Form, also sofort und nicht erst am Zyklusende.</p>
     <div class="field"><span class="lbl">Serie: ein Tag zählt ab</span><div class="seg" role="group">${SERIE_OPTS.map(v => `<button type="button" data-act="serthr" data-v="${v}" aria-pressed="${serieThr() === v}"${lockAttr()}>${fmt(v * 100)} %</button>`).join("")}</div><span class="hint">der Tagesziele (Durchschnitt). Alle 7 Tage gibt es einen Serienschutz, höchstens 2 auf Vorrat; er rettet einen verpassten Tag.</span></div>
     <label class="switch"><span><b>Kraft-Test erinnern</b><br><span class="small muted">Alle 4 Wochen „Kraft-Test fällig“ in Erledigen und im Kalender. Standard aus, damit nichts zum schweren Testen drängt.</span></span><input type="checkbox" id="st-kraftrem" ${st.kraftRem ? "checked" : ""}></label>
+    <label class="switch"><span><b>Klassisches Duell (Backup)</b><br><span class="small muted">Rivalen-Duelle und Turnier mit dem alten Kampfsystem rechnen, mit den bisherigen Werten für Ausrüstung und Fähigkeiten. Standard aus: Duell 2.0, jedes Attribut wirkt über seine Rolle.</span></span><input type="checkbox" id="st-duel1" ${st.duel1 ? "checked" : ""}></label>
     <button type="button" class="btn" data-act="remopen">🔔 Erinnerungen im Kalender</button>
     ${rewardSettingsHtml()}
     <div style="display:grid;gap:8px"><h3>Ränge & Klassen</h3>
