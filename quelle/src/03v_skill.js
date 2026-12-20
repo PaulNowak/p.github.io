@@ -85,13 +85,15 @@ function skPoints() {
   const fx = {}, cin = {}, cout = {}; for (const ab of SK_AB) { fx[ab] = 0; cin[ab] = 0; cout[ab] = 0; }
   for (const a of sk.fx || []) fx[a.ab] = (fx[a.ab] || 0) + a.n;
   for (const c of sk.cv || []) { cout[c.from] += c.n; cin[c.to] += c.n / 2; }
-  let rawSum = 0;
+  /* 3.45 (Pauls Wunsch): jeder ganze verdiente Punkt ist sichtbar. Je Attribut n ganze Punkte: das Attribut bekommt 90 % abgerundet,
+     der Rundungsrest kommt zusätzlich in den Topf (3 → 2 + 1, 10 → 9 + 1, 20 → 18 + 2). Beides wächst nur, der Topf ist nie kleiner als vorher. */
+  let rawSum = 0, whole = 0, pool = 0;
   for (const ab of SK_AB) {
-    const raw = ev[ab].reduce((s, x) => s + x.pts, 0); v.raw[ab] = raw; rawSum += raw;
+    const raw = ev[ab].reduce((s, x) => s + x.pts, 0), n = Math.floor(raw + 1e-6), own = Math.floor(n * (1 - SK_FLEX) + 1e-6); v.raw[ab] = raw; rawSum += raw; whole += n; pool += n - own;
     v.spent[ab] = SKILLS.filter(s => s.ab === ab).reduce((s, d) => s + SK_COST[skRank(d.id)], 0);
-    v.earn[ab] = Math.floor(raw * (1 - SK_FLEX) + fx[ab] + cin[ab] - cout[ab] + 1e-6); v.free[ab] = v.earn[ab] - v.spent[ab];
+    v.earn[ab] = Math.floor(own + fx[ab] + cin[ab] - cout[ab] + 1e-6); v.free[ab] = v.earn[ab] - v.spent[ab];
   }
-  v.total = Math.floor(rawSum + 1e-6); v.pool = Math.floor(rawSum * SK_FLEX + 1e-6); v.poolFree = v.pool - Object.values(fx).reduce((a, b) => a + b, 0);
+  v.total = whole; v.pool = Math.max(pool, Math.floor(rawSum * SK_FLEX + 1e-6)); v.poolFree = v.pool - Object.values(fx).reduce((a, b) => a + b, 0);
   skPtsMem = { k, S, v }; return v;
 }
 const skRank = id => Math.min(SK_MAXR, (S && S.sk && S.sk.rk && S.sk.rk[id]) || 0);
@@ -181,7 +183,7 @@ function openSkFlex() {
     .map(([k, i, x, t]) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="small">${esc(t)} <span class="muted">· ${fmtClock(hourOf(x.t))} Uhr</span></span><button class="link small" data-act="skmoveundo" data-id="${k}:${i}">↶ zurück</button></div>`).join("");
   openSheet(`${sheetHead("Punkte verteilen", `${fmt(P.poolFree)} im freien Topf`)}
     <div style="display:grid;gap:12px">
-      <div class="sheetcard" style="gap:8px"><b class="small">Freier Topf</b><span class="small muted">10 % aller verdienten Punkte (insgesamt ${fmt(P.pool)}) – ohne Verlust auf jedes Attribut verteilbar.</span>${rows}</div>
+      <div class="sheetcard" style="gap:8px"><b class="small">Freier Topf</b><span class="small muted">10 % der verdienten Punkte plus der Rundungsrest (insgesamt ${fmt(P.pool)}) – ohne Verlust auf jedes Attribut verteilbar.</span>${rows}</div>
       <div class="sheetcard" style="gap:8px"><b class="small">Umtausch 2 : 1</b><span class="small muted">Freie Punkte eines Attributs umwandeln: 2 Punkte werden zu 1 Punkt im anderen.</span>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><label class="small">von<select class="input" id="sk-from">${opt("STR")}</select></label><label class="small">nach<select class="input" id="sk-to">${opt("INT")}</select></label></div>
         <div style="display:flex;gap:8px;align-items:center"><input class="input num" id="sk-n" inputmode="numeric" value="10" style="flex:1" aria-label="Punkte abgeben"><button class="btn primary" style="width:auto" data-act="skconv">Umtauschen</button></div>
