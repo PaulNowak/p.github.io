@@ -71,6 +71,10 @@ function skP(d, r, A) {
   const dom = c.dom ? clamp(Math.pow(A[i] / Math.max(1, ...A.filter((_, j) => j !== i)), c.domE || 2), 0.2, 2.5) : 1;
   const f = c.F * (1 + (c.G - 1) * Math.max(0, r - 5) / 5 * dom) * skBuildQ(d, A);
   if (d.id === "sinn") return { counter: Math.min(0.9, 0.05 * r * f), eva: 0.08 * r * f };
+  /* 3.58 (Pauls Einwand: unausgewogen – Rang 5 schon 100 %, Rang 6 Sprung auf 50 % Lebenspunkte, Rang 7–10 ohne Zuwachs): gleichmäßige Kurve.
+     Chance (0,1725 + 0,1035 × Rang) × Build-Faktor, Lebenspunkte nach dem Aufstehen (9 + 5 × Rang) % × Build-Faktor (bis 60 %).
+     Summe eng + 5 dahinter, Rang 1/3/5/7/10: VIT-Build 11/22/36/53/57 · ausgeglichen 8/15/23/36/47 · Paul 9/16/27/39/56 · STR-Build 7/15/24/37/49. */
+  if (d.id === "unv") { const q = skBuildQ(d, A); return { last: Math.min(1, (0.1725 + 0.1035 * r) * q), lastHp: Math.min(0.6, (0.09 + 0.05 * r) * q) }; }
   const p = d.id === "bers" ? { bers: 0.21 * Math.min(r, 5) + 0.30 * Math.max(0, r - 5) } : d.p(r), o = {};
   for (const k in p) o[k] = k === "lastHp" ? Math.min(0.6, p[k] * f) : SK_CAP[k] ? Math.min(SK_CAP[k], p[k] * f) : p[k] * f;
   if (c.koS) o.koS = Math.min(0.75, o.ko * c.koS * Math.pow(clamp(A[i] / m, 0.4, 2.5), c.koE || 2));
