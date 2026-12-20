@@ -75,6 +75,16 @@ function skP(d, r, A) {
   for (const k in p) o[k] = k === "lastHp" ? Math.min(0.6, p[k] * f) : SK_CAP[k] ? Math.min(SK_CAP[k], p[k] * f) : p[k] * f;
   if (c.koS) o.koS = Math.min(0.75, o.ko * c.koS * Math.pow(clamp(A[i] / m, 0.4, 2.5), c.koE || 2));
   return o; }
+/* 3.55 Rivalen-Fähigkeiten (nur Duell 2.0, Pauls Wunsch: Gegner sollen mitwachsen): Spezialist des stärksten Attributs (voller Platz) und
+   Allrounder des zweitstärksten (halber Platz), voll geladen, Rang nach Level: round((L − 40) / 6) – Level 50 ≈ 2, 70 = 5, 90 ≈ 8, 100 = 10.
+   Simulation: fängt etwa die Hälfte von Pauls Fähigkeits-Vorsprung auf (erwartete Siege gegen 96 Rivalen: 25,5 → 22,2; mit Berserker Rang 5: 33,0 → 28,9). */
+const SK_SPEC = ["bers", "zerm", "haut", "ana", "schw"], SK_ALLR = ["vern", "blitz", "unv", "vorb", "sinn"];   // Reihenfolge wie DUEL_ORDER
+const rivalSkRank = L => clamp(Math.round((L - 40) / 6), 0, 10);
+function rivalSkList(v, L) { const r = rivalSkRank(L); if (!r || duelVer() !== 2) return []; const o = [0, 1, 2, 3, 4].sort((a, b) => v[b] - v[a]); return [[skDef(SK_SPEC[o[0]]), r, 1], [skDef(SK_ALLR[o[1]]), r, 0.5]]; }
+function rivalSk(v, L) { const l = rivalSkList(v, L); if (!l.length) return null; const out = {};
+  for (const [d, r, f] of l) { const p = skP(d, r, v); for (const k in p) out[k] = (out[k] || 0) + (k === "lastHp" ? p[k] : p[k] * f); }
+  for (const k in SK_CAP) if (out[k]) out[k] = Math.min(SK_CAP[k], out[k]); return out; }
+const rivalSkTxt = (v, L) => rivalSkList(v, L).map(([d, r, f]) => `${d.ic} ${d.name} Rang ${r}${f < 1 ? " (halber Platz)" : ""}`).join(" · ");
 /* Text der Wirkung (Sechster Sinn hat in 2.0 eine eigene Mechanik) */
 const skTxt = (d, x) => d.id === "sinn" && x.eva != null ? `${pct0(x.counter)} Konter · weicht aus: gegnerische Treffer ≈ −${fmt(x.eva * 25)} Prozentpunkte`
   : d.id === "vern" && x.koS != null ? `${pct0(x.ko)} je Treffer sofort K.o., bei Wucht-Treffern ${pct0(Math.min(0.75, x.ko + x.koS))}` : d.txt(x);

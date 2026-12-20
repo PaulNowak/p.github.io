@@ -226,22 +226,22 @@ function tourChance(T, key, opp, day, W, t, dL) {
   const bo = typeof tourBoosts === "function" && t ? tourBoosts(t, /^k/.test(key), key) : { gap: 0, dT: 0 };   // Waffenkammer (2.48)
   const v = tourMyVec(dL), KW = duelF(v), Wb = typeof tourWb === "function" ? tourWb(W, bo.gap) : W, Tp = tourTp(KW, Wb, bo.dT), To = tourNpcT(T, opp, day);
   bo.dW = Wb - W;
-  const A = tourShift(v, Tp), B = duelFit(RIVAL_PROFILE[opp] || [6, 6, 6, 6, 6], To, 200);
+  const A = tourShift(v, Tp), B = duelVer() === 2 ? rivalFitVec(opp, RIVAL_PROFILE[opp] || [6, 6, 6, 6, 6], To) : duelFit(RIVAL_PROFILE[opp] || [6, 6, 6, 6, 6], To, 200), skB = typeof rivalSk === "function" ? rivalSk(B, To) : null;   // 3.55: Rivalen-Fähigkeiten
   /* 3.20 (Pauls Entscheidung nach Simulation): Pauls Siegchance = ⅔ Rundenkampf + ⅓ Rivalen-Formel Φ(Abstand/7,5). Der Rundenkampf war steiler
      als die Kämpfe der Rivalen untereinander (−5 Level: 12 % statt 25 %). Mit ⅓: −10 → 4 %, −5 → 16 %, gleich → 47 %, +5 → 80 %, +10 → 95 %.
      Turnierplätze im Schnitt unverändert, Einzelkämpfe etwas offener; Profil und Lücken zählen weiter zu zwei Dritteln. */
-  const seed = Math.floor(tourHash(T.seed, key) * 4294967296), pR = duelChance(A, B, seed, TOUR.nPaul), pF = tourPhi((Tp - To) / TOUR.npcSd);
+  const seed = Math.floor(tourHash(T.seed, key) * 4294967296), pR = duelChance(A, B, seed, TOUR.nPaul, undefined, undefined, skB), pF = tourPhi((Tp - To) / TOUR.npcSd);
   /* 3.23 Spezialfähigkeiten (Pauls Wunsch „nicht nur zu ⅔“): Unterschied im Rundenkampf mit/ohne Fähigkeiten kommt voll auf die Siegchance */
   /* 3.40: Rüstung (Lebenspunkte) und Stiefel (Tempo) wirken nicht auf den Kampfwert, sondern im Rundenkampf – ihr Unterschied zählt wie die Fähigkeiten voll (gD) */
   const skO = typeof skParams === "function" ? skParams(t || Date.now()) : null, gs = typeof gearSk === "function" ? gearSk() : null, sk = fightSk(skO, gs);
-  const pG = gs ? duelChance(A, B, seed, TOUR.nPaul, gs) : pR, pRs = skO ? duelChance(A, B, seed, TOUR.nPaul, sk) : pG, gD = pG - pR, skD = pRs - pG;
-  return { p: clamp((1 - TOUR.mix) * pR + TOUR.mix * pF + gD + skD, 0, 1), pR, pF, skD, gD, sk: skO ? sk : gs, A, B, Tp, To, KW, bo };
+  const pG = gs ? duelChance(A, B, seed, TOUR.nPaul, gs, undefined, skB) : pR, pRs = skO ? duelChance(A, B, seed, TOUR.nPaul, sk, undefined, skB) : pG, gD = pG - pR, skD = pRs - pG;
+  return { p: clamp((1 - TOUR.mix) * pR + TOUR.mix * pF + gD + skD, 0, 1), pR, pF, skD, gD, sk: skO ? sk : gs, skB, A, B, Tp, To, KW, bo };
 }
 const r1 = x => Math.round(x * 10) / 10, r3 = x => Math.round(x * 1000) / 1000;
 function tourResolve(T, key, opp, t, day, kind) {
   const w = tourWAt(t), c = tourChance(T, key, opp, day, w.W, t), u = tourHash(T.seed, "u", key), win = u < c.p;
   if (c.bo && c.bo.held) c.bo.held.used = key;   // Heldentrank verbraucht
-  const r = { t, opp, kind, p: r3(c.p), u: r3(u), win, W: r3(w.W), Tp: r1(c.Tp), To: r1(c.To), A: c.A.map(r1), B: c.B.map(r1), sc: [w.sc.g, w.sc.tr, w.sc.ha, w.sc.b].map(x => Math.round(x * 100) / 100), bW: r3(c.bo.dW || 0), bT: r1(c.bo.dT || 0) }; if (duelVer() === 2) r.dv = 2;   // 3.48: mit Duell 2.0 gerechnet if (c.sk) { r.sk = c.sk; r.skD = r3(c.skD); if (c.gD) r.gD = r3(c.gD); }   // Fähigkeiten (3.23), Rüstung/Stiefel (3.40)
+  const r = { t, opp, kind, p: r3(c.p), u: r3(u), win, W: r3(w.W), Tp: r1(c.Tp), To: r1(c.To), A: c.A.map(r1), B: c.B.map(r1), sc: [w.sc.g, w.sc.tr, w.sc.ha, w.sc.b].map(x => Math.round(x * 100) / 100), bW: r3(c.bo.dW || 0), bT: r1(c.bo.dT || 0) }; if (duelVer() === 2) { r.dv = 2; if (c.skB) r.skB = c.skB; }   // 3.48: mit Duell 2.0 gerechnet; 3.55: Rivalen-Fähigkeiten if (c.sk) { r.sk = c.sk; r.skD = r3(c.skD); if (c.gD) r.gD = r3(c.gD); }   // Fähigkeiten (3.23), Rüstung/Stiefel (3.40)
   T.res[key] = r;
   if (win) {   // Belohnung je Sieg (nie XP)
     const D = Math.max(10, rewardStats().avgDay || 0) * tourCls(T).prize, g = goldCfg();   // ab 2.90 auch das Sieg- und Revanche-Gold mit Klassen-Zuschlag (Pauls Wunsch)
@@ -480,7 +480,7 @@ function openTourDuel(k) {
   let body = "";
   if (r) {
     const st = sysStats(), rows = DUEL_ORDER.map((ab, i) => ({ ab, name: (st.find(y => y.ab === ab) || {}).name || ab, me: r.A[i], rv: r.B[i] }));
-    const rnd = duelRng(Math.floor(tourHash("rep", k, T.seed) * 4294967296)); let log = []; for (let j = 0; j < 400; j++) { const l = []; if (duelFight(r.A, r.B, rnd, l, r.sk, r.dv || 1) === r.win) { log = l; break; } if (!j) log = l; }
+    const rnd = duelRng(Math.floor(tourHash("rep", k, T.seed) * 4294967296)); let log = []; for (let j = 0; j < 400; j++) { const l = []; if (duelFight(r.A, r.B, rnd, l, r.sk, r.dv || 1, r.skB) === r.win) { log = l; break; } if (!j) log = l; }
     const rep = duelReport(log, rows, rn);
     body = `<div class="duelhead"><div><span class="ravatar" style="width:56px;height:56px">${avatarHtml()}</span><b style="display:block;margin-top:6px">Du</b><span class="small muted num" style="display:block">Kampfwert ${fmt1(r.Tp)}</span><span class="small muted num">Form ${fmt(r.W * 100)} %</span></div>
       <div class="duelchance"><span class="num" style="color:${tourResCol(r)}">${tourUpset(r) ? "⚡ Sieg" : r.win ? "Sieg" : "Niederl."}</span>${tourUpset(r) ? `<b class="small" style="color:${UPSET_COL}">Überraschungssieg!</b>` : ""}${boostOf(r) ? `<b class="small" style="color:${boostOf(r).col}">${boostOf(r).ic} ${boostOf(r).lbl} ${rageFmt(boostOf(r))}</b>` : ""}<span class="small muted">Chance ${Math.round(r.p * 100)} %</span></div>

@@ -98,7 +98,7 @@ function hashStr(s) { let h = 2166136261; for (const ch of s) { h ^= ch.charCode
 function rivalLevel(r, t = Date.now()) {
   if (r[6] === "arch") return archLevel(r[0], t);   // Erzrivalen (2.02)
   const [id, , , base, trend, amp] = r, wk = (t - RIVAL_T0) / (7 * DAY), ph = hashStr(id) * 2 * Math.PI;
-  return clamp(Math.min(r[7] || 99.6, base + trend * wk) + amp * (0.6 * Math.sin(wk * 0.9 + ph) + 0.4 * Math.sin(wk * 2.3 + ph * 1.7)), 1, 99.6);
+  return clamp(Math.min(r[7] || 120, base + trend * wk) + amp * (0.6 * Math.sin(wk * 0.9 + ph) + 0.4 * Math.sin(wk * 2.3 + ph * 1.7)), 1, 120);   // 3.55: Rivalen über 100 möglich (bis 120)
 }
 /* Eigene Namen, Beinamen und Bilder der Rivalen (ab 1.92, Pauls Wunsch): nur auf dem Gerät und im Backup,
    nie im öffentlichen Code. Eigener Speicher-Schlüssel, damit die Bilder nicht bei jedem Speichern mitgeschrieben werden. */
@@ -310,7 +310,7 @@ for (const r of RIVALS) {
    Die +2 Level/Jahr der Top 3 (2.11/2.12) fallen weg: Alle sechs wachsen gleich und nur minimal (+0,25 Level/Jahr, Deckel +1),
    damit die Siegchancen untereinander dauerhaft gleich bleiben. Meruem gegen Netero bleibt ≈ 77 %. */
 const RIVAL_LEGEND_296 = { rv52: 96.4, rv01: 96.0, rv53: 94.0, rv02: 93.5, rv57: 93.0, rv59: 90.8 };
-for (const r of RIVALS) if (RIVAL_LEGEND_296[r[0]] != null) { r[3] = RIVAL_LEGEND_296[r[0]]; r[4] = 0.25 / 52; r[7] = r[3] + 1; }
+for (const r of RIVALS) if (RIVAL_LEGEND_296[r[0]] != null) { r[3] = RIVAL_LEGEND_296[r[0]]; r[4] = 0.25 / 52; r[7] = r[3] + 5; }   // 3.55: Deckel +5 statt +1 – die Größten wachsen langsam über 100 (Gojō in etwa 15 Jahren)
 
 /* ---------- Erzrivalen (ab 2.02, Pauls Wunsch) ----------
    Zwei Rivalen, die auf dich reagieren statt einer festen Kurve zu folgen. Namen im Code neutral;
@@ -754,6 +754,8 @@ document.addEventListener("change", ev => {
 const DUEL_TYPE = { K: "STR", A: "AGI", V: "VIT", I: "INT", P: "PER" };
 const DUEL_ORDER = ["STR", "AGI", "VIT", "INT", "PER"], DUEL_W = [0.35, 0.25, 0.18, 0.12, 0.10];
 const RIVAL_PROFILE = { rv52: [8,9,8,9,10], rv01: [8,8,8,10,10], rv53: [10,9,10,6,9], rv02: [6,7,7,10,9], rv57: [10,9,9,10,8], rv59: [10,9,7,6,7], rv60: [8,10,7,8,9], rv61: [10,6,10,6,7], rv62: [8,8,9,7,7], rv51: [9,9,8,8,6], rv63: [8,10,7,7,9], rv64: [10,8,10,2,6], rv66: [8,10,7,6,9], rv65: [6,7,6,10,9], rv67: [9,10,9,6,8], rv68: [6,10,6,7,9], rv50: [10,6,7,7,6], rv71: [9,5,10,5,5], rv70: [9,8,8,6,6], rv75: [7,10,6,6,8], rv05: [9,7,9,2,6], rv72: [6,8,8,9,9], rv79: [9,6,7,5,6], rv73: [6,9,6,8,8], rv74: [8,10,6,5,7], rv76: [7,6,7,9,7], rv06: [8,5,8,8,6], rv77: [10,4,9,5,4], rv48: [6,9,5,6,8], rv78: [9,8,9,7,8], rv07: [5,5,5,9,7], rv80: [6,5,6,8,7], rv25: [8,7,8,4,7], rv81: [8,9,8,3,7], rv23: [8,7,10,5,6], rv10: [9,6,7,3,5], rv82: [6,8,6,8,8], rv24: [9,10,7,3,8], rv49: [9,5,9,4,6], rv08: [6,7,5,9,8], rv83: [6,10,6,8,8], rv54: [8,6,6,7,6], rv26: [6,4,8,4,5], rv27: [6,6,9,6,7], rv09: [7,9,7,6,9], rv84: [7,5,8,3,5], rv55: [5,6,8,8,6], rv28: [5,6,5,8,8], rv85: [4,7,5,8,9], rv29: [6,7,6,7,8], rv86: [9,6,7,8,6], rv11: [6,9,5,6,7], rv30: [5,6,5,9,8], rv12: [5,6,5,8,8], rv56: [7,5,8,4,6], rv31: [6,5,8,4,6], rv87: [4,8,3,5,7], rv13: [6,10,5,6,8], rv32: [3,5,4,6,8], rv14: [4,6,5,8,7], rv33: [5,6,6,6,7], rv34: [5,6,5,6,8], rv15: [4,5,4,10,6], rv88: [7,5,9,3,4], rv35: [8,5,8,4,5], rv58: [4,8,4,6,7], rv36: [5,6,5,6,8], rv16: [5,9,5,6,5], rv37: [6,6,6,7,7], rv38: [4,5,4,8,6], rv03: [4,5,5,6,6], rv89: [3,8,3,6,7], rv17: [5,6,4,5,9], rv39: [5,4,5,7,5], rv40: [4,7,4,4,6], rv90: [5,4,5,6,8], rv18: [3,5,3,5,7], rv41: [9,9,7,9,7], rv19: [6,7,4,2,5], rv42: [4,5,4,6,9], rv43: [3,5,3,7,6], rv44: [2,3,3,5,5], rv91: [2,3,4,6,6], rv04: [3,4,5,6,5], rv92: [2,3,4,6,4], rv45: [2,4,3,4,5], rv93: [1,2,2,6,4], rv20: [5,7,5,3,5], rv94: [5,3,4,7,6], rv46: [4,6,4,5,5], rv69: [6,5,5,4,4], rv95: [3,3,4,5,4], rv21: [4,4,3,4,5], rv96: [6,4,6,3,4], rv47: [2,5,3,4,6], rv22: [3,6,4,8,6], rv98: [1,3,2,6,4], rvA1: [8,9,7,7,7], rvA2: [9,9,8,7,9] };
+/* 3.55: Verschiebung (Level) je Profil, damit die Kampfstärke in Duell 2.0 dem Level entspricht – gemessen gegen das Referenzfeld, Stand 20.12.2026 (Rivalen ab Level 72) */
+const RIVAL_FIT2 = {rv01: 3.3, rv02: 4.9, rv05: 10.7, rv06: 4.6, rv07: 4.4, rv51: 5.1, rv50: 4.5, rv48: 6.3, rv23: 6.3, rv52: 3.5, rv53: 7.5, rv57: 2.7, rv59: 6.1, rv60: 4.6, rv61: 6.6, rv62: 3.2, rv63: 5.6, rv64: 13.3, rv65: 5.6, rv66: 7.1, rv67: 6.4, rv68: 7.1, rv70: 5.3, rv71: 7.3, rv72: 4, rv73: 4.9, rv74: 7.1, rv75: 6.1, rv78: 3.2, rv79: 4.9};
 const duelF = v => [...v].sort((a, b) => b - a).reduce((a, x, i) => a + x * DUEL_W[i], 0);
 function duelFit(prof, L, cap = 100) { const raw = prof.map(x => x * 10); let sh = 0, v = raw;   // cap > 100 nur im Turnier (Turnierklassen, 2.89)
   for (let k = 0; k < 14; k++) { v = raw.map(x => clamp(x + sh, 1, cap)); sh += L - duelF(v); }
@@ -762,7 +764,7 @@ function rivalLv(r, t = Date.now()) { return isArch(r) ? archLevel(r[0], t) : ri
 function duelStats(r, now = Date.now()) {
   const m = model(), me = sysStats(now), L = rivalLv(r, now), prof = RIVAL_PROFILE[r[0]];
   const cl = s => typeof combatL === "function" ? combatL(s.ab, s.L) : s.L;   // Ausrüstung und Kampferfahrung (2.48)
-  if (prof) { const v = duelFit(prof, L); return { L, prof: true, rows: me.map(s => ({ ab: s.ab, name: s.name, me: cl(s), rv: v[Math.max(0, DUEL_ORDER.indexOf(s.ab))] })) }; }
+  if (prof) { const v = rivalFitVec(r[0], prof, L); return { L, prof: true, rows: me.map(s => ({ ab: s.ab, name: s.name, me: cl(s), rv: v[Math.max(0, DUEL_ORDER.indexOf(s.ab))] })) }; }
   const typ = DUEL_TYPE[(rivalEditLoad()[r[0]] || {}).t || r[8]] || null;
   const rows = me.map(s => { let o = (hashStr(r[0] + ":" + s.ab) - 0.5) * 16; if (typ) o += s.ab === typ ? 9 : -2.25; return { ab: s.ab, name: s.name, me: cl(s), o, w: m.info[s.id]?.share || 0 }; });
   const W = rows.reduce((a, x) => a + x.w, 0) || 1, mean = rows.reduce((a, x) => a + x.o * x.w, 0) / W;
@@ -835,7 +837,7 @@ function duelFightSk(A, B, rnd, log, sk) {
 /* 3.48 Duell 2.0 (Pauls Entscheidung 20.12.): Rollen statt Rang. Das alte System bleibt als Backup (Optionen → „Klassisches Duell“).
    dv: 1 = klassisch, 2 = Duell 2.0; ohne Angabe gilt die Einstellung. */
 const duelVer = () => S && S.settings && S.settings.duel1 ? 1 : 2;
-function duelFight(A, B, rnd, log, sk, dv) { return (dv || duelVer()) === 2 ? duelFight2(A, B, rnd, log, sk) : duelFight1(A, B, rnd, log, sk); }
+function duelFight(A, B, rnd, log, sk, dv, skB) { return (dv || duelVer()) === 2 ? duelFight2(A, B, rnd, log, sk, skB) : duelFight1(A, B, rnd, log, sk); }
 /* Duell 2.0 – jedes Attribut wirkt über seine Rolle (Simulation und Abstimmung: Projekt-Dokument grind-duell-2-0-simulation):
    STR Wucht = Schaden × e^((STR−50)/60) · VIT Härte = Lebenspunkte 50 × e^((VIT−50)/60) · AGI Tempo = Aktionen pro Zeit × e^((AGI−50)/90)
    INT Taktik = Lücke finden (0,15 + 0,006 × (INT−50)) und Treffsicherheit · PER Instinkt = Volltreffer (0,15 + 0,018 × (PER−50)) und Ausweichen.
@@ -843,44 +845,45 @@ function duelFight(A, B, rnd, log, sk, dv) { return (dv || duelVer()) === 2 ? du
    handelt öfter und meist zuerst; nach 30 Zeiteinheiten entscheidet der Anteil der Lebenspunkte. Level-Abstände wie im alten Kampf
    (5 dahinter ≈ 15 %, 10 ≈ 3 %, 30 chancenlos). Fähigkeiten und Ausrüstung (sk) wirken für Seite 0 (Paul). gh/gd: Rüstung/Waffe in Duell 2.0. */
 const DUEL2_P = { sc: 30, tau: 45, tS: 60, tV: 60, tA: 90, hb: 50, d0: 8, tac0: 0.15, tacS: 0.006, crit0: 0.15, critS: 0.018, acc: 60, pe: 60, T: 30, gh: 0.88, gd: 0.54 };   // gh/gd: Mythisch (Summe eng + 5 dahinter) Rüstung Paul 19 → 23, ausgeglichen 26 → 21 · Waffe 29 → 33, 33 → 29
-function duelFight2(A, B, rnd, log, sk) {
-  sk = sk || {}; const P = DUEL2_P, S2 = [A, B], pl = [duelPlan(A), duelPlan(B)];
-  const H = [P.hb * Math.exp((A[2] - 50) / P.tV) + (sk.hpA || 0) * P.gh, P.hb * Math.exp((B[2] - 50) / P.tV)], hp = H.slice();
-  const sp = [Math.exp((A[1] + (sk.agiA || 0) - 50) / P.tA), Math.exp((B[1] - 50) / P.tA)], nx = [(0.5 + rnd()) / sp[0], (0.5 + rnd()) / sp[1]];
-  if (sk.ini && rnd() < sk.ini) nx[0] = 0;   // Blitzstart: zuerst
-  const bBest = [0, 1, 2, 3, 4].reduce((b, k) => B[k] > B[b] ? k : b, 0), aTop = Math.max(...A), seen = {}, mark = (s, r, t) => { if (log && !seen[s]) { seen[s] = 1; log.push({ k: "sk", s, r, t }); } };
-  const dmgA = (P.d0 + (sk.dmgA || 0) * P.gd) / P.d0, tb = [clamp(P.tac0 + P.tacS * (A[3] - 50), 0, 0.9), clamp(P.tac0 + P.tacS * (B[3] - 50), 0, 0.9)];
+/* 3.55: symmetrisch – skB = Fähigkeiten des Gegners (Rivalen-Fähigkeiten nach Level). Ausrüstung (hpA, dmgA, agiA) nur bei Paul. */
+function duelFight2(A, B, rnd, log, sk, skB) {
+  const P = DUEL2_P, S2 = [A, B], SK = [sk || {}, skB || {}], pl = [duelPlan(A), duelPlan(B)];
+  const H = [P.hb * Math.exp((A[2] - 50) / P.tV) + (SK[0].hpA || 0) * P.gh, P.hb * Math.exp((B[2] - 50) / P.tV)], hp = H.slice();
+  const sp = [Math.exp((A[1] + (SK[0].agiA || 0) - 50) / P.tA), Math.exp((B[1] - 50) / P.tA)], nx = [(0.5 + rnd()) / sp[0], (0.5 + rnd()) / sp[1]];
+  const in0 = SK[0].ini && rnd() < SK[0].ini, in1 = SK[1].ini && rnd() < SK[1].ini; if (in0 && !in1) nx[0] = 0; else if (in1 && !in0) nx[1] = 0;   // Blitzstart: zuerst
+  const bBest = [0, 1, 2, 3, 4].reduce((b, k) => B[k] > B[b] ? k : b, 0), top = [Math.max(...A), Math.max(...B)], seen = {};
+  const mark = (s, r, side) => { const k = s + side; if (log && !seen[k]) { seen[k] = 1; log.push({ k: "sk", s, r, t: side, o: side === 1 ? 1 : undefined }); } };
+  const dmgM = [(P.d0 + (SK[0].dmgA || 0) * P.gd) / P.d0, 1], tb = [clamp(P.tac0 + P.tacS * (A[3] - 50), 0, 0.9), clamp(P.tac0 + P.tacS * (B[3] - 50), 0, 0.9)];
   const cb = [clamp(P.crit0 + P.critS * (A[4] - 50), 0.01, 0.8), clamp(P.crit0 + P.critS * (B[4] - 50), 0.01, 0.8)], ds = [Math.exp((A[0] - 50) / P.tS), Math.exp((B[0] - 50) / P.tS)];
-  const hb0 = [(A[3] - B[3]) / P.acc - (B[4] - 50) / P.pe, (B[3] - A[3]) / P.acc - (A[4] - 50) / P.pe];
-  let zer = 0, myHits = 0, lastUsed = false;
+  const hb0 = [(A[3] - B[3]) / P.acc - (B[4] - 50) / P.pe, (B[3] - A[3]) / P.acc - (A[4] - 50) / P.pe], zer = [0, 0], hits = [0, 0], lastU = [false, false];
   if (log) log.push({ k: "start", t: nx[0] <= nx[1] ? 0 : 1 });
-  for (let g = 0; g < 600; g++) {
-    const t = nx[0] <= nx[1] ? 0 : 1, now = nx[t]; if (now > P.T) break;
+  for (let g = 0; g < 800; g++) {
+    const t = nx[0] <= nx[1] ? 0 : 1, o = 1 - t, now = nx[t]; if (now > P.T) break;
     nx[t] = now + (0.6 + 0.8 * rnd()) / sp[t];
-    const r = Math.min(30, Math.floor(now) + 1), x = S2[t], y = S2[1 - t];
-    const strong = t === 1 && sk.dfb ? rnd() < sk.dfb : false;   // Analyse: Abwehr mit deinem besten Wert
-    if (strong) mark("dfb", r, 0);
-    if (sk.ana && r >= 3) mark("ana", r, 0);
-    const anaA = t === 1 && r >= 3 && sk.ana ? sk.ana : 0, zr = t === 0 ? zer : 0;
-    const tacP = tb[t] + (t === 0 ? (sk.tac || 0) + (r >= 3 && sk.ana ? sk.ana / 100 : 0) : 0);
+    const r = Math.min(30, Math.floor(now) + 1), x = S2[t], y = S2[o], a = SK[t], d = SK[o];
+    const strong = d.dfb ? rnd() < d.dfb : false;   // Analyse: Abwehr mit dem besten Wert
+    if (strong) mark("dfb", r, o);
+    if (SK[0].ana && r >= 3) mark("ana", r, 0);
+    const anaA = t === 1 && r >= 3 && SK[0].ana ? SK[0].ana : 0;   // alte Analyse-Regel (nur für Wiederholungen)
+    const tacP = tb[t] + (a.tac || 0) + (t === 0 && r >= 3 && SK[0].ana ? SK[0].ana / 100 : 0);
     let i = 0, tac = false;
-    if (rnd() < tacP) { tac = true; let bv = -1e9; for (let k = 0; k < 5; k++) { const v = x[k] - (k === bBest ? anaA : 0) - ((strong ? aTop : y[DUEL_CTR[k]]) - zr); if (v > bv) { bv = v; i = k; } } }
+    if (rnd() < tacP) { tac = true; let bv = -1e9; for (let k = 0; k < 5; k++) { const v = x[k] - (k === bBest ? anaA : 0) - ((strong ? top[o] : y[DUEL_CTR[k]]) - zer[t]); if (v > bv) { bv = v; i = k; } } }
     else { let u = rnd(); while (i < 4 && (u -= pl[t][i]) > 0) i++; }
-    const e = x[i] - (i === bBest ? anaA : 0) - ((strong ? aTop : y[DUEL_CTR[i]]) - zr);
-    if (rnd() < 1 / (1 + Math.exp(-(e / P.sc + hb0[t] - (t === 1 ? sk.eva || 0 : 0))))) {   // sk.eva: Sechster Sinn weicht aus (3.49)
-      if (t === 1 && sk.decoy && rnd() < sk.decoy) { mark("decoy", r, 1); continue; }
-      let d = P.d0 * (t === 0 ? dmgA : 1) * ds[t] * Math.exp(e / P.tau) * (0.5 + rnd());
-      const crit = rnd() < cb[t] + (t === 0 ? (sk.crit || 0) : 0);
-      if (crit) d *= t === 0 ? 2 + (sk.weak || 0) : 2; if (crit && t === 0 && sk.weak) mark("weak", r, 0);
-      if (t === 0 && sk.bers && (!sk.bersStr || i === 0)) { const f = 1 + sk.bers * (1 - Math.max(0, hp[0]) / H[0]); d *= f; if (f >= 1.5) mark("bers", r, 0); }
-      if (t === 1 && sk.haut) d *= 1 - sk.haut;
-      let ko1 = false; if (t === 0 && (sk.ko || sk.koS) && (!sk.koStr || i === 0) && rnd() < Math.min(0.75, (sk.ko || 0) + (i === 0 ? sk.koS || 0 : 0))) { d = 1e9; ko1 = true; mark("ko", r, 0); }   // koStr: nur Wucht-Treffer (3.49) · koS: zusätzliche K.o.-Chance bei Wucht-Treffern (3.50)
-      hp[1 - t] -= d; if (log) log.push({ k: "hit", t, i, p: Math.min(1, d / H[1 - t]), crit, tac, r, sk: ko1 ? "ko" : undefined });
-      if (t === 0 && sk.zerm) { zer += sk.zerm; if (++myHits === 3) mark("zerm", r, 0); }
-      if (t === 1 && hp[0] <= 0 && sk.last && !lastUsed && rnd() < sk.last) { hp[0] = H[0] * (sk.lastHp || 0.1); lastUsed = true; mark("last", r, 0); }
-      if (hp[1 - t] <= 0) { if (log) log.push({ k: "ko", t, r }); return t === 0; }
-      if (t === 0 && sk.extra && rnd() < sk.extra) { mark("extra", r, 0); nx[0] = now; }   // Blitzstart: nachsetzen
-      if (t === 1 && sk.counter && rnd() < sk.counter) { mark("counter", r, 0); nx[0] = Math.min(nx[0], now); }   // Sechster Sinn: Konter
+    const e = x[i] - (i === bBest ? anaA : 0) - ((strong ? top[o] : y[DUEL_CTR[i]]) - zer[t]);
+    if (rnd() < 1 / (1 + Math.exp(-(e / P.sc + hb0[t] - (d.eva || 0))))) {   // eva: Sechster Sinn weicht aus
+      if (d.decoy && rnd() < d.decoy) { mark("decoy", r, o); continue; }
+      let dm = P.d0 * dmgM[t] * ds[t] * Math.exp(e / P.tau) * (0.5 + rnd());
+      const crit = rnd() < cb[t] + (a.crit || 0);
+      if (crit) dm *= 2 + (a.weak || 0); if (crit && a.weak) mark("weak", r, t);
+      if (a.bers) { const f = 1 + a.bers * (1 - Math.max(0, hp[t]) / H[t]); dm *= f; if (f >= 1.5) mark("bers", r, t); }
+      if (d.haut) dm *= 1 - d.haut;
+      let ko1 = false; if ((a.ko || a.koS) && (!a.koStr || i === 0) && rnd() < Math.min(0.75, (a.ko || 0) + (i === 0 ? a.koS || 0 : 0))) { dm = 1e9; ko1 = true; mark("ko", r, t); }
+      hp[o] -= dm; if (log) log.push({ k: "hit", t, i, p: Math.min(1, dm / H[o]), crit, tac, r, sk: ko1 ? "ko" : undefined });
+      if (a.zerm) { zer[t] += a.zerm; if (++hits[t] === 3) mark("zerm", r, t); }
+      if (hp[o] <= 0 && d.last && !lastU[o] && rnd() < d.last) { hp[o] = H[o] * (d.lastHp || 0.1); lastU[o] = true; mark("last", r, o); }
+      if (hp[o] <= 0) { if (log) log.push({ k: "ko", t, r }); return t === 0; }
+      if (a.extra && rnd() < a.extra) { mark("extra", r, t); nx[t] = now; }   // Blitzstart: nachsetzen
+      if (d.counter && rnd() < d.counter) { mark("counter", r, o); nx[o] = Math.min(nx[o], now); }   // Sechster Sinn: Konter
     }
   }
   const w = hp[0] / H[0] > hp[1] / H[1]; if (log) log.push({ k: "time", t: w ? 0 : 1 }); return w;
@@ -907,18 +910,22 @@ function duelFight1(A, B, rnd, log, sk) {
 }
 /* 3.40: Fähigkeiten und Kampfwirkung von Rüstung/Stiefel zusammenführen (null, wenn keins von beiden) */
 const fightSk = (a, g) => !a && !g ? null : Object.assign({}, a || {}, g || {});
-function duelChance(A, B, seed, n = DUEL_P.n, sk, dv) { const rnd = duelRng(seed), v = dv || duelVer(); let w = 0; for (let k = 0; k < n; k++) if (duelFight(A, B, rnd, null, sk, v)) w++; return w / n; }
-function duelVec(d, key) { return DUEL_ORDER.map(ab => { const x = d.rows.find(y => y.ab === ab); return x ? clamp(x[key], 1, 100) : 1; }); }
+function duelChance(A, B, seed, n = DUEL_P.n, sk, dv, skB) { const rnd = duelRng(seed), v = dv || duelVer(); let w = 0; for (let k = 0; k < n; k++) if (duelFight(A, B, rnd, null, sk, v, skB)) w++; return w / n; }
+function duelVec(d, key) { const hi = duelVer() === 2 ? 200 : 100; return DUEL_ORDER.map(ab => { const x = d.rows.find(y => y.ab === ab); return x ? clamp(x[key], 1, hi) : 1; }); }
+/* 3.55 (Duell 2.0): Rivalen-Attribute über 100 (keine Grenze mehr, die Spitzen-Profile abschneidet – z. B. Urahara INT 114, Aizen 107).
+   Ab Level 75 wird das Profil zusätzlich so verschoben, dass die Kampfstärke im neuen Kampf dem Level entspricht (RIVAL_FIT2, voll ab Level 85);
+   sonst wären Spitzen-Profile wie Yujiro oder Urahara deutlich schwächer als ihr Level. */
+function rivalFitVec(id, prof, L) { if (duelVer() !== 2) return duelFit(prof, L); const w = clamp((L - 75) / 10, 0, 1); return duelFit(prof, L + w * (RIVAL_FIT2[id] || 0), 200); }
 function duelSim(r, d, now = Date.now()) {
-  const A = duelVec(d, "me"), B = duelVec(d, "rv"), seed = Math.floor(hashStr(r[0] + ":" + toDateInput(now)) * 4294967296), skO = typeof skParams === "function" ? skParams(now) : null, gs = typeof gearSk === "function" ? gearSk() : null, sk = fightSk(skO, gs), p = duelChance(A, B, seed, DUEL_P.n, sk || undefined), p0 = skO ? duelChance(A, B, seed, DUEL_P.n, gs || undefined) : p;   // Fähigkeiten (3.23), Rüstung/Stiefel (3.40)
+  const A = duelVec(d, "me"), B = duelVec(d, "rv"), seed = Math.floor(hashStr(r[0] + ":" + toDateInput(now)) * 4294967296), skO = typeof skParams === "function" ? skParams(now) : null, gs = typeof gearSk === "function" ? gearSk() : null, sk = fightSk(skO, gs), skB = typeof rivalSk === "function" ? rivalSk(B, d.L) : null, p = duelChance(A, B, seed, DUEL_P.n, sk || undefined, undefined, skB), p0 = skO ? duelChance(A, B, seed, DUEL_P.n, gs || undefined, undefined, skB) : p;   // skB: Rivalen-Fähigkeiten (3.55)   // Fähigkeiten (3.23), Rüstung/Stiefel (3.40)
   // bester Hebel: welches eigene Attribut +5 bringt am meisten (gleicher Zufall → fairer Vergleich)
   let lever = null;
-  DUEL_ORDER.forEach((ab, i) => { if (!d.rows.some(y => y.ab === ab) || A[i] >= 100) return; const a2 = A.slice(); a2[i] = Math.min(100, a2[i] + 5); const q = duelChance(a2, B, seed, DUEL_P.n, sk); if (!lever || q > lever.q) lever = { ab, i, q }; });
+  DUEL_ORDER.forEach((ab, i) => { if (!d.rows.some(y => y.ab === ab) || A[i] >= 100) return; const a2 = A.slice(); a2[i] = Math.min(100, a2[i] + 5); const q = duelChance(a2, B, seed, DUEL_P.n, sk, undefined, skB); if (!lever || q > lever.q) lever = { ab, i, q }; });
   if (lever && lever.q - p < 0.005) lever = null;
   // Kampfbericht: ein Kampf mit dem wahrscheinlicheren Ausgang
   const want = p >= 0.5, rnd = duelRng(seed ^ 0x5bd1e995); let log = [];
-  for (let k = 0; k < 40; k++) { const l = []; if (duelFight(A, B, rnd, l, sk) === want) { log = l; break; } if (!k) log = l; }
-  return { p, p0, sk, A, B, K: duelF(A), lever, log };
+  for (let k = 0; k < 40; k++) { const l = []; if (duelFight(A, B, rnd, l, sk, undefined, skB) === want) { log = l; break; } if (!k) log = l; }
+  return { p, p0, sk, skB, A, B, K: duelF(A), lever, log };
 }
 const DUEL_HOW = ["mit voller Wucht", "mit Tempo", "mit Dauerdruck", "mit einem taktischen Zug", "aus dem Instinkt"];
 function duelReport(log, rows, rname) {
@@ -933,7 +940,9 @@ function duelReport(log, rows, rname) {
   const best = t => log.filter(e => e.k === "hit" && e.t === t).sort((a, b) => b.p - a.p)[0];
   for (const t of [1 - winner, winner]) { const e = best(t); if (e) out.push([e.r, line(e)]); }
   const SKL = { ko: "💥 Vernichtungsschlag – ein Treffer, sofort K.o.", decoy: `🎩 Vorbereitet – der Treffer von ${R} geht ins Leere.`, last: "🛡 Unverwüstlich – du gehst zu Boden und stehst wieder auf.", extra: "⚡ Blitzstart – du setzt sofort nach.", counter: "👁 Sechster Sinn – du spürst den Angriff und konterst sofort.", ana: `🧠 Analyse – du hast ${R} durchschaut.`, dfb: `🧠 Analyse – du fängst den Angriff von ${R} dort ab, wo du am stärksten bist.`, bers: "🔥 Berserker – angeschlagen schlägst du umso härter zu.", zerm: `🌀 Zermürben – die Abwehr von ${R} bröckelt.`, weak: "🎯 Schwachstelle – dein Volltreffer sitzt genau." };
-  for (const e of log) if (e.k === "sk" && SKL[e.s]) out.push([e.r + 0.25, `Zug ${e.r}: ${SKL[e.s]}`]);   // Fähigkeiten (3.23)
+  const SKO = { ko: "vern", bers: "bers", extra: "blitz", zerm: "zerm", decoy: "vorb", dfb: "ana", last: "unv", counter: "sinn", weak: "schw" };   // 3.55: Fähigkeiten des Gegners
+  for (const e of log) if (e.k === "sk" && e.o && SKO[e.s]) { const d = skDef(SKO[e.s]); out.push([e.r + 0.25, `Zug ${e.r}: ${R} setzt ${d.ic} ${esc(d.name)} ein.`]); }
+  for (const e of log) if (e.k === "sk" && !e.o && SKL[e.s]) out.push([e.r + 0.25, `Zug ${e.r}: ${SKL[e.s]}`]);   // Fähigkeiten (3.23)
   if (end && end.k === "ko") out.push([end.r + 0.5, `Zug ${end.r}: K.o. – ${winner === 0 ? "du gewinnst" : R + " gewinnt"}.`]);
   else if (end) out.push([99, `Nach 30 Zügen ${winner === 0 ? "stehst du besser da und gewinnst" : "steht " + R + " besser da und gewinnt"} nach Punkten.`]);
   return out.sort((a, b) => a[0] - b[0]).map(x => x[1]);
@@ -957,13 +966,14 @@ function openDuel(id) {
   const rep = duelReport(sim.log, d.rows, rn);
   const bars = x => { const mc = x.me >= x.rv ? "var(--ok)" : "var(--muted)", rc = x.rv > x.me ? tr[1] : "var(--muted)", role = DUEL_ROLE[DUEL_ORDER.indexOf(x.ab)];
     return `<div class="duelrow"><span class="duelname"><b style="color:var(--ink)">${esc(x.ab)}</b><span>${role}</span></span><span class="num" style="color:${x.me >= x.rv ? "var(--ok)" : "inherit"}">${Math.floor(x.me)}</span>
-      <span class="duelbars"><i class="l"><b style="width:${x.me.toFixed(1)}%;background:${mc}"></b></i><i><b style="width:${x.rv.toFixed(1)}%;background:${rc}"></b></i></span><span class="num r" style="color:${x.rv > x.me ? tr[1] : "inherit"}">${Math.floor(x.rv)}</span></div>`; };
+      <span class="duelbars"><i class="l"><b style="width:${Math.min(100, x.me).toFixed(1)}%;background:${mc}"></b></i><i><b style="width:${Math.min(100, x.rv).toFixed(1)}%;background:${rc}"></b></i></span><span class="num r" style="color:${x.rv > x.me ? tr[1] : "inherit"}">${Math.floor(x.rv)}</span></div>`; };
   openSheet(`${sheetHead("Duell", `${tr[0]}${w.w || r[9] ? " · " + (w.w || r[9]) : ""}`)}
     <div class="duel">
       <div class="duelhead"><div><span class="ravatar" style="width:64px;height:64px">${avatarHtml()}</span><b style="display:block;margin-top:6px">Du</b><span class="num" style="font-size:22px;font-weight:800">${fmt1(L)}</span><span class="small muted" style="display:block">Kampfwert ${fmt1(sim.K)}</span></div>
         <div class="duelchance"><span class="num" style="color:${pCol}">${pTxt}<small>%</small></span><span class="small muted">Siegchance</span>${sim.sk && Math.round((sim.p - sim.p0) * 100) ? `<span class="small" style="color:var(--ok)">Fähigkeiten ${sim.p >= sim.p0 ? "+" : "−"}${Math.abs(Math.round((sim.p - sim.p0) * 100))}</span>` : ""}</div>
-        <div><span class="ravatar" style="width:64px;height:64px;--tc:${tr[1]}">${img ? `<img src="${img}" alt="">` : rivalSvg(id, tr[1])}</span><b style="display:block;margin-top:6px;overflow-wrap:anywhere">${esc(rn)}</b><span class="num" style="font-size:22px;font-weight:800;color:${tr[1]}">${fmt1(d.L)}</span><span class="small muted" style="display:block">Kampfwert ${fmt1(duelF(sim.B))}</span></div></div>
+        <div><span class="ravatar" style="width:64px;height:64px;--tc:${tr[1]}">${img ? `<img src="${img}" alt="">` : rivalSvg(id, tr[1])}</span><b style="display:block;margin-top:6px;overflow-wrap:anywhere">${esc(rn)}</b><span class="num" style="font-size:22px;font-weight:800;color:${tr[1]}">${fmt1(d.L)}</span><span class="small muted" style="display:block">Kampfwert ${fmt1(duelVer() === 2 && d.prof ? d.L : duelF(sim.B))}</span></div></div>
       <div class="small muted" style="text-align:center">${esc(rivalNick(r))}</div>
+      ${sim.skB ? `<div class="small muted" style="text-align:center">${esc(rivalName(r))} kämpft mit ${rivalSkTxt(sim.B, d.L)}</div>` : ""}
       ${rep.length ? `<div class="sheetcard duelrep" style="gap:6px"><b class="small" style="color:var(--ink)">Kampfbericht</b>${rep.map(x => `<span class="small">${x}</span>`).join("")}</div>` : ""}
       <div class="sheetcard" style="gap:12px">${d.rows.map(bars).join("")}</div>
       ${typeof hofCardHtml === "function" ? hofCardHtml(id) : ""}
