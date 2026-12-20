@@ -852,14 +852,14 @@ function duelFight2(A, B, rnd, log, sk) {
     if (rnd() < tacP) { tac = true; let bv = -1e9; for (let k = 0; k < 5; k++) { const v = x[k] - (k === bBest ? anaA : 0) - ((strong ? aTop : y[DUEL_CTR[k]]) - zr); if (v > bv) { bv = v; i = k; } } }
     else { let u = rnd(); while (i < 4 && (u -= pl[t][i]) > 0) i++; }
     const e = x[i] - (i === bBest ? anaA : 0) - ((strong ? aTop : y[DUEL_CTR[i]]) - zr);
-    if (rnd() < 1 / (1 + Math.exp(-(e / P.sc + hb0[t])))) {
+    if (rnd() < 1 / (1 + Math.exp(-(e / P.sc + hb0[t] - (t === 1 ? sk.eva || 0 : 0))))) {   // sk.eva: Sechster Sinn weicht aus (3.49)
       if (t === 1 && sk.decoy && rnd() < sk.decoy) { mark("decoy", r, 1); continue; }
       let d = P.d0 * (t === 0 ? dmgA : 1) * ds[t] * Math.exp(e / P.tau) * (0.5 + rnd());
       const crit = rnd() < cb[t] + (t === 0 ? (sk.crit || 0) : 0);
       if (crit) d *= t === 0 ? 2 + (sk.weak || 0) : 2; if (crit && t === 0 && sk.weak) mark("weak", r, 0);
       if (t === 0 && sk.bers) { const f = 1 + sk.bers * (1 - Math.max(0, hp[0]) / H[0]); d *= f; if (f >= 1.5) mark("bers", r, 0); }
       if (t === 1 && sk.haut) d *= 1 - sk.haut;
-      let ko1 = false; if (t === 0 && sk.ko && rnd() < sk.ko) { d = 1e9; ko1 = true; mark("ko", r, 0); }
+      let ko1 = false; if (t === 0 && sk.ko && (!sk.koStr || i === 0) && rnd() < sk.ko) { d = 1e9; ko1 = true; mark("ko", r, 0); }   // koStr: nur Wucht-Treffer (3.49)
       hp[1 - t] -= d; if (log) log.push({ k: "hit", t, i, p: Math.min(1, d / H[1 - t]), crit, tac, r, sk: ko1 ? "ko" : undefined });
       if (t === 0 && sk.zerm) { zer += sk.zerm; if (++myHits === 3) mark("zerm", r, 0); }
       if (t === 1 && hp[0] <= 0 && sk.last && !lastUsed && rnd() < sk.last) { hp[0] = H[0] * (sk.lastHp || 0.1); lastUsed = true; mark("last", r, 0); }
