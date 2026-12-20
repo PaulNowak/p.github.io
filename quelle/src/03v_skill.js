@@ -52,9 +52,14 @@ const skDef = id => SKILLS.find(s => s.id === id);
    Vernichtungsschlag für STR-Builds attraktiver: Grund-K.o. ×0,6, dazu bei Wucht-Treffern + K.o. × 1,5 × (STR ÷ Schnitt)² („koS“).
    Ergebnis (Rang 5 | 10): Berserker STR 38 | 65, andere Builds 15–24 | 37–51, STR+INT 37 | 72, Paul 37 | 82 (fragil, STR und INT vorn – der „kluge Berserker“);
    Vernichtungsschlag STR 33 | 50 (vorher 21 | 36), AGI 31 | 56, VIT 28 | 49, INT 26 | 49, PER 15 | 28, ausgeglichen 22 | 37, Paul 37 | 69. */
-const SK2 = { vern: { F: 0.321, G: 1.04, k: 0.3, all: 1, koS: 1.5 }, bers: { F: 0.78, G: 1.82, k: 2, dom: 1 }, blitz: { F: 1.169, G: 0.78, k: 0.3, all: 1 }, zerm: { F: 0.52, G: 0.66, k: 1.5 },
-  vorb: { F: 0.907, G: 0.93, k: 0.3, all: 1 }, ana: { F: 0.44, G: 0.8, k: 1 }, unv: { F: 1.912, G: 2.99, k: 0.3, all: 1 }, haut: { F: 0.47, G: 0.87, k: 1.5 },
-  sinn: { F: 1.54, G: 0.91, k: 0.3, all: 1 }, schw: { F: 0.36, G: 1.3, k: 1.5 } };
+/* 3.52 (Pauls Wunsch „Ausreißer minimal ausgleichen, Reihenfolge darf bleiben“): Berserker-Zuwachs ab Rang 6 mit (STR ÷ bester anderer)^4
+   (Paul Rang 10: 81 → 76, STR-Build bleibt 65) · Vorbereitet G 0,85 und Blitzstart G 0,68 (im INT-Build Rang 10 nicht mehr über Analyse: 72 → 62/62)
+   · Sechster Sinn k 0,15, G 0,85 (Streuung Rang 5 STR 20 bis INT 36, Rang 10 ≤ 64) · Vernichtungsschlag F 0,34, Wucht-Zusatz mit (STR ÷ Schnitt)^1,5.
+   Matrix danach (Rang 5 | 10): Spezialisten im eigenen Build 37–40 | 65–66; Allrounder je Build unter dem Spezialisten des Builds;
+   Paul: Vernichtungsschlag 37 | 69, Berserker 36 | 76, Vorbereitet 34 | 57, Blitzstart 32 | 53, Sechster Sinn 32 | 57, Unverwüstlich 32 | 58, Analyse 30 | 50. */
+const SK2 = { vern: { F: 0.34, G: 1.04, k: 0.3, all: 1, koS: 1.5, koE: 1.5 }, bers: { F: 0.78, G: 1.82, k: 2, dom: 1, domE: 4 }, blitz: { F: 1.169, G: 0.68, k: 0.3, all: 1 }, zerm: { F: 0.52, G: 0.66, k: 1.5 },
+  vorb: { F: 0.907, G: 0.85, k: 0.3, all: 1 }, ana: { F: 0.44, G: 0.8, k: 1 }, unv: { F: 1.912, G: 2.99, k: 0.3, all: 1 }, haut: { F: 0.47, G: 0.87, k: 1.5 },
+  sinn: { F: 1.54, G: 0.85, k: 0.15, all: 1 }, schw: { F: 0.36, G: 1.3, k: 1.5 } };
 const SK_CAP = { ini: 1, extra: 0.9, counter: 0.9, last: 1, decoy: 0.75, dfb: 0.75, tac: 0.75, haut: 0.75, ko: 0.75 };
 let skVecMem = { v: -1 };
 const skVec = () => { if (skVecMem.v !== ver || skVecMem.S !== S) skVecMem = { v: ver, S, a: typeof tourMyVec === "function" && S ? tourMyVec() : [50, 50, 50, 50, 50] }; return skVecMem.a; };
@@ -63,12 +68,12 @@ function skBuildQ(d, A) { A = A || skVec(); const m = A.reduce((a, b) => a + b, 
 function skP(d, r, A) {
   if (duelVer() !== 2) return d.p(r);
   A = A || skVec(); const c = SK2[d.id], i = SK_AB.indexOf(d.ab), m = A.reduce((a, b) => a + b, 0) / 5 || 1;
-  const dom = c.dom ? clamp(Math.pow(A[i] / Math.max(1, ...A.filter((_, j) => j !== i)), 2), 0.3, 2.5) : 1;
+  const dom = c.dom ? clamp(Math.pow(A[i] / Math.max(1, ...A.filter((_, j) => j !== i)), c.domE || 2), 0.2, 2.5) : 1;
   const f = c.F * (1 + (c.G - 1) * Math.max(0, r - 5) / 5 * dom) * skBuildQ(d, A);
   if (d.id === "sinn") return { counter: Math.min(0.9, 0.05 * r * f), eva: 0.08 * r * f };
   const p = d.id === "bers" ? { bers: 0.21 * Math.min(r, 5) + 0.30 * Math.max(0, r - 5) } : d.p(r), o = {};
   for (const k in p) o[k] = k === "lastHp" ? Math.min(0.6, p[k] * f) : SK_CAP[k] ? Math.min(SK_CAP[k], p[k] * f) : p[k] * f;
-  if (c.koS) o.koS = Math.min(0.75, o.ko * c.koS * Math.pow(clamp(A[i] / m, 0.4, 2.5), 2));
+  if (c.koS) o.koS = Math.min(0.75, o.ko * c.koS * Math.pow(clamp(A[i] / m, 0.4, 2.5), c.koE || 2));
   return o; }
 /* Text der Wirkung (Sechster Sinn hat in 2.0 eine eigene Mechanik) */
 const skTxt = (d, x) => d.id === "sinn" && x.eva != null ? `${pct0(x.counter)} Konter · weicht aus: gegnerische Treffer ≈ −${fmt(x.eva * 25)} Prozentpunkte`
