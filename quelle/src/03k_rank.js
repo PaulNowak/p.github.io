@@ -777,10 +777,10 @@ function duelRng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5)
 function duelPlan(v) { const o = [0, 1, 2, 3, 4].sort((a, b) => v[b] - v[a]), p = [0, 0, 0, 0, 0]; o.forEach((i, r) => { p[i] = DUEL_W[r]; }); return p; }
 /* 3.23 Spezialfähigkeiten: Kampf mit Fähigkeiten von Seite 0 (Paul). Ohne Fähigkeiten läuft exakt der alte Kampf (gleiche Zufallsfolge). */
 function duelFightSk(A, B, rnd, log, sk) {
-  const P = DUEL_P, S2 = [A, B], K = [duelF(A), duelF(B)], H = [P.hb + P.hv * A[2], P.hb + P.hv * B[2]], hp = H.slice(), pl = [duelPlan(A), duelPlan(B)];
+  const P = DUEL_P, S2 = [A, B], K = [duelF(A), duelF(B)], H = [P.hb + P.hv * A[2] + (sk.hpA || 0), P.hb + P.hv * B[2]], hp = H.slice(), pl = [duelPlan(A), duelPlan(B)];   // sk.hpA: Rüstung (3.40)
   const bBest = [0, 1, 2, 3, 4].reduce((b, k) => B[k] > B[b] ? k : b, 0), aTop = Math.max(...A), seen = {}, mark = (s, r, t) => { if (log && !seen[s]) { seen[s] = 1; log.push({ k: "sk", s, r, t }); } };
   let zer = 0, myHits = 0, lastUsed = false;
-  let t = rnd() < Math.min(1, 1 / (1 + Math.exp(-(A[1] - B[1]) / P.ini)) + (sk.ini || 0)) ? 0 : 1;
+  let t = rnd() < Math.min(1, 1 / (1 + Math.exp(-(A[1] + (sk.agiA || 0) - B[1]) / P.ini)) + (sk.ini || 0)) ? 0 : 1;   // sk.agiA: Stiefel (3.40)
   if (log) log.push({ k: "start", t });
   for (let r = 1; r <= 30; r++) {
     let again = true, ctr = false;
@@ -837,10 +837,12 @@ function duelFight(A, B, rnd, log, sk) {
   }
   const w = hp[0] / H[0] > hp[1] / H[1]; if (log) log.push({ k: "time", t: w ? 0 : 1 }); return w;
 }
+/* 3.40: Fähigkeiten und Kampfwirkung von Rüstung/Stiefel zusammenführen (null, wenn keins von beiden) */
+const fightSk = (a, g) => !a && !g ? null : Object.assign({}, a || {}, g || {});
 function duelChance(A, B, seed, n = DUEL_P.n, sk) { const rnd = duelRng(seed); let w = 0; for (let k = 0; k < n; k++) if (duelFight(A, B, rnd, null, sk)) w++; return w / n; }
 function duelVec(d, key) { return DUEL_ORDER.map(ab => { const x = d.rows.find(y => y.ab === ab); return x ? clamp(x[key], 1, 100) : 1; }); }
 function duelSim(r, d, now = Date.now()) {
-  const A = duelVec(d, "me"), B = duelVec(d, "rv"), seed = Math.floor(hashStr(r[0] + ":" + toDateInput(now)) * 4294967296), sk = typeof skParams === "function" ? skParams(now) : null, p = duelChance(A, B, seed, DUEL_P.n, sk), p0 = sk ? duelChance(A, B, seed) : p;   // Fähigkeiten (3.23)
+  const A = duelVec(d, "me"), B = duelVec(d, "rv"), seed = Math.floor(hashStr(r[0] + ":" + toDateInput(now)) * 4294967296), skO = typeof skParams === "function" ? skParams(now) : null, gs = typeof gearSk === "function" ? gearSk() : null, sk = fightSk(skO, gs), p = duelChance(A, B, seed, DUEL_P.n, sk || undefined), p0 = skO ? duelChance(A, B, seed, DUEL_P.n, gs || undefined) : p;   // Fähigkeiten (3.23), Rüstung/Stiefel (3.40)
   // bester Hebel: welches eigene Attribut +5 bringt am meisten (gleicher Zufall → fairer Vergleich)
   let lever = null;
   DUEL_ORDER.forEach((ab, i) => { if (!d.rows.some(y => y.ab === ab) || A[i] >= 100) return; const a2 = A.slice(); a2[i] = Math.min(100, a2[i] + 5); const q = duelChance(a2, B, seed, DUEL_P.n, sk); if (!lever || q > lever.q) lever = { ab, i, q }; });

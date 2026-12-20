@@ -27,8 +27,12 @@ const GEAR_TIERS = [
   { name: "Mythisch", b: 9, price: 45000, color: "#FF4F7B", need: 4, needTxt: "einmal Halbfinale" }
 ];
 const GEAR_REFUND = 0.5;
+const GEAR_HP_PER = 5 / 3, GEAR_INI_PER = 3;   // 3.40: Rüstung je Stufenpunkt +1⅔ Lebenspunkte (Mythisch 9 → +15). Abgestimmt per Simulation gegen gleich starke Gegner:
+/* Pauls Profil (VIT 35): alt +9 VIT → +11 Siegchance, neu +15 LP → +14; hohe VIT (85): alt +19 (VIT war sein bestes Attribut), neu +11.
+   Stiefel bleiben Attributpunkte: reines Tempo beim ersten Schlag brachte selbst mit +36 nur +3 Siegchance (alt +9 AGI: +8). */
 /* Wirkung eines Teils auf den Kampfwert (mit allem, was schon angelegt ist) */
 function gearKwGain(slot, t) {
+  if (gearFx(slot)) return 0;   // Rüstung wirkt über Lebenspunkte (3.40)
   const st = sysStats(), base = DUEL_ORDER.map(ab => { const x = st.find(y => y.ab === ab); return x ? x.L : 1; }), s = gearSlot(slot), i = DUEL_ORDER.indexOf(s.ab);
   const cur = DUEL_ORDER.map((ab, j) => combatL(ab, base[j])), nx = cur.slice(), d = GEAR_TIERS[t].b - (gearTier(slot) >= 0 ? GEAR_TIERS[gearTier(slot)].b : 0);
   nx[i] = clamp(cur[i] + d, 1, 200); return duelF(nx) - duelF(cur);
@@ -66,10 +70,38 @@ const gearOfAb = ab => GEAR_SLOTS.find(s => s.ab === ab);
 const GEAR_MAX = 4, PLUS = { base: 25000, f: 1.5 };
 const gearPlus = slot => (S && S.gearPlus && S.gearPlus[slot]) || 0;
 const plusCost = n => Math.round(PLUS.base * Math.pow(PLUS.f, n - 1) / 1000) * 1000;
-const gearBonus = ab => { const s = gearOfAb(ab), t = s ? gearTier(s.id) : -1; return t >= 0 ? GEAR_TIERS[t].b + (t === GEAR_MAX ? gearPlus(s.id) : 0) : 0; };
+/* 3.40 (Pauls Wunsch): Rüstung und Stiefel wirken direkt im Kampf statt über Attributpunkte – feste Lebenspunkte bzw. Tempo beim ersten Schlag.
+   Ein fester Schutz hilft bei wenig Konstitution relativ mehr (Lebenspunkte = 30 + 0,2 × VIT). Waffe, Amulett und Ring bleiben Attributpunkte. */
+const GEAR_FX = { ruestung: { k: "hpA", per: GEAR_HP_PER } };
+const gearFx = slot => !!GEAR_FX[slot];
+const gearBonus = ab => { const s = gearOfAb(ab), t = s ? gearTier(s.id) : -1; if (!s || gearFx(s.id)) return 0; return t >= 0 ? GEAR_TIERS[t].b + (t === GEAR_MAX ? gearPlus(s.id) : 0) : 0; };
+/* Kampfwirkung von Rüstung/Stiefel; over = {slot, b} ersetzt einen Platz (für die Vorschau) */
+function gearSk(over) {
+  if (!S) return null; const out = {}; let any = false;
+  for (const slot in GEAR_FX) { const b = over && over.slot === slot ? over.b : gearBCur(slot); if (b > 0) { out[GEAR_FX[slot].k] = b * GEAR_FX[slot].per; any = true; } }
+  return any ? out : null;
+}
+const gearFxTxt = (slot, b, short) => `+${fmtAmt(Math.round(b * GEAR_HP_PER * 10) / 10)} ${short ? "LP" : "Lebenspunkte"}`;
+/* 3.40: echte Wirkung als Siegchance gegen gleich starke Gegner (24 Profile × 300 Kämpfe, gleicher Zufall), in Prozentpunkten.
+   Zwischengespeichert je Kampf-Profil und Ausrüstung. */
+let gearOddsMem = { k: "" };
+function gearOdds() {
+  const st = sysStats(), base = DUEL_ORDER.map(ab => { const x = st.find(y => y.ab === ab); return x ? x.L : 1; }), cur = DUEL_ORDER.map((ab, j) => clamp(combatL(ab, base[j]), 1, 200));
+  const k = JSON.stringify([cur.map(x => Math.round(x * 10)), (S && S.gear) || {}, (S && S.gearPlus) || {}]); if (gearOddsMem.k === k && gearOddsMem.S === S) return gearOddsMem.v;
+  const K = duelF(cur), opps = []; for (let s = 1; s <= 24; s++) { const r = duelRng(s * 7919); opps.push(duelFit([0, 0, 0, 0, 0].map(() => 1 + r() * 9), K)); }
+  const gs0 = gearSk(), ch = (v, sk) => { let w = 0; opps.forEach((o, i) => { w += duelChance(v, o, 1000 + i, 300, sk || undefined); }); return w / opps.length * 100; };
+  const p0 = ch(cur, gs0), v = {};
+  const eff = (slot, bNew) => { if (gearFx(slot)) return ch(cur, gearSk({ slot, b: bNew })) - p0; const i = DUEL_ORDER.indexOf(gearSlot(slot).ab), nx = cur.slice(); nx[i] = clamp(cur[i] + bNew - gearBCur(slot), 1, 200); return ch(nx, gs0) - p0; };
+  for (const s of GEAR_SLOTS) { const c = gearTier(s.id), o = {}; for (let t = c + 1; t < GEAR_TIERS.length; t++) o[t] = eff(s.id, GEAR_TIERS[t].b); if (c === GEAR_MAX) o.plus = eff(s.id, gearBCur(s.id) + 1); v[s.id] = o; }
+  gearOddsMem = { k, S, v }; return v;
+}
+const gearEffTxt = (slot, key, bNew, dB) => { const o = (gearOdds()[slot] || {})[key] || 0, s = gearSlot(slot);
+  return `${gearFx(slot) ? gearFxTxt(slot, dB) : `${esc(s.ab)} +${dB} ≈ +${fmt1(key === "plus" ? plusKwGain(slot) : gearKwGain(slot, key))} Kampfwert`} · ${oddsTxt(o)}`; };
+const oddsTxt = x => `Sieg ${x >= 0 ? "+" : "−"}${fmtAmt(Math.abs(Math.round(x * 10) / 10))} %`;
 const gearNameCur = slot => { const t = gearTier(slot), p = gearPlus(slot); return t < 0 ? "" : gearName(slot, t) + (t === GEAR_MAX && p ? ` ✦${p}` : ""); };
 const gearBCur = slot => { const t = gearTier(slot); return t < 0 ? 0 : GEAR_TIERS[t].b + (t === GEAR_MAX ? gearPlus(slot) : 0); };
 function plusKwGain(slot) {
+  if (gearFx(slot)) return 0;
   const st = sysStats(), s = gearSlot(slot), i = DUEL_ORDER.indexOf(s.ab), cur = DUEL_ORDER.map(ab => { const x = st.find(y => y.ab === ab); return combatL(ab, x ? x.L : 1); }), nx = cur.slice();
   nx[i] = cur[i] + 1; return duelF(nx) - duelF(cur);
 }
@@ -138,7 +170,7 @@ function gearLineHtml(rootId) {   // Attribut-Karte auf der Startseite
   const n = S.nodes[rootId]; if (!n) return "";
   const st = STAT_MAP.find(x => x[0].test(n.name || "")), ab = st && st[1], s = ab && gearOfAb(ab), t = s ? gearTier(s.id) : -1, ex = boostV("erfahrung");
   if (t < 0) return "";   // nur bei angelegter Ausrüstung
-  return `<div class="small muted gearline">⚔ <b style="color:${GEAR_TIERS[t].color}">${esc(gearNameCur(s.id))}</b> +${gearBCur(s.id)}${ex ? ` · Kampferfahrung +${fmtAmt(ex)}` : ""} → im Kampf <b class="num">${fmt1(combatL(ab, model().info[rootId].level))}</b></div>`;
+  return `<div class="small muted gearline">⚔ <b style="color:${GEAR_TIERS[t].color}">${esc(gearNameCur(s.id))}</b> ${gearFx(s.id) ? gearFxTxt(s.id, gearBCur(s.id)) : "+" + gearBCur(s.id)}${ex ? ` · Kampferfahrung +${fmtAmt(ex)}` : ""} → im Kampf <b class="num">${fmt1(combatL(ab, model().info[rootId].level))}</b></div>`;
 }
 function viewArmory() {
   const bal = goldBalance(), D = Math.max(10, rewardStats().avgDay || 0), now = Date.now();
@@ -151,10 +183,11 @@ function viewArmory() {
   h += `<section><div class="sechead"><h3>Ausrüstung</h3><span class="small muted">je Platz ein Teil · altes Teil bringt ${fmt(gearRefundRate() * 100)} % zurück</span></div><div class="list">`;
   for (const s of GEAR_SLOTS) {
     const cur = gearTier(s.id), row = st.find(y => y.ab === s.ab);
+    const od = gearOdds()[s.id] || {}, fx = gearFx(s.id);
     const btns = GEAR_TIERS.map((d, t) => { if (t <= cur) return ""; const open = tierOpen(d.need), refund = gearRefund(cur), cost = d.price - refund, can = open && bal >= cost, kg = gearKwGain(s.id, t);
-      return `<button class="gearbuy" style="--gc:${d.color}" data-act="gearbuy" data-id="${s.id}:${t}" ${can ? "" : "disabled"} aria-label="${esc(gearName(s.id, t))} kaufen für ${fmt(cost)} Gold, Kampfwert plus ${fmt1(kg)}"><b>${esc(d.name)} +${d.b}</b><span class="small num">≈ +${fmt1(kg)} Kampfwert</span><span class="num">${fmt(cost)}</span><span class="small">${open ? (can ? "kaufen" : days(cost)) : "🔒 " + esc(d.needTxt)}</span></button>`; }).join("");
-    h += `<div class="sheetcard gearcard" style="gap:8px"><div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline"><b>${esc(s.name)} <span class="small muted">${esc(s.ab)} · ${esc(duelRole(s.ab))}</span></b>
-      <span class="small">${cur >= 0 ? `<b style="color:${GEAR_TIERS[cur].color}">${esc(gearNameCur(s.id))}</b> +${gearBCur(s.id)}` : `<span class="muted">leer</span>`}</span></div>
+      return `<button class="gearbuy" style="--gc:${d.color}" data-act="gearbuy" data-id="${s.id}:${t}" ${can ? "" : "disabled"} aria-label="${esc(gearName(s.id, t))} kaufen für ${fmt(cost)} Gold, ${fx ? gearFxTxt(s.id, d.b) : `Kampfwert plus ${fmt1(kg)}`}, ${oddsTxt(od[t] || 0)}"><b>${esc(d.name)}${fx ? "" : ` +${d.b}`}</b><span class="small num">${fx ? gearFxTxt(s.id, d.b, true) : `≈ +${fmt1(kg)} Kampfwert`}</span><span class="small num" style="color:var(--ok)">${oddsTxt(od[t] || 0)}</span><span class="num">${fmt(cost)}</span><span class="small">${open ? (can ? "kaufen" : days(cost)) : "🔒 " + esc(d.needTxt)}</span></button>`; }).join("");
+    h += `<div class="sheetcard gearcard" style="gap:8px"><div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline"><b>${esc(s.name)} <span class="small muted">${gearFx(s.id) ? "feste Lebenspunkte" : `${esc(s.ab)} · ${esc(duelRole(s.ab))}`}</span></b>
+      <span class="small">${cur >= 0 ? `<b style="color:${GEAR_TIERS[cur].color}">${esc(gearNameCur(s.id))}</b> ${fx ? gearFxTxt(s.id, gearBCur(s.id), true) : "+" + gearBCur(s.id)}` : `<span class="muted">leer</span>`}</span></div>
       ${btns ? `<div class="gearrow">${btns}</div>` : plusRowHtml(s, bal, days)}</div>`;
   }
   h += `</div></section>`;
@@ -171,7 +204,7 @@ function viewArmory() {
 /* Veredeln-Zeile für Mythisch (2.92) */
 function plusRowHtml(s, bal, days) {
   const lv = gearPlus(s.id) + 1, cost = plusCost(lv), can = bal >= cost;
-  return `<div style="display:flex;align-items:center;gap:10px"><div class="small" style="flex:1;min-width:0"><b>Veredeln auf ✦${lv}</b> <span class="muted">· ${esc(s.ab)} +1 ≈ +${fmt1(plusKwGain(s.id))} Kampfwert · ${goldTxt(cost)}${can ? "" : ` · ${days(cost)}`}<br>ohne Ende möglich, jede Stufe kostet das 1,5-Fache</span></div><button class="btn${can ? " gold" : ""}" style="width:auto;padding:8px 12px;font-size:14px;flex:none" data-act="plusbuy" data-id="${s.id}" ${can ? "" : "disabled"}>Veredeln</button></div>`;
+  return `<div style="display:flex;align-items:center;gap:10px"><div class="small" style="flex:1;min-width:0"><b>Veredeln auf ✦${lv}</b> <span class="muted">· ${gearEffTxt(s.id, "plus", 0, 1)} · ${goldTxt(cost)}${can ? "" : ` · ${days(cost)}`}<br>ohne Ende möglich, jede Stufe kostet das 1,5-Fache</span></div><button class="btn${can ? " gold" : ""}" style="width:auto;padding:8px 12px;font-size:14px;flex:none" data-act="plusbuy" data-id="${s.id}" ${can ? "" : "disabled"}>Veredeln</button></div>`;
 }
 /* Turnier-Gegenstände als Belohnungen im Schatz (2.50, Pauls Wunsch): je Platz die nächste Stufe, Tränke, nächste Stufe der Boosts.
    Gleiche Knöpfe wie in der Waffenkammer (zweimal tippen). */
@@ -187,9 +220,9 @@ function rewardItemsHtml(bal) {
     const aff = open.filter(k => bal >= costOf(k));
     let t = aff.length ? aff[aff.length - 1] : open.length ? open[0] : cur + 1; const locked = !open.length;
     if (t >= GEAR_TIERS.length) { const lv = gearPlus(s.id) + 1, c = plusCost(lv);   // Mythisch: Veredeln (2.92)
-      h += row(`✦ ${esc(gearName(s.id, GEAR_MAX))} veredeln <span class="small" style="color:${GEAR_TIERS[GEAR_MAX].color}">✦${lv}</span>`, `${esc(s.name)} · ${esc(s.ab)} +1 ≈ +${fmt1(plusKwGain(s.id))} Kampfwert · ${goldTxt(c)}${days(c)}`, c, "plusbuy", s.id, "Veredeln", bal >= c, bal / c); continue; }
+      h += row(`✦ ${esc(gearName(s.id, GEAR_MAX))} veredeln <span class="small" style="color:${GEAR_TIERS[GEAR_MAX].color}">✦${lv}</span>`, `${esc(s.name)} · ${gearEffTxt(s.id, "plus", 0, 1)} · ${goldTxt(c)}${days(c)}`, c, "plusbuy", s.id, "Veredeln", bal >= c, bal / c); continue; }
     const d = GEAR_TIERS[t], refund = gearRefund(cur), cost = d.price - refund, can = !locked && bal >= cost;
-    h += row(`⚔ ${esc(gearName(s.id, t))} <span class="small" style="color:${d.color}">${esc(d.name)}</span>`, `${esc(s.name)} · ${esc(s.ab)} +${d.b} ≈ +${fmt1(gearKwGain(s.id, t))} Kampfwert · ${goldTxt(cost)}${locked ? ` · 🔒 ${esc(d.needTxt)}` : days(cost)}`, cost, "gearbuy", `${s.id}:${t}`, "Kaufen", can, locked ? null : bal / cost);
+    h += row(`⚔ ${esc(gearName(s.id, t))} <span class="small" style="color:${d.color}">${esc(d.name)}</span>`, `${esc(s.name)} · ${gearEffTxt(s.id, t, 0, d.b)} · ${goldTxt(cost)}${locked ? ` · 🔒 ${esc(d.needTxt)}` : days(cost)}`, cost, "gearbuy", `${s.id}:${t}`, "Kaufen", can, locked ? null : bal / cost);
   }
   for (const d of POTIONS) { const pr = potionPrice(d), can = run && !pt && !(d.ko && ho) && bal >= pr, why = !run ? " · nur während eines Turniers" : pt ? " · heute schon ein Trank" : d.ko && ho ? " · wartet schon auf den K.-o.-Kampf" : days(pr);
     h += row(`🧪 ${esc(d.name)}`, `${esc(d.eff)} · ${goldTxt(pr)}${why}`, pr, "potionbuy", d.id, "Trinken", can, null); }
