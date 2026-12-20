@@ -204,15 +204,15 @@ function viewHistAttr(id) {
 /* Du und deine Erzrivalen (2.04, Pauls Wunsch): Tagesstände aus S.rivals.arch.h (seit 2.02) neben deiner Kurve */
 function archHistHtml(list, L) {
   const A = S.rivals && S.rivals.arch; if (!A || !A.h) return "";
-  const r1 = RIVALS.find(x => x[0] === "rvA1"), r2 = RIVALS.find(x => x[0] === "rvA2"), C1 = "#E8743B", C2 = "#8E7CFF";
-  const val = (p, i) => (A.h[dayKey(p.t)] || [])[i] ?? null, v1 = list.map(p => val(p, 0)), v2 = list.map(p => val(p, 1));
-  v1[v1.length - 1] = A.bk; v2[v2.length - 1] = A.jw;
-  const keys = Object.keys(A.h).sort(), n1 = rivalName(r1), n2 = rivalName(r2), since = keys.length ? new Date(keys[0] + "T12:00").getTime() : Date.now();
-  const first = v => v.find(x => x != null), d1 = A.bk - first(v1), d2 = A.jw - first(v2);
+  const r1 = RIVALS.find(x => x[0] === "rvA1"), r2 = RIVALS.find(x => x[0] === "rvA2"), r3 = RIVALS.find(x => x[0] === "rv41"), C1 = "#E8743B", C2 = "#8E7CFF", C3 = "#2FA36B";
+  const val = (p, i) => (A.h[dayKey(p.t)] || [])[i] ?? null, v1 = list.map(p => val(p, 0)), v2 = list.map(p => val(p, 1)), v3 = list.map(p => val(p, 2)), dk = A.dk ?? DEKU.start;
+  v1[v1.length - 1] = A.bk; v2[v2.length - 1] = A.jw; v3[v3.length - 1] = dk;
+  const keys = Object.keys(A.h).sort(), n1 = rivalName(r1), n2 = rivalName(r2), n3 = rivalName(r3), since = keys.length ? new Date(keys[0] + "T12:00").getTime() : Date.now();
+  const first = v => v.find(x => x != null), d1 = A.bk - first(v1), d2 = A.jw - first(v2), d3 = dk - first(v3);
   const leg = (c, n, v, d) => `<span style="display:inline-flex;align-items:center;gap:6px"><span style="width:12px;height:3px;border-radius:2px;background:${c}"></span><b>${esc(n)}</b> <span class="num">${fmt1(v)}</span> <span class="num" style="color:${d > 0.05 ? "var(--ok)" : d < -0.05 ? "var(--warn)" : "var(--muted)"}">${signed(d)}</span></span>`;
   return `<section><div class="sechead"><h3>⚔ Erzrivalen</h3><span class="small muted">aufgezeichnet seit ${esc(fmtShort(since))}</span></div><div class="sheetcard" style="gap:10px">
-    <div class="small" style="display:flex;flex-wrap:wrap;gap:6px 16px">${leg("var(--gold)", "Du", L, L - list[0].c)}${leg(C1, n1, A.bk, d1)}${leg(C2, n2, A.jw, d2)}</div>
+    <div class="small" style="display:flex;flex-wrap:wrap;gap:6px 16px">${leg("var(--gold)", "Du", L, L - list[0].c)}${leg(C1, n1, A.bk, d1)}${leg(C2, n2, A.jw, d2)}${leg(C3, n3, dk, d3)}</div>
     <div class="htip small muted num" aria-live="polite">Antippen zeigt die Stände eines Tages.</div>
-    ${lineChart(list.map(p => ({ t: p.t, v: p.c, rec: p.rec })), { label: "Dein Level und das deiner Erzrivalen", color: "var(--gold)", ext: [{ name: n1, color: C1, vals: v1 }, { name: n2, color: C2, vals: v2 }], h: 170, minSpan: 6 })}
+    ${lineChart(list.map(p => ({ t: p.t, v: p.c, rec: p.rec })), { label: "Dein Level und das deiner Erzrivalen", color: "var(--gold)", ext: [{ name: n1, color: C1, vals: v1 }, { name: n2, color: C2, vals: v2 }, { name: n3, color: C3, vals: v3 }], h: 170, minSpan: 6 })}
     <div class="small muted">Ihre Tagesstände werden seit Version 2.02 aufgezeichnet, davor gibt es keine Linie. Die Veränderung bezieht sich auf den gewählten Zeitraum.</div></div></section>`;
 }

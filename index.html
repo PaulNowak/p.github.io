@@ -485,7 +485,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.53";
+const APP_VERSION = "3.54";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -1134,6 +1134,10 @@ function migrate() {
     for (const n of Object.values(S.nodes)) if (n.kind === "wert" && n.decay && n.decay.r0 > 0 && underAttr(n.id, KRAFT_ATTR)) { n.decay.r3 = n.decay.rate; n.decay.rate = n.decay.r0; }
     S.rulesV = 72; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
+  if ((S.rulesV || 0) < 73) {   // 3.54: Deku ersetzt Zushi (rv41) – altes Bild/Name dieses Platzes und „überholt“-Merker entfernen
+    dropRv41Edit(); if (S.rivals && S.rivals.passed) delete S.rivals.passed.rv41;
+    S.rulesV = 73; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
+  }
 
 
 
@@ -1438,6 +1442,7 @@ function deleteTask(id) {
 
 /* Backup */
 function backupData() { return { format: "grind-backup-1", exportedAt: new Date().toISOString(), state: S, avatar: AVATAR, logs: LOGS, rivals: rivalEditLoad() }; }   // rivals: eigene Namen/Bilder der Rivalen (1.92)
+function dropRv41Edit() { try { const E = rivalEditLoad(); if (E && E.rv41) { delete E.rv41; rivalEditSave(); } } catch (e) {} }
 function restoreBackup(obj) {
   let st, logs = {}, av = null;
   if (obj && obj.format === "grind-backup-1") { st = obj.state; logs = obj.logs || {}; av = obj.avatar || null; }
@@ -1445,10 +1450,10 @@ function restoreBackup(obj) {
   else throw new Error("Das ist keine Grind-Datei.");
   if (!st || typeof st.nodes !== "object" || typeof st.tasks !== "object") throw new Error("Die Datei enthält keinen Charakter.");
   for (const k of store.keys()) if (k.startsWith(KEY_LOG)) store.del(k);
-  S = st; LOGS = logs; migrate(); AVATAR = av;   // 2.60: Einträge vor der Migration, damit Migrationen mit Einträgen (z. B. rulesV 49) die richtigen sehen
+  const rv0 = st.rulesV || 0; S = st; LOGS = logs; migrate(); AVATAR = av;   // 2.60: Einträge vor der Migration, damit Migrationen mit Einträgen (z. B. rulesV 49) die richtigen sehen
   if (!S.decayAt || obj.format === "grind-1") S.decayAt = Date.now();
   saveState(); for (const mk in LOGS) saveLog(mk); saveAvatar();
-  if (obj && obj.rivals && typeof obj.rivals === "object") rivalEditSave(obj.rivals);   // 1.92
+  if (obj && obj.rivals && typeof obj.rivals === "object") { rivalEditSave(obj.rivals); if (rv0 < 73) dropRv41Edit(); }   // 1.92; 3.54 Zushi-Bild nicht auf Deku
 }
 
 
@@ -1862,7 +1867,7 @@ function chestRecheck(since) {
   const lost = c => { const re = c.re; if (!re || c.src || (c.t || 0) < since) return false;
     try { switch (re.k) {
       case "rv": return (re.ids || []).length > 0 && re.ids.every(id => { const r = RIVALS.find(x => x[0] === id); return !!r && rivalLevel(r, now) >= L; });
-      case "arch": return !!A && (re.id === "rvA1" ? A.bk : A.jw) > L;
+      case "arch": return !!A && (re.id === "rvA1" ? A.bk : re.id === "rv41" ? (A.dk ?? DEKU.start) : A.jw) > L;
       case "lg": return leagueIdx(L) < re.li;
       case "badge": { const b = BADGES.find(x => x.id === re.id); st = st || badgeStats(); return !!b && !badgeDone(b, st); }
     } } catch (e) { } return false; };
@@ -3830,16 +3835,16 @@ function viewHistAttr(id) {
 /* Du und deine Erzrivalen (2.04, Pauls Wunsch): Tagesstände aus S.rivals.arch.h (seit 2.02) neben deiner Kurve */
 function archHistHtml(list, L) {
   const A = S.rivals && S.rivals.arch; if (!A || !A.h) return "";
-  const r1 = RIVALS.find(x => x[0] === "rvA1"), r2 = RIVALS.find(x => x[0] === "rvA2"), C1 = "#E8743B", C2 = "#8E7CFF";
-  const val = (p, i) => (A.h[dayKey(p.t)] || [])[i] ?? null, v1 = list.map(p => val(p, 0)), v2 = list.map(p => val(p, 1));
-  v1[v1.length - 1] = A.bk; v2[v2.length - 1] = A.jw;
-  const keys = Object.keys(A.h).sort(), n1 = rivalName(r1), n2 = rivalName(r2), since = keys.length ? new Date(keys[0] + "T12:00").getTime() : Date.now();
-  const first = v => v.find(x => x != null), d1 = A.bk - first(v1), d2 = A.jw - first(v2);
+  const r1 = RIVALS.find(x => x[0] === "rvA1"), r2 = RIVALS.find(x => x[0] === "rvA2"), r3 = RIVALS.find(x => x[0] === "rv41"), C1 = "#E8743B", C2 = "#8E7CFF", C3 = "#2FA36B";
+  const val = (p, i) => (A.h[dayKey(p.t)] || [])[i] ?? null, v1 = list.map(p => val(p, 0)), v2 = list.map(p => val(p, 1)), v3 = list.map(p => val(p, 2)), dk = A.dk ?? DEKU.start;
+  v1[v1.length - 1] = A.bk; v2[v2.length - 1] = A.jw; v3[v3.length - 1] = dk;
+  const keys = Object.keys(A.h).sort(), n1 = rivalName(r1), n2 = rivalName(r2), n3 = rivalName(r3), since = keys.length ? new Date(keys[0] + "T12:00").getTime() : Date.now();
+  const first = v => v.find(x => x != null), d1 = A.bk - first(v1), d2 = A.jw - first(v2), d3 = dk - first(v3);
   const leg = (c, n, v, d) => `<span style="display:inline-flex;align-items:center;gap:6px"><span style="width:12px;height:3px;border-radius:2px;background:${c}"></span><b>${esc(n)}</b> <span class="num">${fmt1(v)}</span> <span class="num" style="color:${d > 0.05 ? "var(--ok)" : d < -0.05 ? "var(--warn)" : "var(--muted)"}">${signed(d)}</span></span>`;
   return `<section><div class="sechead"><h3>⚔ Erzrivalen</h3><span class="small muted">aufgezeichnet seit ${esc(fmtShort(since))}</span></div><div class="sheetcard" style="gap:10px">
-    <div class="small" style="display:flex;flex-wrap:wrap;gap:6px 16px">${leg("var(--gold)", "Du", L, L - list[0].c)}${leg(C1, n1, A.bk, d1)}${leg(C2, n2, A.jw, d2)}</div>
+    <div class="small" style="display:flex;flex-wrap:wrap;gap:6px 16px">${leg("var(--gold)", "Du", L, L - list[0].c)}${leg(C1, n1, A.bk, d1)}${leg(C2, n2, A.jw, d2)}${leg(C3, n3, dk, d3)}</div>
     <div class="htip small muted num" aria-live="polite">Antippen zeigt die Stände eines Tages.</div>
-    ${lineChart(list.map(p => ({ t: p.t, v: p.c, rec: p.rec })), { label: "Dein Level und das deiner Erzrivalen", color: "var(--gold)", ext: [{ name: n1, color: C1, vals: v1 }, { name: n2, color: C2, vals: v2 }], h: 170, minSpan: 6 })}
+    ${lineChart(list.map(p => ({ t: p.t, v: p.c, rec: p.rec })), { label: "Dein Level und das deiner Erzrivalen", color: "var(--gold)", ext: [{ name: n1, color: C1, vals: v1 }, { name: n2, color: C2, vals: v2 }, { name: n3, color: C3, vals: v3 }], h: 170, minSpan: 6 })}
     <div class="small muted">Ihre Tagesstände werden seit Version 2.02 aufgezeichnet, davor gibt es keine Linie. Die Veränderung bezieht sich auf den gewählten Zeitraum.</div></div></section>`;
 }
 
@@ -4233,7 +4238,7 @@ function rivalEditLoad() { if (RIVAL_EDIT) return RIVAL_EDIT; try { RIVAL_EDIT =
 function rivalEditSave(obj) { if (obj) RIVAL_EDIT = obj; const ok = store.set(KEY_RIVALS, JSON.stringify(RIVAL_EDIT || {})); if (!ok) toast("Speicher voll – Bild konnte nicht gespeichert werden."); return ok; }
 const rivalName = r => (rivalEditLoad()[r[0]] || {}).name || r[1];
 const rivalNick = r => (rivalEditLoad()[r[0]] || {}).nick || rivalNickDefault(r);
-const rivalNickDefault = r => r[0] === "rvA2" ? archStage(rivalLevel(r)) : r[2];
+const rivalNickDefault = r => r[0] === "rvA2" ? archStage(rivalLevel(r)) : r[0] === "rv41" ? dekuStage(rivalLevel(r)) : r[2];
 const rivalImg = r => (rivalEditLoad()[r[0]] || {}).img || null;
 const tierOf = L => L >= 90 ? ["Legende", "#E3AE4A"] : L >= 80 ? ["S-Rang", "#A98BFF"] : L >= 65 ? ["A-Rang", "#4DA8FF"] : L >= 55 ? ["B-Rang", "#5DBE8B"] : L >= 40 ? ["C-Rang", "#C8874A"] : L >= 20 ? ["D-Rang", "#95A1AF"] : ["E-Rang", "#6E7681"];   // 2.06: E-Rang neu, C/B später (Pauls Wunsch)
 
@@ -4349,7 +4354,7 @@ const RIVAL_NAMES_232 = {
   rv40: ["Kasumi Miwa", "Die Schwertkämpferin", "A", "Jujutsu Kaisen"],
   rv90: ["Present Mic", "Voice Hero", "P", "My Hero Academia"],
   rv18: ["Mai Zenin", "Die Zwillingsschwester", "P", "Jujutsu Kaisen"],
-  rv41: ["Zushi", "Wings Schüler", "A", "Hunter x Hunter"],
+  rv41: ["Izuku Midoriya", "Deku", "K", "My Hero Academia"],   // 3.54: ersetzt Zushi – dritter Erzrivale (wächst aktiv, Bakugo folgt ihm)
   rv19: ["Denki Kaminari", "Chargebolt", "A", "My Hero Academia"],
   rv42: ["Kyoka Jiro", "Earphone Jack", "P", "My Hero Academia"],
   rv43: ["Ponzu", "Die Bienenhüterin", "I", "Hunter x Hunter"],
@@ -4459,6 +4464,15 @@ function archEffort(a, b) { let e = 0, L = a; while (L < b - 1e-9) { const nb = 
 function archAdvance(L, e) { while (e > 1e-12 && L < 99.5) { const f = archF(L), nb = Math.min(99.5, (ARCH_F.find(x => x[0] > L) || [100])[0]), need = (nb - L) / f; if (e <= need) return L + e * f; e -= need; L = nb; } return Math.min(L, 99.5); }
 function archJwCap(jw, now) { const g = ARCH.goals.find(x => x[0] > now && jw < x[1]); if (!g) return 0; return archEffort(jw, g[1]) / Math.max(1, (g[0] - now) / (7 * DAY)); }   // Aufwand pro Woche
 RIVALS.push(["rvA1", "Raiden Akagami", "Der Klassenrivale", 0, 0, 0, "arch"], ["rvA2", "Shun Kagemura", "", 0, 0, 0, "arch"]);
+/* 3.54 (Pauls Wunsch 20.12.): Deku ersetzt Zushi (Platz rv41) und ist dritter Erzrivale. Er wächst aktiv wie Jinwoo, aber mit dem halben Tempo
+   (Hälfte von Jinwoos Aufwand je Woche, gleicher abnehmender Grenznutzen), startet dafür bei Zushis Level 46,4. Bremse: höchstens Level 80 Ende Februar 2028,
+   Level 95 Ende 2029. Bakugo (rvA1) folgt ab jetzt Deku statt Paul: Er bleibt 1,5 Level vor Deku und wächst, solange er vorn liegt, mit der Hälfte von
+   Dekus neuen Höchstständen; überholt Deku ihn, holt er so schnell auf, wie Deku gerade wächst (mindestens 0,2 Level pro Woche). */
+const DEKU = { start: 46.4, mult: 0.5, goals: [[new Date(2028, 1, 29, 23, 59).getTime(), 80], [new Date(2029, 11, 31, 23, 59).getTime(), 95]] };
+{ const z = RIVALS.find(r => r[0] === "rv41"); if (z) z[6] = "arch"; }
+const DEKU_STAGES = [[0, "Deku"], [55, "Full Cowling"], [65, "Shoot Style"], [75, "Blackwhip"], [85, "One For All 100 %"], [92, "Symbol of Peace"]];
+const dekuStage = L => DEKU_STAGES.filter(s => L >= s[0]).pop()[1];
+function archDkCap(dk, now) { const g = DEKU.goals.find(x => x[0] > now && dk < x[1]); if (!g) return 0; return archEffort(dk, g[1]) / Math.max(1, (g[0] - now) / (7 * DAY)); }
 const isArch = r => !!r && r[6] === "arch";
 const ARCH_STAGES = [[0, "The Weakest Hunter"], [30, "The Awakened"], [50, "The Player"], [65, "Shadow Commander"], [80, "Lord of Shadows"], [90, "The Shadow King"]];
 const archStage = L => ARCH_STAGES.filter(s => L >= s[0]).pop()[1];
@@ -4477,24 +4491,29 @@ function archTick(P, now = Date.now()) {
   S.rivals = S.rivals || { passed: {} };
   let A = S.rivals.arch;
   if (!A) A = S.rivals.arch = { t: now, P, M: P, bk: Math.min(99.5, P + ARCH.gap), jw: ARCH.start, best: 0, h: {}, msg: {}, chest: {} };
-  const R = archBest(), dw = Math.max(0, now - A.t) / (7 * DAY), dM = Math.max(0, P - A.M);
-  if (A.bk <= A.P) A.chase = true;                                         // du bist vorbei: er jagt dich
-  if (A.chase) { A.bk += Math.min(R * dw, Math.max(0, P + ARCH.gap - A.bk)); if (A.bk >= P + ARCH.gap - 0.01) A.chase = false; }   // höchstens so schnell wie deine beste Woche, bis 1,5 Level vor dir
-  else A.bk += ARCH.slow * dM;                                              // vorn: wächst nur mit deinen neuen Höchstständen, halb so viel
-  A.jw = archAdvance(A.jw, Math.min(Math.max(ARCH.base, ARCH.mult * archRecent(now)), archJwCap(A.jw, now)) * dw);
-  A.bk = clamp(A.bk, 1, 99.5); A.jw = clamp(A.jw, 1, 99.5); A.M = Math.max(A.M, P); A.P = P; A.t = now;
-  A.h[dayKey(now)] = [Math.round(A.bk * 100) / 100, Math.round(A.jw * 100) / 100];
+  archBest(); const dw = Math.max(0, now - A.t) / (7 * DAY), eff = Math.max(ARCH.base, ARCH.mult * archRecent(now));
+  if (A.dk == null) { A.dk = DEKU.start; A.dkM = DEKU.start; }                // 3.54: Deku startet bei Zushis Level
+  const D0 = A.dk; A.dk = archAdvance(A.dk, Math.min(DEKU.mult * eff, archDkCap(A.dk, now)) * dw);
+  const D = A.dk, rD = dw > 0 ? (D - D0) / dw : 0, dMd = Math.max(0, D - (A.dkM || D0));
+  /* Bakugo folgt Deku (3.54; bis 3.53 folgte er Paul) */
+  if (A.bk <= D) A.chase = true;                                           // Deku ist vorbei: Bakugo jagt ihn
+  if (A.chase) { A.bk += Math.min(Math.max(0.2, rD) * dw, Math.max(0, D + ARCH.gap - A.bk)); if (A.bk >= D + ARCH.gap - 0.01) A.chase = false; }
+  else A.bk += ARCH.slow * dMd;                                            // vorn: wächst mit der Hälfte von Dekus neuen Höchstständen
+  A.jw = archAdvance(A.jw, Math.min(eff, archJwCap(A.jw, now)) * dw);
+  A.bk = clamp(A.bk, 1, 99.5); A.jw = clamp(A.jw, 1, 99.5); A.dkM = Math.max(A.dkM || D, D); A.M = Math.max(A.M, P); A.P = P; A.t = now;
+  A.h[dayKey(now)] = [Math.round(A.bk * 100) / 100, Math.round(A.jw * 100) / 100, Math.round(A.dk * 100) / 100];
   const ks = Object.keys(A.h).sort(); while (ks.length > 1100) delete A.h[ks.shift()];   // ab 2.04 ~3 Jahre (Verlauf in der Historie)
   return A;
 }
 function archLevel(id, t) {
-  const A = S && S.rivals && S.rivals.arch, i = id === "rvA1" ? 0 : 1;
-  if (!A) return i ? ARCH.start : model().level + ARCH.gap;
-  const cur = i ? A.jw : A.bk;
+  const A = S && S.rivals && S.rivals.arch, i = id === "rvA1" ? 0 : id === "rvA2" ? 1 : 2;
+  if (!A) return i === 1 ? ARCH.start : i === 2 ? DEKU.start : model().level + ARCH.gap;
+  const cur = i === 0 ? A.bk : i === 1 ? A.jw : (A.dk ?? DEKU.start);
   if (t >= A.t - 3600e3) return cur;
   const k = dayKey(t), ks = Object.keys(A.h).sort(); let v = null;
   for (const x of ks) { if (x <= k) v = A.h[x]; else break; }
-  return v ? v[i] : ks.length ? A.h[ks[0]][i] : cur;
+  const pick = h => h && h[i] != null ? h[i] : i === 2 ? DEKU.start : cur;
+  return v ? pick(v) : ks.length ? pick(A.h[ks[0]]) : cur;
 }
 /* ---------- Ligen (ab 1.95, nach Level) ---------- */
 /* 2.06 (Pauls Wunsch „Level 10 ist der niedrigste Rang, Level 50 noch kein B“): E-Liga unter 20, D 20–40 (Ø Mann ≈ 38), C 40–55, B 55–65;
@@ -4581,7 +4600,7 @@ function myWeekXp(ws) { let s = 0; for (const mk in LOGS) for (const e of LOGS[m
 function weekBase(ws) { const v = [1, 2, 3, 4].map(k => myWeekXp(ws - k * 7 * DAY)).filter(x => x > 0); return v.length ? Math.max(8000, v.reduce((a, b) => a + b, 0) / v.length) : 25000; }
 function rivalWeekXp(id, ws, base, t) {
   /* Erzrivalen (2.03): gleichmäßige Grundwoche (1,0 × Basis) + ihr echter Level-Zuwachs seit Wochenbeginn als XP – wer schneller wächst, holt mehr XP */
-  const arch = id === "rvA1" || id === "rvA2", grow = arch ? Math.max(0, archLevel(id, Math.min(t, Date.now())) - archLevel(id, ws - 1)) * XP_PER_LEVEL : 0;
+  const arch = id === "rvA1" || id === "rvA2" || id === "rv41", grow = arch ? Math.max(0, archLevel(id, Math.min(t, Date.now())) - archLevel(id, ws - 1)) * XP_PER_LEVEL : 0;
   const W = base * (arch ? 1 : 0.45 + 1.1 * hashStr(id + ":w" + ws)), sh = [0, 1, 2, 3, 4, 5, 6].map(d => 0.3 + hashStr(id + ":" + ws + ":" + d)), tot = sh.reduce((a, b) => a + b, 0);
   const el = clamp((t - ws) / DAY, 0, 7), d0 = Math.floor(el); let s = 0; for (let d = 0; d < Math.min(d0, 7); d++) s += sh[d]; if (d0 < 7) s += sh[d0] * (el - d0);
   return Math.round(W * s / tot + grow);
@@ -4624,17 +4643,17 @@ function rankTick() {
   if (!S.rivals.known) S.rivals.known = fresh ? [] : RIVALS.filter(r => +r[0].slice(2) <= 22).map(r => r[0]);
   let changed = false;
   /* Erzrivalen (2.02): eigene Fortschreibung und eigene Meldungen, nicht in „passed“ (man kann sie mehrmals überholen) */
-  const A0 = S.rivals.arch, prev = A0 ? { bk: A0.bk, jw: A0.jw, P: A0.P, day: !!(A0.h && A0.h[dayKey(now)]) } : null, A = archTick(L, now);
+  const A0 = S.rivals.arch, prev = A0 ? { bk: A0.bk, jw: A0.jw, dk: A0.dk ?? DEKU.start, P: A0.P, day: !!(A0.h && A0.h[dayKey(now)]) } : null, A = archTick(L, now);
   if (!prev || !prev.day || Math.abs(prev.bk - A.bk) >= 0.005 || Math.abs(prev.jw - A.jw) >= 0.005) changed = true;
-  if (prev && !fresh) for (const [id, was, cur] of [["rvA1", prev.bk, A.bk], ["rvA2", prev.jw, A.jw]]) {
+  if (prev && !fresh) for (const [id, was, cur] of [["rvA1", prev.bk, A.bk], ["rvA2", prev.jw, A.jw], ["rv41", prev.dk, A.dk]]) {
     const r = RIVALS.find(x => x[0] === id), nm = esc(rivalName(r)), day = dayKey(now), wasAhead = was > prev.P, isAhead = cur > L;
     if (wasAhead === isAhead || A.msg[id + (isAhead ? "b" : "a")] === day) continue;
     A.msg[id + (isAhead ? "b" : "a")] = day; changed = true;
     if (!isAhead) {   // du ziehst vorbei
-      const tier = id === "rvA2" ? 3 : 1, ws = weekStart(now), gift = goldCfg().on && A.chest[id] !== ws;
+      const tier = id === "rvA2" ? 3 : id === "rv41" ? 2 : 1, ws = weekStart(now), gift = goldCfg().on && A.chest[id] !== ws;
       if (gift) { A.chest[id] = ws; addChest(S, tier, `Erzrivale überholt: ${rivalName(r)}`).re = { k: "arch", id, ws }; }
-      out.msgs.push(`⚔ Du hast ${nm} überholt!${id === "rvA1" ? " Jetzt holt er auf – halte dein Tempo." : " Du warst schneller als je zuvor."}${gift ? `<br>${tier === 3 ? "Epische Truhe" : "Truhe"} gefunden.` : ""}`);
-    } else out.msgs.push(id === "rvA1" ? `⚔ ${nm} ist wieder vor dir. Hol ihn dir zurück!` : `⚔ ${nm} hat dich überholt. Nur eine neue Bestwoche bringt dich wieder heran.`);
+      out.msgs.push(`⚔ Du hast ${nm} überholt!${id === "rvA1" ? " Er bleibt an Deku dran – halte dein Tempo." : " Du warst schneller als je zuvor."}${gift ? `<br>${tier === 3 ? "Epische Truhe" : "Truhe"} gefunden.` : ""}`);
+    } else out.msgs.push(id === "rvA1" ? `⚔ ${nm} ist wieder vor dir. Hol ihn dir zurück!` : `⚔ ${nm} hat dich überholt. ${id === "rv41" ? "Er wird mit jeder Woche stärker." : "Nur eine neue Bestwoche bringt dich wieder heran."}`);
   }
   for (const r of RIVALS) { if (isArch(r)) continue; const isNew = !S.rivals.known.includes(r[0]); if (isNew) { S.rivals.known.push(r[0]); changed = true; }
     if (S.rivals.passed[r[0]]) continue; if (L > rivalLevel(r, now)) { S.rivals.passed[r[0]] = isNew && !fresh ? (S.rivals.init || now) : now; changed = true; if (!fresh && !isNew) { got.push(r); shadowCand(r[0], now); } } }   // Schatten-Kandidat (2.23)
@@ -4728,7 +4747,7 @@ function openRivalEdit(id) {
         <div style="display:grid;gap:8px"><label class="btn" style="width:auto;padding:9px 14px">Bild wählen<input type="file" accept="image/*" id="rv-file" style="display:none"></label>${img ? `<button type="button" class="link small" data-act="rivalimgdel" data-id="${id}">Bild entfernen</button>` : ""}</div></div>
       <div class="field"><label for="rv-name">Name</label><input class="input" id="rv-name" value="${esc(rivalName(r))}"></div>
       <div class="field"><label for="rv-nick">Beiname</label><input class="input" id="rv-nick" value="${esc(rivalNick(r))}"></div>
-      <div class="small muted">${isArch(r) ? `Erzrivale: Sein Level folgt deinem Wachstum. ${id === "rvA1" ? "Er bleibt knapp vor dir und holt höchstens so schnell auf wie deine beste Woche." : "Er wächst mit dem 1,05-Fachen deiner besten Woche der letzten 4 Wochen (mindestens 0,2 Level pro Woche), aber höchstens so, dass er Ende Februar 2028 Level 90 erreicht."}` : `Level und Entwicklung bleiben wie sie sind (Grundlevel ${fmt1(r[3])}).`} Name und Bild speichert nur dein Handy, im Backup sind sie enthalten.</div>
+      <div class="small muted">${isArch(r) ? id === "rv41" ? "Erzrivale: Er wächst aktiv mit der Hälfte von Jinwoos Tempo (das an deiner besten Woche hängt), höchstens bis Level 80 Ende Februar 2028 und 95 Ende 2029. Bakugo folgt ihm." : id === "rvA1" ? "Erzrivale: Er ist Dekus Rivale und folgt ihm – er bleibt knapp vor Deku und holt höchstens so schnell auf, wie Deku wächst." : `Erzrivale: Sein Level folgt deinem Wachstum. ${"Er wächst mit dem 1,05-Fachen deiner besten Woche der letzten 4 Wochen (mindestens 0,2 Level pro Woche), aber höchstens so, dass er Ende Februar 2028 Level 90 erreicht."}` : `Level und Entwicklung bleiben wie sie sind (Grundlevel ${fmt1(r[3])}).`} Name und Bild speichert nur dein Handy, im Backup sind sie enthalten.</div>
       <div class="btnrow"><button class="btn primary" type="submit" style="flex:1">Speichern</button>${ed.name || ed.nick || ed.img ? `<button class="btn" type="button" data-act="rivalreset" data-id="${id}">Original</button>` : ""}</div>
     </form>`, { kind: "rival", id });
 }
@@ -4806,21 +4825,22 @@ document.addEventListener("click", ev => { const b = ev.target.closest("[data-ac
 /* ---------- Erzrivalen in der Ansicht (2.02) ---------- */
 function archInfo(L) {
   const A = S.rivals && S.rivals.arch; if (!A) return null;
-  const r1 = RIVALS.find(x => x[0] === "rvA1"), r2 = RIVALS.find(x => x[0] === "rvA2"), R = A.best || 0, R4 = A.r4 || 0;
-  return { A, R, R4, r1, r2, n1: rivalName(r1), n2: rivalName(r2), d1: A.bk - L, d2: A.jw - L };
+  const r1 = RIVALS.find(x => x[0] === "rvA1"), r2 = RIVALS.find(x => x[0] === "rvA2"), r3 = RIVALS.find(x => x[0] === "rv41"), R = A.best || 0, R4 = A.r4 || 0, dk = A.dk ?? DEKU.start;
+  return { A, R, R4, r1, r2, r3, dk, n1: rivalName(r1), n2: rivalName(r2), n3: rivalName(r3), d1: A.bk - L, d2: A.jw - L, d3: dk - L };
 }
 function archCardHtml(list, L) {
   const k = archInfo(L); if (!k) return "";
   const row = (r, d, txt) => { const x = list.find(y => y.id === r[0]); return rrowHtml(x, `<span class="rlv"><b class="num">${fmt1(x.L)}</b><span class="small num" style="color:${d > 0 ? "var(--warn)" : "var(--ok)"}">${d > 0 ? "+" : "−"}${fmt1(Math.abs(d))}</span></span>`, Date.now()) + `<div class="small muted" style="margin:-2px 0 8px 4px">${txt}</div>`; };
-  const t1 = Math.abs(k.d1) < 0.05 ? `liegt gleichauf mit dir. Ein neuer Höchststand bringt dich vorbei.` : k.d1 > 0 ? `liegt ${fmt1(k.d1)} Level vor dir. Er wächst nur mit deinen neuen Höchstständen – und nur halb so viel wie du.` : `Du liegst ${fmt1(-k.d1)} Level vorn. Er holt auf, höchstens ${fmt1(k.R)} Level pro Woche – so schnell wie deine beste Woche.`;
+  const bd = k.A.bk - k.dk, t1 = `ist Dekus Rivale und folgt ihm: ${bd > 0.05 ? `${fmt1(bd)} Level vor Deku – er wächst mit der Hälfte von Dekus neuen Höchstständen.` : `Deku ist vorbei – er holt auf, so schnell Deku wächst.`}`;
   const want = ARCH.mult * k.R4, eff = Math.min(Math.max(ARCH.base, want), archJwCap(k.A.jw, Date.now())), jr = eff * archF(k.A.jw);
   const t2 = `wächst ${fmt1(jr)} Level pro Woche (${want < ARCH.base ? `Grundtempo; deine beste Woche der letzten 4 Wochen: ${fmt1(k.R4)}` : `deine beste Woche der letzten 4 Wochen: ${fmt1(k.R4)}`}${eff < want - 0.05 ? "; gebremst: Level 90 erst Ende Februar 2028" : ""}). Je höher sein Rang, desto langsamer steigt er.${k.d2 > 0 ? " Einholen kannst du ihn nur mit einer neuen Bestwoche." : ""}`;
-  return `<section><div class="sechead"><h3>⚔ Erzrivalen</h3><span class="small muted">folgen deinem Wachstum</span></div><div class="rlist">${row(k.r1, k.d1, `${esc(k.n1)} ${t1}`)}${row(k.r2, k.d2, `${esc(k.n2)} ${t2}`)}</div></section>`;
+  const eD = Math.min(DEKU.mult * Math.max(ARCH.base, want), archDkCap(k.dk, Date.now())), t3 = `wächst ${fmt1(eD * archF(k.dk))} Level pro Woche – halb so schnell wie Jinwoo, aber mit höherem Start. Höchstens Level 80 Ende Februar 2028.`;
+  return `<section><div class="sechead"><h3>⚔ Erzrivalen</h3><span class="small muted">wachsen mit dir</span></div><div class="rlist">${row(k.r2, k.d2, `${esc(k.n2)} ${t2}`)}${row(k.r3, k.d3, `${esc(k.n3)} ${t3}`)}${row(k.r1, k.d1, `${esc(k.n1)} ${t1}`)}</div></section>`;
 }
 function archLineHtml(L) {
   const k = archInfo(L); if (!k) return "";
   const f = (n, d) => `<span><b>${esc(n.split(" ").pop())}</b> <span class="num" style="color:${d > 0 ? "var(--warn)" : "var(--ok)"}">${d > 0 ? "+" : "−"}${fmt1(Math.abs(d))}</span></span>`;
-  return `<button class="lgarch small" data-act="rankopen" data-id="liga" aria-label="Erzrivalen in der Rangliste öffnen"><span class="muted">⚔ Erzrivalen</span>${f(k.n1, k.d1)}${f(k.n2, k.d2)}</button>`;
+  return `<button class="lgarch small" data-act="rankopen" data-id="liga" aria-label="Erzrivalen in der Rangliste öffnen"><span class="muted">⚔ Erzrivalen</span>${f(k.n1, k.d1)}${f(k.n2, k.d2)}${f(k.n3, k.d3)}</button>`;
 }
 
 /* ---------- Anime-Namen als private Datei (2.31) ----------
@@ -4863,7 +4883,7 @@ document.addEventListener("change", ev => {
    (Profil × 10 + Abstand, 1–100), dass diese Formel genau das Level des Rivalen ergibt. Ohne Profil: alte Regel (feste Abweichung + Typ). */
 const DUEL_TYPE = { K: "STR", A: "AGI", V: "VIT", I: "INT", P: "PER" };
 const DUEL_ORDER = ["STR", "AGI", "VIT", "INT", "PER"], DUEL_W = [0.35, 0.25, 0.18, 0.12, 0.10];
-const RIVAL_PROFILE = { rv52: [8,9,8,9,10], rv01: [8,8,8,10,10], rv53: [10,9,10,6,9], rv02: [6,7,7,10,9], rv57: [10,9,9,10,8], rv59: [10,9,7,6,7], rv60: [8,10,7,8,9], rv61: [10,6,10,6,7], rv62: [8,8,9,7,7], rv51: [9,9,8,8,6], rv63: [8,10,7,7,9], rv64: [10,8,10,2,6], rv66: [8,10,7,6,9], rv65: [6,7,6,10,9], rv67: [9,10,9,6,8], rv68: [6,10,6,7,9], rv50: [10,6,7,7,6], rv71: [9,5,10,5,5], rv70: [9,8,8,6,6], rv75: [7,10,6,6,8], rv05: [9,7,9,2,6], rv72: [6,8,8,9,9], rv79: [9,6,7,5,6], rv73: [6,9,6,8,8], rv74: [8,10,6,5,7], rv76: [7,6,7,9,7], rv06: [8,5,8,8,6], rv77: [10,4,9,5,4], rv48: [6,9,5,6,8], rv78: [9,8,9,7,8], rv07: [5,5,5,9,7], rv80: [6,5,6,8,7], rv25: [8,7,8,4,7], rv81: [8,9,8,3,7], rv23: [8,7,10,5,6], rv10: [9,6,7,3,5], rv82: [6,8,6,8,8], rv24: [9,10,7,3,8], rv49: [9,5,9,4,6], rv08: [6,7,5,9,8], rv83: [6,10,6,8,8], rv54: [8,6,6,7,6], rv26: [6,4,8,4,5], rv27: [6,6,9,6,7], rv09: [7,9,7,6,9], rv84: [7,5,8,3,5], rv55: [5,6,8,8,6], rv28: [5,6,5,8,8], rv85: [4,7,5,8,9], rv29: [6,7,6,7,8], rv86: [9,6,7,8,6], rv11: [6,9,5,6,7], rv30: [5,6,5,9,8], rv12: [5,6,5,8,8], rv56: [7,5,8,4,6], rv31: [6,5,8,4,6], rv87: [4,8,3,5,7], rv13: [6,10,5,6,8], rv32: [3,5,4,6,8], rv14: [4,6,5,8,7], rv33: [5,6,6,6,7], rv34: [5,6,5,6,8], rv15: [4,5,4,10,6], rv88: [7,5,9,3,4], rv35: [8,5,8,4,5], rv58: [4,8,4,6,7], rv36: [5,6,5,6,8], rv16: [5,9,5,6,5], rv37: [6,6,6,7,7], rv38: [4,5,4,8,6], rv03: [4,5,5,6,6], rv89: [3,8,3,6,7], rv17: [5,6,4,5,9], rv39: [5,4,5,7,5], rv40: [4,7,4,4,6], rv90: [5,4,5,6,8], rv18: [3,5,3,5,7], rv41: [5,6,5,4,5], rv19: [6,7,4,2,5], rv42: [4,5,4,6,9], rv43: [3,5,3,7,6], rv44: [2,3,3,5,5], rv91: [2,3,4,6,6], rv04: [3,4,5,6,5], rv92: [2,3,4,6,4], rv45: [2,4,3,4,5], rv93: [1,2,2,6,4], rv20: [5,7,5,3,5], rv94: [5,3,4,7,6], rv46: [4,6,4,5,5], rv69: [6,5,5,4,4], rv95: [3,3,4,5,4], rv21: [4,4,3,4,5], rv96: [6,4,6,3,4], rv47: [2,5,3,4,6], rv22: [3,6,4,8,6], rv98: [1,3,2,6,4], rvA1: [8,9,7,7,7], rvA2: [9,9,8,7,9] };
+const RIVAL_PROFILE = { rv52: [8,9,8,9,10], rv01: [8,8,8,10,10], rv53: [10,9,10,6,9], rv02: [6,7,7,10,9], rv57: [10,9,9,10,8], rv59: [10,9,7,6,7], rv60: [8,10,7,8,9], rv61: [10,6,10,6,7], rv62: [8,8,9,7,7], rv51: [9,9,8,8,6], rv63: [8,10,7,7,9], rv64: [10,8,10,2,6], rv66: [8,10,7,6,9], rv65: [6,7,6,10,9], rv67: [9,10,9,6,8], rv68: [6,10,6,7,9], rv50: [10,6,7,7,6], rv71: [9,5,10,5,5], rv70: [9,8,8,6,6], rv75: [7,10,6,6,8], rv05: [9,7,9,2,6], rv72: [6,8,8,9,9], rv79: [9,6,7,5,6], rv73: [6,9,6,8,8], rv74: [8,10,6,5,7], rv76: [7,6,7,9,7], rv06: [8,5,8,8,6], rv77: [10,4,9,5,4], rv48: [6,9,5,6,8], rv78: [9,8,9,7,8], rv07: [5,5,5,9,7], rv80: [6,5,6,8,7], rv25: [8,7,8,4,7], rv81: [8,9,8,3,7], rv23: [8,7,10,5,6], rv10: [9,6,7,3,5], rv82: [6,8,6,8,8], rv24: [9,10,7,3,8], rv49: [9,5,9,4,6], rv08: [6,7,5,9,8], rv83: [6,10,6,8,8], rv54: [8,6,6,7,6], rv26: [6,4,8,4,5], rv27: [6,6,9,6,7], rv09: [7,9,7,6,9], rv84: [7,5,8,3,5], rv55: [5,6,8,8,6], rv28: [5,6,5,8,8], rv85: [4,7,5,8,9], rv29: [6,7,6,7,8], rv86: [9,6,7,8,6], rv11: [6,9,5,6,7], rv30: [5,6,5,9,8], rv12: [5,6,5,8,8], rv56: [7,5,8,4,6], rv31: [6,5,8,4,6], rv87: [4,8,3,5,7], rv13: [6,10,5,6,8], rv32: [3,5,4,6,8], rv14: [4,6,5,8,7], rv33: [5,6,6,6,7], rv34: [5,6,5,6,8], rv15: [4,5,4,10,6], rv88: [7,5,9,3,4], rv35: [8,5,8,4,5], rv58: [4,8,4,6,7], rv36: [5,6,5,6,8], rv16: [5,9,5,6,5], rv37: [6,6,6,7,7], rv38: [4,5,4,8,6], rv03: [4,5,5,6,6], rv89: [3,8,3,6,7], rv17: [5,6,4,5,9], rv39: [5,4,5,7,5], rv40: [4,7,4,4,6], rv90: [5,4,5,6,8], rv18: [3,5,3,5,7], rv41: [9,9,7,9,7], rv19: [6,7,4,2,5], rv42: [4,5,4,6,9], rv43: [3,5,3,7,6], rv44: [2,3,3,5,5], rv91: [2,3,4,6,6], rv04: [3,4,5,6,5], rv92: [2,3,4,6,4], rv45: [2,4,3,4,5], rv93: [1,2,2,6,4], rv20: [5,7,5,3,5], rv94: [5,3,4,7,6], rv46: [4,6,4,5,5], rv69: [6,5,5,4,4], rv95: [3,3,4,5,4], rv21: [4,4,3,4,5], rv96: [6,4,6,3,4], rv47: [2,5,3,4,6], rv22: [3,6,4,8,6], rv98: [1,3,2,6,4], rvA1: [8,9,7,7,7], rvA2: [9,9,8,7,9] };
 const duelF = v => [...v].sort((a, b) => b - a).reduce((a, x, i) => a + x * DUEL_W[i], 0);
 function duelFit(prof, L, cap = 100) { const raw = prof.map(x => x * 10); let sh = 0, v = raw;   // cap > 100 nur im Turnier (Turnierklassen, 2.89)
   for (let k = 0; k < 14; k++) { v = raw.map(x => clamp(x + sh, 1, cap)); sh += L - duelF(v); }

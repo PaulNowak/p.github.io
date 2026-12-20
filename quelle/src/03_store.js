@@ -322,6 +322,10 @@ function migrate() {
     for (const n of Object.values(S.nodes)) if (n.kind === "wert" && n.decay && n.decay.r0 > 0 && underAttr(n.id, KRAFT_ATTR)) { n.decay.r3 = n.decay.rate; n.decay.rate = n.decay.r0; }
     S.rulesV = 72; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
+  if ((S.rulesV || 0) < 73) {   // 3.54: Deku ersetzt Zushi (rv41) – altes Bild/Name dieses Platzes und „überholt“-Merker entfernen
+    dropRv41Edit(); if (S.rivals && S.rivals.passed) delete S.rivals.passed.rv41;
+    S.rulesV = 73; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
+  }
 
 
 
@@ -626,6 +630,7 @@ function deleteTask(id) {
 
 /* Backup */
 function backupData() { return { format: "grind-backup-1", exportedAt: new Date().toISOString(), state: S, avatar: AVATAR, logs: LOGS, rivals: rivalEditLoad() }; }   // rivals: eigene Namen/Bilder der Rivalen (1.92)
+function dropRv41Edit() { try { const E = rivalEditLoad(); if (E && E.rv41) { delete E.rv41; rivalEditSave(); } } catch (e) {} }
 function restoreBackup(obj) {
   let st, logs = {}, av = null;
   if (obj && obj.format === "grind-backup-1") { st = obj.state; logs = obj.logs || {}; av = obj.avatar || null; }
@@ -633,9 +638,9 @@ function restoreBackup(obj) {
   else throw new Error("Das ist keine Grind-Datei.");
   if (!st || typeof st.nodes !== "object" || typeof st.tasks !== "object") throw new Error("Die Datei enthält keinen Charakter.");
   for (const k of store.keys()) if (k.startsWith(KEY_LOG)) store.del(k);
-  S = st; LOGS = logs; migrate(); AVATAR = av;   // 2.60: Einträge vor der Migration, damit Migrationen mit Einträgen (z. B. rulesV 49) die richtigen sehen
+  const rv0 = st.rulesV || 0; S = st; LOGS = logs; migrate(); AVATAR = av;   // 2.60: Einträge vor der Migration, damit Migrationen mit Einträgen (z. B. rulesV 49) die richtigen sehen
   if (!S.decayAt || obj.format === "grind-1") S.decayAt = Date.now();
   saveState(); for (const mk in LOGS) saveLog(mk); saveAvatar();
-  if (obj && obj.rivals && typeof obj.rivals === "object") rivalEditSave(obj.rivals);   // 1.92
+  if (obj && obj.rivals && typeof obj.rivals === "object") { rivalEditSave(obj.rivals); if (rv0 < 73) dropRv41Edit(); }   // 1.92; 3.54 Zushi-Bild nicht auf Deku
 }
 
