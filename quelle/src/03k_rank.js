@@ -335,10 +335,11 @@ function archAdvance(L, e) { while (e > 1e-12 && L < 99.5) { const f = archF(L),
 function archJwCap(jw, now) { const g = ARCH.goals.find(x => x[0] > now && jw < x[1]); if (!g) return 0; return archEffort(jw, g[1]) / Math.max(1, (g[0] - now) / (7 * DAY)); }   // Aufwand pro Woche
 RIVALS.push(["rvA1", "Raiden Akagami", "Der Klassenrivale", 0, 0, 0, "arch"], ["rvA2", "Shun Kagemura", "", 0, 0, 0, "arch"]);
 /* 3.54 (Pauls Wunsch 20.12.): Deku ersetzt Zushi (Platz rv41) und ist dritter Erzrivale. Er wächst aktiv wie Jinwoo, aber mit dem halben Tempo
-   (Hälfte von Jinwoos Aufwand je Woche, gleicher abnehmender Grenznutzen), startet dafür bei Zushis Level 46,4. Bremse: höchstens Level 80 Ende Februar 2028,
-   Level 95 Ende 2029. Bakugo (rvA1) folgt ab jetzt Deku statt Paul: Er bleibt 1,5 Level vor Deku und wächst, solange er vorn liegt, mit der Hälfte von
+   (Hälfte von Jinwoos Aufwand je Woche, gleicher abnehmender Grenznutzen), startet dafür bei Zushis Level 46,4. 3.56 (Pauls Wunsch: Deku war kurzzeitig
+   stärker als All Might): keine eigene Obergrenze mehr – wie hoch er kommt, hängt an Pauls Tempo; nur Jinwoos Bremse (Level 90 nicht vor Ende Februar 2028,
+   99 nicht vor Ende 2029). Bei Pauls jetzigem Tempo (beste Woche 2,3) etwa Level 80 nach einem Jahr, 90 Mitte 2028. Bakugo (rvA1) folgt ab jetzt Deku statt Paul: Er bleibt 1,5 Level vor Deku und wächst, solange er vorn liegt, mit der Hälfte von
    Dekus neuen Höchstständen; überholt Deku ihn, holt er so schnell auf, wie Deku gerade wächst (mindestens 0,2 Level pro Woche). */
-const DEKU = { start: 46.4, mult: 0.5, goals: [[new Date(2028, 1, 29, 23, 59).getTime(), 80], [new Date(2029, 11, 31, 23, 59).getTime(), 95]] };
+const DEKU = { start: 46.4, mult: 0.5, goals: ARCH.goals };
 { const z = RIVALS.find(r => r[0] === "rv41"); if (z) z[6] = "arch"; }
 const DEKU_STAGES = [[0, "Deku"], [55, "Full Cowling"], [65, "Shoot Style"], [75, "Blackwhip"], [85, "One For All 100 %"], [92, "Symbol of Peace"]];
 const dekuStage = L => DEKU_STAGES.filter(s => L >= s[0]).pop()[1];
@@ -617,7 +618,7 @@ function openRivalEdit(id) {
         <div style="display:grid;gap:8px"><label class="btn" style="width:auto;padding:9px 14px">Bild wählen<input type="file" accept="image/*" id="rv-file" style="display:none"></label>${img ? `<button type="button" class="link small" data-act="rivalimgdel" data-id="${id}">Bild entfernen</button>` : ""}</div></div>
       <div class="field"><label for="rv-name">Name</label><input class="input" id="rv-name" value="${esc(rivalName(r))}"></div>
       <div class="field"><label for="rv-nick">Beiname</label><input class="input" id="rv-nick" value="${esc(rivalNick(r))}"></div>
-      <div class="small muted">${isArch(r) ? id === "rv41" ? "Erzrivale: Er wächst aktiv mit der Hälfte von Jinwoos Tempo (das an deiner besten Woche hängt), höchstens bis Level 80 Ende Februar 2028 und 95 Ende 2029. Bakugo folgt ihm." : id === "rvA1" ? "Erzrivale: Er ist Dekus Rivale und folgt ihm – er bleibt knapp vor Deku und holt höchstens so schnell auf, wie Deku wächst." : `Erzrivale: Sein Level folgt deinem Wachstum. ${"Er wächst mit dem 1,05-Fachen deiner besten Woche der letzten 4 Wochen (mindestens 0,2 Level pro Woche), aber höchstens so, dass er Ende Februar 2028 Level 90 erreicht."}` : `Level und Entwicklung bleiben wie sie sind (Grundlevel ${fmt1(r[3])}).`} Name und Bild speichert nur dein Handy, im Backup sind sie enthalten.</div>
+      <div class="small muted">${isArch(r) ? id === "rv41" ? "Erzrivale: Er wächst aktiv mit der Hälfte von Jinwoos Tempo (das an deiner besten Woche hängt) – wie weit er kommt, hängt an dir, bis über All Might hinaus. Bakugo folgt ihm." : id === "rvA1" ? "Erzrivale: Er ist Dekus Rivale und folgt ihm – er bleibt knapp vor Deku und holt höchstens so schnell auf, wie Deku wächst." : `Erzrivale: Sein Level folgt deinem Wachstum. ${"Er wächst mit dem 1,05-Fachen deiner besten Woche der letzten 4 Wochen (mindestens 0,2 Level pro Woche), aber höchstens so, dass er Ende Februar 2028 Level 90 erreicht."}` : `Level und Entwicklung bleiben wie sie sind (Grundlevel ${fmt1(r[3])}).`} Name und Bild speichert nur dein Handy, im Backup sind sie enthalten.</div>
       <div class="btnrow"><button class="btn primary" type="submit" style="flex:1">Speichern</button>${ed.name || ed.nick || ed.img ? `<button class="btn" type="button" data-act="rivalreset" data-id="${id}">Original</button>` : ""}</div>
     </form>`, { kind: "rival", id });
 }
@@ -704,7 +705,7 @@ function archCardHtml(list, L) {
   const bd = k.A.bk - k.dk, t1 = `ist Dekus Rivale und folgt ihm: ${bd > 0.05 ? `${fmt1(bd)} Level vor Deku – er wächst mit der Hälfte von Dekus neuen Höchstständen.` : `Deku ist vorbei – er holt auf, so schnell Deku wächst.`}`;
   const want = ARCH.mult * k.R4, eff = Math.min(Math.max(ARCH.base, want), archJwCap(k.A.jw, Date.now())), jr = eff * archF(k.A.jw);
   const t2 = `wächst ${fmt1(jr)} Level pro Woche (${want < ARCH.base ? `Grundtempo; deine beste Woche der letzten 4 Wochen: ${fmt1(k.R4)}` : `deine beste Woche der letzten 4 Wochen: ${fmt1(k.R4)}`}${eff < want - 0.05 ? "; gebremst: Level 90 erst Ende Februar 2028" : ""}). Je höher sein Rang, desto langsamer steigt er.${k.d2 > 0 ? " Einholen kannst du ihn nur mit einer neuen Bestwoche." : ""}`;
-  const eD = Math.min(DEKU.mult * Math.max(ARCH.base, want), archDkCap(k.dk, Date.now())), t3 = `wächst ${fmt1(eD * archF(k.dk))} Level pro Woche – halb so schnell wie Jinwoo, aber mit höherem Start. Höchstens Level 80 Ende Februar 2028.`;
+  const eD = Math.min(DEKU.mult * Math.max(ARCH.base, want), archDkCap(k.dk, Date.now())), t3 = `wächst ${fmt1(eD * archF(k.dk))} Level pro Woche – halb so schnell wie Jinwoo, aber mit höherem Start. Wie weit er kommt, hängt an deinem Tempo – bis über All Might hinaus.`;
   return `<section><div class="sechead"><h3>⚔ Erzrivalen</h3><span class="small muted">wachsen mit dir</span></div><div class="rlist">${row(k.r2, k.d2, `${esc(k.n2)} ${t2}`)}${row(k.r3, k.d3, `${esc(k.n3)} ${t3}`)}${row(k.r1, k.d1, `${esc(k.n1)} ${t1}`)}</div></section>`;
 }
 function archLineHtml(L) {
