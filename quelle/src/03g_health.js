@@ -73,6 +73,18 @@ const zoneMainTid = () => ((S.nodes.ghTraini?.srcParts || [])[1] || [])[0] || nu
 function zoneMode() { const m = S.zoneMode; return m && m.d === dayStart(Date.now()) ? m : { d: dayStart(Date.now()), run: false, hi: false }; }
 function zoneToggle(k) { const m = Object.assign({}, zoneMode()); m[k] = !m[k]; S.zoneMode = m; saveState(); }
 function zoneTag(e) { if (e.k !== "task" || e.task !== zoneMainTid()) return; const m = zoneMode(); if (m.run) e.run = 1; if (m.hi) e.hi = 1; if (m.run || m.hi) S.zoneMode = { d: m.d, run: false, hi: false }; }
+/* 3.43 (Pauls Wunsch): Harte Sätze nach Muskelgruppe. Gruppen nach Bewegungsmuster, passend zu den Kraft-Messwerten
+   (Kniebeugen, Kreuzheben, Klimmzüge, Dips/Überkopfdrücken, Farmers Walk). Gewählt vor dem Abhaken, gilt für alle weiteren
+   Sätze des Tages, bis du wechselst oder abwählst. 💪 Arme & Rumpf einzeln zählt ×0,5 (wie andere Übungen), die übrigen ×1.
+   Ohne Wahl zählt ein Satz ×1 wie bisher. Eintrag: e.mg. */
+const SET_GROUPS = [["beine", "🦵", "Beine", "Kniebeugen, Ausfallschritte, Beinpresse"], ["heben", "🏋️", "Hüfte & unterer Rücken", "Kreuzheben, Hip Thrust, Good Mornings"], ["ziehen", "🧗", "Ziehen: Rücken & Bizeps", "Klimmzüge, Rudern, Latzug"], ["druecken", "🤜", "Drücken: Brust, Schultern & Trizeps", "Bankdrücken, Dips, Überkopfdrücken"], ["tragen", "🧳", "Tragen & Ganzkörper", "Farmers Walk, Kettlebell"], ["iso", "💪", "Arme & Rumpf einzeln", "Bizeps, Trizeps, Bauch · zählt ×0,5"]];
+const setGroup = g => SET_GROUPS.find(x => x[0] === g);
+const setMainTid = () => ((S.nodes.ghTraini?.srcParts || [])[0] || [])[0] || null;
+const setMgFactor = e => e && e.mg === "iso" ? 0.5 : 1;
+function setMode() { const m = S.setMode; return m && m.d === dayStart(Date.now()) ? m : { d: dayStart(Date.now()), g: null }; }
+function setModeToggle(g) { const m = setMode(); S.setMode = { d: m.d, g: m.g === g ? null : g }; saveState(); }
+function setTag(e) { if (e.k !== "task" || e.task !== setMainTid()) return; const m = setMode(); if (m.g && setGroup(m.g)) e.mg = m.g; }
+function setWeekSplit(t = Date.now()) { const z = setMainTid(), w0 = weekStart(t), out = {}; if (z) for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === z && e.t >= w0 && e.t <= t && e.mg) out[e.mg] = (out[e.mg] || 0) + (+e.a || 0); return out; }
 function zoneWeekSplit(t = Date.now()) { const z = zoneMainTid(), w0 = weekStart(t); let run = 0, hi = 0; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === z && e.t >= w0 && e.t <= t) { if (e.run) run += +e.a || 0; if (e.hi) hi += +e.a || 0; } return { run, hi }; }
 function mergeJogTasks() {
   const T = S.nodes.ghTraini, z = zoneMainTid(); if (!T || !z) return;
@@ -347,7 +359,7 @@ const cafHm = h => { if (h == null) return "–"; if (h < 0) return "nicht mehr"
 function cafScore(h) { if (h == null) return 100; const c = CAF_CURVE; if (h <= c[0][0]) return 100; for (let k = 1; k < c.length; k++) if (h <= c[k][0]) return c[k - 1][1] + (c[k][1] - c[k - 1][1]) * (h - c[k - 1][0]) / (c[k][0] - c[k - 1][0]); return 0; }
 function lastCaf(n, d0) { let last = null; for (const e of LOGS[monthKey(d0)] || []) if (e.k === "task" && (n?.src || []).includes(e.task) && e.t >= d0 && e.t < d0 + DAY && (last == null || e.t > last)) last = e.t; return last == null ? null : (last - d0) / 3600e3; }
 function partCount(tids, from, to) { let c = 0; for (const tid of tids || []) for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === tid && e.t >= from && e.t <= to) c += +e.a || 0; return c; }
-function partWeek(n, k, t) { const w0 = weekStart(t); let m = 0; for (const tid of ((n && n.srcParts) || [])[k] || []) for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === tid && e.t >= w0 && e.t <= t) m += (+e.a || 0) * unitScale(S.tasks[tid]) * (e.hi ? 2 : 1); return m; }   // 🔥 intensiv zählt doppelt (2.72)
+function partWeek(n, k, t) { const w0 = weekStart(t); let m = 0; for (const tid of ((n && n.srcParts) || [])[k] || []) for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === tid && e.t >= w0 && e.t <= t) m += (+e.a || 0) * unitScale(S.tasks[tid]) * (e.hi ? 2 : 1) * setMgFactor(e); return m; }   // 🔥 intensiv zählt doppelt (2.72), 💪 Arme & Rumpf ×0,5 (3.43)
 function trainCov(n, t) { const it = healthItem("ghTraini"), sets = partWeek(n, 0, t), heat = typeof heatZone === "function" ? heatZone(t) : 0, zone = partWeek(n, 1, t) + heat; return { sets, zone, heat, cov: Math.min(1, sets / it.parts[0].dose + zone / it.parts[1].dose) }; }   // 2.57: Sauna/Bad bis 100 min als Zone 2
 function trainDoseAvg(n, now = Date.now()) {
   const ws = weekStart(now), end = k => ws - k * 7 * DAY + 7 * DAY - 1, ben = c => 1 - (1 - c) * (1 - c);
@@ -720,7 +732,10 @@ function viewTasks() {
     const T = S.nodes.ghTraini, Ti = healthItem("ghTraini");
     if (T && Ti) { const c = trainCov(T, Date.now()), ztid = ((T.srcParts || [])[1] || [])[0];
       b += goalRow("Wochendosis", `${fmt(c.cov * 100)} % · Sätze und Zone 2 ergänzen sich`, c.cov, "");
-      const stid = ((T.srcParts || [])[0] || [])[0]; b += goalRow("Harte Sätze", `diese Woche ${fmtAmt(c.sets)} · Ziel 40, zusammen mit Zone 2 = 100 %<br>Verbundübungen ×1, andere ×0,5`, null, stid ? qBtn(stid, stepOf(stid), `+${fmtAmt(stepOf(stid))}`) + moreBtn(stid) : "");
+      const stid = ((T.srcParts || [])[0] || [])[0];
+      { const sm = setMode(), sp = setWeekSplit(), spl = SET_GROUPS.filter(g => sp[g[0]]).map(g => `${g[1]} ${fmtAmt(sp[g[0]])}`).join(" · "), sg = setGroup(sm.g);
+        const chips = SET_GROUPS.map(([k, ic, nm, ex]) => `<button type="button" class="lchip" data-act="setgroup" data-k="${k}" aria-pressed="${sm.g === k}" aria-label="${esc(nm)}: ${esc(ex)}" title="${esc(nm)}">${ic}</button>`).join("");
+        b += goalRow("Harte Sätze", `diese Woche ${fmtAmt(c.sets)}${spl ? ` (${spl})` : ""} · Ziel 40, zusammen mit Zone 2 = 100 %<span class="lchips">${chips}<span>${sg ? `nächste Sätze: ${sg[1]} ${esc(sg[2])} · ${esc(sg[3])}` : "Muskelgruppe wählen, dann abhaken · 💪 Arme & Rumpf zählt ×0,5"}</span></span>`, null, stid ? qBtn(stid, stepOf(stid), `+${fmtAmt(stepOf(stid))}`) + moreBtn(stid) : ""); }
       if (ztid) { const zm = zoneMode(), zs = zoneWeekSplit(), chip = (k, ic, lbl) => `<button type="button" class="lchip" data-act="zonemode" data-k="${k}" aria-pressed="${!!zm[k]}" aria-label="${lbl}" title="${lbl}">${ic}</button>`;
         const nx = zm.run || zm.hi ? `nächster Eintrag: ${[zm.run ? "Joggen" : "", zm.hi ? "intensiv, zählt doppelt" : ""].filter(Boolean).join(" · ")}` : "🏃 Joggen · 🔥 intensiv zählt doppelt";
         const parts = [c.heat ? `${fmtAmt(c.heat)} aus Sauna/Bad` : "", zs.run ? `${fmtAmt(zs.run)} Joggen` : "", zs.hi ? `${fmtAmt(zs.hi)} intensiv ×2` : ""].filter(Boolean);

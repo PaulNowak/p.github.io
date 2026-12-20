@@ -418,6 +418,7 @@ function logTask(taskId, amount, time, his) {
   const e = { id: uid(), t: time, k: "task", task: taskId, name: t.name, unit: t.unit, a: amount, x, q };
   if (typeof lightTag === "function") lightTag(e);
   if (typeof fastTag === "function") fastTag(e);   // Saftfasten 🥕 (2.74)
+  if (typeof setTag === "function") setTag(e);   // Harte Sätze: Muskelgruppe (3.43)
   if (typeof zoneTag === "function") zoneTag(e);   // Zone 2: 🏃/🔥 für diesen Eintrag (2.72)   // Tageslicht: ☁️/🪟 des Tages am Eintrag merken (2.67)
   if (his) e.his = true;
   if (luck && luck.m !== 1) { e.m = luck.m; if (luck.r) e.r = luck.r; }
@@ -542,7 +543,7 @@ const KEEP_SETS = 6, KEEP_DAYS = 7, KRAFT_ATTR = "8ade31d0";
 const underAttr = (id, aid) => { let n = S.nodes[id], g = 0; while (n && g++ < 50) { if (n.id === aid) return true; n = S.nodes[n.parent]; } return false; };
 function keepSetList() {
   const out = [];
-  for (const mk in LOGS) for (const e of LOGS[mk]) { if (e.k !== "task" || !(+e.a > 0)) continue; const t = S.tasks[e.task]; if (!t || !(SET_UNIT_RX.test(t.unit || "") || /^harte s(ä|ae)tze/i.test(t.name || ""))) continue; out.push([e.t, +e.a * (typeof setFactor === "function" ? setFactor(t) : 1)]); }
+  for (const mk in LOGS) for (const e of LOGS[mk]) { if (e.k !== "task" || !(+e.a > 0)) continue; const t = S.tasks[e.task]; if (!t || !(SET_UNIT_RX.test(t.unit || "") || /^harte s(ä|ae)tze/i.test(t.name || ""))) continue; out.push([e.t, +e.a * (typeof setFactor === "function" ? setFactor(t) : 1) * (typeof setMgFactor === "function" ? setMgFactor(e) : 1)]); }
   return out;
 }
 const keepSetsAt = (list, t) => list.reduce((s, [tt, v]) => tt > t - KEEP_DAYS * DAY && tt <= t ? s + v : s, 0);

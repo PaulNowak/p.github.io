@@ -236,6 +236,7 @@ document.addEventListener("click", e => {
     case "hon": healthOnRow(id); render(); toast("Wieder aufgenommen"); break;
     case "markopen": openMarkSheet(id); break;   // Körperwerte (2.65)
     case "lightmode": lightToggle(b.dataset.k); render(); break;   // Tageslicht ☁️/🪟 (2.67)
+    case "setgroup": setModeToggle(b.dataset.k); render(); break;   // Harte Sätze: Muskelgruppe (3.43)
     case "zonemode": zoneToggle(b.dataset.k); render(); break;   // Zone 2 🏃/🔥 (2.72)   // Gesundheits-Zeile zurück (2.63)
     case "deltask": { const hr = typeof healthRowsOfTask === "function" ? healthRowsOfTask(id) : []; if (!armed(b, hr.length ? `Mit Zeile „${hr.map(i => i.name).join(", ")}“ löschen?` : "Wirklich löschen?")) return; } deleteTask(id); closeSheet(); render(); toast("Aufgabe gelöscht"); break;
     case "theme": S.settings.theme = b.dataset.theme; b.parentElement.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); applyTheme(); saveState(); refreshUiPanel(); break;
