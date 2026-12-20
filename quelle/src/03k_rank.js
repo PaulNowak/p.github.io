@@ -798,7 +798,7 @@ function duelFightSk(A, B, rnd, log, sk) {
       if (rnd() < 1 / (1 + Math.exp(-e / P.sc))) {
         if (t === 1 && sk.decoy && rnd() < sk.decoy) { mark("decoy", r, 1); }
         else {
-          let d = (6 + x[i] / 10) * Math.exp(e / P.tau) * (0.5 + rnd()); const crit = rnd() < x[4] / P.crit + (t === 0 ? (sk.crit || 0) : 0);
+          let d = (6 + x[i] / 10 + (t === 0 ? (sk.dmgA || 0) : 0)) * Math.exp(e / P.tau) * (0.5 + rnd()); const crit = rnd() < x[4] / P.crit + (t === 0 ? (sk.crit || 0) : 0);   // sk.dmgA: Waffe (3.42)
           if (crit) d *= t === 0 ? 2 + (sk.weak || 0) : 2; if (crit && t === 0 && sk.weak) mark("weak", r, 0);
           if (t === 0 && sk.bers) { const f = 1 + sk.bers * (1 - Math.max(0, hp[0]) / H[0]); d *= f; if (f >= 1.5) mark("bers", r, 0); }
           if (t === 1 && sk.haut) d *= 1 - sk.haut;
@@ -902,7 +902,7 @@ function openDuel(id) {
       <div class="sheetcard duelfc" style="gap:6px">${lvTxt ? `<span class="small">${lvTxt}</span>` : ""}<span class="small muted">${fc}</span></div>
       <details class="duelhow"><summary class="small muted">So wird gerechnet</summary>
         <p class="small muted">Ihr kämpft Zug um Zug, 1.000-mal – daraus kommt die Siegchance (am selben Tag gleich). Beide kämpfen mit ihren Stärken: das beste Attribut kommt in 35 % der Aktionen zum Einsatz, dann 25, 18, 12 und 10 %. Nach derselben Gewichtung entsteht der Kampfwert.</p>
-        <p class="small muted">STR = Wucht (gegen Härte) · AGI = Tempo (erster Schlag, gegen Tempo) · VIT = Härte (Lebenspunkte, Druck gegen Wucht) · INT = Taktik (sucht die größte Lücke, gegen Instinkt) · PER = Instinkt (Volltreffer, gegen Taktik).</p>
+        <p class="small muted">STR = Wucht (gegen Härte) · AGI = Tempo (erster Schlag, gegen Tempo) · VIT = Härte (Lebenspunkte, Druck gegen Wucht) · INT = Taktik (sucht die größte Lücke, gegen Instinkt) · PER = Instinkt (Volltreffer, gegen Taktik). Waffe: fester Schaden auf jeden Treffer · Rüstung: feste Lebenspunkte.</p>
         <p class="small muted">Die Skala endet bei 100 – niemand ist „doppelt so gut“. Entscheidend ist der Abstand: etwa 15 Level trennen den Durchschnitt von den besten 12 %. Ein Treffer gelingt eher und trifft härter, je weiter Angriff über der Abwehr liegt (Kampfwert plus 40 % der Stärke oder Schwäche im eingesetzten Wert). Faustregel: 5 Level dahinter ≈ 25 %, 10 ≈ 8 %, 20 ≈ 1 %, ab 30 praktisch chancenlos. Die Rangliste zählt weiter nach Level.</p></details>
       <div class="btnrow"><button class="btn" data-act="rivaledit" data-id="${esc(id)}" style="flex:1">Name und Bild ändern</button></div>
     </div>`, { kind: "duel", id });

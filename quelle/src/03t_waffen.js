@@ -27,12 +27,14 @@ const GEAR_TIERS = [
   { name: "Mythisch", b: 9, price: 45000, color: "#FF4F7B", need: 4, needTxt: "einmal Halbfinale" }
 ];
 const GEAR_REFUND = 0.5;
-const GEAR_HP_PER = 5 / 3, GEAR_INI_PER = 3;   // 3.40: Rüstung je Stufenpunkt +1⅔ Lebenspunkte (Mythisch 9 → +15). Abgestimmt per Simulation gegen gleich starke Gegner:
+const GEAR_HP_PER = 5 / 3, GEAR_INI_PER = 3, GEAR_DMG_PER = 7 / 9;   // 3.42: Waffe je Stufenpunkt +7/9 Schaden je Treffer (Mythisch +7)   // 3.40: Rüstung je Stufenpunkt +1⅔ Lebenspunkte (Mythisch 9 → +15). Abgestimmt per Simulation gegen gleich starke Gegner:
 /* Pauls Profil (VIT 35): alt +9 VIT → +11 Siegchance, neu +15 LP → +14; hohe VIT (85): alt +19 (VIT war sein bestes Attribut), neu +11.
-   Stiefel bleiben Attributpunkte: reines Tempo beim ersten Schlag brachte selbst mit +36 nur +3 Siegchance (alt +9 AGI: +8). */
+   Stiefel bleiben Attributpunkte: reines Tempo beim ersten Schlag brachte selbst mit +36 nur +3 Siegchance (alt +9 AGI: +8).
+   3.42 (Pauls Wunsch): Waffe als Gegenstück – fester Schaden auf jeden eigenen Treffer (ein Treffer ≈ 11). Mythisch +7, Siegchance:
+   Paul (STR 58) alt +14 → neu +13, STR 85: +17 → +11, STR 30: +7 → +13, ausgeglichen +17 → +12. */
 /* Wirkung eines Teils auf den Kampfwert (mit allem, was schon angelegt ist) */
 function gearKwGain(slot, t) {
-  if (gearFx(slot)) return 0;   // Rüstung wirkt über Lebenspunkte (3.40)
+  if (gearFx(slot)) return 0;   // Rüstung/Waffe wirken direkt im Kampf (3.41/3.42)
   const st = sysStats(), base = DUEL_ORDER.map(ab => { const x = st.find(y => y.ab === ab); return x ? x.L : 1; }), s = gearSlot(slot), i = DUEL_ORDER.indexOf(s.ab);
   const cur = DUEL_ORDER.map((ab, j) => combatL(ab, base[j])), nx = cur.slice(), d = GEAR_TIERS[t].b - (gearTier(slot) >= 0 ? GEAR_TIERS[gearTier(slot)].b : 0);
   nx[i] = clamp(cur[i] + d, 1, 200); return duelF(nx) - duelF(cur);
@@ -72,7 +74,7 @@ const gearPlus = slot => (S && S.gearPlus && S.gearPlus[slot]) || 0;
 const plusCost = n => Math.round(PLUS.base * Math.pow(PLUS.f, n - 1) / 1000) * 1000;
 /* 3.40 (Pauls Wunsch): Rüstung und Stiefel wirken direkt im Kampf statt über Attributpunkte – feste Lebenspunkte bzw. Tempo beim ersten Schlag.
    Ein fester Schutz hilft bei wenig Konstitution relativ mehr (Lebenspunkte = 30 + 0,2 × VIT). Waffe, Amulett und Ring bleiben Attributpunkte. */
-const GEAR_FX = { ruestung: { k: "hpA", per: GEAR_HP_PER } };
+const GEAR_FX = { ruestung: { k: "hpA", per: GEAR_HP_PER, u: "Lebenspunkte", us: "LP", h: "feste Lebenspunkte" }, waffe: { k: "dmgA", per: GEAR_DMG_PER, u: "Schaden je Treffer", us: "Schaden", h: "fester Schaden" } };
 const gearFx = slot => !!GEAR_FX[slot];
 const gearBonus = ab => { const s = gearOfAb(ab), t = s ? gearTier(s.id) : -1; if (!s || gearFx(s.id)) return 0; return t >= 0 ? GEAR_TIERS[t].b + (t === GEAR_MAX ? gearPlus(s.id) : 0) : 0; };
 /* Kampfwirkung von Rüstung/Stiefel; over = {slot, b} ersetzt einen Platz (für die Vorschau) */
@@ -81,7 +83,7 @@ function gearSk(over) {
   for (const slot in GEAR_FX) { const b = over && over.slot === slot ? over.b : gearBCur(slot); if (b > 0) { out[GEAR_FX[slot].k] = b * GEAR_FX[slot].per; any = true; } }
   return any ? out : null;
 }
-const gearFxTxt = (slot, b, short) => `+${fmtAmt(Math.round(b * GEAR_HP_PER * 10) / 10)} ${short ? "LP" : "Lebenspunkte"}`;
+const gearFxTxt = (slot, b, short) => { const f = GEAR_FX[slot]; return `+${fmtAmt(Math.round(b * f.per * 10) / 10)} ${short ? f.us : f.u}`; };
 /* 3.40: echte Wirkung als Siegchance gegen gleich starke Gegner (24 Profile × 300 Kämpfe, gleicher Zufall), in Prozentpunkten.
    Zwischengespeichert je Kampf-Profil und Ausrüstung. */
 let gearOddsMem = { k: "" };
@@ -186,7 +188,7 @@ function viewArmory() {
     const od = gearOdds()[s.id] || {}, fx = gearFx(s.id);
     const btns = GEAR_TIERS.map((d, t) => { if (t <= cur) return ""; const open = tierOpen(d.need), refund = gearRefund(cur), cost = d.price - refund, can = open && bal >= cost, kg = gearKwGain(s.id, t);
       return `<button class="gearbuy" style="--gc:${d.color}" data-act="gearbuy" data-id="${s.id}:${t}" ${can ? "" : "disabled"} aria-label="${esc(gearName(s.id, t))} kaufen für ${fmt(cost)} Gold, ${fx ? gearFxTxt(s.id, d.b) : `Kampfwert plus ${fmt1(kg)}`}, ${oddsTxt(od[t] || 0)}"><b>${esc(d.name)}${fx ? "" : ` +${d.b}`}</b><span class="small num">${fx ? gearFxTxt(s.id, d.b, true) : `≈ +${fmt1(kg)} Kampfwert`}</span><span class="small num" style="color:var(--ok)">${oddsTxt(od[t] || 0)}</span><span class="num">${fmt(cost)}</span><span class="small">${open ? (can ? "kaufen" : days(cost)) : "🔒 " + esc(d.needTxt)}</span></button>`; }).join("");
-    h += `<div class="sheetcard gearcard" style="gap:8px"><div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline"><b>${esc(s.name)} <span class="small muted">${gearFx(s.id) ? "feste Lebenspunkte" : `${esc(s.ab)} · ${esc(duelRole(s.ab))}`}</span></b>
+    h += `<div class="sheetcard gearcard" style="gap:8px"><div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline"><b>${esc(s.name)} <span class="small muted">${gearFx(s.id) ? GEAR_FX[s.id].h : `${esc(s.ab)} · ${esc(duelRole(s.ab))}`}</span></b>
       <span class="small">${cur >= 0 ? `<b style="color:${GEAR_TIERS[cur].color}">${esc(gearNameCur(s.id))}</b> ${fx ? gearFxTxt(s.id, gearBCur(s.id), true) : "+" + gearBCur(s.id)}` : `<span class="muted">leer</span>`}</span></div>
       ${btns ? `<div class="gearrow">${btns}</div>` : plusRowHtml(s, bal, days)}</div>`;
   }
