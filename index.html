@@ -485,7 +485,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.39";
+const APP_VERSION = "3.40";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -1772,7 +1772,7 @@ const coin = '<i class="coin" aria-hidden="true"></i>';
 const goldTxt = (g, sign) => `<span class="goldtxt num">${coin}${sign && g > 0 ? "+" : g < 0 ? "−" : ""}${fmt(Math.abs(g))}</span>`;
 
 const CHEST_TIERS = {
-  1: { name: "Gewöhnliche Truhe", short: "Gewöhnlich", color: "#C8874A", loot: [0.13, 0.36, 0] },   // 3.38: etwas weniger (vorher 0,15–0,4), damit der Blitz nicht zu viel bringt
+  1: { name: "Gewöhnliche Truhe", short: "Gewöhnlich", color: "#C8874A", loot: [0.1, 0.27, 0] },   // 3.38: 0,13–0,36, 3.39: 0,10–0,27 (Pauls Wunsch; vorher 0,15–0,4)
   2: { name: "Seltene Truhe", short: "Selten", color: "#4DA8FF", loot: [0.4, 1, 0.15] },
   3: { name: "Epische Truhe", short: "Episch", color: "#A98BFF", loot: [1.2, 2.5, 0.4] },
   4: { name: "Legendäre Truhe", short: "Legendär", color: "#F2A93B", loot: [2.5, 4.5, 0.6] },   // 2.25: für schwere Quests
@@ -3867,8 +3867,8 @@ PERKS.forEach(p => p.max = p.tiers.length);
 const PERK_ASTE = [["Gold", "Mehr Gold und Zinsen"], ["Truhen", "Mehr und bessere Truhen"], ["Haus", "Ordnung lohnt sich mehr"],
   ["Erfolge", "Fasten, Rekorde und Bestätigungen bringen mehr Gold"], ["Turnier", "Mehr Gold aus dem Turnier, günstiger aufrüsten"], ["Kampf", "Fähigkeiten für Turnier und Rivalen-Duelle"]];
 const dayGold = () => Math.max(10, rewardStats().avgDay || 0);
-/* Ø Wert einer Zufallstruhe in Tagesgold: gewöhnlich 77 % × 0,245 + selten 20 % × 0,7 + episch 3 % × 1,85 ≈ 0,38 (3.38; bis 3.37 0,41) */
-const CHEST_EV = 0.38;
+/* Ø Wert einer Zufallstruhe in Tagesgold: gewöhnlich 77 % × 0,185 + selten 20 % × 0,7 + episch 3 % × 1,85 ≈ 0,34 (3.39; 3.38 0,38; bis 3.37 0,41) */
+const CHEST_EV = 0.34;
 const perkDef = id => PERKS.find(p => p.id === id);
 const perkL = id => { const p = perkDef(id); return Math.min((S && S.perks && S.perks[id]) || 0, p ? p.max : 0); };
 const perkV = id => { const p = perkDef(id), L = perkL(id); return L ? p.tiers[L - 1][0] : (Array.isArray(p?.tiers[0][0]) ? [0, 0] : 0); };

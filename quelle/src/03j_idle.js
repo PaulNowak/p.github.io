@@ -68,8 +68,8 @@ PERKS.forEach(p => p.max = p.tiers.length);
 const PERK_ASTE = [["Gold", "Mehr Gold und Zinsen"], ["Truhen", "Mehr und bessere Truhen"], ["Haus", "Ordnung lohnt sich mehr"],
   ["Erfolge", "Fasten, Rekorde und Bestätigungen bringen mehr Gold"], ["Turnier", "Mehr Gold aus dem Turnier, günstiger aufrüsten"], ["Kampf", "Fähigkeiten für Turnier und Rivalen-Duelle"]];
 const dayGold = () => Math.max(10, rewardStats().avgDay || 0);
-/* Ø Wert einer Zufallstruhe in Tagesgold: gewöhnlich 77 % × 0,245 + selten 20 % × 0,7 + episch 3 % × 1,85 ≈ 0,38 (3.38; bis 3.37 0,41) */
-const CHEST_EV = 0.38;
+/* Ø Wert einer Zufallstruhe in Tagesgold: gewöhnlich 77 % × 0,185 + selten 20 % × 0,7 + episch 3 % × 1,85 ≈ 0,34 (3.39; 3.38 0,38; bis 3.37 0,41) */
+const CHEST_EV = 0.34;
 const perkDef = id => PERKS.find(p => p.id === id);
 const perkL = id => { const p = perkDef(id); return Math.min((S && S.perks && S.perks[id]) || 0, p ? p.max : 0); };
 const perkV = id => { const p = perkDef(id), L = perkL(id); return L ? p.tiers[L - 1][0] : (Array.isArray(p?.tiers[0][0]) ? [0, 0] : 0); };

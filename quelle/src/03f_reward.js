@@ -33,7 +33,7 @@ const coin = '<i class="coin" aria-hidden="true"></i>';
 const goldTxt = (g, sign) => `<span class="goldtxt num">${coin}${sign && g > 0 ? "+" : g < 0 ? "−" : ""}${fmt(Math.abs(g))}</span>`;
 
 const CHEST_TIERS = {
-  1: { name: "Gewöhnliche Truhe", short: "Gewöhnlich", color: "#C8874A", loot: [0.13, 0.36, 0] },   // 3.38: etwas weniger (vorher 0,15–0,4), damit der Blitz nicht zu viel bringt
+  1: { name: "Gewöhnliche Truhe", short: "Gewöhnlich", color: "#C8874A", loot: [0.1, 0.27, 0] },   // 3.38: 0,13–0,36, 3.39: 0,10–0,27 (Pauls Wunsch; vorher 0,15–0,4)
   2: { name: "Seltene Truhe", short: "Selten", color: "#4DA8FF", loot: [0.4, 1, 0.15] },
   3: { name: "Epische Truhe", short: "Episch", color: "#A98BFF", loot: [1.2, 2.5, 0.4] },
   4: { name: "Legendäre Truhe", short: "Legendär", color: "#F2A93B", loot: [2.5, 4.5, 0.6] },   // 2.25: für schwere Quests
