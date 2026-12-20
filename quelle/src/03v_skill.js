@@ -20,10 +20,13 @@ const SK_SLOTS = [
 const skEx = r => Math.max(0, r - 5), skM5 = r => Math.min(r, 5);
 const pct0 = x => `${fmt(x * 100)}\u00a0%`;
 /* 3.30 (Pauls Einwand: Sechster Sinn, Berserker und Zermürben zu stark, die beiden letzten vor allem im ausgeglichenen Build):
-   Berserker und Zermürben ×0,6, Sechster Sinn 8 statt 9 % je Rang, Unverwüstlich 14 statt 12 % je Rang (bis 60 % Lebenspunkte). */
+   Berserker und Zermürben ×0,6, Sechster Sinn 8 statt 9 % je Rang, Unverwüstlich 14 statt 12 % je Rang (bis 60 % Lebenspunkte).
+   3.46 (Pauls Wunsch, Berserker wirkte mittelmäßig): Berserker ×0,7 statt ×0,6 des Ursprungs (0,34 je Rang bis 5, dann +1,05).
+   Summe eng + 5 dahinter, Rang 5 | 10 – Paul: 25 | 51 → 27 | 53 (Feld 22–29 | 44–56); ausgeglichen: 31 | 61 → 34 | 64 (Feld 21–35 | 26–64, nicht Spitze);
+   ×0,8 hätte im ausgeglichenen Build wieder vorn gelegen (37 | 66). */
 const SKILLS = [
   { id: "vern", ab: "STR", ic: "💥", name: "Vernichtungsschlag", sub: "Waffe des Außenseiters", p: r => ({ ko: 0.0525 * r }), txt: x => `${pct0(x.ko)} je Treffer sofort K.o.` },
-  { id: "bers", ab: "STR", ic: "🔥", name: "Berserker", sub: "Comeback, wenn es eng wird", p: r => ({ bers: 0.29 * skM5(r) + 0.9 * skEx(r) }), txt: x => `bis +${fmt(x.bers * 100)}\u00a0% Schaden, je weniger Lebenspunkte du hast` },
+  { id: "bers", ab: "STR", ic: "🔥", name: "Berserker", sub: "Comeback, wenn es eng wird", p: r => ({ bers: 0.34 * skM5(r) + 1.05 * skEx(r) }), txt: x => `bis +${fmt(x.bers * 100)}\u00a0% Schaden, je weniger Lebenspunkte du hast` },
   { id: "blitz", ab: "AGI", ic: "⚡", name: "Blitzstart", sub: "zuerst und doppelt zuschlagen", p: r => ({ ini: Math.min(1, 0.15 * r), extra: Math.min(0.9, 0.06 * r + 0.06 * skEx(r)) }), txt: x => `+${fmt(x.ini * 100)} Prozentpunkte erster Schlag · ${pct0(x.extra)} Chance nachzusetzen` },
   { id: "zerm", ab: "AGI", ic: "🌀", name: "Zermürben", sub: "je länger, desto stärker", p: r => ({ zerm: 1.45 * skM5(r) + 3.6 * skEx(r) }), txt: x => `jeder Treffer senkt die Abwehr des Gegners um ${fmt1(x.zerm)}` },
   { id: "vorb", ab: "INT", ic: "🎩", name: "Auf alles vorbereitet", sub: "Treffer gehen ins Leere", p: r => ({ decoy: 0.06 * skM5(r) + 0.045 * skEx(r) }), txt: x => `${pct0(x.decoy)} der gegnerischen Treffer gehen ins Leere` },
