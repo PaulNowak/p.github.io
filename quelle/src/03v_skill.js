@@ -204,7 +204,7 @@ function openSkCompare() {
       <button class="link small" style="text-align:left" data-act="skranks" data-id="${d.id}">alle Ränge</button></div>`; }).join("");
   openSheet(`${sheetHead("Fähigkeiten vergleichen", "Rang 5 und Rang 10")}
     <div class="small muted" style="margin-bottom:8px">Prozentpunkte Siegchance mit deinem jetzigen Profil, voll geladen, voller Platz. Gerechnet gegen 25 echte Rivalen-Profile: „eng“ = gleich stark, „dahinter“ = 5 Level stärker. Wie viel du davon erreichst, hängt an deinen Etappen; die Werte ändern sich mit deinem Profil.</div>
-    <div style="display:grid;gap:8px">${rows}<button class="btn" data-act="close">Schließen</button></div>`);
+    <div style="display:grid;gap:8px">${rows}<button class="btn" data-act="close">Schließen</button></div>`, { key: "skcmp", re: openSkCompare });
 }
 /* ---------- Punkte verteilen (3.33) ---------- */
 function skFlexGive(ab, n) { const P = skPoints(), sk = skState(); n = Math.min(Math.floor(n), P.poolFree); if (!(n > 0)) return "Keine freien Punkte im Topf.";

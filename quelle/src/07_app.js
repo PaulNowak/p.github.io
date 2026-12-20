@@ -198,7 +198,7 @@ document.addEventListener("click", e => {
     case "editreward": openRewardEditor(id); break;
     case "delreward": if (!armed(b, "Wirklich löschen?")) return; S.shop = S.shop.filter(x => x.id !== id); saveState(); closeSheet(); render(); toast("Belohnung gelöscht"); break;
     case "examplerewards": addExampleRewards(); render(); toast("3 Beispiele angelegt. Tippe auf eine Belohnung, um Name und Preis anzupassen."); break;
-    case "close": closeSheet(); break;
+    case "close": sheetBack(); break;
     case "closelevel": $("#levelup")?.remove(); break;
     case "avatar": $("#avatar-file").click(); break;
     case "rmavatar": AVATAR = null; saveAvatar(); closeSheet(); render(); break;
@@ -315,7 +315,7 @@ document.addEventListener("change", e => {
   else if (t.id === "ne-train" || t.id === "ne-tpre" || t.id === "ne-tvol") updateTrainHint();
   else if (t.id === "te-tag") $("#te-newtag").closest(".field").style.opacity = t.value === "__new" ? "1" : ".6";
 });
-document.addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && e.target.matches && e.target.matches("[role=button][data-act]")) { e.preventDefault(); e.target.click(); return; } if (e.key === "Escape") { if ($("#levelup")) $("#levelup").remove(); else closeSheet(); } });
+document.addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && e.target.matches && e.target.matches("[role=button][data-act]")) { e.preventDefault(); e.target.click(); return; } if (e.key === "Escape") { if ($("#levelup")) $("#levelup").remove(); else sheetBack(); } });
 
 /* ========== Start ========== */
 function boot() {

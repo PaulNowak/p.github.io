@@ -1,16 +1,27 @@
 /* ========== Sheets (Dialoge) ========== */
 let sheetCtx = null;
+/* 3.51 (Pauls Wunsch): Blätter, die aus einem anderen Blatt heraus geöffnet werden, führen beim Schließen dorthin zurück
+   (z. B. Fähigkeit → Vergleich, Aufgabe → Bereich wie Gästebad). Rückkehr-fähige Blätter geben ctx.key und ctx.re (Neu-Öffnen) an. */
+let sheetHist = [], sheetClick = false;
+document.addEventListener("click", e => { sheetClick = !!(e.target.closest && e.target.closest("#scrim")); setTimeout(() => { sheetClick = false; }, 0); }, true);
 function openSheet(html, ctx) {
-  closeSheet();
-  sheetCtx = ctx || {};
+  ctx = ctx || {};
+  const prev = sheetCtx, top = sheetHist[sheetHist.length - 1];
+  if (ctx.key && top && top.key === ctx.key) sheetHist.pop();   // zurück beim Elternblatt
+  else if (sheetClick && prev && prev.re && prev.key !== ctx.key) sheetHist.push({ key: prev.key, re: prev.re, y: $(".sheet")?.scrollTop || 0 });
+  else if (!sheetClick && !(prev && prev.key && prev.key === ctx.key)) sheetHist = [];   // von außen geöffnet: neuer Verlauf
+  const s0 = $("#scrim"); if (s0) s0.remove();
+  sheetCtx = ctx;
   const sc = document.createElement("div");
   sc.className = "scrim"; sc.id = "scrim";
   sc.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">${html}</div>`;
-  sc.addEventListener("click", e => { if (e.target === sc) closeSheet(); });
+  sc.addEventListener("click", e => { if (e.target === sc) sheetBack(); });
   document.body.appendChild(sc);
   const f = sc.querySelector("[autofocus]"); if (f) setTimeout(() => f.focus(), 50);
 }
-function closeSheet() { const s = $("#scrim"); if (s) s.remove(); sheetCtx = null; }
+function closeSheet() { const s = $("#scrim"); if (s) s.remove(); sheetCtx = null; sheetHist = []; }
+/* Schließen durch den Nutzer: zum Elternblatt zurück, sonst ganz schließen */
+function sheetBack() { const h = sheetHist.pop(); if (!h) return closeSheet(); const keep = sheetHist; sheetClick = false; h.re(); sheetHist = keep; const s = $(".sheet"); if (s && h.y) s.scrollTop = h.y; }
 const sheetHead = (title, eyebrow) => `<div class="sheet-head"><div style="min-width:0">${eyebrow ? `<div class="eyebrow">${esc(eyebrow)}</div>` : ""}<h2>${esc(title)}</h2></div><button class="iconbtn" data-act="close" aria-label="Schließen">${ICON.x}</button></div>`;
 const nodeOptions = (sel, filter) => { const m = model(), out = []; (function rec(p, d) { for (const n of m.kids[p] || []) { if (!filter || filter(n)) out.push(`<option value="${esc(n.id)}"${n.id === sel ? " selected" : ""}>${"  ".repeat(d)}${d ? "└ " : ""}${esc(n.name)}</option>`); rec(n.id, d + 1); } })(null, 0); return out.join(""); };
 const isXpLeaf = n => !(model().kids[n.id] || []).length && (n.kind || "xp") === "xp";

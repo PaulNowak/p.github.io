@@ -405,7 +405,7 @@ function openOrdZone(zid) {
   openSheet(`${sheetHead(z[2], (ORD_FLOORS.find(f => f[0] === z[1]) || [, ""])[1] + " · Zustand " + ordPct(Z))}
     <div style="display:grid;gap:14px">${ts.length ? ts.map(t => ordRow(t)).join("") : `<div class="empty">Noch keine Aufgaben in diesem Bereich.</div>`}
     <button class="btn" data-act="ordnew" data-id="${esc(zid)}">+ Aufgabe</button>
-    <div class="small muted">✓ = du hast es erledigt (XP und Gold). „Andere“ = jemand anderes hat es erledigt: der Zustand wird wieder voll, ohne XP und Gold. Aufgabe antippen zum Ändern.</div></div>`, { kind: "ordzone", id: zid });
+    <div class="small muted">✓ = du hast es erledigt (XP und Gold). „Andere“ = jemand anderes hat es erledigt: der Zustand wird wieder voll, ohne XP und Gold. Aufgabe antippen zum Ändern.</div></div>`, { kind: "ordzone", id: zid, key: "ordzone:" + zid, re: () => openOrdZone(zid) });
   if (y) { const s = document.querySelector(".sheet"); if (s) s.scrollTop = y; }
 }
 function openOrdTask(tid, zid) {
