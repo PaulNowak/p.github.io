@@ -318,6 +318,10 @@ function migrate() {
     if (S.sk) for (const id of ["stBrutto", "stNetto1", "05ad260a", "80d926d7", "fpassiv1"]) { if (S.sk.base) delete S.sk.base[id]; if (S.sk.et) delete S.sk.et[id]; }
     S.rulesV = 71; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
+  if ((S.rulesV || 0) < 72) {   // 3.53 (Pauls Rückmeldung): Kraft-Verfall wieder auf die ursprüngliche Rate (3.17 hatte ein Drittel); Schutz jetzt je Muskelgruppe
+    for (const n of Object.values(S.nodes)) if (n.kind === "wert" && n.decay && n.decay.r0 > 0 && underAttr(n.id, KRAFT_ATTR)) { n.decay.r3 = n.decay.rate; n.decay.rate = n.decay.r0; }
+    S.rulesV = 72; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
+  }
 
 
 
@@ -548,6 +552,22 @@ function keepSetList() {
 }
 const keepSetsAt = (list, t) => list.reduce((s, [tt, v]) => tt > t - KEEP_DAYS * DAY && tt <= t ? s + v : s, 0);
 const keepShare = (list, t) => 1 - Math.min(1, keepSetsAt(list, t) / KEEP_SETS);   // Anteil Verfall an diesem Tag (0 = geschützt)
+/* 3.53 (Pauls Rückmeldung: trotz Verfall-Stopp schwächer als angezeigt): Erhaltung je Kraft-Messwert nach Muskelgruppe.
+   Kraft bleibt nur dort, wo trainiert wird (Spiering 2021: 1 Einheit/Woche mit 1 schwerem Satz je Übung hält Kraft; sonst nach 3–5 Wochen Verlust,
+   McMaster 2013: Ø −14,5 % nach ≈ 7 Wochen ohne Training). Je Messwert ab 2 passenden effektiven Sätzen in 7 Tagen kein Verfall, darunter anteilig.
+   Gewichte je Gruppe; Sätze ohne Gruppe zählen ×0,2 für jeden Messwert (10 Sätze gleichmäßig = alle geschützt). 💪 hat schon ×0,5 im Satzwert. */
+const KEEP_NODE_SETS = 2, KEEP_UNTAGGED = 0.2;
+const KEEP_MAP = { "113": { beine: 1, heben: 0.5 }, "111": { heben: 1, beine: 0.5 }, "115": { ziehen: 1, iso: 0.5 }, "5ec37f29": { druecken: 1, iso: 0.5 }, "114": { druecken: 1, iso: 0.5 }, "112": { tragen: 1, heben: 0.5, ziehen: 0.5 } };
+const KEEP_SHORT = { "111": "Kreuzheben", "113": "Kniebeugen", "115": "Klimmzüge", "5ec37f29": "Dips", "112": "Farmers Walk", "114": "Überkopf" };
+const KEEP_NAME_RX = [["heben", /kreuzheb|deadlift|hip ?thrust|good ?morning/i], ["beine", /kniebeug|squat|beinpresse|ausfallschritt|lunge/i], ["ziehen", /klimmz|rudern|latzug|pull/i], ["druecken", /\bdips?\b|bankdr|überkopf|ueberkopf|liegestütz|push|drück|drueck/i], ["tragen", /farmer|kettlebell|tragen/i], ["iso", /bizeps|trizeps|bauch|curl/i]];
+function keepGroupOf(e, t) { if (e.mg) return e.mg; const nm = `${t.name || ""} ${e.name || ""}`; for (const [g, rx] of KEEP_NAME_RX) if (rx.test(nm)) return g; return null; }
+function keepGroupList() {
+  const out = [];
+  for (const mk in LOGS) for (const e of LOGS[mk]) { if (e.k !== "task" || !(+e.a > 0)) continue; const t = S.tasks[e.task]; if (!t || !(SET_UNIT_RX.test(t.unit || "") || /^harte s(ä|ae)tze/i.test(t.name || ""))) continue; out.push([e.t, +e.a * (typeof setFactor === "function" ? setFactor(t) : 1) * (typeof setMgFactor === "function" ? setMgFactor(e) : 1), keepGroupOf(e, t)]); }
+  return out;
+}
+const keepNodeSetsAt = (list, nid, t) => { const w = KEEP_MAP[nid]; if (!w) return keepSetsAt(list, t) * KEEP_NODE_SETS / KEEP_SETS; return list.reduce((s, [tt, v, g]) => tt > t - KEEP_DAYS * DAY && tt <= t ? s + v * (g ? (w[g] || 0) : KEEP_UNTAGGED) : s, 0); };
+const keepNodeShare = (list, nid, t) => 1 - Math.min(1, keepNodeSetsAt(list, nid, t) / KEEP_NODE_SETS);
 /* Verfall: einmal pro Tag beim Öffnen, anteilig nach vergangenen Tagen */
 function applyDecay() {
   const now = Date.now();
@@ -556,13 +576,13 @@ function applyDecay() {
   if (days < 1) return 0;
   let lost = 0;
   if (S.settings.decay !== false) {
-    const m = model(), sets = keepSetList();
-    let kraftDays = 0; for (let k = 1; k <= days; k++) kraftDays += keepShare(sets, S.decayAt + k * DAY);
+    const m = model(), gl = keepGroupList(), kdMem = {};
+    const kraftDays = nid => { if (kdMem[nid] == null) { let s = 0; for (let k = 1; k <= days; k++) s += keepNodeShare(gl, nid, S.decayAt + k * DAY); kdMem[nid] = s; } return kdMem[nid]; };   // 3.53: je Messwert
     for (const n of Object.values(S.nodes)) {
       if (n.kind === "wert" && n.decay && n.decay.rate > 0 && n.cur != null && n.cur !== "" && n.ref != null && n.goal != null && n.goal !== n.ref) {
         const c0 = Number(n.cur), span = n.goal - n.ref, prog = (c0 - n.ref) / span;   // 0 = Referenz, 1 = Ziel
         if (!(prog > 0)) continue;
-        const dd = underAttr(n.id, KRAFT_ATTR) ? kraftDays : days; if (!(dd > 0)) continue;
+        const dd = underAttr(n.id, KRAFT_ATTR) ? kraftDays(n.id) : days; if (!(dd > 0)) continue;
         const prog1 = n.decay.mode === "rel" ? prog * Math.pow(1 - n.decay.rate, dd / MONTH_DAYS) : Math.max(0, prog - n.decay.rate * dd / MONTH_DAYS);
         const l0 = levelForValue(n); n.cur = Math.round((n.ref + prog1 * span) * 1e6) / 1e6;
         lost += Math.max(0, xpForLevel(l0) - xpForLevel(levelForValue(n)));

@@ -84,6 +84,15 @@ const setMgFactor = e => e && e.mg === "iso" ? 0.5 : 1;
 function setMode() { const m = S.setMode; return m && m.d === dayStart(Date.now()) ? m : { d: dayStart(Date.now()), g: null }; }
 function setModeToggle(g) { const m = setMode(); S.setMode = { d: m.d, g: m.g === g ? null : g }; saveState(); }
 function setTag(e) { if (e.k !== "task" || e.task !== setMainTid()) return; const m = setMode(); if (m.g && setGroup(m.g)) e.mg = m.g; }
+/* 3.53: welche Kraft-Messwerte gerade verfallen (je Muskelgruppe, 7 Tage) */
+function keepHoldLine(t = Date.now()) {
+  if (S.settings.decay === false || typeof KEEP_MAP === "undefined") return "";
+  const gl = keepGroupList(), ids = Object.keys(KEEP_MAP).filter(id => S.nodes[id] && S.nodes[id].decay && S.nodes[id].decay.rate > 0);
+  if (!ids.length) return "";
+  const open = ids.filter(id => keepNodeShare(gl, id, t) > 0);
+  if (!open.length) return `Kraft gehalten ✓ (alle ${ids.length} Tests, 7 Tage)`;
+  return `Kraft verfällt: ${open.map(id => { const g = setGroup(Object.keys(KEEP_MAP[id])[0]); return `${g ? g[1] + " " : ""}${KEEP_SHORT[id]} ${fmtAmt(Math.floor(keepNodeSetsAt(gl, id, t) * 10) / 10)}/${KEEP_NODE_SETS}`; }).join(" · ")}`;
+}
 function setWeekSplit(t = Date.now()) { const z = setMainTid(), w0 = weekStart(t), out = {}; if (z) for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === z && e.t >= w0 && e.t <= t && e.mg) out[e.mg] = (out[e.mg] || 0) + (+e.a || 0); return out; }
 function zoneWeekSplit(t = Date.now()) { const z = zoneMainTid(), w0 = weekStart(t); let run = 0, hi = 0; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === z && e.t >= w0 && e.t <= t) { if (e.run) run += +e.a || 0; if (e.hi) hi += +e.a || 0; } return { run, hi }; }
 function mergeJogTasks() {
@@ -735,7 +744,8 @@ function viewTasks() {
       const stid = ((T.srcParts || [])[0] || [])[0];
       { const sm = setMode(), sp = setWeekSplit(), spl = SET_GROUPS.filter(g => sp[g[0]]).map(g => `${g[1]} ${fmtAmt(sp[g[0]])}`).join(" · "), sg = setGroup(sm.g);
         const chips = SET_GROUPS.map(([k, ic, nm, ex]) => `<button type="button" class="lchip" data-act="setgroup" data-k="${k}" aria-pressed="${sm.g === k}" aria-label="${esc(nm)}: ${esc(ex)}" title="${esc(nm)}">${ic}</button>`).join("");
-        b += goalRow("Harte Sätze", `diese Woche ${fmtAmt(c.sets)}${spl ? ` (${spl})` : ""} · Ziel 40, zusammen mit Zone 2 = 100 %<span class="lchips">${chips}<span>${sg ? `nächste Sätze: ${sg[1]} ${esc(sg[2])} · ${esc(sg[3])}` : "Muskelgruppe wählen, dann abhaken · 💪 Arme & Rumpf zählt ×0,5"}</span></span>`, null, stid ? qBtn(stid, stepOf(stid), `+${fmtAmt(stepOf(stid))}`) + moreBtn(stid) : ""); }
+        const kh = keepHoldLine();
+        b += goalRow("Harte Sätze", `diese Woche ${fmtAmt(c.sets)}${spl ? ` (${spl})` : ""} · Ziel 40, zusammen mit Zone 2 = 100 %${kh ? `<br>${kh}` : ""}<span class="lchips">${chips}<span>${sg ? `nächste Sätze: ${sg[1]} ${esc(sg[2])} · ${esc(sg[3])}` : "Muskelgruppe wählen, dann abhaken · 💪 Arme & Rumpf zählt ×0,5"}</span></span>`, null, stid ? qBtn(stid, stepOf(stid), `+${fmtAmt(stepOf(stid))}`) + moreBtn(stid) : ""); }
       if (ztid) { const zm = zoneMode(), zs = zoneWeekSplit(), chip = (k, ic, lbl) => `<button type="button" class="lchip" data-act="zonemode" data-k="${k}" aria-pressed="${!!zm[k]}" aria-label="${lbl}" title="${lbl}">${ic}</button>`;
         const nx = zm.run || zm.hi ? `nächster Eintrag: ${[zm.run ? "Joggen" : "", zm.hi ? "intensiv, zählt doppelt" : ""].filter(Boolean).join(" · ")}` : "🏃 Joggen · 🔥 intensiv zählt doppelt";
         const parts = [c.heat ? `${fmtAmt(c.heat)} aus Sauna/Bad` : "", zs.run ? `${fmtAmt(zs.run)} Joggen` : "", zs.hi ? `${fmtAmt(zs.hi)} intensiv ×2` : ""].filter(Boolean);
