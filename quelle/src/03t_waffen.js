@@ -94,7 +94,7 @@ function gearOdds() {
   const gs0 = gearSk(), ch = (v, sk) => { let w = 0; opps.forEach((o, i) => { w += duelChance(v, o, 1000 + i, 300, sk || undefined); }); return w / opps.length * 100; };
   const p0 = ch(cur, gs0), v = {};
   const eff = (slot, bNew) => { if (gearFx(slot)) return ch(cur, gearSk({ slot, b: bNew })) - p0; const i = DUEL_ORDER.indexOf(gearSlot(slot).ab), nx = cur.slice(); nx[i] = clamp(cur[i] + bNew - gearBCur(slot), 1, 200); return ch(nx, gs0) - p0; };
-  for (const s of GEAR_SLOTS) { const c = gearTier(s.id), o = {}; for (let t = c + 1; t < GEAR_TIERS.length; t++) o[t] = eff(s.id, GEAR_TIERS[t].b); if (c === GEAR_MAX) o.plus = eff(s.id, gearBCur(s.id) + 1); v[s.id] = o; }
+  for (const s of GEAR_SLOTS) { const c = gearTier(s.id), o = {}; for (let t = c + 1; t < GEAR_TIERS.length; t++) o[t] = eff(s.id, GEAR_TIERS[t].b); if (c === GEAR_MAX) o.plus = eff(s.id, gearBCur(s.id) + 1); if (c >= 0) o.cur = -eff(s.id, 0); v[s.id] = o; }   // o.cur: was das jetzige Teil bringt (3.43)
   gearOddsMem = { k, S, v }; return v;
 }
 const gearEffTxt = (slot, key, bNew, dB) => { const o = (gearOdds()[slot] || {})[key] || 0, s = gearSlot(slot);
@@ -182,14 +182,20 @@ function viewArmory() {
     <div class="small muted num" style="text-align:right">Ø ${fmt(D)} pro Tag<br>Kampfwert ${fmt1(kw0)} → <b style="color:var(--ink)">${fmt1(kw1)}</b></div></div>
     <div class="small muted">Wirkt nur im Kampf (Turnier und Rivalen-Duelle), nie auf Level oder XP. Höhere Seltenheiten gibt es erst nach Turnier-Erfolgen${tourBestPlace() < 999 ? ` (deine Bestplatzierung: Platz ${tourBestPlace()})` : ""}.</div></div>`;
   /* Ausrüstung */
-  h += `<section><div class="sechead"><h3>Ausrüstung</h3><span class="small muted">je Platz ein Teil · altes Teil bringt ${fmt(gearRefundRate() * 100)} % zurück</span></div><div class="list">`;
+  /* 3.43 (Pauls Wunsch): vergleichbar machen – was jedes Teil jetzt bringt, und welcher Kauf am meisten Siegchance je Gold bringt */
+  const allOd = gearOdds(); let best = null;
+  for (const s of GEAR_SLOTS) { const c = gearTier(s.id), o = allOd[s.id] || {};
+    for (let t = c + 1; t < GEAR_TIERS.length; t++) { if (!tierOpen(GEAR_TIERS[t].need)) continue; const cost = GEAR_TIERS[t].price - gearRefund(c), g = o[t] || 0; if (g > 0 && (!best || g / cost > best.r)) best = { r: g / cost, g, cost, txt: `${s.name} ${GEAR_TIERS[t].name}` }; }
+    if (c === GEAR_MAX && o.plus > 0) { const cost = plusCost(gearPlus(s.id) + 1); if (!best || o.plus / cost > best.r) best = { r: o.plus / cost, g: o.plus, cost, txt: `${s.name} veredeln` }; } }
+  h += `<section><div class="sechead"><h3>Ausrüstung</h3><span class="small muted">je Platz ein Teil · altes Teil bringt ${fmt(gearRefundRate() * 100)} % zurück</span></div>
+    <div class="small muted" style="margin:-2px 0 8px">„Sieg“ = Siegchance gegen gleich starke Gegner · rechts oben: was dein Teil jetzt bringt · Karten: was ein Wechsel dazu bringt.${best ? ` Am meisten je Gold: <b style="color:var(--ink)">${esc(best.txt)}</b> (${oddsTxt(best.g)} für ${fmt(best.cost)}).` : ""}</div><div class="list">`;
   for (const s of GEAR_SLOTS) {
     const cur = gearTier(s.id), row = st.find(y => y.ab === s.ab);
     const od = gearOdds()[s.id] || {}, fx = gearFx(s.id);
     const btns = GEAR_TIERS.map((d, t) => { if (t <= cur) return ""; const open = tierOpen(d.need), refund = gearRefund(cur), cost = d.price - refund, can = open && bal >= cost, kg = gearKwGain(s.id, t);
       return `<button class="gearbuy" style="--gc:${d.color}" data-act="gearbuy" data-id="${s.id}:${t}" ${can ? "" : "disabled"} aria-label="${esc(gearName(s.id, t))} kaufen für ${fmt(cost)} Gold, ${fx ? gearFxTxt(s.id, d.b) : `Kampfwert plus ${fmt1(kg)}`}, ${oddsTxt(od[t] || 0)}"><b>${esc(d.name)}${fx ? "" : ` +${d.b}`}</b><span class="small num">${fx ? gearFxTxt(s.id, d.b, true) : `≈ +${fmt1(kg)} Kampfwert`}</span><span class="small num" style="color:var(--ok)">${oddsTxt(od[t] || 0)}</span><span class="num">${fmt(cost)}</span><span class="small">${open ? (can ? "kaufen" : days(cost)) : "🔒 " + esc(d.needTxt)}</span></button>`; }).join("");
     h += `<div class="sheetcard gearcard" style="gap:8px"><div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline"><b>${esc(s.name)} <span class="small muted">${gearFx(s.id) ? GEAR_FX[s.id].h : `${esc(s.ab)} · ${esc(duelRole(s.ab))}`}</span></b>
-      <span class="small">${cur >= 0 ? `<b style="color:${GEAR_TIERS[cur].color}">${esc(gearNameCur(s.id))}</b> ${fx ? gearFxTxt(s.id, gearBCur(s.id), true) : "+" + gearBCur(s.id)}` : `<span class="muted">leer</span>`}</span></div>
+      <span class="small" style="text-align:right;min-width:0">${cur >= 0 ? `<b style="color:${GEAR_TIERS[cur].color}">${esc(gearNameCur(s.id))}</b> ${fx ? gearFxTxt(s.id, gearBCur(s.id), true) : "+" + gearBCur(s.id)}<br><span class="num" style="color:var(--ok)">${oddsTxt(od.cur || 0)}</span>` : `<span class="muted">leer</span>`}</span></div>
       ${btns ? `<div class="gearrow">${btns}</div>` : plusRowHtml(s, bal, days)}</div>`;
   }
   h += `</div></section>`;
