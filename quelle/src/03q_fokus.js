@@ -435,13 +435,13 @@ function devDay(d0, end = d0 + DAY - 1) {
   return { mode: devWd(d0) < 5 && d0 > devStart() ? "work" : "opt", v: Math.min(DEV.max, h) / DEV.full, h };   // Starttag nur, wenn es hilft; über 7 h mehr als 100 % (3.12)
 }
 const devLevelOf = h => clamp(30 + 70 * (h - 3) / 4, 0, 100);
-/* Erledigen: Karte „Arbeit“ (Mo–Sa, Sonntag nur mit Eintrag) */
+/* Erledigen: Karte „Arbeit“ (jeden Tag; Wochenende freiwillig – 3.57) */
 function devCardHtml() {
   const tid = devTid(), N = S.nodes[DEV.node]; if (!tid || !N) return "";
-  const t0 = dayStart(Date.now()), wd = devWd(t0), h = devHours(t0), off = devOff(t0); if (wd === 6 && !h && !off) return "";
+  const t0 = dayStart(Date.now()), wd = devWd(t0), h = devHours(t0), off = devOff(t0);   // 3.57: auch sonntags (Pauls Wunsch: am Wochenende freiwillig eintragen)
   const frac = Math.min(1, h / DEV.full), pct = Math.min(DEV.max, h) / DEV.full, opt = wd >= 5;
   const chip = `<span class="lchips"><button type="button" class="lchip" data-act="devoff" data-id="${t0}" aria-pressed="${off}" aria-label="Heute frei (Urlaub, krank, Feiertag)" title="Frei">🏖</button><span>${off ? "heute frei · zählt nirgends" : "frei? (Urlaub, krank, Feiertag)"}</span></span>`;
-  const sub = off ? `heute frei${h ? ` · ${fmtAmt(h)} h eingetragen, zählen nicht` : ""}` : `${h ? `heute ${fmtAmt(h)} h · ${fmt(pct * 100)} %${h > DEV.full ? " 🔥" : ""}` : "heute noch nichts"} · 4 h mittel · 6 h Ziel · 7 h = 100 % · bis 10 h zählt mehr${opt ? "<br>Samstag freiwillig: zählt, wenn es hilft" : ""}`;
+  const sub = off ? `heute frei${h ? ` · ${fmtAmt(h)} h eingetragen, zählen nicht` : ""}` : `${h ? `heute ${fmtAmt(h)} h · ${fmt(pct * 100)} %${h > DEV.full ? " 🔥" : ""}` : "heute noch nichts"} · 4 h mittel · 6 h Ziel · 7 h = 100 % · bis 10 h zählt mehr${opt ? `<br>${wd === 6 ? "Sonntag" : "Samstag"} freiwillig: zählt, wenn es hilft` : ""}`;
   const a = devAvg(), i = model().info[DEV.node];
   const row = goalRow("💻 Softwareanalyse", sub + chip, off ? null : frac, off ? "" : qBtn(tid, 0.5, "+½ h") + qBtn(tid, 1, "+1 h") + moreBtn(tid));
   return `<section class="sheetcard" style="gap:12px;--pc:${colorOf("fdd59cf2")}"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><h3 style="margin:0">Arbeit</h3><button class="link small" data-act="open" data-id="${DEV.node}">${a ? `Ø ${fmtAmt(Math.round(a.v * 10) / 10)} h · Level ${fmt1(i.level)}` : "Softwareanalyse ›"}</button></div>${row}<div class="small muted">Nur Softwareanalyse: Analyse, Umsetzung, Tests, Doku an Stories. Austausch, Termine, Boards und Sprintplanung zählen nicht.</div></section>`;
