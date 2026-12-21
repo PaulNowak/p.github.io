@@ -150,9 +150,13 @@ function rewardTask(e, before) {
   }
   const pc = checkPerfect(e); if (pc) out.chests.push(pc);
   if (g.chests) out.chests.push(...ordChests(e));   // Ordnung (1.76): Schönes Haus, 15-Minuten-Blitz   // perfekter Tag aus den Gesundheits-Tageszielen (1.41)
-  if (g.chests && !ng && good && rng() < g.drop / 100) out.chests.push(addChest(e, dropTier(), "Zufälliger Fund"));
+  if (g.chests && !ng && good && findsToday(e.t) < FIND_MAX && rng() < g.drop / 100) out.chests.push(addChest(e, dropTier(), "Zufälliger Fund"));   // 3.60: höchstens 2 am Tag
   return out;
 }
+/* 3.60 (Pauls Gold-Prüfung): Zufallsfunde hingen an der Zahl der Einträge (kleinteilig eintragen = mehr Truhen, zuletzt 9 in 7 Tagen, 22 % des Golds) –
+   jetzt höchstens 2 am Tag, die Chance je Eintrag (3 %) bleibt. */
+const FIND_MAX = 2;
+function findsToday(t) { const d0 = dayStart(t); let n = 0; for (const e of LOGS[monthKey(t)] || []) if (e.t >= d0 && e.t < d0 + DAY) for (const c of e.ch || []) if (c.why === "Zufälliger Fund") n++; return n; }
 function undoRecords(e) { for (const [id, prev, now] of e.rec || []) if (S.best[id] === now) S.best[id] = prev; }
 /* Daily-Boni: Gold, perfekter Tag zusätzlich eine seltene Truhe */
 function rewardBonus(e) {

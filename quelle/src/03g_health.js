@@ -392,6 +392,9 @@ for (const it of HEALTH_ITEMS) AUTO_WERT[it.id] = () => healthValue(it.id);
 
 /* Gold für Gesundheit: 10 Gold je erreichtem Tagesziel (anteilig). Tagesziel = Ziel pro Tag bzw. 1× bei Tage-Werten. */
 const HEALTH_GOLD = 10;
+/* 3.60 (Pauls Gold-Prüfung 21.12.): Nahrungsergänzung und Licht & Bildschirm sind ein Tagesziel – 10 Gold am Tag insgesamt, aufgeteilt auf ihre Aufgaben
+   (vorher 10 Gold je Präparat: ≈ 66 Gold/Tag, mehr als eine Stunde Bewegung). Lymphe & Bewegung (30–60 min echte Aktivität) gibt 20 Gold für 100 %, bis 22,5 bei 125 %. */
+const SHARED_GOLD = ["ghVitami", "ghLicht1"];
 function healthGold(e) {
   if (!e || e.k !== "task") return 0;
   let g = 0; const d0 = dayStart(e.t), t = S.tasks[e.task];
@@ -400,13 +403,14 @@ function healthGold(e) {
     if (it.agg === "bed") { const k = nightKey(e.t), first = !Object.values(LOGS).some(a => a.some(x => x !== e && x.k === "task" && (n.src || []).includes(x.task) && nightKey(x.t) === k)); if (first) g += HEALTH_GOLD * bedScore(bedHours(e.t)) / 100; continue; }
     if (it.agg === "wk") { const w0 = weekStart(e.t), before = partCount(n.src, w0, e.t) - (+e.a || 0); g += HEALTH_GOLD * (Math.min(1, (before + (+e.a || 0)) / it.per) - Math.min(1, Math.max(0, before) / it.per)); continue; }
     if (it.agg === "tdose") { const k = ((n.srcParts || [])[0] || []).includes(e.task) ? 0 : ((n.srcParts || [])[1] || []).includes(e.task) ? 1 : -1; if (k < 0) continue; const tgt = it.parts[k].dose / 7, fs = unitScale(S.tasks[e.task]); let before = 0; for (const mk in LOGS) for (const x of LOGS[mk]) if (x !== e && x.k === "task" && x.task === e.task && dayStart(x.t) === d0 && x.t <= e.t) before += (+x.a || 0) * fs; g += HEALTH_GOLD * (Math.min(1, (before + (+e.a || 0) * fs) / tgt) - Math.min(1, before / tgt)); continue; }
-    if (it.agg === "dose") { const a = d0, z = e.t; g += HEALTH_GOLD * (doseEff(doseDays(it, n, a, z)[d0] || 0) - doseEff(doseDays(it, n, a, z, e)[d0] || 0)); continue; }
+    if (it.agg === "dose") { const a = d0, z = e.t; g += 2 * HEALTH_GOLD * (doseEff(doseDays(it, n, a, z)[d0] || 0) - doseEff(doseDays(it, n, a, z, e)[d0] || 0)); continue; }
     const tgt = it.agg === "day" ? it.goal : it.agg === "week" ? it.goal / 7 : (dailyTarget(t, d0) ?? 1);
     if (!(tgt > 0)) continue;
     if (everyOf(it, e.task) > 1 && LOGS && Object.values(LOGS).some(a => a.some(x => x !== e && x.k === "task" && x.task === e.task && +x.a > 0 && x.t < e.t && x.t >= d0 - (everyOf(it, e.task) - 1) * DAY))) continue;   // noch gedeckt: kein Gold
     let before = 0; for (const mk in LOGS) for (const x of LOGS[mk]) if (x !== e && x.k === "task" && x.task === e.task && dayStart(x.t) === d0 && x.t <= e.t) before += +x.a || 0;
     const sc = unitScale(t) * (it.id === "ghSchDau" && /^min/i.test(t?.unit || "") ? 1 / 60 : 1);
-    g += HEALTH_GOLD * (Math.min(1, (before + (+e.a || 0)) * sc / tgt) - Math.min(1, before * sc / tgt));
+    const share = SHARED_GOLD.includes(it.id) ? 1 / Math.max(1, (n.src || []).filter(tid => S.tasks[tid]).length) : 1;   // 3.60: ein Tagesziel = 10 Gold, geteilt durch die Aufgaben
+    g += HEALTH_GOLD * share * (Math.min(1, (before + (+e.a || 0)) * sc / tgt) - Math.min(1, before * sc / tgt));
   }
   return Math.round(g);
 }
