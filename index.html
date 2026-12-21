@@ -485,7 +485,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.74";
+const APP_VERSION = "3.75";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -8006,7 +8006,7 @@ function viewBonusAttr() {
       <div class="small muted">Ein eigenes Attribut für etwas, das dir wichtig ist – ein Instrument, eine Sprache, ein Projekt. Du füllst es mit genau einer Aufgabe, es beginnt bei Level 0 und zählt auf dein stärkstes Attribut. Wie viel davon zählt, schaltest du mit Gold frei:</div>
       <div class="small"><b>Bonus = Wertung % × Level (höchstens bis zur Reife-Grenze)</b></div>
       <div class="small muted">Start: Wertung 1 %, Reife bis Level 10, Ruhegrenze 30 Tage. Ohne Übung bleibt der Bonus 0 – Gold allein bringt nie Level.</div>
-      <div class="small">✨ Dazu <b>1 Fähigkeitspunkt je Level</b> (bis 100) in den freien Topf – frei auf jede Fähigkeit verteilbar.</div>
+      <div class="small">✨ Dazu <b>bis 220 Fähigkeitspunkte</b> (je Level ≈ 2) in den freien Topf – frei auf jede Fähigkeit verteilbar.</div>
       ${baDiscHtml()}
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span class="num">${baPriceTxt(BA.unlock, p)}</span><button class="btn primary" data-act="basetup"${can ? "" : " disabled"}>${can ? "Freischalten" : "Noch zu wenig Gold"}</button></div></section>`;
     return h;
@@ -8020,7 +8020,7 @@ function viewBonusAttr() {
     ${L > c + 1e-9 ? `<div class="small" style="color:var(--gold)">${fmt(L - c)} Level warten über der Grenze ${c}${nx.r ? ` · Durchbruch für ${fmt(nx.r.price)} Gold: +${baF(nx.r.gain)} Bonus` : ""}</div>` : ""}
     <div class="small muted">${!rs.rest && st.n ? `ruht nach ${fmt(rs.lim)} Tagen ohne Eintrag (noch ${fmt(Math.ceil(rs.left))})` : `Ruhegrenze ${fmt(rs.lim)} Tage`}</div>
     <div class="btnrow">${tk ? `<button class="btn primary" data-act="logsheet" data-id="${esc(tk.id)}" style="flex:1">Eintragen</button>` : ""}<button class="btn" data-act="basetup">${tk ? "Bearbeiten" : "Aufgabe festlegen"}</button></div></section>`;
-  h += `<div class="small" style="margin:10px 4px 0">✨ <b>${fmt(baSkPts())} Fähigkeitspunkte</b> im freien Topf · 1 je Level, ${Math.floor(st.L) < 100 ? `nächster bei Level ${Math.max(Math.floor(st.L), (S.ba.skp || 0)) + 1}` : "alle 100 erreicht"}</div>`;
+  h += `<div class="small" style="margin:10px 4px 0">✨ <b>${fmt(baSkPts())} Fähigkeitspunkte</b> von 220 im freien Topf · ${baSkNext() != null ? `nächster bei Level ${fmt1(Math.ceil(baSkNext() * 10) / 10)}` : "alle erreicht"}</div>`;
   h += `<section class="sheetcard" style="gap:6px;margin-top:12px">${baDiscHtml()}${nx.best ? `<div class="small">Bester nächster Kauf: <b>${nx.best === "r" ? "Reife" : "Wertung"}</b> (+${baF(nx[nx.best].gain)} Bonus für ${fmt(nx[nx.best].price)} Gold)</div>` : ""}</section>`;
   const row = (k, title, now, nx1, sub, dis, why) => {
     const st1 = baDayStep(nx1 ? nx1.list : 0);
@@ -8303,7 +8303,12 @@ function skPoints() {
   v.ba = baSkPts(); v.total += v.ba; v.pool += v.ba; v.poolFree += v.ba;
   skPtsMem = { k, S, v }; return v;
 }
-function baSkPts() { if (typeof baStats !== "function" || !S || !S.ba || !S.ba.on) return 0; let L = 0; try { L = Math.floor(baStats().L + 1e-9); } catch (e) {} return Math.max(S.ba.skp || 0, Math.min(100, L)); }
+/* 3.75 (Pauls Wunsch): wie ein Attribut bis 220 Punkte, am Level gemessen, fast linear und leicht ansteigend: Punkte = ⌊220 × (L ÷ 100)^1,15⌋
+   (≈ 1,6 je Level am Anfang, ≈ 2,5 am Ende; Level 10 = 15, 25 = 44, 50 = 99, 75 = 157, 100 = 220). */
+const BA_SK_MAX = 220, BA_SK_E = 1.15;
+const baSkAt = L => Math.floor(BA_SK_MAX * Math.pow(clamp(L, 0, 100) / 100, BA_SK_E) + 1e-6);
+function baSkPts() { if (typeof baStats !== "function" || !S || !S.ba || !S.ba.on) return 0; let L = 0; try { L = baStats().L; } catch (e) {} return Math.max(S.ba.skp || 0, baSkAt(L)); }
+function baSkNext() { let L = 0; try { L = baStats().L; } catch (e) {} const have = baSkPts(); if (have >= BA_SK_MAX) return null; let lo = L, hi = 100; for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (baSkAt(m) > have) hi = m; else lo = m; } return hi; }
 const skRank = id => Math.min(SK_MAXR, (S && S.sk && S.sk.rk && S.sk.rk[id]) || 0);
 const skSlotPct = i => { const st = (S && S.sk && S.sk.slot ? S.sk.slot[i] : i === 0 ? 1 : 0) || 0; return st ? SK_SLOTS[i][st - 1][0] / 100 : 0; };
 /* Ladung 0,3–1 je Attribut zum Zeitpunkt t */
@@ -8468,7 +8473,7 @@ function viewSkills() {
   h += `${eo ? `<div class="small">Deine aktiven Fähigkeiten im engen Kampf (gleich starke Rivalen, jetzige Ladung): <b class="num">${fmt(eo.p0 * 100)} % → ${fmt(eo.p1 * 100)} %</b></div>` : ""}
     <button class="btn" data-act="skcompare">Alle Fähigkeiten vergleichen</button>
     <button class="btn${P.poolFree > 0 ? " gold" : ""}" data-act="skflexopen">Punkte verteilen${P.poolFree > 0 ? ` · ${fmt(P.poolFree)} im freien Topf` : ""}</button>
-    ${S.ba && S.ba.on ? `<div class="small muted">★ ${esc(S.ba.name)}: ${fmt(P.ba)} Punkte im freien Topf (1 je Level, bis 100).</div>` : `<div class="small muted">★ Bonus-Attribut (Schatz → Bonus): bringt später 1 Punkt je Level in den freien Topf.</div>`}
+    ${S.ba && S.ba.on ? `<div class="small muted">★ ${esc(S.ba.name)}: ${fmt(P.ba)} Punkte im freien Topf (je Level ≈ 2, bis 220).</div>` : `<div class="small muted">★ Bonus-Attribut (Schatz → Bonus): bringt später bis 220 Punkte in den freien Topf (je Level ≈ 2).</div>`}
     <div class="small muted">Wechseln einmal am Tag. Wirkung im Rundenkampf: in Rivalen-Duellen und im Turnier, dort voll auf die Siegchance.</div></div></section>`;
   for (const ab of SK_AB) h += skAbCard(ab, P);
   return h;
