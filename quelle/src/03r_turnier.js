@@ -426,7 +426,14 @@ function tourCardHtml() {
   { const bl = tourBetLine(T, now); if (bl) body += `<button class="link small" style="text-align:left" data-act="touropen">${esc(bl)} ›</button>`; }   // Einsatz (2.92)
   return `<section class="sheetcard tourcard" style="gap:8px"><div class="eyebrow">⚔ ${esc(head)}</div>${body}</section>`;
 }
-function tourLineHtml() {   // Startseite (Liga-Box)
+/* 3.66 (Pauls Wunsch): Turnier als eigene Kachel neben Rangliste, Historie und Verlauf – kurzer Stand als Untertitel */
+function tourTileTxt() {
+  if (!S || !S.createdAt) return "";
+  let T, c; try { T = tourEnsure(); if (!T) return ""; c = tourCalc(T); } catch (e) { return ""; }
+  const gi = c.grpOf.me, row = gi != null ? c.groups[gi].findIndex(x => x.id === "me") + 1 : 0, now = Date.now();
+  return now < T.start ? `ab ${fmtDate(T.start)}` : c.done ? tourPlaceTxt(c.place) : c.place ? tourPlaceTxt(c.place) : `Gruppe ${TOUR_GN[gi]} · Platz ${row}`;
+}
+function tourLineHtml() {   // Startseite (Liga-Box) – seit 3.66 nicht mehr angezeigt
   if (!S || !S.createdAt) return "";
   let T, c; try { T = tourEnsure(); if (!T) return ""; c = tourCalc(T); } catch (e) { return ""; }
   const gi = c.grpOf.me, row = gi != null ? c.groups[gi].findIndex(x => x.id === "me") + 1 : 0, now = Date.now();

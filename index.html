@@ -267,7 +267,7 @@ input[type=datetime-local].input,input[type=time].input,input[type=date].input{-
 .awayico.good{color:var(--ok);border-color:var(--ok)}.awayico.bad{color:var(--warn);border-color:var(--warn)}
 @media (max-width:380px){.artgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-.subnav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:14px 0 0}.subnav button{display:grid;justify-items:center;gap:2px;padding:12px 6px;border-radius:var(--r-m);border:1px solid var(--line);background:var(--raised);color:inherit;text-align:center;min-height:44px;min-width:0}.subnav .ti{width:22px;height:22px;color:var(--gold)}.subnav b{font-size:14px}
+.subnav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:14px 0 0}.subnav button{display:grid;justify-items:center;gap:2px;padding:12px 6px;border-radius:var(--r-m);border:1px solid var(--line);background:var(--raised);color:inherit;text-align:center;min-height:44px;min-width:0}.subnav .ti{width:22px;height:22px;color:var(--gold)}.subnav b{font-size:14px}
 .lgline{display:flex;align-items:center;gap:10px;margin-top:8px;background:none;border:0;padding:0;color:inherit;text-align:left}.lgline .lgemblem{filter:drop-shadow(0 0 8px color-mix(in srgb,var(--lc) 55%,transparent))}
 .lgline-txt{display:grid;line-height:1.05}.lgline-sub{font-weight:600;letter-spacing:.04em;text-transform:none;color:var(--muted)}.lgline-name{font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--lc)}.lgline-pos{font-family:var(--f-display);font-size:30px;font-weight:800;white-space:nowrap}.lgline-pos small{font-size:15px;color:var(--muted);font-weight:700}
 .lghero2{display:grid;gap:12px;margin-top:14px}.lghero2 .lgweek-main{display:block;flex:1 1 0;min-width:0}.lghero2 .lgweek-main>*{display:block;white-space:normal}.lghero2 .lgweek-prize{max-width:38%;overflow-wrap:anywhere}
@@ -485,7 +485,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.65";
+const APP_VERSION = "3.66";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -4822,7 +4822,6 @@ function leagueHeroHtml() {
   const wk = S.rivals && S.rivals.wk, wb = wk ? weekBoard(wk, k.now) : null, wme = wb ? wb.find(x => x.me) : null, wab = wme && wb[wme.pos - 2], half = wb ? Math.ceil(wb.length / 2) : 0;
   const prize = !wme ? "" : wme.pos === 1 ? "Epische Truhe" : wme.pos <= 3 ? "Seltene Truhe" : wme.pos <= half ? "Truhe" : `Truhe ab #${half}`;
   return `<div class="lghero2" style="--lc:${k.lg[4]}">
-    ${typeof tourLineHtml === "function" ? tourLineHtml() : ""}
     ${dqLineHtml()}
     ${jobLineHtml()}
     ${gateLineHtml()}
@@ -6813,7 +6812,14 @@ function tourCardHtml() {
   { const bl = tourBetLine(T, now); if (bl) body += `<button class="link small" style="text-align:left" data-act="touropen">${esc(bl)} ›</button>`; }   // Einsatz (2.92)
   return `<section class="sheetcard tourcard" style="gap:8px"><div class="eyebrow">⚔ ${esc(head)}</div>${body}</section>`;
 }
-function tourLineHtml() {   // Startseite (Liga-Box)
+/* 3.66 (Pauls Wunsch): Turnier als eigene Kachel neben Rangliste, Historie und Verlauf – kurzer Stand als Untertitel */
+function tourTileTxt() {
+  if (!S || !S.createdAt) return "";
+  let T, c; try { T = tourEnsure(); if (!T) return ""; c = tourCalc(T); } catch (e) { return ""; }
+  const gi = c.grpOf.me, row = gi != null ? c.groups[gi].findIndex(x => x.id === "me") + 1 : 0, now = Date.now();
+  return now < T.start ? `ab ${fmtDate(T.start)}` : c.done ? tourPlaceTxt(c.place) : c.place ? tourPlaceTxt(c.place) : `Gruppe ${TOUR_GN[gi]} · Platz ${row}`;
+}
+function tourLineHtml() {   // Startseite (Liga-Box) – seit 3.66 nicht mehr angezeigt
   if (!S || !S.createdAt) return "";
   let T, c; try { T = tourEnsure(); if (!T) return ""; c = tourCalc(T); } catch (e) { return ""; }
   const gi = c.grpOf.me, row = gi != null ? c.groups[gi].findIndex(x => x.id === "me") + 1 : 0, now = Date.now();
@@ -8328,6 +8334,7 @@ document.addEventListener("click", ev => {
 /* ========== Ansichten ========== */
 const UI = { histRange: "30", sort: "group", profileOpen: false, tab: "held", stack: [], q: "", lq: "", cat: "prio", showDone: false, logLimit: 60 };
 const ICON = {
+  tour: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 17.5L3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4M19 21l2-2"/><path d="M14.5 6.5L18 3h3v3l-3.5 3.5M5 14l4 4M7 17l-3 3M3 19l2 2"/></svg>',
   held: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 4v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V7z"/><path d="M9 12l2 2 4-4"/></svg>',
   tasks: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/></svg>',
   goals: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>',
@@ -8410,7 +8417,7 @@ function viewHome() {
     </div>
     ${leagueHeroHtml()}
   </div>
-  <div class="subnav">${(() => { const b = rankBoard(), me = b.find(x => x.me); const lg = leagueOf(me.L), mates = b.filter(x => leagueIdx(x.L) === leagueIdx(me.L)); return `<button data-act="tab" data-tab="rank"><span class="ti" aria-hidden="true">${ICON.rank}</span><b>Rangliste</b><span class="small muted">Ligen</span></button>`; })()}<button data-act="tab" data-tab="hist"><span class="ti" aria-hidden="true">${ICON.hist}</span><b>Historie</b><span class="small muted">Entwicklung</span></button><button data-act="tab" data-tab="log"><span class="ti" aria-hidden="true">${ICON.log}</span><b>Verlauf</b><span class="small muted">Einträge</span></button></div>`;
+  <div class="subnav">${(() => { const b = rankBoard(), me = b.find(x => x.me); const lg = leagueOf(me.L), mates = b.filter(x => leagueIdx(x.L) === leagueIdx(me.L)); return `<button data-act="tab" data-tab="rank"><span class="ti" aria-hidden="true">${ICON.rank}</span><b>Rangliste</b><span class="small muted">Ligen</span></button>`; })()}${typeof tourTileTxt === "function" && tourTileTxt() ? `<button data-act="touropen"><span class="ti" aria-hidden="true">${ICON.tour}</span><b>Turnier</b><span class="small muted">${esc(tourTileTxt())}</span></button>` : ""}<button data-act="tab" data-tab="hist"><span class="ti" aria-hidden="true">${ICON.hist}</span><b>Historie</b><span class="small muted">Entwicklung</span></button><button data-act="tab" data-tab="log"><span class="ti" aria-hidden="true">${ICON.log}</span><b>Verlauf</b><span class="small muted">Einträge</span></button></div>`;
   const roots = m.roots, radarRoots = roots.filter(r => (m.info[r.id].share || 0) > 0);
   if (radarRoots.length >= 3) h += `<section><div class="sechead"><h2>Profil</h2><span class="small muted">${nextRank(L) && nextRank(L)[0] <= 100 ? `Gestrichelt: Rang ${esc(nextRank(L)[1])} (Level ${nextRank(L)[0]})` : "Verhältnis deiner Attribute"}</span></div><div class="sheetcard radarcard" data-act="toggleprofile" role="button" tabindex="0" aria-expanded="${UI.profileOpen}">${radar(radarRoots, UI.profileOpen)}<div class="radar-more">${UI.profileOpen ? "Weniger anzeigen ▴" : "Tippen für Details ▾"}</div></div>${UI.profileOpen ? insights(radarRoots) + pillarBox() : ""}</section>`;
   h += `<section><div class="sechead"><h2>Attribute</h2><button class="link" data-act="addnode" data-parent="">+ Attribut</button></div><div class="list">`;

@@ -681,7 +681,6 @@ function leagueHeroHtml() {
   const wk = S.rivals && S.rivals.wk, wb = wk ? weekBoard(wk, k.now) : null, wme = wb ? wb.find(x => x.me) : null, wab = wme && wb[wme.pos - 2], half = wb ? Math.ceil(wb.length / 2) : 0;
   const prize = !wme ? "" : wme.pos === 1 ? "Epische Truhe" : wme.pos <= 3 ? "Seltene Truhe" : wme.pos <= half ? "Truhe" : `Truhe ab #${half}`;
   return `<div class="lghero2" style="--lc:${k.lg[4]}">
-    ${typeof tourLineHtml === "function" ? tourLineHtml() : ""}
     ${dqLineHtml()}
     ${jobLineHtml()}
     ${gateLineHtml()}
