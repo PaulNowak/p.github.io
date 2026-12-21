@@ -179,8 +179,12 @@ function skPoints() {
     v.earn[ab] = Math.floor(own + fx[ab] + cin[ab] - cout[ab] + 1e-6); v.free[ab] = v.earn[ab] - v.spent[ab];
   }
   v.total = whole; v.pool = Math.max(pool, Math.floor(rawSum * SK_FLEX + 1e-6)); v.poolFree = v.pool - Object.values(fx).reduce((a, b) => a + b, 0);
+  /* 3.74 (Pauls Wunsch): ★ Bonus-Attribut liefert 1 Fähigkeitspunkt je erreichtem Level (0 → 100, also bis 100 Punkte), direkt in den freien Topf.
+     Zählt die Übung, nicht Wertung/Reife/Ruhen. Nach „Neu ausrichten“ bleibt der Höchststand (S.ba.skp), neue Punkte erst darüber. */
+  v.ba = baSkPts(); v.total += v.ba; v.pool += v.ba; v.poolFree += v.ba;
   skPtsMem = { k, S, v }; return v;
 }
+function baSkPts() { if (typeof baStats !== "function" || !S || !S.ba || !S.ba.on) return 0; let L = 0; try { L = Math.floor(baStats().L + 1e-9); } catch (e) {} return Math.max(S.ba.skp || 0, Math.min(100, L)); }
 const skRank = id => Math.min(SK_MAXR, (S && S.sk && S.sk.rk && S.sk.rk[id]) || 0);
 const skSlotPct = i => { const st = (S && S.sk && S.sk.slot ? S.sk.slot[i] : i === 0 ? 1 : 0) || 0; return st ? SK_SLOTS[i][st - 1][0] / 100 : 0; };
 /* Ladung 0,3–1 je Attribut zum Zeitpunkt t */
@@ -345,6 +349,7 @@ function viewSkills() {
   h += `${eo ? `<div class="small">Deine aktiven Fähigkeiten im engen Kampf (gleich starke Rivalen, jetzige Ladung): <b class="num">${fmt(eo.p0 * 100)} % → ${fmt(eo.p1 * 100)} %</b></div>` : ""}
     <button class="btn" data-act="skcompare">Alle Fähigkeiten vergleichen</button>
     <button class="btn${P.poolFree > 0 ? " gold" : ""}" data-act="skflexopen">Punkte verteilen${P.poolFree > 0 ? ` · ${fmt(P.poolFree)} im freien Topf` : ""}</button>
+    ${S.ba && S.ba.on ? `<div class="small muted">★ ${esc(S.ba.name)}: ${fmt(P.ba)} Punkte im freien Topf (1 je Level, bis 100).</div>` : `<div class="small muted">★ Bonus-Attribut (Schatz → Bonus): bringt später 1 Punkt je Level in den freien Topf.</div>`}
     <div class="small muted">Wechseln einmal am Tag. Wirkung im Rundenkampf: in Rivalen-Duellen und im Turnier, dort voll auf die Siegchance.</div></div></section>`;
   for (const ab of SK_AB) h += skAbCard(ab, P);
   return h;

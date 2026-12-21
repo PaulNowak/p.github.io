@@ -191,6 +191,7 @@ function viewBonusAttr() {
       <div class="small muted">Ein eigenes Attribut für etwas, das dir wichtig ist – ein Instrument, eine Sprache, ein Projekt. Du füllst es mit genau einer Aufgabe, es beginnt bei Level 0 und zählt auf dein stärkstes Attribut. Wie viel davon zählt, schaltest du mit Gold frei:</div>
       <div class="small"><b>Bonus = Wertung % × Level (höchstens bis zur Reife-Grenze)</b></div>
       <div class="small muted">Start: Wertung 1 %, Reife bis Level 10, Ruhegrenze 30 Tage. Ohne Übung bleibt der Bonus 0 – Gold allein bringt nie Level.</div>
+      <div class="small">✨ Dazu <b>1 Fähigkeitspunkt je Level</b> (bis 100) in den freien Topf – frei auf jede Fähigkeit verteilbar.</div>
       ${baDiscHtml()}
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span class="num">${baPriceTxt(BA.unlock, p)}</span><button class="btn primary" data-act="basetup"${can ? "" : " disabled"}>${can ? "Freischalten" : "Noch zu wenig Gold"}</button></div></section>`;
     return h;
@@ -204,6 +205,7 @@ function viewBonusAttr() {
     ${L > c + 1e-9 ? `<div class="small" style="color:var(--gold)">${fmt(L - c)} Level warten über der Grenze ${c}${nx.r ? ` · Durchbruch für ${fmt(nx.r.price)} Gold: +${baF(nx.r.gain)} Bonus` : ""}</div>` : ""}
     <div class="small muted">${!rs.rest && st.n ? `ruht nach ${fmt(rs.lim)} Tagen ohne Eintrag (noch ${fmt(Math.ceil(rs.left))})` : `Ruhegrenze ${fmt(rs.lim)} Tage`}</div>
     <div class="btnrow">${tk ? `<button class="btn primary" data-act="logsheet" data-id="${esc(tk.id)}" style="flex:1">Eintragen</button>` : ""}<button class="btn" data-act="basetup">${tk ? "Bearbeiten" : "Aufgabe festlegen"}</button></div></section>`;
+  h += `<div class="small" style="margin:10px 4px 0">✨ <b>${fmt(baSkPts())} Fähigkeitspunkte</b> im freien Topf · 1 je Level, ${Math.floor(st.L) < 100 ? `nächster bei Level ${Math.max(Math.floor(st.L), (S.ba.skp || 0)) + 1}` : "alle 100 erreicht"}</div>`;
   h += `<section class="sheetcard" style="gap:6px;margin-top:12px">${baDiscHtml()}${nx.best ? `<div class="small">Bester nächster Kauf: <b>${nx.best === "r" ? "Reife" : "Wertung"}</b> (+${baF(nx[nx.best].gain)} Bonus für ${fmt(nx[nx.best].price)} Gold)</div>` : ""}</section>`;
   const row = (k, title, now, nx1, sub, dis, why) => {
     const st1 = baDayStep(nx1 ? nx1.list : 0);
@@ -263,6 +265,7 @@ function saveBaSetup(btn) {
   if (changed) {
     if (tk) Object.assign(tk, { name: task, unit, step });
     else { const tid = "ba" + uid(); S.tasks[tid] = { id: tid, order: Object.keys(S.tasks).length, since: Date.now(), name: task, tag: "bonus", unit, step, limit: null, count: 0, prio: false, desc: `★ ${name}: zählt für dein Bonus-Attribut`, links: [], synced: true, ba: true }; S.ba.task = tid; if (!S.tags.bonus) S.tags.bonus = "★ Bonus-Attribut"; }
+    S.ba.skp = typeof baSkPts === "function" ? baSkPts() : 0;   // 3.74: verdiente Fähigkeitspunkte bleiben
     S.ba.mastery = mastery; S.ba.t0 = Date.now(); S.ba.best = 0; S.ba.bt = 0;
   } else if (tk) tk.desc = `★ ${name}: zählt für dein Bonus-Attribut`;
   touch(); saveState(); closeSheet(); render(); toast(changed ? `★ ${esc(name)} neu ausgerichtet – Level 0, deine Stufen bleiben.` : "Gespeichert.");
