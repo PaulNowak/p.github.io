@@ -162,3 +162,22 @@ function strapBestFree(id) {
 /* Wert für den Messwert; null = nicht eintragbar */
 function strapValue(id, v) { if (!strapOn(id) || STRAP_F[id] == null) return { v }; const f = STRAP_F[id]; if (!f) return null; return { v: Math.round(v * f * 10) / 10, extra: { strap: f, raw: v } }; }
 document.addEventListener("click", ev => { const b = ev.target.closest('[data-act="strap"]'); if (!b || !S) return; S.strap = S.strap || {}; S.strap[b.dataset.id] = !S.strap[b.dataset.id]; saveState(); render(); });
+
+/* ========== Kraft-Messwerte zählen als harte Sätze (3.87, Pauls Wunsch: Sätze für Messwerte werden nicht extra eingetragen) ==========
+   Jede Messung eines Kraft-Messwerts ist ein Versuch nahe am Maximum: ab 90 % des bisherigen Stands = 1 harter Satz, 85–89 % = ½, darunter 0
+   (bei 95 % des 1RM sind 2–4 Wdh. möglich, bei 90 % 3–6, bei 85 % 5–9). Gruppe = Hauptgruppe des Messwerts (Kreuzheben → Heben …).
+   Zählt für Kraft-Erhalt, Ladung der Kraft-Fähigkeiten, Training (Wochendosis) und Lymphe (Harte Sätze). */
+const KRAFT_SET_GROUP = { "111": "heben", "113": "beine", "115": "ziehen", "5ec37f29": "druecken", "114": "druecken", "112": "tragen" };
+function kraftSetVal(e) {
+  if (!e || e.k !== "wert" || !KRAFT_SET_GROUP[e.node] || e.his) return 0;
+  const to = +e.to, fr = +e.from; if (!(to > 0)) return 0; if (!(fr > 0)) return 1;
+  const q = to / fr; return q >= 0.9 - 1e-9 ? 1 : q >= 0.85 - 1e-9 ? 0.5 : 0;
+}
+/* [t, Sätze, Gruppe] aller Messungen (Cache je Datenstand) */
+let kraftSetMem = { v: -1 };
+function kraftSetList() {
+  if (kraftSetMem.v === ver && kraftSetMem.S === S) return kraftSetMem.a;
+  const a = []; for (const mk in LOGS) for (const e of LOGS[mk]) { const v = kraftSetVal(e); if (v > 0) a.push([e.t, v, KRAFT_SET_GROUP[e.node]]); }
+  kraftSetMem = { v: ver, S, a }; return a;
+}
+const kraftSetsIn = (from, to) => kraftSetList().reduce((s, [t, v]) => t >= from && t <= to ? s + v : s, 0);

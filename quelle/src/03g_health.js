@@ -123,7 +123,7 @@ const HEALTH = [
       { name: "Lymph-Routine", dose: 10, unit: "Mal", find: /gua ?sha|trockenb(ü|ue)rst|trocken b(ü|ue)rst|lymph|selbstmassage/i, multi: true, make: ["Lymph-Routine (Trockenbürsten, Massage)", "Mal"] },
       /* ab 1.68: Krafttraining pumpt die Lymphe aus dem arbeitenden Muskel (Szintigrafie: 3- bis 6-fach schnellerer Abtransport
          bei Muskelarbeit, Havas 1997). 15 harte Sätze = 100 % (ab 1.72, vorher 20). Ein Eintrag zählt hier UND bei Training. */
-      { name: "Harte Sätze", dose: 15, unit: "Sätze", find: /^harte s(ä|ae)tze/i, alsoSets: true, note: "Verbundübungen ×1, andere ×0,5 · zählt auch für Training" } ] } },
+      { name: "Harte Sätze", dose: 15, unit: "Sätze", find: /^harte s(ä|ae)tze/i, alsoSets: true, note: "Verbundübungen ×1, andere ×0,5 · Kraft-Messungen zählen automatisch · zählt auch für Training" } ] } },
   { id: "ghSchlaf", name: "Schlaf", w: 25, desc: "Genug, regelmäßig und gut vorbereitet schlafen.", items: [
     { id: "ghSchDau", name: "Schlafdauer", unit: "h/Nacht", agg: "day", ref: 5, goal: 9, curve: "sleep", w: 30, find: /^schlaf(en)?\b(?!enszeit)/i, make: ["Schlafen", "h"] },
     /* ab 1.39: Einschlafzeit und Regelmäßigkeit aus der Uhrzeit des Eintrags „Ins Bett“ (Nacht = 12 Uhr bis 12 Uhr) */
@@ -324,6 +324,7 @@ function doseDays(it, n, from, to, skip) {
   const raw = {}, parts = (n && n.srcParts) || [];
   it.parts.forEach((p, k) => { for (const tid of parts[k] || []) { const t = S.tasks[tid], f = unitScale(t);
     for (const mk in LOGS) for (const e of LOGS[mk]) if (e !== skip && e.k === "task" && e.task === tid && e.t >= from && e.t <= to) { const d = dayStart(e.t); raw[d] = (raw[d] || 0) + (+e.a || 0) * f / p.dose; } } });
+  it.parts.forEach(p => { if (p.alsoSets && typeof kraftSetList === "function") for (const [t, v] of kraftSetList()) if (t >= from && t <= to) { const d = dayStart(t); raw[d] = (raw[d] || 0) + v / p.dose; } });   // 3.87: Kraft-Messungen = harte Sätze
   for (const d in raw) raw[d] = Math.min(DOSE_MAX, raw[d]); return raw;
 }
 /* Einschlafzeit (ab 1.39). Studie UK Biobank (Nikbakhtian 2021, 88.026 Personen): geringstes Herz-Kreislauf-Risiko bei Einschlafen
@@ -399,7 +400,7 @@ function mealValue(now) {
 function lastCaf(n, d0) { let last = null; for (const e of LOGS[monthKey(d0)] || []) if (e.k === "task" && (n?.src || []).includes(e.task) && e.t >= d0 && e.t < d0 + DAY && (last == null || e.t > last)) last = e.t; return last == null ? null : (last - d0) / 3600e3; }
 function partCount(tids, from, to) { let c = 0; for (const tid of tids || []) for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === tid && e.t >= from && e.t <= to) c += +e.a || 0; return c; }
 function partWeek(n, k, t) { const w0 = weekStart(t); let m = 0; for (const tid of ((n && n.srcParts) || [])[k] || []) for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === tid && e.t >= w0 && e.t <= t) m += (+e.a || 0) * unitScale(S.tasks[tid]) * (e.hi ? 2 : 1) * setMgFactor(e); return m; }   // 🔥 intensiv zählt doppelt (2.72), 💪 Arme & Rumpf ×0,5 (3.43)
-function trainCov(n, t) { const it = healthItem("ghTraini"), sets = partWeek(n, 0, t), heat = typeof heatZone === "function" ? heatZone(t) : 0, zone = partWeek(n, 1, t) + heat; return { sets, zone, heat, cov: Math.min(1, sets / it.parts[0].dose + zone / it.parts[1].dose) }; }   // 2.57: Sauna/Bad bis 100 min als Zone 2
+function trainCov(n, t) { const it = healthItem("ghTraini"), sets = partWeek(n, 0, t) + (typeof kraftSetsIn === "function" ? kraftSetsIn(weekStart(t), t) : 0), heat = typeof heatZone === "function" ? heatZone(t) : 0, zone = partWeek(n, 1, t) + heat; return { sets, zone, heat, cov: Math.min(1, sets / it.parts[0].dose + zone / it.parts[1].dose) }; }   // 2.57: Sauna/Bad bis 100 min als Zone 2
 function trainDoseAvg(n, now = Date.now()) {
   const ws = weekStart(now), end = k => ws - k * 7 * DAY + 7 * DAY - 1, ben = c => 1 - (1 - c) * (1 - c);
   const b = k => ben(trainCov(n, k === 0 ? now : end(k)).cov);
@@ -736,7 +737,7 @@ function viewTasks() {
   if (L && Li) {
     const cov = doseDays(Li, L, t0, t0 + DAY - 1)[t0] || 0;
     let b = goalRow("Tagesdosis", `${fmt(cov * 100)} % von 100 %${cov >= 1.995 ? " 🔥 Maximum" : cov > 1 ? " 🔥" : ""} · Tagesnutzen ${fmt(doseUse(cov) * 100)} · volles Level erst mit 200 %`, Math.min(1, cov), "");
-    Li.parts.forEach((p, k) => { if (p.noRow) return; const tids = (L.srcParts || [])[k] || [], tid = tids[0], v = todaySum(tids, t0); b += goalRow(esc(p.name), `heute ${fmtAmt(v)} ${esc(p.unit)} · allein ${fmtAmt(p.dose)} = 100 %` + (p.note ? `<br>${esc(p.note)}` : ""), null, qBtn(tid, stepOf(tid), `+${fmtAmt(stepOf(tid))}`) + moreBtn(tid)); });
+    Li.parts.forEach((p, k) => { if (p.noRow) return; const tids = (L.srcParts || [])[k] || [], tid = tids[0], v = todaySum(tids, t0) + (p.alsoSets && typeof kraftSetsIn === "function" ? kraftSetsIn(t0, t0 + DAY - 1) : 0); /* 3.87: inkl. Kraft-Messungen */ b += goalRow(esc(p.name), `heute ${fmtAmt(v)} ${esc(p.unit)} · allein ${fmtAmt(p.dose)} = 100 %` + (p.note ? `<br>${esc(p.note)}` : ""), null, qBtn(tid, stepOf(tid), `+${fmtAmt(stepOf(tid))}`) + moreBtn(tid)); });
     h += card("ghLymph1", b);
   }
   /* Schlaf */

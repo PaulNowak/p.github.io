@@ -553,6 +553,7 @@ const underAttr = (id, aid) => { let n = S.nodes[id], g = 0; while (n && g++ < 5
 function keepSetList() {
   const out = [];
   for (const mk in LOGS) for (const e of LOGS[mk]) { if (e.k !== "task" || !(+e.a > 0)) continue; const t = S.tasks[e.task]; if (!t || !(SET_UNIT_RX.test(t.unit || "") || /^harte s(ä|ae)tze/i.test(t.name || ""))) continue; out.push([e.t, +e.a * (typeof setFactor === "function" ? setFactor(t) : 1) * (typeof setMgFactor === "function" ? setMgFactor(e) : 1)]); }
+  if (typeof kraftSetList === "function") for (const [t, v] of kraftSetList()) out.push([t, v]);   // 3.87: Kraft-Messungen
   return out;
 }
 const keepSetsAt = (list, t) => list.reduce((s, [tt, v]) => tt > t - KEEP_DAYS * DAY && tt <= t ? s + v : s, 0);
@@ -569,6 +570,7 @@ function keepGroupOf(e, t) { if (e.mg) return e.mg; const nm = `${t.name || ""} 
 function keepGroupList() {
   const out = [];
   for (const mk in LOGS) for (const e of LOGS[mk]) { if (e.k !== "task" || !(+e.a > 0)) continue; const t = S.tasks[e.task]; if (!t || !(SET_UNIT_RX.test(t.unit || "") || /^harte s(ä|ae)tze/i.test(t.name || ""))) continue; out.push([e.t, +e.a * (typeof setFactor === "function" ? setFactor(t) : 1) * (typeof setMgFactor === "function" ? setMgFactor(e) : 1), keepGroupOf(e, t)]); }
+  if (typeof kraftSetList === "function") for (const x of kraftSetList()) out.push(x);   // 3.87: Kraft-Messungen mit ihrer Gruppe
   return out;
 }
 const keepNodeSetsAt = (list, nid, t) => { const w = KEEP_MAP[nid]; if (!w) return keepSetsAt(list, t) * KEEP_NODE_SETS / KEEP_SETS; return list.reduce((s, [tt, v, g]) => tt > t - KEEP_DAYS * DAY && tt <= t ? s + v * (g ? (w[g] || 0) : KEEP_UNTAGGED) : s, 0); };
