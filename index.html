@@ -485,7 +485,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.79";
+const APP_VERSION = "3.80";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -8247,6 +8247,9 @@ const SK_FINE = ["stBrutto", "stNetto1", "05ad260a", "80d926d7", "fpassiv1"];
 /* 3.77 (Pauls Wunsch, Beispiel Lymphe Level 14): Bei INT/PER/VIT zählen Etappen, die beim Start schon erreicht waren, nicht. Fair umgekehrt:
    Liegt ein solcher Messwert unter Level 50, beginnen seine Etappen direkt über dem jetzigen Stand (z. B. Lymphe 15, 20 … 100),
    damit der weite Weg nach oben in kleinen Schritten zählt. S.sk.from[id] = erste Etappe (einmal festgelegt), sonst 50. */
+/* 3.80 (Pauls Korrektur): Der frühere Beginn gilt nur für Lymphe & Bewegung (weiter Weg). Alle anderen Messwerte: ab Level 50,
+   bzw. ab dem Startstand, wenn der höher war. */
+const SK_LOWFROM = ["ghLymph1"];
 const skFrom = id => (S && S.sk && S.sk.from && S.sk.from[id]) || SK_ET.from;
 const skStep = id => SK_FINE.includes(id) ? 2.5 : SK_ET.step;
 /* 3.78 (Pauls Wunsch): Geld-Etappen in runden Beträgen – Einkommen alle 500 €, Vermögen alle 5.000 € (ab dem Wert bei der ersten Etappe bis zum
@@ -8282,6 +8285,10 @@ const skLvVal = (n, v) => levelForValue(Object.assign({}, n, { cur: v }));
 /* Etappen je Messwert: {got (zählt), now (erreicht absolut), base} */
 function skEval() {
   const sk = skState(), out = {}; let ch = false;
+  if (sk.fromV !== 2) {   // 3.80: frühere Beginne außer Lymphe zurücknehmen (dort war noch nichts verdient)
+    sk.fromV = 2; ch = true;
+    for (const id of Object.keys(sk.from || {})) if (!SK_LOWFROM.includes(id) && sk.from[id] !== SK_ET.from) { sk.from[id] = SK_ET.from; sk.et[id] = 0; sk.base[id] = 0; }   // alle lagen unter 50
+  }
   if (sk.vstepV !== 1) {   // 3.78: Indizes der Geld-Messwerte auf die neuen Teilstücke umrechnen
     sk.vstepV = 1; ch = true;
     for (const id of Object.keys(SK_VSTEP)) {
@@ -8301,7 +8308,7 @@ function skEval() {
         const now = skIdx(x.L, x.id);
         if (ab === "INT" || ab === "PER" || ab === "VIT") {
           if (!sk.from) sk.from = {};
-          if (sk.from[x.id] == null) { const st = skStep(x.id); sk.from[x.id] = x.L < SK_ET.from && (sk.base[x.id] || 0) === 0 && !(sk.et[x.id] > 0) ? Math.max(st, (Math.floor(x.L / st + 1e-9) + 1) * st) : SK_ET.from; ch = true; }
+          if (sk.from[x.id] == null) { const st = skStep(x.id); sk.from[x.id] = SK_LOWFROM.includes(x.id) && x.L < SK_ET.from && (sk.base[x.id] || 0) === 0 && !(sk.et[x.id] > 0) ? Math.max(st, (Math.floor(x.L / st + 1e-9) + 1) * st) : SK_ET.from; ch = true; }
           const now2 = skIdx(x.L, x.id);
           if (sk.base[x.id] == null) { sk.base[x.id] = now2; ch = true; } base = sk.base[x.id];
           if ((sk.et[x.id] || 0) < now2) { sk.et[x.id] = now2; ch = true; }
@@ -8316,7 +8323,9 @@ function skEval() {
     /* 3.79 (Pauls Wunsch): Jeder Messwert ist 220 × Anteil am Attribut wert (Einkommen 35 % = 77 Punkte), verteilt nach Level-Abstand auf alle
        seine Etappen – repräsentativ für sein Gewicht im Attribut, nicht für den Restweg. Vor dem Start erreichte Etappen bringen nichts. */
     const shSum = out[ab].reduce((a, x) => a + x.sh, 0) || 1;
-    for (const x of out[ab]) { const T = 220 * x.sh / shSum, W = x.ws.reduce((a, b) => a + b, 0) || 1; x.tot = T; x.wsf = x.ws.map(w => w / W * T);
+    /* 3.80 (Pauls Korrektur): die Punkte des Messwerts (220 × Anteil) verteilen sich auf die Etappen ab dem Start (ab Level 50 bzw. höherem
+       Startstand) bis Level 100 – vor dem Start erreichte Etappen sind weder Punkte noch Anzeige. */
+    for (const x of out[ab]) { const T = 220 * x.sh / shSum, W = x.ws.slice(x.base).reduce((a, b) => a + b, 0) || 1; x.tot = T; x.wsf = x.ws.map((w, i) => i < x.base ? 0 : w / W * T);
       const open = x.wsf.slice(x.base); x.wf = open.length ? open.reduce((a, b) => a + b, 0) / open.length : 0;
       x.pts = x.wsf.slice(x.base, Math.max(x.base, x.reached)).reduce((a, b) => a + b, 0); }
     out[ab].fac = 1;
@@ -8499,7 +8508,7 @@ function openSkEtap(key) {
   const earned = x.pts, open = x.wsf.slice(now).reduce((a, b) => a + b, 0);
   openSheet(`${sheetHead(x.n.name, `${ab} · Etappen`)}
     <div class="sheetcard" style="gap:6px"><div class="small">${x.got} von ${x.N - x.base} Etappen · <b class="num">${fmt1(earned)} P</b> verdient${open > 0 ? ` · noch ${fmt1(open)} P offen` : ""}</div>
-      <div class="small muted">${wert ? "Zählt der beste Messwert seit dem Start der Fähigkeiten." : `Jetzt Level ${fmt1(x.L)}. Zählt der höchste erreichte Stand${x.base ? "; Etappen, die beim Start schon erreicht waren, zählen nicht" : ""}.`} ${SK_VSTEP[x.id] ? `Teilstücke alle ${fmt(SK_VSTEP[x.id])} €, Punkte nach Level-Abstand (Ø ${fmt2(x.wf)} je Etappe)` : `Jede Etappe bringt ${fmt1(x.wf)} Punkte`} · Anteil am Attribut ${fmt(x.sh * 100)} % = <b>${fmt1(x.tot)} Punkte</b> insgesamt${x.base ? `, davon ${fmt1(x.wsf.slice(0, x.base).reduce((a, b) => a + b, 0))} schon vor dem Start erreicht` : ""}.</div></div>
+      <div class="small muted">${wert ? "Zählt der beste Messwert seit dem Start der Fähigkeiten." : `Jetzt Level ${fmt1(x.L)}. Zählt der höchste erreichte Stand${x.base ? "; Etappen, die beim Start schon erreicht waren, zählen nicht" : ""}.`} ${SK_VSTEP[x.id] ? `Teilstücke alle ${fmt(SK_VSTEP[x.id])} €, Punkte nach Level-Abstand (Ø ${fmt2(x.wf)} je Etappe)` : `Jede Etappe bringt ${fmt1(x.wf)} Punkte`} · Anteil am Attribut ${fmt(x.sh * 100)} % = <b>${fmt1(x.tot)} Punkte</b>, verteilt auf die Etappen ab ${x.base ? "deinem Startstand" : `Level ${fmt1(skFrom(x.id))}`} bis Level 100.</div></div>
     <div style="margin-top:8px">${rows.join("")}</div>
     <div class="btnrow" style="margin-top:12px"><button class="btn" data-act="close">Schließen</button></div>`);
 }
