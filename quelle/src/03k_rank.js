@@ -710,6 +710,12 @@ const JW_SHADOWS = [[54.5, "Hwang Dongsuk", "Hwang Dongsuk", "Hinterhalt im C-Ra
   [70.5, "Tusk", "Hochork-Schamane Kargalgan", "Ork-Raid"], [73.5, "Greed", "Hwang Dong-Su", "Rache der Hwang-Brüder"],
   [82.5, "Beru", "Ameisenkönig", "Insel Jeju"], [92, "Bellion", "Großmarschall Bellion", "Erbe des Schattenmonarchen"]];
 const JW_SH = JW_SHADOWS.filter(x => !x[4]);
+function jwSkillHtml(A) {
+  if (typeof JW_SK === "undefined") return "";
+  const r = rivalSkRank(A.jw), on = typeof jwSkList === "function" ? jwSkList(A.jw, r) : [], nx = JW_SK.find(x => x[0] > A.jw);
+  const cur = on.length && r ? on.map(([d, , f]) => `${d.ic} ${esc(d.name)} <span class="muted">${fmt(f * 100)} %</span>`).join(" · ") : `<span class="muted">noch keine – Fähigkeiten wirken ab Level 43 (Rang 1)</span>`;
+  return `<div class="small" style="margin:-2px 0 4px 4px">✨ <b>Fähigkeiten${r ? ` Rang ${r}` : ""}</b>: ${cur}${nx ? `<span class="muted"> · nächste: ${nx[3]} ${esc(nx[1])} ab Level ${nx[0]}</span>` : ""}</div>`;
+}
 function jwShadowHtml(A) {
   const have = JW_SH.filter(x => (A.jwSh || []).includes(x[1])), nx = JW_SHADOWS.find(x => !(A.jwSh || []).includes(x[1]));
   const nxt = nx ? nx[4] ? `nächster Sieg: ${esc(nx[2])} (${esc(nx[3])}) ab Level ${fmt1(nx[0])}` : `nächster: ${esc(nx[1])} (${esc(nx[2])}, ${esc(nx[3])}) ab Level ${fmt1(nx[0])}` : "";
@@ -746,6 +752,7 @@ function archSaga(prev, A, L, now) {
   for (const x of JW_SHADOWS) if (A.jw >= x[0] && !A.jwSh.includes(x[1])) { A.jwSh.push(x[1]); const n = JW_SH.filter(y => A.jwSh.includes(y[1])).length;
     ev.push({ w: "sh", tx: x[4] ? `${nJ} besiegt <b>${esc(x[2])}</b> (${esc(x[3])}) – noch ohne Schatten, die Schattenextraktion kommt erst mit dem Jobwechsel. ${sagaGap(A.jw, L)[0].toUpperCase() + sagaGap(A.jw, L).slice(1)}.`
       : `„Erhebe dich.“ ${nJ} besiegt ${esc(x[2])} (${esc(x[3])}) und holt sich den Schatten <b>${esc(x[1])}</b> – ${n}/${JW_SH.length} Schatten, ${sagaGap(A.jw, L)}.` }); }
+  if (typeof JW_SK !== "undefined") for (const x of JW_SK) if (x[0] > 0 && prev.jw < x[0] && A.jw >= x[0]) ev.push({ w: "jw", tx: `${nJ} erlernt <b>${x[3]} ${esc(x[1])}</b> – ${esc(x[2])}.` });   // 3.73
   for (const e of ev) e.t = now;
   A.ev = A.ev.concat(ev).slice(-40);
   return ev;
@@ -767,7 +774,7 @@ function archCardHtml(list, L) {
   const want = ARCH.mult * k.R4, eff = Math.min(Math.max(ARCH.base, want), archJwCap(k.A.jw, Date.now())), jr = eff * archF(k.A.jw);
   const t2 = `wächst ${fmt1(jr)} Level pro Woche (${want < ARCH.base ? `Grundtempo; deine beste Woche der letzten 4 Wochen: ${fmt1(k.R4)}` : `deine beste Woche der letzten 4 Wochen: ${fmt1(k.R4)}`}${eff < want - 0.05 ? "; gebremst: Level 90 erst Ende Februar 2028" : ""}). Je höher sein Rang, desto langsamer steigt er.${k.d2 > 0 ? " Einholen kannst du ihn nur mit einer neuen Bestwoche." : ""}`;
   const eD = Math.min(DEKU.mult * Math.max(ARCH.base, want), archDkCap(k.dk, Date.now())), t3 = `wächst ${fmt1(eD * archF(k.dk))} Level pro Woche – halb so schnell wie Jinwoo, aber mit höherem Start. Wie weit er kommt, hängt an deinem Tempo – bis über All Might hinaus.`;
-  return `<section><div class="sechead"><h3>⚔ Erzrivalen</h3><span class="small muted">wachsen mit dir</span></div><div class="rlist">${row(k.r2, k.d2, `${esc(k.n2)} ${t2}`)}${jwShadowHtml(k.A)}${row(k.r3, k.d3, `${esc(k.n3)} ${t3}`)}${row(k.r1, k.d1, `${esc(k.n1)} ${t1}`)}</div>${sagaHtml(k.A)}</section>`;
+  return `<section><div class="sechead"><h3>⚔ Erzrivalen</h3><span class="small muted">wachsen mit dir</span></div><div class="rlist">${row(k.r2, k.d2, `${esc(k.n2)} ${t2}`)}${jwSkillHtml(k.A)}${jwShadowHtml(k.A)}${row(k.r3, k.d3, `${esc(k.n3)} ${t3}`)}${row(k.r1, k.d1, `${esc(k.n1)} ${t1}`)}</div>${sagaHtml(k.A)}</section>`;
 }
 function archLineHtml(L) {
   const k = archInfo(L); if (!k) return "";

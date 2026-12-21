@@ -485,7 +485,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.72";
+const APP_VERSION = "3.73";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -4914,6 +4914,12 @@ const JW_SHADOWS = [[54.5, "Hwang Dongsuk", "Hwang Dongsuk", "Hinterhalt im C-Ra
   [70.5, "Tusk", "Hochork-Schamane Kargalgan", "Ork-Raid"], [73.5, "Greed", "Hwang Dong-Su", "Rache der Hwang-Brüder"],
   [82.5, "Beru", "Ameisenkönig", "Insel Jeju"], [92, "Bellion", "Großmarschall Bellion", "Erbe des Schattenmonarchen"]];
 const JW_SH = JW_SHADOWS.filter(x => !x[4]);
+function jwSkillHtml(A) {
+  if (typeof JW_SK === "undefined") return "";
+  const r = rivalSkRank(A.jw), on = typeof jwSkList === "function" ? jwSkList(A.jw, r) : [], nx = JW_SK.find(x => x[0] > A.jw);
+  const cur = on.length && r ? on.map(([d, , f]) => `${d.ic} ${esc(d.name)} <span class="muted">${fmt(f * 100)} %</span>`).join(" · ") : `<span class="muted">noch keine – Fähigkeiten wirken ab Level 43 (Rang 1)</span>`;
+  return `<div class="small" style="margin:-2px 0 4px 4px">✨ <b>Fähigkeiten${r ? ` Rang ${r}` : ""}</b>: ${cur}${nx ? `<span class="muted"> · nächste: ${nx[3]} ${esc(nx[1])} ab Level ${nx[0]}</span>` : ""}</div>`;
+}
 function jwShadowHtml(A) {
   const have = JW_SH.filter(x => (A.jwSh || []).includes(x[1])), nx = JW_SHADOWS.find(x => !(A.jwSh || []).includes(x[1]));
   const nxt = nx ? nx[4] ? `nächster Sieg: ${esc(nx[2])} (${esc(nx[3])}) ab Level ${fmt1(nx[0])}` : `nächster: ${esc(nx[1])} (${esc(nx[2])}, ${esc(nx[3])}) ab Level ${fmt1(nx[0])}` : "";
@@ -4950,6 +4956,7 @@ function archSaga(prev, A, L, now) {
   for (const x of JW_SHADOWS) if (A.jw >= x[0] && !A.jwSh.includes(x[1])) { A.jwSh.push(x[1]); const n = JW_SH.filter(y => A.jwSh.includes(y[1])).length;
     ev.push({ w: "sh", tx: x[4] ? `${nJ} besiegt <b>${esc(x[2])}</b> (${esc(x[3])}) – noch ohne Schatten, die Schattenextraktion kommt erst mit dem Jobwechsel. ${sagaGap(A.jw, L)[0].toUpperCase() + sagaGap(A.jw, L).slice(1)}.`
       : `„Erhebe dich.“ ${nJ} besiegt ${esc(x[2])} (${esc(x[3])}) und holt sich den Schatten <b>${esc(x[1])}</b> – ${n}/${JW_SH.length} Schatten, ${sagaGap(A.jw, L)}.` }); }
+  if (typeof JW_SK !== "undefined") for (const x of JW_SK) if (x[0] > 0 && prev.jw < x[0] && A.jw >= x[0]) ev.push({ w: "jw", tx: `${nJ} erlernt <b>${x[3]} ${esc(x[1])}</b> – ${esc(x[2])}.` });   // 3.73
   for (const e of ev) e.t = now;
   A.ev = A.ev.concat(ev).slice(-40);
   return ev;
@@ -4971,7 +4978,7 @@ function archCardHtml(list, L) {
   const want = ARCH.mult * k.R4, eff = Math.min(Math.max(ARCH.base, want), archJwCap(k.A.jw, Date.now())), jr = eff * archF(k.A.jw);
   const t2 = `wächst ${fmt1(jr)} Level pro Woche (${want < ARCH.base ? `Grundtempo; deine beste Woche der letzten 4 Wochen: ${fmt1(k.R4)}` : `deine beste Woche der letzten 4 Wochen: ${fmt1(k.R4)}`}${eff < want - 0.05 ? "; gebremst: Level 90 erst Ende Februar 2028" : ""}). Je höher sein Rang, desto langsamer steigt er.${k.d2 > 0 ? " Einholen kannst du ihn nur mit einer neuen Bestwoche." : ""}`;
   const eD = Math.min(DEKU.mult * Math.max(ARCH.base, want), archDkCap(k.dk, Date.now())), t3 = `wächst ${fmt1(eD * archF(k.dk))} Level pro Woche – halb so schnell wie Jinwoo, aber mit höherem Start. Wie weit er kommt, hängt an deinem Tempo – bis über All Might hinaus.`;
-  return `<section><div class="sechead"><h3>⚔ Erzrivalen</h3><span class="small muted">wachsen mit dir</span></div><div class="rlist">${row(k.r2, k.d2, `${esc(k.n2)} ${t2}`)}${jwShadowHtml(k.A)}${row(k.r3, k.d3, `${esc(k.n3)} ${t3}`)}${row(k.r1, k.d1, `${esc(k.n1)} ${t1}`)}</div>${sagaHtml(k.A)}</section>`;
+  return `<section><div class="sechead"><h3>⚔ Erzrivalen</h3><span class="small muted">wachsen mit dir</span></div><div class="rlist">${row(k.r2, k.d2, `${esc(k.n2)} ${t2}`)}${jwSkillHtml(k.A)}${jwShadowHtml(k.A)}${row(k.r3, k.d3, `${esc(k.n3)} ${t3}`)}${row(k.r1, k.d1, `${esc(k.n1)} ${t1}`)}</div>${sagaHtml(k.A)}</section>`;
 }
 function archLineHtml(L) {
   const k = archInfo(L); if (!k) return "";
@@ -8197,7 +8204,27 @@ const rivalSkRank = L => clamp(Math.round((L - 40) / 6), 0, 10);
    1,25 + 0,25 bei einer klar dominanten Fähigkeit (z. B. Gojō Infinity → Vorbereitet, Nanami 7:3 → Schwachstelle, Kirishima → Eiserne Haut).
    Ohne Eintrag gilt die Regel nach Profil (Spezialist des stärksten Attributs + Allrounder des zweitstärksten). */
 const RIVAL_SK = { rv01: [["vorb", 1], ["ana", 0.5]], rv02: [["vorb", 1], ["ana", 0.5]], rv03: [["zerm", 1], ["blitz", 0.5]], rv04: [["vorb", 1], ["sinn", 0.5]], rv05: [["vern", 1], ["unv", 0.5]], rv06: [["vern", 1], ["haut", 0.5]], rv07: [["vern", 1], ["schw", 0.5]], rv08: [["ana", 1], ["vorb", 0.5]], rv09: [["sinn", 1.25], ["blitz", 0.25]], rv10: [["bers", 1], ["haut", 0.5]], rv11: [["bers", 1], ["blitz", 0.5]], rv12: [["ana", 1], ["sinn", 0.5]], rv13: [["blitz", 1], ["schw", 0.5]], rv14: [["schw", 1], ["ana", 0.5]], rv15: [["vorb", 1], ["ana", 0.5]], rv16: [["blitz", 1.25], ["zerm", 0.25]], rv17: [["schw", 1.25], ["blitz", 0.25]], rv18: [["schw", 1], ["sinn", 0.5]], rv19: [["blitz", 1], ["vern", 0.5]], rv20: [["zerm", 1.25], ["blitz", 0.25]], rv21: [["schw", 1], ["vern", 0.5]], rv22: [["unv", 1.25], ["vorb", 0.25]], rv51: [["vern", 1], ["schw", 0.5]], rv50: [["vern", 1.25], ["haut", 0.25]], rv48: [["blitz", 1], ["schw", 0.5]], rv49: [["vern", 1], ["haut", 0.5]], rv23: [["unv", 1.25], ["bers", 0.25]], rv24: [["blitz", 1], ["bers", 0.5]], rv25: [["bers", 1], ["haut", 0.5]], rv26: [["haut", 1.25], ["unv", 0.25]], rv27: [["unv", 1], ["schw", 0.5]], rv28: [["vorb", 1], ["ana", 0.5]], rv29: [["sinn", 1], ["schw", 0.5]], rv30: [["zerm", 1], ["schw", 0.5]], rv31: [["haut", 1], ["vern", 0.5]], rv32: [["zerm", 1], ["schw", 0.5]], rv33: [["schw", 1], ["vern", 0.5]], rv34: [["bers", 1], ["haut", 0.5]], rv35: [["haut", 1], ["unv", 0.5]], rv36: [["zerm", 1], ["sinn", 0.5]], rv37: [["ana", 1], ["haut", 0.5]], rv38: [["zerm", 1.25], ["ana", 0.25]], rv39: [["unv", 1], ["vern", 0.5]], rv40: [["blitz", 1.25], ["sinn", 0.25]], rv41: [["ana", 1], ["vern", 0.5]], rv42: [["sinn", 1], ["schw", 0.5]], rv43: [["vorb", 1], ["sinn", 0.5]], rv44: [["zerm", 1], ["vorb", 0.5]], rv45: [["zerm", 1.25], ["vorb", 0.25]], rv46: [["zerm", 1], ["blitz", 0.5]], rv47: [["vorb", 1.25], ["sinn", 0.25]], rv52: [["vorb", 1.25], ["vern", 0.25]], rv53: [["bers", 1], ["vern", 0.5]], rv54: [["zerm", 1], ["vern", 0.5]], rv55: [["unv", 1], ["ana", 0.5]], rv56: [["zerm", 1.25], ["haut", 0.25]], rv57: [["ana", 1.25], ["haut", 0.25]], rv58: [["vorb", 1], ["blitz", 0.5]], rv59: [["vern", 1], ["unv", 0.5]], rv60: [["blitz", 1.25], ["vern", 0.25]], rv61: [["vern", 1], ["unv", 0.5]], rv62: [["unv", 1], ["vern", 0.5]], rv63: [["sinn", 1], ["blitz", 0.5]], rv64: [["bers", 1], ["haut", 0.5]], rv65: [["vorb", 1], ["ana", 0.5]], rv66: [["blitz", 1], ["sinn", 0.5]], rv67: [["bers", 1], ["unv", 0.5]], rv68: [["blitz", 1], ["schw", 0.5]], rv69: [["sinn", 1], ["blitz", 0.5]], rv70: [["bers", 1], ["vern", 0.5]], rv71: [["haut", 1.25], ["unv", 0.25]], rv72: [["sinn", 1], ["ana", 0.5]], rv73: [["zerm", 1], ["vorb", 0.5]], rv74: [["vern", 1], ["blitz", 0.5]], rv75: [["blitz", 1], ["schw", 0.5]], rv76: [["schw", 1.25], ["ana", 0.25]], rv77: [["haut", 1.25], ["vern", 0.25]], rv78: [["haut", 1], ["vern", 0.5]], rv79: [["vern", 1], ["blitz", 0.5]], rv80: [["vorb", 1], ["ana", 0.5]], rv81: [["bers", 1], ["blitz", 0.5]], rv82: [["zerm", 1], ["vorb", 0.5]], rv83: [["blitz", 1.25], ["schw", 0.25]], rv84: [["haut", 1], ["bers", 0.5]], rv85: [["zerm", 1.25], ["ana", 0.25]], rv86: [["haut", 1], ["ana", 0.5]], rv87: [["schw", 1], ["blitz", 0.5]], rv88: [["haut", 1.25], ["unv", 0.25]], rv89: [["blitz", 1], ["sinn", 0.5]], rv90: [["zerm", 1], ["vern", 0.5]], rv91: [["unv", 1.25], ["vorb", 0.25]], rv92: [["vorb", 1], ["sinn", 0.5]], rv93: [["vorb", 1], ["ana", 0.5]], rv94: [["ana", 1], ["vorb", 0.5]], rv95: [["haut", 1], ["unv", 0.5]], rv96: [["vorb", 1.25], ["blitz", 0.25]], rv98: [["vorb", 1], ["sinn", 0.5]], rvA1: [["vern", 1], ["blitz", 0.5]], rvA2: [["zerm", 1], ["schw", 0.5]] };
+/* 3.73 (Pauls Wunsch): Jinwoo bekommt eigene Fähigkeiten aus Solo Leveling. Sie schalten sich mit seinem Level frei und nutzen die
+   Mechanik einer bestehenden Fähigkeit (gleiche Kampfregeln). Gesamtgewicht wie bei anderen Rivalen 1,5, mit jedem Schatten +0,05
+   (8 Schatten: 1,9 – die Schattenarmee macht ihn als Erzrivalen etwas stärker). [ab Level, Name, Untertitel, Symbol, Mechanik, Anteil] */
+const JW_SK = [
+  [0, "Spurt", "schneller als jeder E-Rang", "💨", "blitz", 1, 67],
+  [45, "Mordlust", "Gegner erstarren vor Angst", "🩸", "zerm", 0.8],
+  [50, "Verstümmeln", "Dolche zielen auf Schwachstellen", "🗡", "vern", 1, 75],
+  [57, "Schattenarmee", "„Erhebe dich.“ – Schatten fangen Treffer ab", "🌑", "vorb", 0],
+  [65, "Tarnung", "unsichtbar ausweichen, aus dem Nichts kontern", "👤", "sinn", 0.8],
+  [67, "Schattentausch", "tauscht blitzschnell den Platz mit einem Schatten", "🔄", "blitz", 1],
+  [75, "Herrscher-Autorität", "unsichtbare Kraft zerschmettert den Gegner", "✋", "vern", 1.2],
+  [80, "Herrscherdomäne", "im eigenen Reich stärker, je enger es wird", "👑", "bers", 1]];
+function jwSkList(L, r, v) {
+  const A = S && S.rivals && S.rivals.arch, nSh = A && typeof JW_SH !== "undefined" ? JW_SH.filter(x => (A.jwSh || []).includes(x[1])).length : 0;
+  const on = JW_SK.filter(x => L >= x[0] && !(x[6] && L >= x[6])).map(x => ({ x, w: x[4] === "vorb" ? 0.4 + 0.2 * nSh : x[5] }));
+  if (!on.length) return [];
+  const tot = 1.5 + 0.05 * nSh, sum = on.reduce((a, b) => a + b.w, 0);
+  return on.map(({ x, w }) => [Object.assign({}, skDef(x[4]), { name: x[1], sub: x[2], ic: x[3], jw: 1 }), r, Math.round(w / sum * tot * 100) / 100]);
+}
 function rivalSkList(v, L, id) { const r = rivalSkRank(L); if (!r || duelVer() !== 2) return [];
+  if (id === "rvA2") return jwSkList(L, r, v);
   if (id && RIVAL_SK[id]) return RIVAL_SK[id].map(([s, f]) => [skDef(s), r, f]);
   const o = [0, 1, 2, 3, 4].sort((a, b) => v[b] - v[a]); return [[skDef(SK_SPEC[o[0]]), r, 1], [skDef(SK_ALLR[o[1]]), r, 0.5]]; }
 function rivalSk(v, L, id) { const l = rivalSkList(v, L, id); if (!l.length) return null; const out = {};
