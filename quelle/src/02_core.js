@@ -1,6 +1,6 @@
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.98";
+const APP_VERSION = "3.99";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -193,13 +193,17 @@ function otBalance(e) {
   e.xaRaw = raw; e.xl = e.xa.reduce((a, v) => a + v[1], 0); e.ot = 1; return e;
 }
 function overtimeYear() { const from = Date.now() - 365 * 864e5; let h = 0; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.t >= from && e.k === "task" && e.task === WORK_TASK) h += +e.a || 0; return h; }
-const finExp = f => FIN_BASE_EXP + (+f.stromkosten || 0) + (+f.heizkosten || 0) + finRate(f);
+/* 3.99 (Pauls Angabe): Der Dienstwagen kostet 150 € im Monat und steckt schon in den Grundkosten. Ein anderes Auto ändert die Ausgaben
+   um (Monatskosten − 150 €), z. B. Mietauto 450 € → +300 € im Monat, solange die Miete läuft. */
+const CAR_BASE_RATE = 150;
+const finCarExtra = f => { const c = (S && S.fin && S.fin.car) || {}; if (c.until && c.until < Date.now()) return 0; return (f.carrate != null ? +f.carrate : CAR_BASE_RATE) - CAR_BASE_RATE; };
+const finExp = f => FIN_BASE_EXP + (+f.stromkosten || 0) + (+f.heizkosten || 0) + finRate(f) + finCarExtra(f);
 const INPUTS = {
   "fpassiv1": { fields: [["einspeisung", "Einspeisevergütung PV", "€ / Monat"], ["passiv", "Sonstiges passives Einkommen", "€ / Monat"], ["stromkosten", "Stromkosten", "€ / Monat"], ["heizkosten", "Heizkosten", "€ / Monat"], ["rate", "Kreditrate Haus", "€ / Monat"]],
-    calc: f => finPassiv(f) / finExp(f) * 100,
-    how: f => `passiv ${fmtAmt(finPassiv(f))} € ÷ Ausgaben ${fmtAmt(finExp(f))} € (Grundkosten ${fmtAmt(FIN_BASE_EXP)} € + Strom ${fmtAmt(+f.stromkosten || 0)} € + Heizung ${fmtAmt(+f.heizkosten || 0)} € + Rate ${fmtAmt(finRate(f))} €)`,
+    uses: ["carrate"], calc: f => finPassiv(f) / finExp(f) * 100,
+    how: f => `passiv ${fmtAmt(finPassiv(f))} € ÷ Ausgaben ${fmtAmt(finExp(f))} € (Grundkosten ${fmtAmt(FIN_BASE_EXP)} € + Strom ${fmtAmt(+f.stromkosten || 0)} € + Heizung ${fmtAmt(+f.heizkosten || 0)} € + Rate ${fmtAmt(finRate(f))} €${finCarExtra(f) ? ` + Auto ${fmtAmt(finCarExtra(f))} €` : ""})`,
     note: () => `Strom und Heizung als Monatsschnitt: Abschlag oder Jahresabrechnung ÷ 12, Strom ohne Einspeisung. Startwerte sind Claudes Prognose mit PV und PortaSplit (Strom ${fmtAmt(FIN_ENERGY_PLAN.stromkosten)} €, Heizung ${fmtAmt(FIN_ENERGY_PLAN.heizkosten)} €, Einspeisung ${fmtAmt(FIN_ENERGY_PLAN.einspeisung)} €; vorher 89 € und 159 €). Korrigiere sie, sobald echte Zahlen da sind.` },
-  "05ad260a": { fields: [["ruecklagen", "Rücklagen", "€"], ["sachwerte", "Sachwerte", "€"]], uses: ["einspeisung", "passiv", "stromkosten", "heizkosten", "rate"],
+  "05ad260a": { fields: [["ruecklagen", "Rücklagen", "€"], ["sachwerte", "Sachwerte", "€"]], uses: ["einspeisung", "passiv", "stromkosten", "heizkosten", "rate", "carrate"],
     calc: f => { const net = finExp(f) - finPassiv(f); return net > 0 ? ((+f.ruecklagen || 0) + (+f.sachwerte || 0)) / net : 999; },
     how: f => `(${fmtAmt(+f.ruecklagen || 0)} € + ${fmtAmt(+f.sachwerte || 0)} €) ÷ (Ausgaben ${fmtAmt(finExp(f))} € − passiv ${fmtAmt(finPassiv(f))} €)` },
   "80d926d7": { fields: [["restschuld", "Restschuld Haus", "€"]], calc: f => +f.restschuld || 0, how: () => "Summe der Kredite, Tilgung automatisch zu jeder Abbuchung" },

@@ -485,7 +485,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.98";
+const APP_VERSION = "3.99";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -678,13 +678,17 @@ function otBalance(e) {
   e.xaRaw = raw; e.xl = e.xa.reduce((a, v) => a + v[1], 0); e.ot = 1; return e;
 }
 function overtimeYear() { const from = Date.now() - 365 * 864e5; let h = 0; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.t >= from && e.k === "task" && e.task === WORK_TASK) h += +e.a || 0; return h; }
-const finExp = f => FIN_BASE_EXP + (+f.stromkosten || 0) + (+f.heizkosten || 0) + finRate(f);
+/* 3.99 (Pauls Angabe): Der Dienstwagen kostet 150 € im Monat und steckt schon in den Grundkosten. Ein anderes Auto ändert die Ausgaben
+   um (Monatskosten − 150 €), z. B. Mietauto 450 € → +300 € im Monat, solange die Miete läuft. */
+const CAR_BASE_RATE = 150;
+const finCarExtra = f => { const c = (S && S.fin && S.fin.car) || {}; if (c.until && c.until < Date.now()) return 0; return (f.carrate != null ? +f.carrate : CAR_BASE_RATE) - CAR_BASE_RATE; };
+const finExp = f => FIN_BASE_EXP + (+f.stromkosten || 0) + (+f.heizkosten || 0) + finRate(f) + finCarExtra(f);
 const INPUTS = {
   "fpassiv1": { fields: [["einspeisung", "Einspeisevergütung PV", "€ / Monat"], ["passiv", "Sonstiges passives Einkommen", "€ / Monat"], ["stromkosten", "Stromkosten", "€ / Monat"], ["heizkosten", "Heizkosten", "€ / Monat"], ["rate", "Kreditrate Haus", "€ / Monat"]],
-    calc: f => finPassiv(f) / finExp(f) * 100,
-    how: f => `passiv ${fmtAmt(finPassiv(f))} € ÷ Ausgaben ${fmtAmt(finExp(f))} € (Grundkosten ${fmtAmt(FIN_BASE_EXP)} € + Strom ${fmtAmt(+f.stromkosten || 0)} € + Heizung ${fmtAmt(+f.heizkosten || 0)} € + Rate ${fmtAmt(finRate(f))} €)`,
+    uses: ["carrate"], calc: f => finPassiv(f) / finExp(f) * 100,
+    how: f => `passiv ${fmtAmt(finPassiv(f))} € ÷ Ausgaben ${fmtAmt(finExp(f))} € (Grundkosten ${fmtAmt(FIN_BASE_EXP)} € + Strom ${fmtAmt(+f.stromkosten || 0)} € + Heizung ${fmtAmt(+f.heizkosten || 0)} € + Rate ${fmtAmt(finRate(f))} €${finCarExtra(f) ? ` + Auto ${fmtAmt(finCarExtra(f))} €` : ""})`,
     note: () => `Strom und Heizung als Monatsschnitt: Abschlag oder Jahresabrechnung ÷ 12, Strom ohne Einspeisung. Startwerte sind Claudes Prognose mit PV und PortaSplit (Strom ${fmtAmt(FIN_ENERGY_PLAN.stromkosten)} €, Heizung ${fmtAmt(FIN_ENERGY_PLAN.heizkosten)} €, Einspeisung ${fmtAmt(FIN_ENERGY_PLAN.einspeisung)} €; vorher 89 € und 159 €). Korrigiere sie, sobald echte Zahlen da sind.` },
-  "05ad260a": { fields: [["ruecklagen", "Rücklagen", "€"], ["sachwerte", "Sachwerte", "€"]], uses: ["einspeisung", "passiv", "stromkosten", "heizkosten", "rate"],
+  "05ad260a": { fields: [["ruecklagen", "Rücklagen", "€"], ["sachwerte", "Sachwerte", "€"]], uses: ["einspeisung", "passiv", "stromkosten", "heizkosten", "rate", "carrate"],
     calc: f => { const net = finExp(f) - finPassiv(f); return net > 0 ? ((+f.ruecklagen || 0) + (+f.sachwerte || 0)) / net : 999; },
     how: f => `(${fmtAmt(+f.ruecklagen || 0)} € + ${fmtAmt(+f.sachwerte || 0)} €) ÷ (Ausgaben ${fmtAmt(finExp(f))} € − passiv ${fmtAmt(finPassiv(f))} €)` },
   "80d926d7": { fields: [["restschuld", "Restschuld Haus", "€"]], calc: f => +f.restschuld || 0, how: () => "Summe der Kredite, Tilgung automatisch zu jeder Abbuchung" },
@@ -6075,13 +6079,14 @@ document.addEventListener("click", ev => {
    Miete/Leasing: kein Einmalbetrag; die Raten (Monate × Rate) zeigt die Vorschau als Wirkung auf Vermögen, sobald du die Rücklagen
    aktualisierst. Laufzeit wird gemerkt (S.fin.car = {kind, until}); danach Hinweis, den Auto-Wert anzupassen. */
 function carLv(id, patch) { const n = S.nodes[id], d = INPUTS[id]; if (!n || !d) return null; const f = Object.assign({}, finCfg(), patch); return levelForValue(Object.assign({}, n, { cur: d.calc(f) })); }
-function carUpgradeCalc(price, cost) {
-  const f = finCfg(), rl = Math.max(0, (+f.ruecklagen || 0) - cost);
+function carUpgradeCalc(price, cost, rate) {
+  const f = finCfg(), rl = Math.max(0, (+f.ruecklagen || 0) - cost), cr = rate != null ? { carrate: rate } : {};
   const l0 = carLv("stLebSum", {}), l1 = carLv("stLebSum", { auto: price }), v0 = carLv("stNetto1", {}), v1 = carLv("stNetto1", { ruecklagen: rl });
   const sh = (LOCKS.fdd59cf2 || {}), tw = Object.values(sh).reduce((a, b) => a + b, 0) || 1;
   const dL = (l1 ?? 0) - (l0 ?? 0), dV = (v1 ?? 0) - (v0 ?? 0), dS = dL * (sh.stLebSum || 0) / tw + dV * (sh.stNetto1 || 0) / tw;
-  const r0 = INPUTS["05ad260a"] ? carLv("05ad260a", {}) : null, r1 = r0 != null ? carLv("05ad260a", { ruecklagen: rl }) : null;
-  return { rl, dL, dV, dS, dR: r0 != null && r1 != null ? r1 - r0 : 0, short: cost > (+f.ruecklagen || 0) };
+  const r0 = INPUTS["05ad260a"] ? carLv("05ad260a", {}) : null, r1 = r0 != null ? carLv("05ad260a", Object.assign({ ruecklagen: rl }, cr)) : null;
+  const p0 = INPUTS.fpassiv1 ? carLv("fpassiv1", {}) : null, p1 = p0 != null && rate != null ? carLv("fpassiv1", cr) : p0;
+  return { rl, dL, dV, dS, dR: r0 != null && r1 != null ? r1 - r0 : 0, dP: p0 != null && p1 != null ? p1 - p0 : 0, short: cost > (+f.ruecklagen || 0) };
 }
 function carNowTxt() { const c = (S.fin || {}).car; if (!c) return ""; const end = c.until ? new Date(c.until) : null;
   return c.kind === "rent" ? (end && end.getTime() < Date.now() ? `<div class="small" style="color:var(--warn)">Mietauto ist seit ${end.toLocaleDateString("de-DE")} abgelaufen – trag den aktuellen Auto-Wert ein (0, wenn ihr keins mehr habt).</div>` : `<div class="small muted">🔑 Mietauto${end ? ` bis ${end.toLocaleDateString("de-DE")}` : ""}${c.rate ? ` · ${fmtAmt(c.rate)} € im Monat` : ""}</div>`)
@@ -6093,11 +6098,12 @@ function carUpgradeHtml() {
       <div class="chiprow" role="group" aria-label="Art">${[["rent", "Miete / Leasing"], ["buy", "Kauf"], ["company", "Dienstwagen"]].map(([k, n]) => `<button type="button" data-cu="${k}" aria-pressed="${k === "rent"}">${n}</button>`).join("")}</div>
       <input type="hidden" id="cu-kind" value="rent">
       <div class="field"><label for="cu-price">Neues Auto: Marktwert bzw. Kaufpreis (€)</label><input class="input num" id="cu-price" inputmode="decimal" placeholder="z. B. 35.000"></div>
-      <div class="grid2" data-cuf="rent"><div class="field"><label for="cu-rate">Monatsrate (€)</label><input class="input num" id="cu-rate" inputmode="decimal" placeholder="z. B. 450"></div>
-        <div class="field"><label for="cu-months">Laufzeit (Monate)</label><input class="input num" id="cu-months" inputmode="decimal" value="12"></div></div>
+      <div class="grid2" data-cuf="rent company"><div class="field"><label for="cu-rate">Kosten pro Monat (€)</label><input class="input num" id="cu-rate" inputmode="decimal" placeholder="z. B. 450"></div>
+        <div class="field" data-cuf="rent"><label for="cu-months">Laufzeit (Monate)</label><input class="input num" id="cu-months" inputmode="decimal" value="12"></div></div>
+      <div class="small muted">Euer jetziges Auto kostet ${fmtAmt(+f.carrate >= 0 ? +f.carrate : CAR_BASE_RATE)} € im Monat und steckt schon in den Grundkosten – eingerechnet wird nur der Unterschied.</div>
       <div data-cuf="buy" style="display:none;gap:12px"><div class="field"><label for="cu-sale">Altes Auto: Verkauf / Inzahlungnahme (€)</label><input class="input num" id="cu-sale" inputmode="decimal" value="${ck === "buy" ? esc(fmtAmt(cur)) : "0"}"></div>
         <label class="switch"><span><b>Aus den Rücklagen bezahlt</b><br><span class="small muted">Rücklagen sinken sofort um Kaufpreis − Verkauf.</span></span><input type="checkbox" id="cu-pay" checked></label></div>
-      <input type="hidden" id="cu-auto" data-fk="auto" value="${esc(String(cur))}"><input type="hidden" id="cu-rl" value="${esc(String(+f.ruecklagen || 0))}">
+      <input type="hidden" id="cu-auto" data-fk="auto" value="${esc(String(cur))}"><input type="hidden" id="cu-rl" value="${esc(String(+f.ruecklagen || 0))}"><input type="hidden" id="cu-cr" data-fk="carrate" value="${esc(String(f.carrate ?? CAR_BASE_RATE))}">
       <div class="small" id="cu-prev"><span class="muted">Wert eingeben – die Vorschau zeigt, was der Wechsel für Lebensstandard, Vermögen und Status bedeutet.</span></div>
       <button class="btn primary" type="submit" id="cu-go" disabled>Wechsel eintragen</button>
       <div class="small muted">Lebensstandard zählt, was ihr nutzt: Dienst- und Mietwagen zählen mit ihrem Marktwert. Ins Vermögen gehen sie nicht – nur, was ihr dafür bezahlt.</div></form></details>`;
@@ -6105,24 +6111,26 @@ function carUpgradeHtml() {
 function carUpgradePrev() {
   const kind = $("#cu-kind")?.value || "rent", p = parseNum($("#cu-price")?.value), el = $("#cu-prev"), go = $("#cu-go"), rlI = $("#cu-rl"), auI = $("#cu-auto"); if (!el) return;
   document.querySelectorAll("#cu-form [data-cu]").forEach(b => b.setAttribute("aria-pressed", b.dataset.cu === kind));
-  document.querySelectorAll("#cu-form [data-cuf]").forEach(d => { d.style.display = d.dataset.cuf !== kind ? "none" : "grid"; });
+  document.querySelectorAll("#cu-form [data-cuf]").forEach(d => { d.style.display = d.dataset.cuf.split(" ").includes(kind) ? (d.classList.contains("field") ? "" : "grid") : "none"; });
   const ok = isFinite(p) && p >= 0; if (go) go.disabled = !ok; rlI.removeAttribute("data-fk");
   if (!ok) { el.innerHTML = `<span class="muted">Wert eingeben – die Vorschau zeigt, was der Wechsel für Lebensstandard, Vermögen und Status bedeutet.</span>`; return; }
   const sg = x => `${x >= 0 ? "+" : "−"}${fmt2(Math.abs(x))}`, col = x => `color:var(--${x >= 0 ? "ok" : "warn"})`;
-  let cost = 0, costTxt = "", now = false;
+  let cost = 0, costTxt = "", now = false; const cur = finCfg().carrate ?? CAR_BASE_RATE, rateIn = parseNum($("#cu-rate")?.value), rate = kind === "buy" ? CAR_BASE_RATE : isFinite(rateIn) ? rateIn : cur, extra = rate - CAR_BASE_RATE;
+  $("#cu-cr").value = String(rate);
   if (kind === "buy") { const sale = parseNum($("#cu-sale")?.value) || 0, pay = $("#cu-pay")?.checked; cost = pay ? Math.max(0, p - sale) : 0; now = pay; costTxt = pay ? `Rücklagen sofort −${fmtAmt(cost)} €` : ""; }
-  else if (kind === "rent") { const r = parseNum($("#cu-rate")?.value) || 0, m = parseNum($("#cu-months")?.value) || 0; cost = r * m; costTxt = cost ? `Raten ${fmtAmt(m)} × ${fmtAmt(r)} € = ${fmtAmt(cost)} €, nach und nach aus den Rücklagen` : ""; }
-  const r = carUpgradeCalc(p, cost); auI.value = String(p);
+  else if (kind === "rent") { const m = parseNum($("#cu-months")?.value) || 0; cost = Math.max(0, extra) * m; costTxt = extra > 0 ? `${fmtAmt(m)} × ${fmtAmt(extra)} € Mehrkosten = ${fmtAmt(cost)} €, nach und nach aus den Rücklagen` : ""; }
+  const r = carUpgradeCalc(p, cost, rate); auI.value = String(p);
   if (now) { rlI.value = String(r.rl); rlI.setAttribute("data-fk", "ruecklagen"); }
-  el.innerHTML = `<div>Lebensstandard <b style="${col(r.dL)}">${sg(r.dL)} Level</b> (Auto ${fmtAmt(+finCfg().auto || 0)} → ${fmtAmt(p)} €)</div>
+  const exTxt = kind !== "buy" && extra ? `<div>Ausgaben <b style="${col(-extra)}">${extra > 0 ? "+" : "−"}${fmtAmt(Math.abs(extra))} € im Monat</b> (${fmtAmt(rate)} € statt ${fmtAmt(CAR_BASE_RATE)} €${kind === "rent" ? ", solange die Miete läuft" : ""})${r.dP ? ` · Passiv-Quote ${sg(r.dP)} Level` : ""}</div>` : "";
+  el.innerHTML = exTxt + `<div>Lebensstandard <b style="${col(r.dL)}">${sg(r.dL)} Level</b> (Auto ${fmtAmt(+finCfg().auto || 0)} → ${fmtAmt(p)} €)</div>
     ${cost ? `<div>Vermögen <b style="${col(r.dV)}">${sg(r.dV)} Level</b> · ${costTxt}${kind === "rent" ? " (zählt, wenn du die Rücklagen aktualisierst)" : ""}</div>` : ""}
     <div>Status zusammen <b style="${col(r.dS)}">${sg(r.dS)} Level</b>${kind === "rent" && cost ? " am Ende der Laufzeit" : ""}${r.short ? ` · <span style="color:var(--warn)">mehr als deine Rücklagen</span>` : ""}</div>
-    ${cost && r.dR ? `<div class="muted">Dazu Freiheit: Reichweite Rücklagen ${sg(r.dR)} Level</div>` : ""}`;
+    ${r.dR ? `<div class="muted">Dazu Freiheit: Reichweite Rücklagen ${sg(r.dR)} Level (weniger Rücklagen${extra > 0 ? ", höhere Ausgaben" : ""})</div>` : ""}`;
 }
 /* beim Eintragen die Art merken (läuft vor dem normalen fin-Formular) */
 document.addEventListener("submit", ev => { const f = ev.target.closest && ev.target.closest("#cu-form"); if (!f || !S) return;
   const kind = $("#cu-kind").value, m = parseNum($("#cu-months")?.value) || 0, r = parseNum($("#cu-rate")?.value) || 0;
-  S.fin = S.fin || {}; S.fin.car = kind === "rent" ? { kind, until: m ? new Date(new Date().setMonth(new Date().getMonth() + m)).getTime() : null, rate: r || null } : { kind }; }, true);
+  S.fin = S.fin || {}; S.fin.car = kind === "rent" ? { kind, until: m ? new Date(new Date().setMonth(new Date().getMonth() + m)).getTime() : null, rate: r || null } : { kind, rate: kind === "company" ? r || null : null }; }, true);
 document.addEventListener("click", ev => { const b = ev.target.closest && ev.target.closest("#cu-form [data-cu]"); if (!b) return; $("#cu-kind").value = b.dataset.cu; carUpgradePrev(); });
 document.addEventListener("input", ev => { if (ev.target.closest && ev.target.closest("#cu-form")) carUpgradePrev(); });
 document.addEventListener("change", ev => { if (ev.target.id === "cu-pay") carUpgradePrev(); });
