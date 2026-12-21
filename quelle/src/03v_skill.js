@@ -298,7 +298,7 @@ const skPp = x => `${x >= 0 ? "+" : "−"}${fmt(Math.abs(x * 100))}`;
 function openSkRanks(id) {
   const d = skDef(id); if (!d) return; const r0 = skRank(id), P = skPoints();
   const rows = []; for (let r = 1; r <= SK_MAXR; r++) { const sp = skP(d, r), g = SK_GAPS.map(gp => skGain(sp, gp)), need = SK_COST[r] - SK_COST[r0];
-    rows.push(`<div class="sheetcard" style="gap:4px;padding:10px 12px${r === r0 ? ";border-color:var(--gold)" : ""}"><div style="display:flex;justify-content:space-between;gap:8px"><b>Rang ${r}${r === r0 ? " · jetzt" : ""}</b><span class="small muted num">${SK_COST[r]} Punkte gesamt${r > r0 ? ` · noch ${fmt(Math.max(0, need - P.free[d.ab]))}` : ""}</span></div>
+    rows.push(`<div class="sheetcard" style="gap:4px;padding:10px 12px${r === r0 ? ";box-shadow:inset 0 0 0 2px var(--gold);background:linear-gradient(180deg,color-mix(in srgb,var(--gold) 14%,transparent),transparent 70%)" : ""}"${r === r0 ? ' aria-current="true"' : ""}><div style="display:flex;justify-content:space-between;gap:8px"><b>Rang ${r}${r === r0 ? ` <span class="chip gold" style="margin-left:4px">jetzt</span>` : ""}</b><span class="small muted num">${SK_COST[r]} Punkte gesamt${r > r0 ? ` · noch ${fmt(Math.max(0, need - P.free[d.ab]))}` : ""}</span></div>
       <span class="small">${esc(skTxt(d, sp))}</span><span class="small num">enger Kampf <b>${skPp(g[0])}</b> · 5 Level dahinter <b>${skPp(g[1])}</b> Prozentpunkte</span></div>`); }
   openSheet(`${sheetHead("Alle Ränge", `${d.ic} ${d.name} · ${d.ab}`)}
     <div class="small muted" style="margin-bottom:8px">Siegchance-Gewinn mit deinem jetzigen Profil, voll geladen und auf einem 100-%-Platz, gegen echte Rivalen-Profile (25 Rivalen): gleich stark und 5 Level stärker.</div>
