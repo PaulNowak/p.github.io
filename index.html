@@ -485,7 +485,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.95";
+const APP_VERSION = "3.96";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -3720,16 +3720,22 @@ function viewHouse() {
 }
 /* 3.95 (Pauls Wunsch): „Am dringendsten“ antippen → alle Aufgaben in derselben Reihenfolge (Fokus-Bereich zuerst, dann größter Gewinn
    für den Hauszustand, bei Gleichstand die schnellere). Fällige oben, darunter die noch nicht fälligen. */
-function openOrdDue() {
-  const now = Date.now(), all = ordTasks().map(t => ({ t, c: ordCond(t, now) })).filter(x => x.c != null), fo = ordFocus(now);
+function openOrdDue(fsel) {
+  /* 3.96: Filter nach Bereich; ohne Auswahl übernimmt das Blatt den Fokus-Bereich (Blitz/Am dringendsten), sonst „Alle“ */
+  const now = Date.now(), fo = ordFocus(now); if (fsel !== undefined) UI.ordDueF = fsel; else UI.ordDueF = fo || "all";
+  const sel = ORD_FOCUS.includes(UI.ordDueF) ? UI.ordDueF : "all";
+  const base = ordTasks().map(t => ({ t, c: ordCond(t, now) })).filter(x => x.c != null), all = sel === "all" ? base : base.filter(x => ordFloorOf(x.t) === sel);
+  const chips = [["all", "Alle"]].concat(ORD_FOCUS.map(f => [f, ordFocusShort(f)])).map(([id, nm]) => { const n = (id === "all" ? base : base.filter(x => ordFloorOf(x.t) === id)).filter(x => ordDue(x.t, now).due).length;
+    return `<button data-act="ordduef" data-id="${id}" aria-pressed="${id === sel}">${esc(nm)} <span class="num muted">${n}</span></button>`; }).join("");
   const due = ordRanked(all.filter(x => ordDue(x.t, now).due), now), later = ordRanked(all.filter(x => !ordDue(x.t, now).due), now);
   const y = document.querySelector(".sheet")?.scrollTop, sum = due.reduce((a, x) => a + x.g, 0);
-  openSheet(`${sheetHead("Am dringendsten", `Haus & Garten · ${due.length} fällig${fo ? ` · ${ordFocusShort(fo)} zuerst` : ""}`)}
+  openSheet(`${sheetHead("Am dringendsten", `${sel === "all" ? "Haus & Garten" : esc(ordFocusShort(sel))} · ${due.length} fällig${sel === "all" && fo ? ` · ${ordFocusShort(fo)} zuerst` : ""}`)}
     <div style="display:grid;gap:14px">
-      <div class="small muted">Reihenfolge wie oben: ${fo ? `erst ${esc(ordFocusShort(fo))}, dann ` : ""}größter Gewinn für den Hauszustand zuerst, bei Gleichstand die schnellere. Alle fälligen einmal erledigt: <b style="color:var(--ok)">+${fmt1(sum * 100)} %</b>.</div>
+      <div class="chiprow" role="group" aria-label="Bereich">${chips}</div>
+      <div class="small muted">${sel === "all" ? `Reihenfolge wie oben: ${fo ? `erst ${esc(ordFocusShort(fo))}, dann ` : ""}größter` : "Größter"} Gewinn für den Hauszustand zuerst, bei Gleichstand die schnellere. Alle fälligen${sel === "all" ? "" : ` im Bereich ${esc(ordFocusShort(sel))}`} einmal erledigt: <b style="color:var(--ok)">+${fmt1(sum * 100)} %</b>.</div>
       ${due.length ? due.map(x => ordRow(x.t, { zone: true, gain: x })).join("") : `<div class="empty">Gerade ist nichts fällig.</div>`}
       ${later.length ? `<details><summary class="small muted">Noch nicht fällig (${later.length})</summary><div style="display:grid;gap:14px;margin-top:10px">${later.map(x => ordRow(x.t, { zone: true, gain: x })).join("")}</div></details>` : ""}
-    </div>`, { kind: "orddue", key: "orddue", re: () => openOrdDue() });
+    </div>`, { kind: "orddue", key: "orddue", re: () => openOrdDue(UI.ordDueF) });
   if (y) { const s = document.querySelector(".sheet"); if (s) s.scrollTop = y; }
 }
 function openOrdZone(zid) {
@@ -3783,8 +3789,9 @@ document.addEventListener("click", ev => {
     case "ordfocus": ordFocusSet(id); render(); break;   // 3.91
     case "ordzone": openOrdZone(id); break;
     case "orddue": openOrdDue(); break;   // 3.95
-    case "ordq": { if (!S.tasks[id]) break; const res = logTask(id, 1); afterLog(res); if (zoneOpen) openOrdZone(zoneOpen); else if (dueOpen) openOrdDue(); break; }
-    case "ordother": { const e = logOrdOther(id); if (!e) break; render(); if (zoneOpen) openOrdZone(zoneOpen); else if (dueOpen) openOrdDue(); toast(`${esc(e.name)} · von anderen erledigt<br><span class="small">Zustand wieder voll, ohne XP und Gold.</span>`, e.id); break; }
+    case "ordduef": openOrdDue(id); break;   // 3.96
+    case "ordq": { if (!S.tasks[id]) break; const res = logTask(id, 1); afterLog(res); if (zoneOpen) openOrdZone(zoneOpen); else if (dueOpen) openOrdDue(UI.ordDueF); break; }
+    case "ordother": { const e = logOrdOther(id); if (!e) break; render(); if (zoneOpen) openOrdZone(zoneOpen); else if (dueOpen) openOrdDue(UI.ordDueF); toast(`${esc(e.name)} · von anderen erledigt<br><span class="small">Zustand wieder voll, ohne XP und Gold.</span>`, e.id); break; }
     case "ordedit": openOrdTask(id); break;
     case "ordnew": openOrdTask(null, id); break;
     case "ordw": { $("#ot-w").value = b.dataset.v; b.parentElement.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); break; }
