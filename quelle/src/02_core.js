@@ -1,6 +1,6 @@
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.89";
+const APP_VERSION = "3.90";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -65,6 +65,7 @@ function touch() { ver++; CACHE = null; }
 /* Baum + Level berechnen (zwischengespeichert bis zur nächsten Änderung) */
 function model() {
   if (CACHE) return CACHE;
+  if (typeof applyRamps === "function") applyRamps();   // 3.90: schrittweise Gewichte
   const nodes = S.nodes, kids = {}, info = {};
   for (const n of Object.values(nodes)) {
     const p = n.parent && nodes[n.parent] ? n.parent : null;
@@ -223,6 +224,23 @@ const INPUTS = {
 };
 const AUTO_WERT = { "49ace320": autoWorkWeek };
 for (const id in INPUTS) AUTO_WERT[id] = () => INPUTS[id].calc(finCfg());
+/* 3.90 (Pauls Wunsch): Gewichte schrittweise umstellen statt auf einen Schlag. Freiheit: Freizeit 30 → 20 %, Autarkie 20 → 30 %,
+   Tag für Tag über 28 Tage ab 22.12.2026 (≈ 0,36 Prozentpunkte pro Tag, fertig am 18.01.2027). Der Zuwachs (bei Paul ≈ +2,8 Freiheit)
+   fließt so langsam ein. Wird in LOCKS eingetragen (applyRamps beim Rendern; neuer Tag → neuer Stand). */
+const WEIGHT_RAMPS = [{ parent: "S2", start: "2026-12-22", days: 28, from: { "648c0705": 30, "27c9c37e": 20 }, to: { "648c0705": 20, "27c9c37e": 30 } }];
+const rampStart = r => { const [y, m, d] = r.start.split("-").map(Number); return new Date(y, m - 1, d).getTime(); };
+const rampStep = (r, t = Date.now()) => clamp(Math.floor((dayStart(t) - rampStart(r)) / DAY + 1e-6) + 1, 0, r.days);
+function applyRamps() {
+  let ch = false;
+  for (const r of WEIGHT_RAMPS) { const L = LOCKS[r.parent]; if (!L) continue; const k = rampStep(r);
+    for (const id in r.to) { const w = Math.round((r.from[id] + (r.to[id] - r.from[id]) * k / r.days) * 1000) / 1000; if (L[id] !== w) { L[id] = w; ch = true; } } }
+  return ch;
+}
+function rampNote(parent) {
+  const r = WEIGHT_RAMPS.find(x => x.parent === parent); if (!r) return ""; const k = rampStep(r); if (k >= r.days) return "";
+  const end = new Date(rampStart(r) + (r.days - 1) * DAY), nm = id => (S.nodes[id] || {}).name || id;
+  return `${k === 0 ? "Umstellung beginnt morgen" : `Umstellung läuft (Tag ${k}/${r.days})`}: ${Object.keys(r.to).map(id => `${esc(nm(id))} ${fmt(r.from[id])} → ${fmt(r.to[id])} %`).join(" · ")}, Tag für Tag bis ${end.getDate()}.${end.getMonth() + 1}.`;
+}
 const lockOf = n => (n && n.parent && LOCKS[n.parent]) || null;
 /* Gewicht, mit dem ein Knoten zählt: fest aus LOCKS, sonst das eingestellte */
 const effW = n => { const L = lockOf(n); return L ? (L[n.id] ?? 0) : Math.max(0, +n.weight || 0); };
