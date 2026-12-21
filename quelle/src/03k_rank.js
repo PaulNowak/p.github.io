@@ -1007,12 +1007,18 @@ function duelReport(log, rows, rname) {
   const out = [], st = log.find(e => e.k === "start"), end = log[log.length - 1], winner = end ? end.t : 0;
   if (st) out.push([0, st.t === 0 ? "Du bist schneller und greifst zuerst an." : `${R} ist schneller und greift zuerst an.`]);
   const best = t => log.filter(e => e.k === "hit" && e.t === t).sort((a, b) => b.p - a.p)[0];
-  for (const t of [1 - winner, winner]) { const e = best(t); if (e) out.push([e.r, line(e)]); }
+  const pos = e => e.r + (log.indexOf(e) + 1) / 1e5;   // 3.94: innerhalb eines Zugs in der echten Reihenfolge
+  for (const t of [1 - winner, winner]) { const e = best(t); if (e) out.push([pos(e), line(e)]); }
   const SKL = { ko: "💥 Vernichtungsschlag – ein Treffer, sofort K.o.", decoy: `🎩 Vorbereitet – der Treffer von ${R} geht ins Leere.`, last: "🛡 Unverwüstlich – du gehst zu Boden und stehst wieder auf.", extra: "⚡ Blitzstart – du setzt sofort nach.", counter: "👁 Sechster Sinn – du spürst den Angriff und konterst sofort.", ana: `🧠 Analyse – du hast ${R} durchschaut.`, dfb: `🧠 Analyse – du fängst den Angriff von ${R} dort ab, wo du am stärksten bist.`, bers: "🔥 Berserker – angeschlagen schlägst du umso härter zu.", zerm: `🌀 Zermürben – die Abwehr von ${R} bröckelt.`, weak: "🎯 Schwachstelle – dein Volltreffer sitzt genau." };
   const SKO = { ko: "vern", bers: "bers", extra: "blitz", zerm: "zerm", decoy: "vorb", dfb: "ana", last: "unv", counter: "sinn", weak: "schw" };   // 3.55: Fähigkeiten des Gegners
-  for (const e of log) if (e.k === "sk" && e.o && SKO[e.s]) { const d = skDef(SKO[e.s]); out.push([e.r + 0.25, `Zug ${e.r}: ${R} setzt ${d.ic} ${esc(d.name)} ein.`]); }
-  for (const e of log) if (e.k === "sk" && !e.o && SKL[e.s]) out.push([e.r + 0.25, `Zug ${e.r}: ${SKL[e.s]}`]);   // Fähigkeiten (3.23)
-  if (end && end.k === "ko") out.push([end.r + 0.5, `Zug ${end.r}: K.o. – ${winner === 0 ? "du gewinnst" : R + " gewinnt"}.`]);
+  /* 3.94 (Pauls Hinweis): Fähigkeiten, die einen Treffer verstärken oder auslösen (Schwachstelle, Berserker, Vernichtungsschlag, Analyse,
+     Vorbereitet), stehen VOR dem Treffer ihres Zugs; Folgen eines Treffers (Zermürben, Unverwüstlich, Blitzstart, Konter) danach. */
+  const SK_PRE = { weak: 1, bers: 1, ko: 1, dfb: 1, ana: 1 }, skAt = e => { const i = log.indexOf(e);
+    if (SK_PRE[e.s]) { const j = log.findIndex((h, k) => k > i && h.k === "hit" && h.t === e.t && h.r === e.r); if (j >= 0) return e.r + (j + 0.5) / 1e5; }   // direkt vor dem eigenen Treffer
+    return e.r + (i + 1) / 1e5; };
+  for (const e of log) if (e.k === "sk" && e.o && SKO[e.s]) { const d = skDef(SKO[e.s]); out.push([skAt(e), `Zug ${e.r}: ${R} setzt ${d.ic} ${esc(d.name)} ein.`]); }
+  for (const e of log) if (e.k === "sk" && !e.o && SKL[e.s]) out.push([skAt(e), `Zug ${e.r}: ${SKL[e.s]}`]);   // Fähigkeiten (3.23)
+  if (end && end.k === "ko") out.push([end.r + 0.9, `Zug ${end.r}: K.o. – ${winner === 0 ? "du gewinnst" : R + " gewinnt"}.`]);
   else if (end) out.push([99, `Nach 30 Zügen ${winner === 0 ? "stehst du besser da und gewinnst" : "steht " + R + " besser da und gewinnt"} nach Punkten.`]);
   return out.sort((a, b) => a[0] - b[0]).map(x => x[1]);
 }
