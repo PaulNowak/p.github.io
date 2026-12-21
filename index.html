@@ -485,7 +485,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.96";
+const APP_VERSION = "3.97";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -6069,6 +6069,42 @@ document.addEventListener("click", ev => {
   else if (a === "eqdel") { if (!b.dataset.armed) { b.dataset.armed = "1"; b.textContent = "Wirklich löschen?"; return; } const x = S.fin.equip.find(y => y.id === id); const res = equipChange(() => { S.fin.equip = S.fin.equip.filter(y => y.id !== id); }, `Ausstattung gelöscht: ${x ? x.name : ""}`); closeSheet(); if (res) afterLog(res); else render(); }
 });
 
+/* ========== Auto upgraden (3.97, Pauls Wunsch) ==========
+   Im Lebensstandard: neues Auto mit Kaufpreis, Verkaufserlös des alten und ob aus den Rücklagen bezahlt wird. Vorschau, was das für
+   Lebensstandard, Vermögen und Status bedeutet; „Upgrade eintragen“ setzt den Auto-Wert (und ggf. die Rücklagen) über das normale Formular. */
+function carLv(id, patch) { const n = S.nodes[id], d = INPUTS[id]; if (!n || !d) return null; const f = Object.assign({}, finCfg(), patch); return levelForValue(Object.assign({}, n, { cur: d.calc(f) })); }
+function carUpgradeCalc(price, sale, pay) {
+  const f = finCfg(), diff = Math.max(0, price - sale), rl = pay ? Math.max(0, (+f.ruecklagen || 0) - diff) : +f.ruecklagen || 0;
+  const l0 = carLv("stLebSum", {}), l1 = carLv("stLebSum", { auto: price }), v0 = carLv("stNetto1", {}), v1 = carLv("stNetto1", { ruecklagen: rl });
+  const sh = (LOCKS.fdd59cf2 || {}), tw = Object.values(sh).reduce((a, b) => a + b, 0) || 1;
+  const dL = (l1 ?? 0) - (l0 ?? 0), dV = (v1 ?? 0) - (v0 ?? 0), dS = dL * (sh.stLebSum || 0) / tw + dV * (sh.stNetto1 || 0) / tw;
+  const r0 = INPUTS["05ad260a"] ? carLv("05ad260a", {}) : null, r1 = r0 != null ? carLv("05ad260a", { ruecklagen: rl }) : null;
+  return { diff, rl, dL, dV, dS, dR: r0 != null && r1 != null ? r1 - r0 : 0, short: pay && diff > (+f.ruecklagen || 0) };
+}
+function carUpgradeHtml() {
+  const f = finCfg(), cur = +f.auto || 0;
+  return `<details style="margin-top:12px"><summary class="small" style="cursor:pointer"><b>🚗 Auto upgraden</b> <span class="muted">· jetzt ${fmtAmt(cur)} €</span></summary>
+    <form data-form="fin" data-id="stLebSum" id="cu-form" style="display:grid;gap:12px;margin-top:10px">
+      <div class="grid2"><div class="field"><label for="cu-price">Neues Auto: Kaufpreis (€)</label><input class="input num" id="cu-price" inputmode="decimal" placeholder="z. B. 25.000"></div>
+      <div class="field"><label for="cu-sale">Altes Auto: Verkauf / Inzahlungnahme (€)</label><input class="input num" id="cu-sale" inputmode="decimal" value="${esc(fmtAmt(cur))}"></div></div>
+      <label class="switch"><span><b>Aus den Rücklagen bezahlt</b><br><span class="small muted">Rücklagen sinken um Kaufpreis − Verkauf (sonst z. B. finanziert: nur der Auto-Wert ändert sich).</span></span><input type="checkbox" id="cu-pay" checked></label>
+      <input type="hidden" id="cu-auto" data-fk="auto" value="${esc(String(cur))}"><input type="hidden" id="cu-rl" data-fk="ruecklagen" value="${esc(String(+f.ruecklagen || 0))}">
+      <div class="small" id="cu-prev"><span class="muted">Kaufpreis eingeben – die Vorschau zeigt, was das Upgrade für Lebensstandard, Vermögen und Status bedeutet.</span></div>
+      <button class="btn primary" type="submit" id="cu-go" disabled>Upgrade eintragen</button>
+      <div class="small muted">Der Auto-Wert zählt als Marktwert – trag ihn später ruhig nach unten an, wenn das Auto an Wert verliert.</div></form></details>`;
+}
+function carUpgradePrev() {
+  const p = parseNum($("#cu-price")?.value), s = parseNum($("#cu-sale")?.value), pay = $("#cu-pay")?.checked, el = $("#cu-prev"), go = $("#cu-go"), rlI = $("#cu-rl"), auI = $("#cu-auto");
+  if (!el) return; const ok = isFinite(p) && p > 0 && isFinite(s) && s >= 0; if (go) go.disabled = !ok;
+  if (!ok) { el.innerHTML = `<span class="muted">Kaufpreis eingeben – die Vorschau zeigt, was das Upgrade für Lebensstandard, Vermögen und Status bedeutet.</span>`; return; }
+  const r = carUpgradeCalc(p, s, pay), sg = x => `${x >= 0 ? "+" : "−"}${fmt2(Math.abs(x))}`, col = x => `color:var(--${x >= 0 ? "ok" : "warn"})`;
+  auI.value = String(p); rlI.value = String(r.rl); if (pay) rlI.setAttribute("data-fk", "ruecklagen"); else rlI.removeAttribute("data-fk");
+  el.innerHTML = `<div>Lebensstandard <b style="${col(r.dL)}">${sg(r.dL)} Level</b>${pay ? ` · Vermögen <b style="${col(r.dV)}">${sg(r.dV)} Level</b> (Rücklagen −${fmtAmt(r.diff)} €)` : ""}</div>
+    <div>Status zusammen <b style="${col(r.dS)}">${sg(r.dS)} Level</b>${r.short ? ` · <span style="color:var(--warn)">mehr als deine Rücklagen</span>` : ""}</div>${pay && r.dR ? `<div class="muted">Dazu Freiheit: Reichweite Rücklagen <b style="${col(r.dR)}">${sg(r.dR)} Level</b></div>` : ""}`;
+}
+document.addEventListener("input", ev => { if (ev.target.closest && ev.target.closest("#cu-form")) carUpgradePrev(); });
+document.addEventListener("change", ev => { if (ev.target.id === "cu-pay") carUpgradePrev(); });
+
 /* ========== Tore und geheime Quests (2.31, Pauls Wunsch „mehr Solo-Leveling-Gefühl“, Ideen aus 2.23) ==========
    TORE: Das System öffnet alle 1–2 Tage (7 Uhr) ein Tor mit Rang E bis S. Du hast 24 Stunden, um einzutreten; danach läuft die Zeit
    (E/D 1 Tag, C/B 2 Tage, A/S 3 Tage). Ziel: XP insgesamt oder in einem Attribut = Ø-Tag der letzten 14 Tage × Tage × Faktor
@@ -9040,7 +9076,7 @@ function inputForm(id) {
   return `<form data-form="fin" data-id="${esc(id)}" style="display:grid;gap:12px">
     <div class="grid2">${d.fields.map(([k, label, unit]) => auto(k) ? `<div class="field"><label for="fk-${k}">${esc(label)} (${esc(unit)})</label><input class="input num" id="fk-${k}" value="${esc(fmtAmt(k === "rate" ? finRate(f) : f[k]))}" readonly aria-readonly="true" style="opacity:.75"><span class="hint">${k === "ausstattung" ? "aus der Checkliste unten" : "automatisch aus den Krediten"}</span></div>` : `<div class="field"><label for="fk-${k}">${esc(label)} (${esc(unit)})</label><input class="input num" id="fk-${k}" data-fk="${k}" inputmode="decimal" value="${esc(fmtAmt(f[k]))}"></div>`).join("")}</div>
     <div class="small muted">Berechnung: ${esc(d.how(f))} = <b>${fmtAmt(Math.round(d.calc(f) * 10) / 10)}</b></div>${d.note ? `<div class="small muted">${esc(d.note(f))}</div>` : ""}
-    <button class="btn primary" type="submit">Eintragen</button></form>`;
+    <button class="btn primary" type="submit">Eintragen</button></form>${id === "stLebSum" && typeof carUpgradeHtml === "function" ? carUpgradeHtml() : ""}`;
 }
 
 function sparkline(hist) {

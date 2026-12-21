@@ -275,7 +275,7 @@ function inputForm(id) {
   return `<form data-form="fin" data-id="${esc(id)}" style="display:grid;gap:12px">
     <div class="grid2">${d.fields.map(([k, label, unit]) => auto(k) ? `<div class="field"><label for="fk-${k}">${esc(label)} (${esc(unit)})</label><input class="input num" id="fk-${k}" value="${esc(fmtAmt(k === "rate" ? finRate(f) : f[k]))}" readonly aria-readonly="true" style="opacity:.75"><span class="hint">${k === "ausstattung" ? "aus der Checkliste unten" : "automatisch aus den Krediten"}</span></div>` : `<div class="field"><label for="fk-${k}">${esc(label)} (${esc(unit)})</label><input class="input num" id="fk-${k}" data-fk="${k}" inputmode="decimal" value="${esc(fmtAmt(f[k]))}"></div>`).join("")}</div>
     <div class="small muted">Berechnung: ${esc(d.how(f))} = <b>${fmtAmt(Math.round(d.calc(f) * 10) / 10)}</b></div>${d.note ? `<div class="small muted">${esc(d.note(f))}</div>` : ""}
-    <button class="btn primary" type="submit">Eintragen</button></form>`;
+    <button class="btn primary" type="submit">Eintragen</button></form>${id === "stLebSum" && typeof carUpgradeHtml === "function" ? carUpgradeHtml() : ""}`;
 }
 
 function sparkline(hist) {
