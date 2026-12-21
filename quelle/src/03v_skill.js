@@ -129,9 +129,29 @@ const SK_FINE = ["stBrutto", "stNetto1", "05ad260a", "80d926d7", "fpassiv1"];
    Liegt ein solcher Messwert unter Level 50, beginnen seine Etappen direkt über dem jetzigen Stand (z. B. Lymphe 15, 20 … 100),
    damit der weite Weg nach oben in kleinen Schritten zählt. S.sk.from[id] = erste Etappe (einmal festgelegt), sonst 50. */
 const skFrom = id => (S && S.sk && S.sk.from && S.sk.from[id]) || SK_ET.from;
-const skStep = id => SK_FINE.includes(id) ? 2.5 : SK_ET.step, skNof = id => Math.round((100 - skFrom(id)) / skStep(id)) + 1;
-const skIdx = (L, id) => L >= skFrom(id) - 1e-9 ? Math.min(skNof(id), Math.floor((L - skFrom(id)) / skStep(id) + 1e-9) + 1) : 0;
-const skLvOf = (idx, id) => skFrom(id) + (idx - 1) * skStep(id);
+const skStep = id => SK_FINE.includes(id) ? 2.5 : SK_ET.step;
+/* 3.78 (Pauls Wunsch): Geld-Etappen in runden Beträgen – Einkommen alle 500 €, Vermögen alle 5.000 € (ab dem Wert bei der ersten Etappe bis zum
+   Ziel bei Level 100). Die Punkte des Messwerts werden nach Level-Abstand auf die Teilstücke verteilt (gleich viel wie vorher insgesamt). */
+const SK_VSTEP = { stBrutto: 500, stNetto1: 5000 };
+let skLvMem = {};
+function skLevels(id) {
+  const n = S && S.nodes && S.nodes[id], vs = SK_VSTEP[id], from = skFrom(id), key = `${id}|${from}|${n && vs ? refOf(n) + "|" + goalOf(n) : ""}`;
+  if (skLvMem[id] && skLvMem[id].k === key) return skLvMem[id].a;
+  let a = [];
+  if (vs && n && refOf(n) != null && goalOf(n) != null) {
+    const ref = refOf(n), goal = goalOf(n), log = n.scale === "log";
+    const vOf = L => log ? ref * Math.exp((L - 30) / 70 * Math.log(goal / ref)) : ref + (L - 30) / 70 * (goal - ref);
+    const lOf = v => log ? 30 + 70 * Math.log(v / ref) / Math.log(goal / ref) : 30 + 70 * (v - ref) / (goal - ref);
+    for (let v = Math.ceil(vOf(from) / vs - 1e-9) * vs; v < goal - 1e-6; v += vs) a.push(lOf(v));
+    a.push(100);
+  } else { const st = skStep(id), N = Math.round((100 - from) / st) + 1; for (let i = 1; i <= N; i++) a.push(from + (i - 1) * st); }
+  skLvMem[id] = { k: key, a }; return a;
+}
+const skNof = id => skLevels(id).length;
+const skIdx = (L, id) => { const a = skLevels(id); let i = 0; while (i < a.length && L >= a[i] - 1e-9) i++; return i; };
+const skLvOf = (idx, id) => skLevels(id)[idx - 1];
+/* Gewicht je Etappe (Level-Abstand zur vorigen, Standard = Schrittweite) */
+const skWAt = (i, id) => { const a = skLevels(id); return SK_VSTEP[id] ? (i <= 1 ? Math.max(0.5, a[0] - skFrom(id) + (a.length > 1 ? 0 : 5)) : a[i - 1] - a[i - 2]) : skStep(id); };
 /* Messwerte eines Attributs mit Anteil am Attribut; VIT: die Gesundheits-Talente */
 function skMeasures(ab) {
   const m = model(), st = sysStats().find(s => s.ab === ab); if (!st) return [];
@@ -143,6 +163,15 @@ const skLvVal = (n, v) => levelForValue(Object.assign({}, n, { cur: v }));
 /* Etappen je Messwert: {got (zählt), now (erreicht absolut), base} */
 function skEval() {
   const sk = skState(), out = {}; let ch = false;
+  if (sk.vstepV !== 1) {   // 3.78: Indizes der Geld-Messwerte auf die neuen Teilstücke umrechnen
+    sk.vstepV = 1; ch = true;
+    for (const id of Object.keys(SK_VSTEP)) {
+      const n = S.nodes[id]; if (!n || sk.base[id] == null) continue;
+      const oldLv = i => i > 0 ? SK_ET.from + (i - 1) * 2.5 : -1, L = levelForValue(n);
+      if ((sk.et[id] || 0) <= sk.base[id]) { sk.base[id] = skIdx(L, id); sk.et[id] = sk.base[id]; }
+      else { sk.base[id] = skIdx(oldLv(sk.base[id]), id); sk.et[id] = Math.max(skIdx(oldLv(sk.et[id]), id), sk.base[id]); }
+    }
+  }
   for (const ab of SK_AB) {
     out[ab] = [];
     for (const x of skMeasures(ab)) {
@@ -161,11 +190,12 @@ function skEval() {
         if ((sk.et[x.id] || 0) < now) { sk.et[x.id] = now; ch = true; }
         reached = sk.et[x.id] || 0;
       }
-      const got = Math.max(0, reached - base), N = skNof(x.id), w = x.sh * 20 * skStep(x.id) / SK_ET.step;
-      out[ab].push({ id: x.id, n: x.n, sh: x.sh, L: x.L, reached, base, got, N, w });
+      const got = Math.max(0, reached - base), N = skNof(x.id), ws = []; for (let i = 1; i <= N; i++) ws.push(x.sh * 20 * skWAt(i, x.id) / SK_ET.step);
+      const rest = ws.slice(base).reduce((a, b) => a + b, 0);
+      out[ab].push({ id: x.id, n: x.n, sh: x.sh, L: x.L, reached, base, got, N, ws, rest, w: N > base ? rest / (N - base) : 0 });
     }
-    const pot = out[ab].reduce((a, x) => a + (x.N - x.base) * x.w, 0), f = pot > 0 ? 220 / pot : 1;   // Restweg = 220 Punkte
-    for (const x of out[ab]) { x.wf = x.w * f; x.pts = x.got * x.wf; }
+    const pot = out[ab].reduce((a, x) => a + x.rest, 0), f = pot > 0 ? 220 / pot : 1;   // Restweg = 220 Punkte
+    for (const x of out[ab]) { x.wf = x.w * f; x.wsf = x.ws.map(w => w * f); x.pts = x.wsf.slice(x.base, Math.max(x.base, x.reached)).reduce((a, b) => a + b, 0); }
     out[ab].fac = f;
   }
   if (ch) saveState();
@@ -336,16 +366,17 @@ function skEtapTxt(x, ab, i) { return x.id !== "stLebSum" && (x.n.kind === "wert
 function openSkEtap(key) {
   const [ab, id] = String(key).split(":"), P = skPoints(), x = (P.ev[ab] || []).find(y => y.id === id); if (!x) return;
   const now = Math.max(x.reached, x.base), wert = x.n.kind === "wert" && (ab === "STR" || ab === "AGI");
-  const rows = []; for (let i = 1; i <= x.N; i++) {
-    const pre = i <= x.base, ok = !pre && i <= x.reached, nxt = i === now + 1;
+  const rows = []; if (x.base) rows.push(`<div class="small muted" style="padding:4px 0">${x.base} Etappe${x.base === 1 ? "" : "n"} vor dem Start erreicht – ausgeblendet.</div>`);
+  for (let i = x.base + 1; i <= x.N; i++) {
+    const pre = false, ok = i <= x.reached, nxt = i === now + 1;
     rows.push(`<div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline;padding:6px 0;border-bottom:1px solid var(--line)${nxt ? ";color:var(--accent)" : ""}">
       <span><span aria-hidden="true">${ok ? "✅" : pre ? "▫️" : nxt ? "▶️" : "⬜"}</span> <b class="num">${esc(skEtapTxt(x, ab, i))}</b> <span class="small muted">Level ${fmt1(skLvOf(i, x.id))}</span></span>
-      <span class="small num ${ok ? "" : "muted"}" style="white-space:nowrap">${pre ? "vor dem Start" : `${ok ? "+" : ""}${fmt1(x.wf)} P`}</span></div>`);
+      <span class="small num ${ok ? "" : "muted"}" style="white-space:nowrap">${pre ? "vor dem Start" : `${ok ? "+" : ""}${fmt2(x.wsf[i - 1])} P`}</span></div>`);
   }
-  const earned = x.got * x.wf, open = (x.N - now) * x.wf;
+  const earned = x.pts, open = x.wsf.slice(now).reduce((a, b) => a + b, 0);
   openSheet(`${sheetHead(x.n.name, `${ab} · Etappen`)}
     <div class="sheetcard" style="gap:6px"><div class="small">${x.got} von ${x.N - x.base} Etappen · <b class="num">${fmt1(earned)} P</b> verdient${open > 0 ? ` · noch ${fmt1(open)} P offen` : ""}</div>
-      <div class="small muted">${wert ? "Zählt der beste Messwert seit dem Start der Fähigkeiten." : `Jetzt Level ${fmt1(x.L)}. Zählt der höchste erreichte Stand${x.base ? "; Etappen, die beim Start schon erreicht waren, zählen nicht" : ""}.`} Jede Etappe bringt ${fmt1(x.wf)} Punkte (Anteil am Attribut ${fmt(x.sh * 100)} %).</div></div>
+      <div class="small muted">${wert ? "Zählt der beste Messwert seit dem Start der Fähigkeiten." : `Jetzt Level ${fmt1(x.L)}. Zählt der höchste erreichte Stand${x.base ? "; Etappen, die beim Start schon erreicht waren, zählen nicht" : ""}.`} ${SK_VSTEP[x.id] ? `Teilstücke alle ${fmt(SK_VSTEP[x.id])} €, Punkte nach Level-Abstand (Ø ${fmt2(x.wf)} je Etappe)` : `Jede Etappe bringt ${fmt1(x.wf)} Punkte`} (Anteil am Attribut ${fmt(x.sh * 100)} %).</div></div>
     <div style="margin-top:8px">${rows.join("")}</div>
     <div class="btnrow" style="margin-top:12px"><button class="btn" data-act="close">Schließen</button></div>`);
 }
