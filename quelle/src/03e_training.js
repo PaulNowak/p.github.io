@@ -142,13 +142,22 @@ function trainBoxHtml(n) {
    Sätze und Muskelreiz zählen immer voll. Nur der Maximalkraft-Messwert wird gewichtet, je nachdem wie stark der Griff die Übung begrenzt:
    Hex Bar Kreuzheben ×0,95 · Klimmzüge ×0,97 · Farmers Walk: Griff ist der Kern – mit Zughilfe kein Messwert. Kniebeugen, Dips, Überkopf: kein Griff-Limit.
    Schalter bleibt je Übung eingestellt (S.strap[id]), bis er wieder ausgeschaltet wird. */
-const STRAP_F = { "111": 0.95, "115": 0.97, "112": 0 };
+const STRAP_F = { "111": 0.95, "115": 0.97, "112": 0, "113": 0.97 };
+/* 3.88 (Pauls Regel): Hex-Bar-Kniebeugen mit Zughilfe zählen voll, solange das Gewicht nicht über dem liegt, was du beim Kreuzheben ohne
+   Zughilfe gehalten hast (bester Wert der letzten 12 Monate) – dann hilft die Zughilfe realistisch nicht. Darüber ×0,97. */
+const STRAP_GRIP = { "113": "111" };
+function strapGripRef(id) {
+  const src = STRAP_GRIP[id], n = src && S.nodes[src]; if (!n) return 0;
+  const st = new Set(); for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "wert" && e.node === src && e.strap) st.add(e.t);
+  let b = 0; const from = Date.now() - 365 * DAY; for (const [t, v] of n.hist || []) if (t >= from && !st.has(t)) b = Math.max(b, +(Array.isArray(v) ? v[0] : v) || 0); return b;
+}
 const strapOn = id => !!(S && S.strap && S.strap[id]);
 function strapHtml(id) {
   if (STRAP_F[id] == null) return "";
   const on = strapOn(id), f = STRAP_F[id];
   const hint = !on ? `<span class="small muted">Mit Zughilfe? Antippen – Sätze zählen trotzdem voll.</span>`
     : f === 0 ? `<span class="small" style="color:var(--warn)">Farmers Walk prüft den Griff – mit Zughilfe gibt es keinen Messwert. Trag die Sätze trotzdem als harte Sätze ein; gemessen wird ohne Zughilfe.</span>`
+    : STRAP_GRIP[id] ? `<span class="small">Zughilfe an: Bis <b>${fmtAmt(strapGripRef(id))} kg</b> (dein Kreuzheben ohne Zughilfe, 12 Monate) zählt der Messwert voll – da hilft die Zughilfe nicht wirklich. Darüber ×${String(f).replace(".", ",")}.</span>`
     : `<span class="small">Zughilfe an: Der Messwert zählt ×${String(f).replace(".", ",")} (z. B. 120 kg → ${fmtAmt(Math.round(120 * f * 10) / 10)} kg). Sätze zählen voll.</span>`;
   const best = strapBestFree(id);
   return `<div style="display:grid;gap:6px"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button type="button" class="btn${on ? " primary" : ""}" style="width:auto;padding:6px 12px;font-size:14px;flex:none" data-act="strap" data-id="${esc(id)}" aria-pressed="${on}">🪢 Zughilfe${on ? " an" : ""}</button>${hint}</div>${best}</div>`;
@@ -160,7 +169,9 @@ function strapBestFree(id) {
   return raw > free && STRAP_F[id] > 0 ? `<span class="small muted">Ohne Zughilfe: noch ${fmtAmt(Math.round((raw - free) * 10) / 10)} kg bis zu deinem Zughilfe-Bestwert (${fmtAmt(raw)} kg).</span>` : "";
 }
 /* Wert für den Messwert; null = nicht eintragbar */
-function strapValue(id, v) { if (!strapOn(id) || STRAP_F[id] == null) return { v }; const f = STRAP_F[id]; if (!f) return null; return { v: Math.round(v * f * 10) / 10, extra: { strap: f, raw: v } }; }
+function strapValue(id, v) { if (!strapOn(id) || STRAP_F[id] == null) return { v }; let f = STRAP_F[id]; if (!f) return null;
+  if (STRAP_GRIP[id] && v <= strapGripRef(id) + 1e-9) f = 1;   // Griff hält das ohnehin
+  return { v: Math.round(v * f * 10) / 10, extra: { strap: f, raw: v } }; }
 document.addEventListener("click", ev => { const b = ev.target.closest('[data-act="strap"]'); if (!b || !S) return; S.strap = S.strap || {}; S.strap[b.dataset.id] = !S.strap[b.dataset.id]; saveState(); render(); });
 
 /* ========== Kraft-Messwerte zählen als harte Sätze (3.87, Pauls Wunsch: Sätze für Messwerte werden nicht extra eingetragen) ==========

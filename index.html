@@ -485,7 +485,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.87";
+const APP_VERSION = "3.88";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -1770,13 +1770,22 @@ function trainBoxHtml(n) {
    Sätze und Muskelreiz zählen immer voll. Nur der Maximalkraft-Messwert wird gewichtet, je nachdem wie stark der Griff die Übung begrenzt:
    Hex Bar Kreuzheben ×0,95 · Klimmzüge ×0,97 · Farmers Walk: Griff ist der Kern – mit Zughilfe kein Messwert. Kniebeugen, Dips, Überkopf: kein Griff-Limit.
    Schalter bleibt je Übung eingestellt (S.strap[id]), bis er wieder ausgeschaltet wird. */
-const STRAP_F = { "111": 0.95, "115": 0.97, "112": 0 };
+const STRAP_F = { "111": 0.95, "115": 0.97, "112": 0, "113": 0.97 };
+/* 3.88 (Pauls Regel): Hex-Bar-Kniebeugen mit Zughilfe zählen voll, solange das Gewicht nicht über dem liegt, was du beim Kreuzheben ohne
+   Zughilfe gehalten hast (bester Wert der letzten 12 Monate) – dann hilft die Zughilfe realistisch nicht. Darüber ×0,97. */
+const STRAP_GRIP = { "113": "111" };
+function strapGripRef(id) {
+  const src = STRAP_GRIP[id], n = src && S.nodes[src]; if (!n) return 0;
+  const st = new Set(); for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "wert" && e.node === src && e.strap) st.add(e.t);
+  let b = 0; const from = Date.now() - 365 * DAY; for (const [t, v] of n.hist || []) if (t >= from && !st.has(t)) b = Math.max(b, +(Array.isArray(v) ? v[0] : v) || 0); return b;
+}
 const strapOn = id => !!(S && S.strap && S.strap[id]);
 function strapHtml(id) {
   if (STRAP_F[id] == null) return "";
   const on = strapOn(id), f = STRAP_F[id];
   const hint = !on ? `<span class="small muted">Mit Zughilfe? Antippen – Sätze zählen trotzdem voll.</span>`
     : f === 0 ? `<span class="small" style="color:var(--warn)">Farmers Walk prüft den Griff – mit Zughilfe gibt es keinen Messwert. Trag die Sätze trotzdem als harte Sätze ein; gemessen wird ohne Zughilfe.</span>`
+    : STRAP_GRIP[id] ? `<span class="small">Zughilfe an: Bis <b>${fmtAmt(strapGripRef(id))} kg</b> (dein Kreuzheben ohne Zughilfe, 12 Monate) zählt der Messwert voll – da hilft die Zughilfe nicht wirklich. Darüber ×${String(f).replace(".", ",")}.</span>`
     : `<span class="small">Zughilfe an: Der Messwert zählt ×${String(f).replace(".", ",")} (z. B. 120 kg → ${fmtAmt(Math.round(120 * f * 10) / 10)} kg). Sätze zählen voll.</span>`;
   const best = strapBestFree(id);
   return `<div style="display:grid;gap:6px"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button type="button" class="btn${on ? " primary" : ""}" style="width:auto;padding:6px 12px;font-size:14px;flex:none" data-act="strap" data-id="${esc(id)}" aria-pressed="${on}">🪢 Zughilfe${on ? " an" : ""}</button>${hint}</div>${best}</div>`;
@@ -1788,7 +1797,9 @@ function strapBestFree(id) {
   return raw > free && STRAP_F[id] > 0 ? `<span class="small muted">Ohne Zughilfe: noch ${fmtAmt(Math.round((raw - free) * 10) / 10)} kg bis zu deinem Zughilfe-Bestwert (${fmtAmt(raw)} kg).</span>` : "";
 }
 /* Wert für den Messwert; null = nicht eintragbar */
-function strapValue(id, v) { if (!strapOn(id) || STRAP_F[id] == null) return { v }; const f = STRAP_F[id]; if (!f) return null; return { v: Math.round(v * f * 10) / 10, extra: { strap: f, raw: v } }; }
+function strapValue(id, v) { if (!strapOn(id) || STRAP_F[id] == null) return { v }; let f = STRAP_F[id]; if (!f) return null;
+  if (STRAP_GRIP[id] && v <= strapGripRef(id) + 1e-9) f = 1;   // Griff hält das ohnehin
+  return { v: Math.round(v * f * 10) / 10, extra: { strap: f, raw: v } }; }
 document.addEventListener("click", ev => { const b = ev.target.closest('[data-act="strap"]'); if (!b || !S) return; S.strap = S.strap || {}; S.strap[b.dataset.id] = !S.strap[b.dataset.id]; saveState(); render(); });
 
 /* ========== Kraft-Messwerte zählen als harte Sätze (3.87, Pauls Wunsch: Sätze für Messwerte werden nicht extra eingetragen) ==========
@@ -9022,7 +9033,7 @@ function viewLog() {
     const d = dayStart(e.t);
     if (d !== lastDay) { h += `<div class="eyebrow" style="margin:14px 0 2px">${esc(fmtDay(e.t))}</div>`; lastDay = d; }
     const xp = xpOf(e), xpc = xp ? ` · <span class="xpchip">${xp > 0 ? "+" : "−"}${fmt(Math.abs(xp))} XP</span>` : "";
-    const extra = (e.k === "task" && typeof TIME_KIND === "function" && TIME_KIND(e.task) === "caf" && cafLabel(+e.a) ? ` · ${cafLabel(+e.a)}` : "") + (e.juice ? " · 🥕 Saft" : "") + (e.strap ? ` · 🪢 Zughilfe: ${fmtAmt(e.raw)} kg ×${String(e.strap).replace(".", ",")}` : "") + (e.mg && typeof setGroup === "function" && setGroup(e.mg) ? ` · ${setGroup(e.mg)[1]} ${esc(setGroup(e.mg)[2])}` : "") + (e.run ? " · 🏃 Joggen" : "") + (e.hi ? " · 🔥 intensiv ×2" : "") + (e.cl ? " · ☁️ bewölkt" : "") + (e.win ? " · 🪟 am Fenster" : "") + (typeof baXpOf === "function" && baXpOf(e) ? ` · <span class="xpchip">★ +${fmt(baXpOf(e))} XP</span>` : "")+ (e.g > 0 ? " · " + goldTxt(e.g, true) : "") + (e.ch || []).map(c => ` · <span class="tag xp">${c.open ? "Truhe geöffnet" : "Truhe"}</span>`).join("");
+    const extra = (e.k === "task" && typeof TIME_KIND === "function" && TIME_KIND(e.task) === "caf" && cafLabel(+e.a) ? ` · ${cafLabel(+e.a)}` : "") + (e.juice ? " · 🥕 Saft" : "") + (e.strap ? ` · 🪢 Zughilfe: ${fmtAmt(e.raw)} kg ${e.strap === 1 ? "zählt voll (Griff hält)" : "×" + String(e.strap).replace(".", ",")}` : "") + (e.mg && typeof setGroup === "function" && setGroup(e.mg) ? ` · ${setGroup(e.mg)[1]} ${esc(setGroup(e.mg)[2])}` : "") + (e.run ? " · 🏃 Joggen" : "") + (e.hi ? " · 🔥 intensiv ×2" : "") + (e.cl ? " · ☁️ bewölkt" : "") + (e.win ? " · 🪟 am Fenster" : "") + (typeof baXpOf === "function" && baXpOf(e) ? ` · <span class="xpchip">★ +${fmt(baXpOf(e))} XP</span>` : "")+ (e.g > 0 ? " · " + goldTxt(e.g, true) : "") + (e.ch || []).map(c => ` · <span class="tag xp">${c.open ? "Truhe geöffnet" : "Truhe"}</span>`).join("");
     if (e.k === "bonus") { h += logRow(e, "bonus", e.kind === "perfect" ? "🔥 Perfekter Tag" : "Tagesziel: " + esc(e.name), `Bonus +${fmt1(e.pct)} % · <span class="xpchip">+${fmt(xp)} XP</span>${extra}`, [], "automatisch"); continue; }
     if (e.k === "tour") { h += logRow(e, "bonus", `⚔ ${esc(e.name)}`, `${e.g ? goldTxt(e.g, true) : "Turnier"}${e.upset ? " · Überraschungssieg" : ""}${e.rev ? " · Revanche" : ""}${extra.replace(" · " + goldTxt(e.g, true), "")}`, [], "automatisch"); continue; }   // Turnier (2.46)
     if (e.k === "gear") { h += logRow(e, "buy", `${e.kind === "hall" ? "🏆" : e.kind === "plus" ? "✦" : "⚔"} ${esc(e.name)}`, `${e.kind === "hall" ? "Ruhmeshalle" : "Waffenkammer"} · ${goldTxt(e.g, true)}`, ["undo"], ""); continue; }   // Waffenkammer (2.48), Veredeln/Ruhmeshalle (2.92)
