@@ -198,6 +198,7 @@ document.addEventListener("click", e => {
     case "editreward": openRewardEditor(id); break;
     case "delreward": if (!armed(b, "Wirklich löschen?")) return; S.shop = S.shop.filter(x => x.id !== id); saveState(); closeSheet(); render(); toast("Belohnung gelöscht"); break;
     case "examplerewards": addExampleRewards(); render(); toast("3 Beispiele angelegt. Tippe auf eine Belohnung, um Name und Preis anzupassen."); break;
+    case "tourgroups": openTourGroups(+id); break;   // 3.63
     case "close": sheetBack(); break;
     case "closelevel": $("#levelup")?.remove(); break;
     case "avatar": $("#avatar-file").click(); break;

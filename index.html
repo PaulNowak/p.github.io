@@ -485,7 +485,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.62";
+const APP_VERSION = "3.63";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -6850,7 +6850,7 @@ function viewTour() {
   /* 3.01 (Pauls Wunsch): In der Gruppe steht bei dir der Turnier-Kampfwert von jetzt (inkl. Ausrüstung, Tränke, Form) und darunter, woraus er besteht. */
   const bon = Tp - (T.lv.me || 0), meLv = `<span class="small num" style="color:var(--ok);white-space:nowrap">⚔ ${fmt1(Tp)}</span> <span class="small muted num" style="white-space:nowrap">(${fmt1(T.lv.me || 0)} ${bon < 0 ? "−" : "+"} ${fmt1(Math.abs(bon))})</span>`;
   if (gi != null) { const g = c.groups[gi], day = clamp(tourDayOf(T, now), 1, TOUR.days);
-    h += `<section><div class="sechead"><h3>Gruppe ${TOUR_GN[gi]}</h3><span class="small muted">1–6 Gold · 7 Entscheidung Gold · 8–12 Silber · 13 Entscheidung Silber</span></div><div class="rlist">${g.map((x, i) => tapRow(x.id, `display:grid;grid-template-columns:28px minmax(0,1fr) auto${i === TOUR.direct - 1 ? ";border-bottom:2px solid #E3AE4A" : i === TOUR.direct ? ";border-bottom:2px dashed #E3AE4A" : i === TOUR.silver - 1 ? ";border-bottom:2px solid #AEB8C4" : i === TOUR.silver ? ";border-bottom:2px dashed #AEB8C4" : ""}`, `<span class="num muted">${i + 1}</span><span style="min-width:0;overflow-wrap:anywhere">${esc(tourName(x.id))} ${x.id === "me" ? meLv : `<span class="small muted num">${fmt1(T.lv[x.id] || 0)} ${tourArrow(T, x.id, day)}</span>`}</span><span class="num small" style="white-space:nowrap">${x.w}–${x.l}${chev(x.id)}</span>`)).join("")}</div><div class="small muted" style="margin-top:6px">Gegner antippen: Kampfvorschau des nächsten Kampfs gegen ihn. Bei den Gegnern steht ihr Level (= Kampfwert) ohne Tagesform, Pfeil = Formtrend. Bei dir ⚔ = dein Turnier-Kampfwert jetzt (Level bei der Auslosung + Bonus aus Kampfwert-Profil, Ausrüstung, Tränken und Form).</div></section>`; }
+    h += `<section><div class="sechead"><h3>Gruppe ${TOUR_GN[gi]}</h3><span class="small muted">1–6 Gold · 7 Entscheidung Gold · 8–12 Silber · 13 Entscheidung Silber</span></div><div class="rlist">${g.map((x, i) => tapRow(x.id, `display:grid;grid-template-columns:28px minmax(0,1fr) auto${i === TOUR.direct - 1 ? ";border-bottom:2px solid #E3AE4A" : i === TOUR.direct ? ";border-bottom:2px dashed #E3AE4A" : i === TOUR.silver - 1 ? ";border-bottom:2px solid #AEB8C4" : i === TOUR.silver ? ";border-bottom:2px dashed #AEB8C4" : ""}`, `<span class="num muted">${i + 1}</span><span style="min-width:0;overflow-wrap:anywhere">${esc(tourName(x.id))} ${x.id === "me" ? meLv : `<span class="small muted num">${fmt1(T.lv[x.id] || 0)} ${tourArrow(T, x.id, day)}</span>`}</span><span class="num small" style="white-space:nowrap">${x.w}–${x.l}${chev(x.id)}</span>`)).join("")}</div><div class="small muted" style="margin-top:6px">Gegner antippen: Kampfvorschau des nächsten Kampfs gegen ihn. Bei den Gegnern steht ihr Level (= Kampfwert) ohne Tagesform, Pfeil = Formtrend. Bei dir ⚔ = dein Turnier-Kampfwert jetzt (Level bei der Auslosung + Bonus aus Kampfwert-Profil, Ausrüstung, Tränken und Form).</div><button class="btn" style="margin-top:10px" data-act="tourgroups" data-id="${gi === 0 ? 1 : 0}">Alle Gruppen ansehen</button></section>`; }
   /* Entscheidungsduelle und K.-o. */
   const piHtml = (pi, title, sub, n, col) => `<section><div class="sechead"><h3>${title}</h3><span class="small muted">${sub}</span></div><div class="rlist">${pi.list.map((x, i) => tapRow(x.id, `display:grid;grid-template-columns:28px minmax(0,1fr) auto${i === n - 1 ? `;border-bottom:2px solid ${col}` : ""}`, `<span class="num muted">${i + 1}</span><span style="min-width:0;overflow-wrap:anywhere">${esc(tourName(x.id))} <span class="small muted">Gruppe ${TOUR_GN[c.grpOf[x.id]]}</span></span><span class="num small" style="white-space:nowrap">${x.w} ${x.w === 1 ? "Sieg" : "Siege"}${chev(x.id)}</span>`)).join("")}</div></section>`;
   if (c.pi) h += piHtml(c.pi, "Entscheidung Gold", "die 5 Siebten · 2 kommen ins Gold-K.-o.", 2, "#E3AE4A");
@@ -7054,6 +7054,27 @@ function hofLineTxt(x) {
   const a = []; if (x.t) a.push(`🏆 ${x.t}`); if (x.f) a.push(`🥈 ${x.f}`); if (x.s) a.push(`🥉 ${x.s}`); if (x.q) a.push(`Viertelfinale ${x.q}`);
   a.push(`Gold-K.-o. ${x.g}/${x.n}`); if (x.sw) a.push(`🏅 Silber-Sieg ${x.sw}`);
   return `${a.join(" · ")} · Bestplatz ${x.best} · Ø Platz ${fmt(x.avg)} · zuletzt Platz ${x.last.p} (${hofMon(x.last.start)})`;
+}
+/* 3.63 (Pauls Wunsch): Übersicht aller Gruppen – Tabelle mit Bilanz und die Ergebnisse der letzten gespielten Runde, Gruppen per Knopf umschalten */
+function tourGroupRes(T, gi, r) {   // Ergebnisse einer Gruppenrunde: [a, b, Sieger] oder null, wenn noch nicht gespielt
+  const grp = T.groups[gi], day = Math.floor(r / 2) + 1, slot = r % 2, t = tourAt(T, day, slot); if (t > Date.now()) return null;
+  return tourPairs(grp, r).map(([a, b]) => { const k = `g${r}:${a}:${b}`;
+    if (a === "me" || b === "me") { const x = T.res[k]; if (!x) return [a, b, null]; return [a, b, x.win ? "me" : (a === "me" ? b : a)]; }
+    const p = tourPhi((tourNpcT(T, a, day) - tourNpcT(T, b, day)) / TOUR.npcSd); return [a, b, tourHash(T.seed, "u", k) < p ? a : b]; });
+}
+function openTourGroups(gi) {
+  const T = S.tour; if (!T) return; const c = tourCalc(T), now = Date.now(), g = c.groups[gi]; if (!g) return;
+  const rounds = 2 * (T.groups[gi].length - 1); let last = -1; for (let r = 0; r < rounds; r++) if (tourAt(T, Math.floor(r / 2) + 1, r % 2) <= now) last = r;
+  const tabs = T.groups.map((_, i) => `<button type="button" data-act="tourgroups" data-id="${i}" aria-pressed="${i === gi}" aria-label="Gruppe ${TOUR_GN[i]}${i === c.grpOf.me ? " (deine)" : ""}">${TOUR_GN[i]}${i === c.grpOf.me ? "•" : ""}</button>`).join("");
+  const line = i => i === TOUR.direct - 1 ? ";border-bottom:2px solid #E3AE4A" : i === TOUR.direct ? ";border-bottom:2px dashed #E3AE4A" : i === TOUR.silver - 1 ? ";border-bottom:2px solid #AEB8C4" : i === TOUR.silver ? ";border-bottom:2px dashed #AEB8C4" : "";
+  const rows = g.map((x, i) => `<div class="rrow${x.id === "me" ? " me" : ""}" style="display:grid;grid-template-columns:28px minmax(0,1fr) auto${line(i)}"><span class="num muted">${i + 1}</span><span style="min-width:0;overflow-wrap:anywhere">${esc(tourName(x.id))} <span class="small muted num">${fmt1(T.lv[x.id] || 0)}</span></span><span class="num small" style="white-space:nowrap">${x.w}–${x.l}</span></div>`).join("");
+  let res = "";
+  for (const r of [last, last - 1]) { if (r < 0) continue; const R = tourGroupRes(T, gi, r); if (!R) continue; const day = Math.floor(r / 2) + 1, slot = r % 2;
+    res += `<div class="small muted" style="margin:10px 0 4px">Runde ${r + 1} · ${tourTimeTxt(tourAt(T, day, slot))} Uhr</div><div class="rlist">${R.map(([a, b, w]) => `<div class="rrow${a === "me" || b === "me" ? " me" : ""}" style="display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:6px"><span style="min-width:0;overflow-wrap:anywhere;${w === a ? "font-weight:700" : "opacity:.6"}">${esc(tourName(a))}</span><span class="small muted">${w ? "–" : "offen"}</span><span style="min-width:0;overflow-wrap:anywhere;text-align:right;${w === b ? "font-weight:700" : "opacity:.6"}">${esc(tourName(b))}</span></div>`).join("")}</div>`; }
+  openSheet(`${sheetHead(`Gruppe ${TOUR_GN[gi]}`, "Turnier · alle Gruppen")}<div class="seg" role="group" aria-label="Gruppe">${tabs}</div>
+    <div class="rlist" style="margin-top:10px">${rows}</div><div class="small muted" style="margin-top:6px">Level ohne Tagesform · Bilanz Siege–Niederlagen · 1–6 Gold, 7 Entscheidung Gold, 8–12 Silber, 13 Entscheidung Silber</div>
+    ${res ? `<b class="small" style="display:block;margin-top:14px">Letzte Ergebnisse</b>${res}<div class="small muted" style="margin-top:6px">Fett = Sieger.</div>` : `<div class="small muted" style="margin-top:12px">Noch keine Runde gespielt.</div>`}
+    <button class="btn" style="margin-top:12px" data-act="close">Schließen</button>`, { kind: "tourgroups", id: gi });
 }
 /* Rivale im laufenden Turnier: Gruppe, Platz, Bilanz */
 function hofLiveTxt(id) {
@@ -9138,6 +9159,7 @@ document.addEventListener("click", e => {
     case "editreward": openRewardEditor(id); break;
     case "delreward": if (!armed(b, "Wirklich löschen?")) return; S.shop = S.shop.filter(x => x.id !== id); saveState(); closeSheet(); render(); toast("Belohnung gelöscht"); break;
     case "examplerewards": addExampleRewards(); render(); toast("3 Beispiele angelegt. Tippe auf eine Belohnung, um Name und Preis anzupassen."); break;
+    case "tourgroups": openTourGroups(+id); break;   // 3.63
     case "close": sheetBack(); break;
     case "closelevel": $("#levelup")?.remove(); break;
     case "avatar": $("#avatar-file").click(); break;
