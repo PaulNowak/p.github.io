@@ -918,7 +918,7 @@ function duelVec(d, key) { const hi = duelVer() === 2 ? 200 : 100; return DUEL_O
    sonst wären Spitzen-Profile wie Yujiro oder Urahara deutlich schwächer als ihr Level. */
 function rivalFitVec(id, prof, L) { if (duelVer() !== 2) return duelFit(prof, L); const w = clamp((L - 75) / 10, 0, 1); return duelFit(prof, L + w * (RIVAL_FIT2[id] || 0), 200); }
 function duelSim(r, d, now = Date.now()) {
-  const A = duelVec(d, "me"), B = duelVec(d, "rv"), seed = Math.floor(hashStr(r[0] + ":" + toDateInput(now)) * 4294967296), skO = typeof skParams === "function" ? skParams(now) : null, gs = typeof gearSk === "function" ? gearSk() : null, sk = fightSk(skO, gs), skB = typeof rivalSk === "function" ? rivalSk(B, d.L) : null, p = duelChance(A, B, seed, DUEL_P.n, sk || undefined, undefined, skB), p0 = skO ? duelChance(A, B, seed, DUEL_P.n, gs || undefined, undefined, skB) : p;   // skB: Rivalen-Fähigkeiten (3.55)   // Fähigkeiten (3.23), Rüstung/Stiefel (3.40)
+  const A = duelVec(d, "me"), B = duelVec(d, "rv"), seed = Math.floor(hashStr(r[0] + ":" + toDateInput(now)) * 4294967296), skO = typeof skParams === "function" ? skParams(now) : null, gs = typeof gearSk === "function" ? gearSk() : null, sk = fightSk(skO, gs), skB = typeof rivalSk === "function" ? rivalSk(B, d.L, r[0]) : null, p = duelChance(A, B, seed, DUEL_P.n, sk || undefined, undefined, skB), p0 = skO ? duelChance(A, B, seed, DUEL_P.n, gs || undefined, undefined, skB) : p;   // skB: Rivalen-Fähigkeiten (3.55)   // Fähigkeiten (3.23), Rüstung/Stiefel (3.40)
   // bester Hebel: welches eigene Attribut +5 bringt am meisten (gleicher Zufall → fairer Vergleich)
   let lever = null;
   DUEL_ORDER.forEach((ab, i) => { if (!d.rows.some(y => y.ab === ab) || A[i] >= 100) return; const a2 = A.slice(); a2[i] = Math.min(100, a2[i] + 5); const q = duelChance(a2, B, seed, DUEL_P.n, sk, undefined, skB); if (!lever || q > lever.q) lever = { ab, i, q }; });
@@ -974,7 +974,7 @@ function openDuel(id) {
         <div class="duelchance"><span class="num" style="color:${pCol}">${pTxt}<small>%</small></span><span class="small muted">Siegchance</span>${sim.sk && Math.round((sim.p - sim.p0) * 100) ? `<span class="small" style="color:var(--ok)">Fähigkeiten ${sim.p >= sim.p0 ? "+" : "−"}${Math.abs(Math.round((sim.p - sim.p0) * 100))}</span>` : ""}</div>
         <div><span class="ravatar" style="width:64px;height:64px;--tc:${tr[1]}">${img ? `<img src="${img}" alt="">` : rivalSvg(id, tr[1])}</span><b style="display:block;margin-top:6px;overflow-wrap:anywhere">${esc(rn)}</b><span class="num" style="font-size:22px;font-weight:800;color:${tr[1]}">${fmt1(d.L)}</span><span class="small muted" style="display:block">Kampfwert ${fmt1(duelVer() === 2 && d.prof ? d.L : duelF(sim.B))}</span></div></div>
       <div class="small muted" style="text-align:center">${esc(rivalNick(r))}</div>
-      ${sim.skB ? `<div class="small muted" style="text-align:center">${esc(rivalName(r))} kämpft mit ${rivalSkTxt(sim.B, d.L)}</div>` : ""}
+      ${sim.skB ? `<div class="small muted" style="text-align:center">${esc(rivalName(r))} kämpft mit ${rivalSkTxt(sim.B, d.L, r[0])}</div>` : ""}
       ${rep.length ? `<div class="sheetcard duelrep" style="gap:6px"><b class="small" style="color:var(--ink)">Kampfbericht</b>${rep.map(x => `<span class="small">${x}</span>`).join("")}</div>` : ""}
       <div class="sheetcard" style="gap:12px">${d.rows.map(bars).join("")}</div>
       ${typeof hofCardHtml === "function" ? hofCardHtml(id) : ""}
