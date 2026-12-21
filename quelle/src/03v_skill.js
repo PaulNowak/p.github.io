@@ -122,7 +122,7 @@ const SK_AB = ["STR", "AGI", "VIT", "INT", "PER"];
 const SK_CHARGE_TXT = { STR: "≥ 6 harte Sätze in 7 Tagen", AGI: "2 Läufe oder 90 min Zone 2 in 7 Tagen", VIT: "Tagesziele der letzten 7 Tage ≥ 60 %", INT: "Softwareanalyse Ø 5,5 h an den letzten 5 Arbeitstagen", PER: "Arbeitszeit im Schnitt höchstens 42 h" };
 function skState() { if (!S.sk) S.sk = { start: Date.now(), base: {}, et: {}, rk: {}, slot: [1, 0, 0, 0, 0], act: [null, null, null, null, null], sw: 0, rkLog: [] }; return S.sk; }
 /* 3.32 (Pauls Wunsch „fairer verteilen“): Langsame Messwerte (Einkommen, Vermögen, Rücklagen, Restschuld, passives Einkommen) haben
-   Etappen alle 2,5 Level (21 statt 11, je halbe Punkte). Und jedes Attribut ist vom Startstand bis Level 100 genau 220 Punkte wert:
+   Etappen alle 2,5 Level (21 statt 11, je halbe Punkte). (Bis 3.78: jedes Attribut vom Startstand bis Level 100 genau 220 Punkte wert, seit 3.79 je Messwert 220 × Anteil):
    Wer schon hoch startet (z. B. Status), bekommt für die wenigen restlichen Etappen entsprechend mehr (Faktor skFac). */
 const SK_FINE = ["stBrutto", "stNetto1", "05ad260a", "80d926d7", "fpassiv1"];
 /* 3.77 (Pauls Wunsch, Beispiel Lymphe Level 14): Bei INT/PER/VIT zählen Etappen, die beim Start schon erreicht waren, nicht. Fair umgekehrt:
@@ -194,9 +194,13 @@ function skEval() {
       const rest = ws.slice(base).reduce((a, b) => a + b, 0);
       out[ab].push({ id: x.id, n: x.n, sh: x.sh, L: x.L, reached, base, got, N, ws, rest, w: N > base ? rest / (N - base) : 0 });
     }
-    const pot = out[ab].reduce((a, x) => a + x.rest, 0), f = pot > 0 ? 220 / pot : 1;   // Restweg = 220 Punkte
-    for (const x of out[ab]) { x.wf = x.w * f; x.wsf = x.ws.map(w => w * f); x.pts = x.wsf.slice(x.base, Math.max(x.base, x.reached)).reduce((a, b) => a + b, 0); }
-    out[ab].fac = f;
+    /* 3.79 (Pauls Wunsch): Jeder Messwert ist 220 × Anteil am Attribut wert (Einkommen 35 % = 77 Punkte), verteilt nach Level-Abstand auf alle
+       seine Etappen – repräsentativ für sein Gewicht im Attribut, nicht für den Restweg. Vor dem Start erreichte Etappen bringen nichts. */
+    const shSum = out[ab].reduce((a, x) => a + x.sh, 0) || 1;
+    for (const x of out[ab]) { const T = 220 * x.sh / shSum, W = x.ws.reduce((a, b) => a + b, 0) || 1; x.tot = T; x.wsf = x.ws.map(w => w / W * T);
+      const open = x.wsf.slice(x.base); x.wf = open.length ? open.reduce((a, b) => a + b, 0) / open.length : 0;
+      x.pts = x.wsf.slice(x.base, Math.max(x.base, x.reached)).reduce((a, b) => a + b, 0); }
+    out[ab].fac = 1;
   }
   if (ch) saveState();
   return out;
@@ -376,7 +380,7 @@ function openSkEtap(key) {
   const earned = x.pts, open = x.wsf.slice(now).reduce((a, b) => a + b, 0);
   openSheet(`${sheetHead(x.n.name, `${ab} · Etappen`)}
     <div class="sheetcard" style="gap:6px"><div class="small">${x.got} von ${x.N - x.base} Etappen · <b class="num">${fmt1(earned)} P</b> verdient${open > 0 ? ` · noch ${fmt1(open)} P offen` : ""}</div>
-      <div class="small muted">${wert ? "Zählt der beste Messwert seit dem Start der Fähigkeiten." : `Jetzt Level ${fmt1(x.L)}. Zählt der höchste erreichte Stand${x.base ? "; Etappen, die beim Start schon erreicht waren, zählen nicht" : ""}.`} ${SK_VSTEP[x.id] ? `Teilstücke alle ${fmt(SK_VSTEP[x.id])} €, Punkte nach Level-Abstand (Ø ${fmt2(x.wf)} je Etappe)` : `Jede Etappe bringt ${fmt1(x.wf)} Punkte`} (Anteil am Attribut ${fmt(x.sh * 100)} %).</div></div>
+      <div class="small muted">${wert ? "Zählt der beste Messwert seit dem Start der Fähigkeiten." : `Jetzt Level ${fmt1(x.L)}. Zählt der höchste erreichte Stand${x.base ? "; Etappen, die beim Start schon erreicht waren, zählen nicht" : ""}.`} ${SK_VSTEP[x.id] ? `Teilstücke alle ${fmt(SK_VSTEP[x.id])} €, Punkte nach Level-Abstand (Ø ${fmt2(x.wf)} je Etappe)` : `Jede Etappe bringt ${fmt1(x.wf)} Punkte`} · Anteil am Attribut ${fmt(x.sh * 100)} % = <b>${fmt1(x.tot)} Punkte</b> insgesamt${x.base ? `, davon ${fmt1(x.wsf.slice(0, x.base).reduce((a, b) => a + b, 0))} schon vor dem Start erreicht` : ""}.</div></div>
     <div style="margin-top:8px">${rows.join("")}</div>
     <div class="btnrow" style="margin-top:12px"><button class="btn" data-act="close">Schließen</button></div>`);
 }
