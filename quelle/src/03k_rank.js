@@ -515,7 +515,7 @@ function rankTick() {
   let changed = false;
   /* Erzrivalen (2.02): eigene Fortschreibung und eigene Meldungen, nicht in „passed“ (man kann sie mehrmals überholen) */
   const A0 = S.rivals.arch, prev = A0 ? { bk: A0.bk, jw: A0.jw, dk: A0.dk ?? DEKU.start, P: A0.P, day: !!(A0.h && A0.h[dayKey(now)]) } : null, A = archTick(L, now);
-  if (prev && !fresh) { try { const sg = archSaga(prev, A, L, now); if (sg.length) { changed = true; for (const e of sg.slice(0, 4)) out.msgs.push("📖 " + e.tx); } } catch (e) { console.error(e); } }
+  if (prev && !fresh) { try { const sg = archSaga(prev, A, L, now); if (sg.length) { changed = true; for (const e of sg.slice().sort((a, b) => (b.w === "sh") - (a.w === "sh")).slice(0, 4)) out.msgs.push("📖 " + e.tx); } } catch (e) { console.error(e); } }
   if (!prev || !prev.day || Math.abs(prev.bk - A.bk) >= 0.005 || Math.abs(prev.jw - A.jw) >= 0.005) changed = true;
   if (prev && !fresh) for (const [id, was, cur] of [["rvA1", prev.bk, A.bk], ["rvA2", prev.jw, A.jw], ["rv41", prev.dk, A.dk]]) {
     const r = RIVALS.find(x => x[0] === id), nm = esc(rivalName(r)), day = dayKey(now), wasAhead = was > prev.P, isAhead = cur > L;
@@ -699,9 +699,20 @@ document.addEventListener("click", ev => { const b = ev.target.closest("[data-ac
    - Deku überholt erstmals eine Figur aus My Hero Academia, erreicht eine neue Stufe (Full Cowling …), Bakugo und Deku überholen sich gegenseitig.
    - Jinwoo steigt einen Jäger-Rang auf (E → D → … → S → Legende), erreicht eine neue Stufe (The Awakened …) oder überholt erstmals
      eine Figur aus Solo Leveling. Jede Meldung sagt, wo du im Vergleich stehst. A.ev = [{t, w, tx}] (höchstens 40). */
+/* 3.71 (Pauls Wunsch): Jinwoos Schatten. Erreicht er das Level, auf dem er den Gegner im Werk besiegt hätte, holt er sich dessen Schatten
+   (Reihenfolge wie im Werk: Jobwechsel → Rotes Tor → Dämonenschloss → Ork-Raid → Hwang Dongsuk → Jeju → Erbe des Schattenmonarchen).
+   [Level, Schatten, Gegner, Ort]; A.jwSh = erhaltene Schatten. */
+const JW_SHADOWS = [[30, "Igris", "Blutroter Kommandant Igris", "Jobwechsel-Prüfung"], [38, "Iron", "Kim Chul", "Rotes Tor"], [40, "Tank", "Eisbär-Anführer", "Rotes Tor"],
+  [46, "Kaisel", "Wyvern Kaisellin", "Dämonenschloss"], [52, "Tusk", "Hochork-Schamane Kargalgan", "Ork-Raid"], [58, "Greed", "Hwang Dongsuk", "Rache der Hwang-Brüder"],
+  [65, "Beru", "Ameisenkönig", "Insel Jeju"], [90, "Bellion", "Großmarschall Bellion", "Erbe des Schattenmonarchen"]];
+function jwShadowHtml(A) {
+  const have = JW_SHADOWS.filter(x => (A.jwSh || []).includes(x[1])), nx = JW_SHADOWS.find(x => !(A.jwSh || []).includes(x[1]));
+  return `<div class="small" style="margin:-2px 0 8px 4px">🌑 <b>Schatten ${have.length}/${JW_SHADOWS.length}</b>${have.length ? `: ${have.map(x => esc(x[1])).join(", ")}` : ""}${nx ? `<span class="muted"> · nächster: ${esc(nx[1])} (${esc(nx[2])}, ${esc(nx[3])}) ab Level ${nx[0]}, noch ${fmt1(Math.max(0, nx[0] - A.jw))}</span>` : ""}</div>`;
+}
 const SAGA_WORLD = { rv41: "My Hero Academia", rvA2: "Solo Leveling" };
 function sagaPassable(id) { const w = SAGA_WORLD[id]; return RIVALS.filter(r => !isArch(r) && r[0] !== id && r[9] === w); }
 function sagaSeed(A, now) {
+  if (!A.jwSh) A.jwSh = JW_SHADOWS.filter(x => A.jw >= x[0]).map(x => x[1]);   // 3.71: bisher Erreichtes still
   if (A.sagaV) return; A.sagaV = 1; A.ev = A.ev || [];
   A.dkPass = sagaPassable("rv41").filter(r => rivalLevel(r, now) <= (A.dk ?? DEKU.start)).map(r => r[0]);
   A.jwPass = sagaPassable("rvA2").filter(r => rivalLevel(r, now) <= A.jw).map(r => r[0]);
@@ -725,13 +736,14 @@ function archSaga(prev, A, L, now) {
   if (archStage(A.jw) !== archStage(prev.jw)) ev.push({ w: "jw", tx: `${nJ} wird <b>${esc(archStage(A.jw))}</b> – ${A.jw > L ? "nur eine neue Bestwoche hält ihn auf." : "noch liegst du vorn."}` });
   const pJ = sagaNew(A.jwPass, sagaPassable("rvA2"), A.jw, now);
   if (pJ.length) ev.push({ w: "jw", tx: `${nJ} hat ${sagaNames(pJ)} eingeholt${pJ.length === 1 ? ` (Level ${fmt1(pJ[0].L)})` : ""} – ${sagaGap(A.jw, L)}.` });
+  for (const x of JW_SHADOWS) if (A.jw >= x[0] && !A.jwSh.includes(x[1])) { A.jwSh.push(x[1]); ev.push({ w: "sh", tx: `„Erhebe dich.“ ${nJ} besiegt ${esc(x[2])} (${esc(x[3])}) und holt sich den Schatten <b>${esc(x[1])}</b> – ${A.jwSh.length}/${JW_SHADOWS.length} Schatten, ${sagaGap(A.jw, L)}.` }); }
   for (const e of ev) e.t = now;
   A.ev = A.ev.concat(ev).slice(-40);
   return ev;
 }
 function sagaHtml(A, max = 4) {
   const ev = (A && A.ev || []).slice(-max).reverse(); if (!ev.length) return "";
-  const ic = { dk: "🟢", jw: "🌑", bk: "💥" };
+  const ic = { dk: "🟢", jw: "🔷", sh: "🌑", bk: "💥" };
   return `<div class="sheetcard" style="gap:6px;margin-top:4px"><div class="small" style="font-weight:600">📖 Saga</div>${ev.map(e => `<div class="small" style="display:flex;gap:8px"><span aria-hidden="true">${ic[e.w] || "⚔"}</span><span>${e.tx} <span class="muted">· ${esc(fmtDay(e.t))}</span></span></div>`).join("")}</div>`;
 }
 function archInfo(L) {
@@ -746,7 +758,7 @@ function archCardHtml(list, L) {
   const want = ARCH.mult * k.R4, eff = Math.min(Math.max(ARCH.base, want), archJwCap(k.A.jw, Date.now())), jr = eff * archF(k.A.jw);
   const t2 = `wächst ${fmt1(jr)} Level pro Woche (${want < ARCH.base ? `Grundtempo; deine beste Woche der letzten 4 Wochen: ${fmt1(k.R4)}` : `deine beste Woche der letzten 4 Wochen: ${fmt1(k.R4)}`}${eff < want - 0.05 ? "; gebremst: Level 90 erst Ende Februar 2028" : ""}). Je höher sein Rang, desto langsamer steigt er.${k.d2 > 0 ? " Einholen kannst du ihn nur mit einer neuen Bestwoche." : ""}`;
   const eD = Math.min(DEKU.mult * Math.max(ARCH.base, want), archDkCap(k.dk, Date.now())), t3 = `wächst ${fmt1(eD * archF(k.dk))} Level pro Woche – halb so schnell wie Jinwoo, aber mit höherem Start. Wie weit er kommt, hängt an deinem Tempo – bis über All Might hinaus.`;
-  return `<section><div class="sechead"><h3>⚔ Erzrivalen</h3><span class="small muted">wachsen mit dir</span></div><div class="rlist">${row(k.r2, k.d2, `${esc(k.n2)} ${t2}`)}${row(k.r3, k.d3, `${esc(k.n3)} ${t3}`)}${row(k.r1, k.d1, `${esc(k.n1)} ${t1}`)}</div>${sagaHtml(k.A)}</section>`;
+  return `<section><div class="sechead"><h3>⚔ Erzrivalen</h3><span class="small muted">wachsen mit dir</span></div><div class="rlist">${row(k.r2, k.d2, `${esc(k.n2)} ${t2}`)}${jwShadowHtml(k.A)}${row(k.r3, k.d3, `${esc(k.n3)} ${t3}`)}${row(k.r1, k.d1, `${esc(k.n1)} ${t1}`)}</div>${sagaHtml(k.A)}</section>`;
 }
 function archLineHtml(L) {
   const k = archInfo(L); if (!k) return "";

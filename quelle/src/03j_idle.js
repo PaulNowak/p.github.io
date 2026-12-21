@@ -227,7 +227,7 @@ function awayAttrItems(m, base, seen, now, tilg) {
   return out;
 }
 /* 3.70: Saga-Meldungen der Erzrivalen seit der Pause (entstehen erst nach awayTick in rankTick, darum hier live) */
-function awaySaga(a) { const A = S.rivals && S.rivals.arch; return ((A && A.ev) || []).filter(e => e.t >= a.since).slice(-4).map(e => ({ icon: e.w === "jw" ? "◆" : "⚔", text: e.tx.replace(/<[^>]+>/g, ""), act: "rank" })); }
+function awaySaga(a) { const A = S.rivals && S.rivals.arch; return ((A && A.ev) || []).filter(e => e.t >= a.since).slice(-4).map(e => ({ icon: e.w === "jw" || e.w === "sh" ? "◆" : "⚔", text: e.tx.replace(/<[^>]+>/g, ""), act: "rank" })); }
 function awayCardHtml() {
   const a = S.away; if (!a || !a.items || Date.now() - a.t > 12 * 3600e3) return "";
   const h = Math.round((a.t - a.since) / 3600e3), when = h >= 48 ? `${Math.round(h / 24)} Tage` : `${h} Stunden`;
