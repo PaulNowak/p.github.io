@@ -104,38 +104,60 @@ document.addEventListener("click", ev => {
   else if (a === "eqdel") { if (!b.dataset.armed) { b.dataset.armed = "1"; b.textContent = "Wirklich löschen?"; return; } const x = S.fin.equip.find(y => y.id === id); const res = equipChange(() => { S.fin.equip = S.fin.equip.filter(y => y.id !== id); }, `Ausstattung gelöscht: ${x ? x.name : ""}`); closeSheet(); if (res) afterLog(res); else render(); }
 });
 
-/* ========== Auto upgraden (3.97, Pauls Wunsch) ==========
-   Im Lebensstandard: neues Auto mit Kaufpreis, Verkaufserlös des alten und ob aus den Rücklagen bezahlt wird. Vorschau, was das für
-   Lebensstandard, Vermögen und Status bedeutet; „Upgrade eintragen“ setzt den Auto-Wert (und ggf. die Rücklagen) über das normale Formular. */
+/* ========== Auto wechseln (3.97, 3.98 Pauls Situation: bisher Dienstwagen der Frau, als Nächstes ein Auto für 12 Monate gemietet) ==========
+   Lebensstandard zählt, was ihr nutzt – ein Dienst- oder Mietwagen zählt also mit seinem Marktwert, egal wem er gehört.
+   Kauf: Kaufpreis − Verkauf des alten geht (wenn gewählt) sofort von den Rücklagen ab. Dienstwagen wird nicht verkauft.
+   Miete/Leasing: kein Einmalbetrag; die Raten (Monate × Rate) zeigt die Vorschau als Wirkung auf Vermögen, sobald du die Rücklagen
+   aktualisierst. Laufzeit wird gemerkt (S.fin.car = {kind, until}); danach Hinweis, den Auto-Wert anzupassen. */
 function carLv(id, patch) { const n = S.nodes[id], d = INPUTS[id]; if (!n || !d) return null; const f = Object.assign({}, finCfg(), patch); return levelForValue(Object.assign({}, n, { cur: d.calc(f) })); }
-function carUpgradeCalc(price, sale, pay) {
-  const f = finCfg(), diff = Math.max(0, price - sale), rl = pay ? Math.max(0, (+f.ruecklagen || 0) - diff) : +f.ruecklagen || 0;
+function carUpgradeCalc(price, cost) {
+  const f = finCfg(), rl = Math.max(0, (+f.ruecklagen || 0) - cost);
   const l0 = carLv("stLebSum", {}), l1 = carLv("stLebSum", { auto: price }), v0 = carLv("stNetto1", {}), v1 = carLv("stNetto1", { ruecklagen: rl });
   const sh = (LOCKS.fdd59cf2 || {}), tw = Object.values(sh).reduce((a, b) => a + b, 0) || 1;
   const dL = (l1 ?? 0) - (l0 ?? 0), dV = (v1 ?? 0) - (v0 ?? 0), dS = dL * (sh.stLebSum || 0) / tw + dV * (sh.stNetto1 || 0) / tw;
   const r0 = INPUTS["05ad260a"] ? carLv("05ad260a", {}) : null, r1 = r0 != null ? carLv("05ad260a", { ruecklagen: rl }) : null;
-  return { diff, rl, dL, dV, dS, dR: r0 != null && r1 != null ? r1 - r0 : 0, short: pay && diff > (+f.ruecklagen || 0) };
+  return { rl, dL, dV, dS, dR: r0 != null && r1 != null ? r1 - r0 : 0, short: cost > (+f.ruecklagen || 0) };
 }
+function carNowTxt() { const c = (S.fin || {}).car; if (!c) return ""; const end = c.until ? new Date(c.until) : null;
+  return c.kind === "rent" ? (end && end.getTime() < Date.now() ? `<div class="small" style="color:var(--warn)">Mietauto ist seit ${end.toLocaleDateString("de-DE")} abgelaufen – trag den aktuellen Auto-Wert ein (0, wenn ihr keins mehr habt).</div>` : `<div class="small muted">🔑 Mietauto${end ? ` bis ${end.toLocaleDateString("de-DE")}` : ""}${c.rate ? ` · ${fmtAmt(c.rate)} € im Monat` : ""}</div>`)
+    : c.kind === "company" ? `<div class="small muted">🏢 Dienstwagen</div>` : ""; }
 function carUpgradeHtml() {
-  const f = finCfg(), cur = +f.auto || 0;
-  return `<details style="margin-top:12px"><summary class="small" style="cursor:pointer"><b>🚗 Auto upgraden</b> <span class="muted">· jetzt ${fmtAmt(cur)} €</span></summary>
+  const f = finCfg(), cur = +f.auto || 0, ck = (S.fin && S.fin.car && S.fin.car.kind) || "company";
+  return `${carNowTxt()}<details style="margin-top:12px"><summary class="small" style="cursor:pointer"><b>🚗 Auto wechseln</b> <span class="muted">· jetzt ${fmtAmt(cur)} €${ck === "company" ? " (Dienstwagen)" : ck === "rent" ? " (gemietet)" : ""}</span></summary>
     <form data-form="fin" data-id="stLebSum" id="cu-form" style="display:grid;gap:12px;margin-top:10px">
-      <div class="grid2"><div class="field"><label for="cu-price">Neues Auto: Kaufpreis (€)</label><input class="input num" id="cu-price" inputmode="decimal" placeholder="z. B. 25.000"></div>
-      <div class="field"><label for="cu-sale">Altes Auto: Verkauf / Inzahlungnahme (€)</label><input class="input num" id="cu-sale" inputmode="decimal" value="${esc(fmtAmt(cur))}"></div></div>
-      <label class="switch"><span><b>Aus den Rücklagen bezahlt</b><br><span class="small muted">Rücklagen sinken um Kaufpreis − Verkauf (sonst z. B. finanziert: nur der Auto-Wert ändert sich).</span></span><input type="checkbox" id="cu-pay" checked></label>
-      <input type="hidden" id="cu-auto" data-fk="auto" value="${esc(String(cur))}"><input type="hidden" id="cu-rl" data-fk="ruecklagen" value="${esc(String(+f.ruecklagen || 0))}">
-      <div class="small" id="cu-prev"><span class="muted">Kaufpreis eingeben – die Vorschau zeigt, was das Upgrade für Lebensstandard, Vermögen und Status bedeutet.</span></div>
-      <button class="btn primary" type="submit" id="cu-go" disabled>Upgrade eintragen</button>
-      <div class="small muted">Der Auto-Wert zählt als Marktwert – trag ihn später ruhig nach unten an, wenn das Auto an Wert verliert.</div></form></details>`;
+      <div class="chiprow" role="group" aria-label="Art">${[["rent", "Miete / Leasing"], ["buy", "Kauf"], ["company", "Dienstwagen"]].map(([k, n]) => `<button type="button" data-cu="${k}" aria-pressed="${k === "rent"}">${n}</button>`).join("")}</div>
+      <input type="hidden" id="cu-kind" value="rent">
+      <div class="field"><label for="cu-price">Neues Auto: Marktwert bzw. Kaufpreis (€)</label><input class="input num" id="cu-price" inputmode="decimal" placeholder="z. B. 35.000"></div>
+      <div class="grid2" data-cuf="rent"><div class="field"><label for="cu-rate">Monatsrate (€)</label><input class="input num" id="cu-rate" inputmode="decimal" placeholder="z. B. 450"></div>
+        <div class="field"><label for="cu-months">Laufzeit (Monate)</label><input class="input num" id="cu-months" inputmode="decimal" value="12"></div></div>
+      <div data-cuf="buy" style="display:none;gap:12px"><div class="field"><label for="cu-sale">Altes Auto: Verkauf / Inzahlungnahme (€)</label><input class="input num" id="cu-sale" inputmode="decimal" value="${ck === "buy" ? esc(fmtAmt(cur)) : "0"}"></div>
+        <label class="switch"><span><b>Aus den Rücklagen bezahlt</b><br><span class="small muted">Rücklagen sinken sofort um Kaufpreis − Verkauf.</span></span><input type="checkbox" id="cu-pay" checked></label></div>
+      <input type="hidden" id="cu-auto" data-fk="auto" value="${esc(String(cur))}"><input type="hidden" id="cu-rl" value="${esc(String(+f.ruecklagen || 0))}">
+      <div class="small" id="cu-prev"><span class="muted">Wert eingeben – die Vorschau zeigt, was der Wechsel für Lebensstandard, Vermögen und Status bedeutet.</span></div>
+      <button class="btn primary" type="submit" id="cu-go" disabled>Wechsel eintragen</button>
+      <div class="small muted">Lebensstandard zählt, was ihr nutzt: Dienst- und Mietwagen zählen mit ihrem Marktwert. Ins Vermögen gehen sie nicht – nur, was ihr dafür bezahlt.</div></form></details>`;
 }
 function carUpgradePrev() {
-  const p = parseNum($("#cu-price")?.value), s = parseNum($("#cu-sale")?.value), pay = $("#cu-pay")?.checked, el = $("#cu-prev"), go = $("#cu-go"), rlI = $("#cu-rl"), auI = $("#cu-auto");
-  if (!el) return; const ok = isFinite(p) && p > 0 && isFinite(s) && s >= 0; if (go) go.disabled = !ok;
-  if (!ok) { el.innerHTML = `<span class="muted">Kaufpreis eingeben – die Vorschau zeigt, was das Upgrade für Lebensstandard, Vermögen und Status bedeutet.</span>`; return; }
-  const r = carUpgradeCalc(p, s, pay), sg = x => `${x >= 0 ? "+" : "−"}${fmt2(Math.abs(x))}`, col = x => `color:var(--${x >= 0 ? "ok" : "warn"})`;
-  auI.value = String(p); rlI.value = String(r.rl); if (pay) rlI.setAttribute("data-fk", "ruecklagen"); else rlI.removeAttribute("data-fk");
-  el.innerHTML = `<div>Lebensstandard <b style="${col(r.dL)}">${sg(r.dL)} Level</b>${pay ? ` · Vermögen <b style="${col(r.dV)}">${sg(r.dV)} Level</b> (Rücklagen −${fmtAmt(r.diff)} €)` : ""}</div>
-    <div>Status zusammen <b style="${col(r.dS)}">${sg(r.dS)} Level</b>${r.short ? ` · <span style="color:var(--warn)">mehr als deine Rücklagen</span>` : ""}</div>${pay && r.dR ? `<div class="muted">Dazu Freiheit: Reichweite Rücklagen <b style="${col(r.dR)}">${sg(r.dR)} Level</b></div>` : ""}`;
+  const kind = $("#cu-kind")?.value || "rent", p = parseNum($("#cu-price")?.value), el = $("#cu-prev"), go = $("#cu-go"), rlI = $("#cu-rl"), auI = $("#cu-auto"); if (!el) return;
+  document.querySelectorAll("#cu-form [data-cu]").forEach(b => b.setAttribute("aria-pressed", b.dataset.cu === kind));
+  document.querySelectorAll("#cu-form [data-cuf]").forEach(d => { d.style.display = d.dataset.cuf !== kind ? "none" : "grid"; });
+  const ok = isFinite(p) && p >= 0; if (go) go.disabled = !ok; rlI.removeAttribute("data-fk");
+  if (!ok) { el.innerHTML = `<span class="muted">Wert eingeben – die Vorschau zeigt, was der Wechsel für Lebensstandard, Vermögen und Status bedeutet.</span>`; return; }
+  const sg = x => `${x >= 0 ? "+" : "−"}${fmt2(Math.abs(x))}`, col = x => `color:var(--${x >= 0 ? "ok" : "warn"})`;
+  let cost = 0, costTxt = "", now = false;
+  if (kind === "buy") { const sale = parseNum($("#cu-sale")?.value) || 0, pay = $("#cu-pay")?.checked; cost = pay ? Math.max(0, p - sale) : 0; now = pay; costTxt = pay ? `Rücklagen sofort −${fmtAmt(cost)} €` : ""; }
+  else if (kind === "rent") { const r = parseNum($("#cu-rate")?.value) || 0, m = parseNum($("#cu-months")?.value) || 0; cost = r * m; costTxt = cost ? `Raten ${fmtAmt(m)} × ${fmtAmt(r)} € = ${fmtAmt(cost)} €, nach und nach aus den Rücklagen` : ""; }
+  const r = carUpgradeCalc(p, cost); auI.value = String(p);
+  if (now) { rlI.value = String(r.rl); rlI.setAttribute("data-fk", "ruecklagen"); }
+  el.innerHTML = `<div>Lebensstandard <b style="${col(r.dL)}">${sg(r.dL)} Level</b> (Auto ${fmtAmt(+finCfg().auto || 0)} → ${fmtAmt(p)} €)</div>
+    ${cost ? `<div>Vermögen <b style="${col(r.dV)}">${sg(r.dV)} Level</b> · ${costTxt}${kind === "rent" ? " (zählt, wenn du die Rücklagen aktualisierst)" : ""}</div>` : ""}
+    <div>Status zusammen <b style="${col(r.dS)}">${sg(r.dS)} Level</b>${kind === "rent" && cost ? " am Ende der Laufzeit" : ""}${r.short ? ` · <span style="color:var(--warn)">mehr als deine Rücklagen</span>` : ""}</div>
+    ${cost && r.dR ? `<div class="muted">Dazu Freiheit: Reichweite Rücklagen ${sg(r.dR)} Level</div>` : ""}`;
 }
+/* beim Eintragen die Art merken (läuft vor dem normalen fin-Formular) */
+document.addEventListener("submit", ev => { const f = ev.target.closest && ev.target.closest("#cu-form"); if (!f || !S) return;
+  const kind = $("#cu-kind").value, m = parseNum($("#cu-months")?.value) || 0, r = parseNum($("#cu-rate")?.value) || 0;
+  S.fin = S.fin || {}; S.fin.car = kind === "rent" ? { kind, until: m ? new Date(new Date().setMonth(new Date().getMonth() + m)).getTime() : null, rate: r || null } : { kind }; }, true);
+document.addEventListener("click", ev => { const b = ev.target.closest && ev.target.closest("#cu-form [data-cu]"); if (!b) return; $("#cu-kind").value = b.dataset.cu; carUpgradePrev(); });
 document.addEventListener("input", ev => { if (ev.target.closest && ev.target.closest("#cu-form")) carUpgradePrev(); });
 document.addEventListener("change", ev => { if (ev.target.id === "cu-pay") carUpgradePrev(); });
