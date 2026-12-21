@@ -485,7 +485,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.66";
+const APP_VERSION = "3.67";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -4011,10 +4011,13 @@ function awayTick() {
   const now = Date.now(), seen = S.seen || 0;
   const zins = interestTick(now);
   if (seen && now - seen >= AWAY_MIN) {
+    let tilg = 0; try { if (typeof loanTick === "function") tilg = loanTick(now).reduce((a, r) => a + (r.entry.tilg.t || 0), 0); touch(); } catch (e) {}   // 3.67: Tilgung vor dem Vergleich buchen
     const H = S.hist || {}, k0 = toDateInput(seen), snap = H[k0], m = model(), items = [];
     if (zins > 0) items.push({ icon: "◉", text: `Zinsen: +${fmt(zins)} Gold`, good: true });
-    if (snap) { const d = m.level - snap.c; if (Math.abs(d) >= 0.05) items.push({ icon: d > 0 ? "▲" : "▼", text: `Charakter ${d > 0 ? "+" : "−"}${fmt1(Math.abs(d))} Level`, good: d > 0 });
-      for (const r of m.roots) { const a0 = (snap.a || {})[r.id]; if (a0 == null) continue; const da = m.info[r.id].level - a0; if (Math.abs(da) >= 0.5) items.push({ icon: da > 0 ? "▲" : "▼", text: `${r.name} ${da > 0 ? "+" : "−"}${fmt1(Math.abs(da))}`, good: da > 0, id: r.id }); } }
+    const c0 = S.seenSnap && Math.abs((S.seenSnap.t || 0) - seen) < 3600e3 ? S.seenSnap.c : snap ? snap.c : null;
+    if (c0 != null) { const d = m.level - c0; if (Math.abs(d) >= 0.05) items.push({ icon: d > 0 ? "▲" : "▼", text: `Charakter ${d > 0 ? "+" : "−"}${fmt1(Math.abs(d))} Level`, good: d > 0 });
+    }
+    { const base = awayBase(seen, snap); if (base) items.push(...awayAttrItems(m, base, seen, now, tilg)); }
     if (S.ord && typeof ordHouseZ === "function") {
       let zs = 0, zw = 0; for (const t of ordTasks()) { const c = ordCond(t, seen, ordLastBefore(t.id, seen)); if (c == null) continue; const w = Math.max(0.1, +t.ord.w || 1); zs += w * c; zw += w; }
       const z0 = zw ? zs / zw : null, z1 = ordHouseZ(now); if (z0 != null && z1 != null && Math.abs(z1 - z0) >= 0.01) items.push({ icon: "⌂", text: `Hauszustand ${Math.round(z0 * 100)} → ${Math.round(z1 * 100)} %`, good: z1 > z0, act: "haus" });
@@ -4024,15 +4027,72 @@ function awayTick() {
     const nc = goldCfg().on ? rewardStats().closed.length : 0; if (nc) items.push({ icon: "▣", text: `${nc} ${nc === 1 ? "Truhe wartet" : "Truhen warten"} auf dich`, good: true, act: "loot" });
     if (items.length) S.away = { t: now, since: seen, items };
   }
-  S.seen = now; saveState();
+  S.seen = now; S.seenSnap = awaySnap(); saveState();
 }
-function seenTick() { if (!S) return; const now = Date.now(); if (now - (S.seen || 0) > 10 * 60000) { S.seen = now; saveState(); } }
+function seenTick() { if (!S) return; const now = Date.now(); if (now - (S.seen || 0) > 10 * 60000) { S.seen = now; S.seenSnap = awaySnap(); saveState(); } }
+/* 3.67 (Pauls Wunsch): Stand aller Attribute, Talente und Messwerte beim letzten Öffnen, damit die Karte auch
+   Hintergrund-Veränderungen zeigt (Mehrarbeit fällt aus dem 28-Tage-Schnitt, Tilgung senkt die Restschuld, Verfall …). */
+function awaySnap() {
+  const m = model(), n = {};
+  for (const r of m.roots) if ((m.info[r.id].share || 0) > 0) n[r.id] = Math.round(m.info[r.id].level * 100) / 100;
+  for (const id of histNodeIds(m)) if (m.info[id]) n[id] = Math.round(m.info[id].level * 100) / 100;
+  return { t: Date.now(), c: Math.round(m.level * 100) / 100, n };
+}
+function awayBase(seen, snap) {
+  const b = S.seenSnap; if (b && b.n && Math.abs((b.t || 0) - seen) < 3600e3) return b.n;
+  if (snap) return Object.assign({}, snap.n || {}, snap.a || {});   // Fallback: Tagesstand (Messwerte auf 0,1 gerundet)
+  return null;
+}
+const AWAY_ATTR = 0.1, AWAY_NODE = 0.2;
+function awayReason(id, d, seen, now, tilg) {
+  const n = S.nodes[id]; if (!n) return "";
+  const ins = [], out = []; let hit = 0, tg = 0;
+  for (const mk in LOGS) for (const e of LOGS[mk]) {
+    if (id === WORK_NODE_ID() && e.k === "task" && e.task === WORK_TASK) {
+      if (e.t >= seen - 28 * DAY && e.t < now - 28 * DAY) out.push(e);
+      else if (e.t > seen && e.t <= now) ins.push(e);
+      continue;
+    }
+    if (e.t <= seen || e.t > now) continue;
+    if (e.tilg && e.node === id) { tg += e.tilg.t || 0; continue; }
+    if (e.node === id || (Array.isArray(e.x) && e.x.some(v => (Array.isArray(v) ? v[0] : v) === id))) hit++;
+  }
+  if (out.length) { const ds = [...new Set(out.sort((a, b) => a.t - b.t).map(e => fmtDM(e.t)))]; return `Mehrarbeit vom ${ds.slice(0, 3).join(", ")}${ds.length > 3 ? " …" : ""} aus dem 28-Tage-Schnitt gefallen`; }
+  if (ins.length) return `neue Mehrarbeit im 28-Tage-Schnitt`;
+  if (tg > 0) return `Tilgung ${fmt(Math.round(tg))} €, Restschuld gesunken`;
+  if (hit) return hit === 1 ? "neuer Eintrag" : `${hit} neue Einträge`;
+  return d < 0 ? "Verfall ohne neue Einträge" : "automatisch berechnet";
+}
+function WORK_NODE_ID() { return "49ace320"; }
+const fmtDM = t => { const d = new Date(t); return `${d.getDate()}.${d.getMonth() + 1}.`; };
+function awayAttrItems(m, base, seen, now, tilg) {
+  const out = [];
+  for (const r of m.roots) {
+    if (!((m.info[r.id].share || 0) > 0)) continue;
+    const a0 = base[r.id]; if (a0 == null) continue;
+    const da = m.info[r.id].level - a0, subs = [];
+    const walk = (id, depth) => { for (const c of m.kids[id] || []) {
+      const v0 = base[c.id], inf = m.info[c.id];
+      const kids = (m.kids[c.id] || []).length && depth < 3;
+      if (kids) walk(c.id, depth + 1);
+      else if (v0 != null && inf) { const d = inf.level - v0; if (Math.abs(d) >= AWAY_NODE) subs.push({ id: c.id, name: c.name || (S.nodes[c.id] || {}).name, d }); }
+    } };
+    walk(r.id, 1);
+    if (Math.abs(da) < AWAY_ATTR && !subs.length) continue;
+    subs.sort((a, b) => Math.abs(b.d) - Math.abs(a.d));
+    const sub = subs.slice(0, 3).map(x => `${x.name} ${x.d > 0 ? "+" : "−"}${fmt1(Math.abs(x.d))}: ${awayReason(x.id, x.d, seen, now, tilg)}`);
+    if (subs.length > 3) sub.push(`+${subs.length - 3} weitere`);
+    const up = da >= 0;
+    out.push({ icon: Math.abs(da) < 0.05 ? "≈" : up ? "▲" : "▼", text: Math.abs(da) < 0.05 ? `${r.name} kaum verändert` : `${r.name} ${up ? "+" : "−"}${fmt1(Math.abs(da))}`, good: Math.abs(da) < 0.05 ? undefined : up, id: r.id, sub });
+  }
+  return out;
+}
 function awayCardHtml() {
   const a = S.away; if (!a || !a.items || Date.now() - a.t > 12 * 3600e3) return "";
   const h = Math.round((a.t - a.since) / 3600e3), when = h >= 48 ? `${Math.round(h / 24)} Tage` : `${h} Stunden`;
   return `<section class="sheetcard awaycard" style="gap:10px;margin-bottom:14px"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><h3 style="margin:0">Während du weg warst</h3><button class="link small" data-act="awayclose">Schließen</button></div>
     <div class="small muted">Seit ${esc(when)}</div>
-    <div style="display:grid;gap:8px">${a.items.map(it => `<${it.act || it.id ? "button" : "div"} class="awayrow"${it.act ? ` data-act="tab" data-tab="${it.act}"` : it.id ? ` data-act="open" data-id="${esc(it.id)}"` : ""}><span class="awayico${it.good ? " good" : it.good === false ? " bad" : ""}" aria-hidden="true">${esc(it.icon)}</span><span>${esc(it.text)}</span></${it.act || it.id ? "button" : "div"}>`).join("")}</div></section>`;
+    <div style="display:grid;gap:8px">${a.items.map(it => `<${it.act || it.id ? "button" : "div"} class="awayrow"${it.act ? ` data-act="tab" data-tab="${it.act}"` : it.id ? ` data-act="open" data-id="${esc(it.id)}"` : ""}><span class="awayico${it.good ? " good" : it.good === false ? " bad" : ""}" aria-hidden="true">${esc(it.icon)}</span><span>${esc(it.text)}${(it.sub || []).map(x => `<span class="small muted" style="display:block;margin-top:2px">${esc(x)}</span>`).join("")}</span></${it.act || it.id ? "button" : "div"}>`).join("")}</div></section>`;
 }
 
 /* ---------- Ansicht im Schatz-Tab: Talente und Sammlung ---------- */
