@@ -137,3 +137,28 @@ function trainBoxHtml(n) {
   const next = (() => { const c1 = st.today + 1, s1 = st.s + sessionValue(c1, st.cfg.w) - sessionValue(st.today, st.cfg.w); return weekXp(n, trainShare(s1, st.cfg.a)) - weekXp(n, st.g); })();
   return `<div><div class="small muted num">Trainingsreiz diese Woche: <b>${pct(st.g)}</b> · ${fmtAmt(st.sets)} Sätze an ${st.days} ${st.days === 1 ? "Tag" : "Tagen"} → auf Dauer Level ${Math.round(trainLevel(n, st.g))}</div>${bar(st.g, "thin xp")}<div class="small muted num" style="margin-top:4px">Nächster harter Satz heute: +${fmt(next)} XP</div></div>`;
 }
+
+/* ========== Zughilfe (3.86, Pauls Wunsch: Ellenbogen-Entzündung, mit Zughilfe schmerzfrei) ==========
+   Sätze und Muskelreiz zählen immer voll. Nur der Maximalkraft-Messwert wird gewichtet, je nachdem wie stark der Griff die Übung begrenzt:
+   Hex Bar Kreuzheben ×0,95 · Klimmzüge ×0,97 · Farmers Walk: Griff ist der Kern – mit Zughilfe kein Messwert. Kniebeugen, Dips, Überkopf: kein Griff-Limit.
+   Schalter bleibt je Übung eingestellt (S.strap[id]), bis er wieder ausgeschaltet wird. */
+const STRAP_F = { "111": 0.95, "115": 0.97, "112": 0 };
+const strapOn = id => !!(S && S.strap && S.strap[id]);
+function strapHtml(id) {
+  if (STRAP_F[id] == null) return "";
+  const on = strapOn(id), f = STRAP_F[id];
+  const hint = !on ? `<span class="small muted">Mit Zughilfe? Antippen – Sätze zählen trotzdem voll.</span>`
+    : f === 0 ? `<span class="small" style="color:var(--warn)">Farmers Walk prüft den Griff – mit Zughilfe gibt es keinen Messwert. Trag die Sätze trotzdem als harte Sätze ein; gemessen wird ohne Zughilfe.</span>`
+    : `<span class="small">Zughilfe an: Der Messwert zählt ×${String(f).replace(".", ",")} (z. B. 120 kg → ${fmtAmt(Math.round(120 * f * 10) / 10)} kg). Sätze zählen voll.</span>`;
+  const best = strapBestFree(id);
+  return `<div style="display:grid;gap:6px"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button type="button" class="btn${on ? " primary" : ""}" style="width:auto;padding:6px 12px;font-size:14px;flex:none" data-act="strap" data-id="${esc(id)}" aria-pressed="${on}">🪢 Zughilfe${on ? " an" : ""}</button>${hint}</div>${best}</div>`;
+}
+/* Ziel für die Zeit nach der Entzündung: bester Wert ohne Zughilfe gegenüber dem besten mit (Rohwert) */
+function strapBestFree(id) {
+  let free = 0, raw = 0; const st = new Set(); for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "wert" && e.node === id && e.strap) { raw = Math.max(raw, +e.raw || 0); st.add(e.t); }
+  for (const [t, v] of (S.nodes[id] && S.nodes[id].hist) || []) if (!st.has(t)) free = Math.max(free, +(Array.isArray(v) ? v[0] : v) || 0);   // Messungen ohne Zughilfe (auch ältere ohne Eintrag)
+  return raw > free && STRAP_F[id] > 0 ? `<span class="small muted">Ohne Zughilfe: noch ${fmtAmt(Math.round((raw - free) * 10) / 10)} kg bis zu deinem Zughilfe-Bestwert (${fmtAmt(raw)} kg).</span>` : "";
+}
+/* Wert für den Messwert; null = nicht eintragbar */
+function strapValue(id, v) { if (!strapOn(id) || STRAP_F[id] == null) return { v }; const f = STRAP_F[id]; if (!f) return null; return { v: Math.round(v * f * 10) / 10, extra: { strap: f, raw: v } }; }
+document.addEventListener("click", ev => { const b = ev.target.closest('[data-act="strap"]'); if (!b || !S) return; S.strap = S.strap || {}; S.strap[b.dataset.id] = !S.strap[b.dataset.id]; saveState(); render(); });
