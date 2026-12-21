@@ -315,9 +315,11 @@ function ordGainOf(t, c, now = Date.now()) {
   return Math.max(0.1, +t.ord.w || 1) * Math.max(0, (c1 ?? c) - c);
 }
 /* ---------- Fokus-Etage (3.91, Pauls Wunsch): „Ich bin gerade im OG“ – Aufgaben dieser Etage zuerst (Am dringendsten, Blitz, Nächster Schritt), 3 Stunden lang ---------- */
-const ORD_FOCUS = ["eg", "og", "dg"], ORD_FOCUS_H = 3;
+const ORD_FOCUS = ["eg", "og", "dg", "haus", "garten"], ORD_FOCUS_H = 3;   // 3.93: auch Ganzes Haus und Garten
+const ordFocusName = f => f === "haus" ? "ganzen Haus" : f === "garten" ? "Garten" : f.toUpperCase();
+const ordFocusShort = f => f === "haus" ? "Ganzes Haus" : f === "garten" ? "Garten" : f.toUpperCase();
 function ordFocus(now = Date.now()) { const f = S && S.ord && S.ord.focus; return f && f.until > now && ORD_FOCUS.includes(f.f) ? f.f : null; }
-function ordFloorOf(t) { const z = t && t.ord && ordZone(t.ord.z); if (!z) return null; if (ORD_FOCUS.includes(z[1])) return z[1]; const m = /\b(EG|OG|DG)\b/.exec(t.name || ""); return m ? m[1].toLowerCase() : null; }   // Treppe OG wischen → OG
+function ordFloorOf(t) { const z = t && t.ord && ordZone(t.ord.z); if (!z) return null; if (["eg", "og", "dg"].includes(z[1])) return z[1]; const m = /\b(EG|OG|DG)\b/.exec(t.name || ""); return m ? m[1].toLowerCase() : z[1]; }   // Treppe OG wischen → OG, sonst Ganzes Haus / Garten
 function ordFocusSet(f, now = Date.now()) { if (!S.ord) return; if (ORD_FOCUS.includes(f) && ordFocus(now) !== f) { S.ord.focus = { f, until: now + ORD_FOCUS_H * 3600e3 }; UI.ordFloor = f; } else delete S.ord.focus; saveState(); }
 function ordFocusHtml(now = Date.now()) {
   /* 3.92 (Pauls Wunsch): je Etage der Gewinn für den Hauszustand, wenn alle ihre fälligen Aufgaben einmal erledigt würden */
@@ -325,7 +327,7 @@ function ordFocusHtml(now = Date.now()) {
   for (const t of ordTasks()) { const fl = ordFloorOf(t), c = fl ? ordCond(t, now) : null; if (fl && c != null && ordDue(t, now).due) { due[fl] = (due[fl] || 0) + 1; gain[fl] = (gain[fl] || 0) + ordGainOf(t, c, now) / W; } }
   const chips = ORD_FOCUS.map(id => `<button data-act="ordfocus" data-id="${id}" aria-pressed="${f === id}" style="display:grid;justify-items:center;line-height:1.15;padding-top:6px;padding-bottom:6px"><span class="small num" style="color:var(--ok)">${gain[id] ? `+${fmt1(gain[id] * 100)} %` : "–"}</span><span>${esc(ORD_FLOORS.find(x => x[0] === id)[1])} <span class="num muted">${due[id] || 0}</span></span></button>`).join("");
   const until = f ? new Date(S.ord.focus.until).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) : "";
-  return `<div style="display:grid;gap:6px"><div class="small muted">${f ? `Gerade im <b>${esc(f.toUpperCase())}</b>: seine Aufgaben kommen zuerst, bei „Am dringendsten“ und im Blitz · bis ${until} · nochmal tippen = überall · grün = Hauszustand, wenn alle fälligen erledigt` : "Wo bist du gerade? Etage wählen, dann kommen ihre Aufgaben zuerst (Zahl = fällig, grün = Hauszustand, wenn alle erledigt)."}</div><div class="chiprow" role="group" aria-label="Fokus-Etage">${chips}</div></div>`;
+  return `<div style="display:grid;gap:6px"><div class="small muted">${f ? `Gerade im <b>${esc(ordFocusName(f))}</b>: seine Aufgaben kommen zuerst, bei „Am dringendsten“ und im Blitz · bis ${until} · nochmal tippen = überall · grün = Hauszustand, wenn alle fälligen erledigt` : "Wo bist du gerade? Etage wählen, dann kommen ihre Aufgaben zuerst (Zahl = fällig, grün = Hauszustand, wenn alle erledigt)."}</div><div class="chiprow" role="group" aria-label="Fokus-Etage">${chips}</div></div>`;
 }
 function ordRanked(list, now = Date.now()) {
   const W = ordTasks().reduce((a, t) => ordCond(t, now) == null ? a : a + Math.max(0.1, +t.ord.w || 1), 0) || 1, fo = ordFocus(now);
@@ -358,7 +360,7 @@ function ordRow(t, extra) {
 }
 function ordBlitzHtml() {
   const b = ordBlitzState(), now = Date.now();
-  if (!b) return `<div style="display:flex;gap:10px;align-items:center"><div class="small muted" style="flex:1">${blitzMin()}-Minuten-Blitz: 1–2 kleine Aufgaben, die gerade am meisten bringen und zusammen in ${blitzMin()} Minuten passen (${ordFocus(now) ? `nur ${ordFocus(now).toUpperCase()}, solange dort etwas passt; ` : ""}größter Gewinn zuerst, bei Gleichstand die schnellere). Geschafft = Truhe.${(() => { const ids = ordBlitzPick(now), L = ordRanked(ids.map(id => S.tasks[id]).filter(Boolean).map(t => ({ t, c: ordCond(t, now) })), now); return L.length ? `<br>Jetzt: ${L.map(x => `${esc(x.t.name)} <span style="color:var(--ok)">+${fmt1(x.g * 100)} %</span>`).join(" · ")} · <button class="link small" data-act="ordblitzskip">andere vorschlagen</button>` : ""; })()}</div><button class="btn primary" style="width:auto;flex:none;padding:9px 14px" data-act="ordblitz">Blitz starten</button></div>`;
+  if (!b) return `<div style="display:flex;gap:10px;align-items:center"><div class="small muted" style="flex:1">${blitzMin()}-Minuten-Blitz: 1–2 kleine Aufgaben, die gerade am meisten bringen und zusammen in ${blitzMin()} Minuten passen (${ordFocus(now) ? `nur ${ordFocusShort(ordFocus(now))}, solange dort etwas passt; ` : ""}größter Gewinn zuerst, bei Gleichstand die schnellere). Geschafft = Truhe.${(() => { const ids = ordBlitzPick(now), L = ordRanked(ids.map(id => S.tasks[id]).filter(Boolean).map(t => ({ t, c: ordCond(t, now) })), now); return L.length ? `<br>Jetzt: ${L.map(x => `${esc(x.t.name)} <span style="color:var(--ok)">+${fmt1(x.g * 100)} %</span>`).join(" · ")} · <button class="link small" data-act="ordblitzskip">andere vorschlagen</button>` : ""; })()}</div><button class="btn primary" style="width:auto;flex:none;padding:9px 14px" data-act="ordblitz">Blitz starten</button></div>`;
   const gx = {}; for (const x of ordRanked(b.ids.map(id => S.tasks[id]).filter(t => t && !b.done.some(y => y[0] === t.id)).map(t => ({ t, c: ordCond(t, now) })).filter(x => x.c != null), now)) gx[x.t.id] = x;   // Gewinn je Aufgabe (3.36)
   const rows = b.ids.map(id => S.tasks[id]).filter(Boolean).map(t => ordRow(t, { zone: true, min: true, done: b.done.some(x => x[0] === t.id), gain: gx[t.id] })).join("");
   const n = b.done.length;
@@ -404,7 +406,7 @@ function viewHouse() {
   let h = topbar(`<h2>Haus</h2>`);
   h += `<div class="sheetcard" style="gap:12px"><div class="eyebrow">Haus & Garten · Status</div>${ordSummaryHtml()}${ordScaleHtml(Z)}${ordFocusHtml(now)}${ordBlitzHtml()}</div>`;
   const due = ordRanked(ordTasks().map(t => ({ t, c: ordCond(t, now) })).filter(x => x.c != null && ordDue(x.t, now).due && !(b && b.ids.includes(x.t.id))), now).slice(0, 3);
-  if (due.length) h += `<section class="sheetcard" style="gap:14px;margin-top:14px"><div class="eyebrow">Am dringendsten${ordFocus(now) ? ` · ${ordFocus(now).toUpperCase()} zuerst` : ""}</div>${due.map(x => ordRow(x.t, { zone: true, gain: x })).join("")}</section>`;
+  if (due.length) h += `<section class="sheetcard" style="gap:14px;margin-top:14px"><div class="eyebrow">Am dringendsten${ordFocus(now) ? ` · ${ordFocusShort(ordFocus(now))} zuerst` : ""}</div>${due.map(x => ordRow(x.t, { zone: true, gain: x })).join("")}</section>`;
   h += `<div class="chiprow" role="group" aria-label="Etage" style="margin-top:14px">${ORD_FLOORS.map(([id, name]) => { const z = ordZ(ordTasks().filter(t => ordZone(t.ord.z)[1] === id), now); return `<button data-act="ordfloor" data-id="${id}" aria-pressed="${id === fl}">${esc(name)} <span class="num" style="color:${ordColor(z)}">${z == null ? "–" : Math.round(z * 100)}</span></button>`; }).join("")}</div>`;
   h += `<div class="ordgrid">${ORD_ZONES.filter(z => z[1] === fl).map(([zid, , name]) => {
       const ts = ordTasks().filter(t => t.ord.z === zid), z = ordZ(ts, now), due = ts.filter(t => ordDue(t, now).due).length;
