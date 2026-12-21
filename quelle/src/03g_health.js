@@ -129,9 +129,12 @@ const HEALTH = [
     /* ab 1.39: Einschlafzeit und Regelmäßigkeit aus der Uhrzeit des Eintrags „Ins Bett“ (Nacht = 12 Uhr bis 12 Uhr) */
     { id: "ghBettZt", name: "Einschlafzeit", unit: "% (21–23 Uhr = 100)", agg: "bed", ref: 0, goal: 100, curve: "linear", w: 20, find: /ins bett|zu bett|eingeschlafen/i, make: ["Ins Bett", "Mal"], makeId: "ghBettZt" },
     { id: "ghRegel1", name: "Regelmäßigkeit", unit: "min Streuung", agg: "bedsd", ref: 90, goal: 30, curve: "linear", w: 20, find: /ins bett|zu bett|eingeschlafen/i, make: ["Ins Bett", "Mal"], makeId: "ghBettZt" },
-    { id: "ghLicht1", name: "Licht & Bildschirm", unit: "Tage/Woche", agg: "days", ref: 0, goal: 7, curve: "linear", w: 15, find: /tageslicht|bildschirm/i, not: /fenster|bew[öo]lkt|grau/i, multi: true, avgTasks: true, make: ["Tageslicht", "Mal"], timed: [[/tageslicht/i, LIGHT_CURVE], [/bildschirm/i, "screen"]] },
+    { id: "ghLicht1", name: "Licht & Bildschirm", unit: "Tage/Woche", agg: "days", ref: 0, goal: 7, curve: "linear", w: 9, find: /tageslicht|bildschirm/i, not: /fenster|bew[öo]lkt|grau/i, multi: true, avgTasks: true, make: ["Tageslicht", "Mal"], timed: [[/tageslicht/i, LIGHT_CURVE], [/bildschirm/i, "screen"]] },
+    /* 3.82 (Pauls Wunsch, Bryan Johnson „Blueprint“): Abstand der letzten Mahlzeit zum Schlafen. Ab 6 h = 100. Schlafenszeit aus „Ins Bett“,
+       sonst So–Do 22 Uhr, Fr/Sa 23 Uhr. Tag ohne Eintrag zählt nicht (neutral), Fastentag = 100. Licht und Koffein geben je 6 Gewicht ab. */
+    { id: "ghMahlz1", name: "Letzte Mahlzeit", unit: "% (ab 6 h vor dem Schlaf = 100)", agg: "meal", ref: 0, goal: 100, curve: "linear", w: 12, find: /^letzte mahlzeit|k(ü|ue)che zu/i, make: ["Letzte Mahlzeit", "Mal"], neutral: true },
     /* ab 1.43: Koffein-Grenze 14 Uhr (≈ 8,8 h vor 22:30–23 Uhr; Gardiner et al., Sleep Med Rev 2023). Eintrag „Koffein“ beim Trinken. */
-    { id: "ghKoffe1", name: "Koffein-Grenze", unit: "% Tage (bis 13:30)", agg: "caf", ref: 0, goal: 100, curve: "linear", w: 15, find: /^(koffein|kaffee|espresso)/i, multi: true, make: ["Koffein", "Mal"] } ] },
+    { id: "ghKoffe1", name: "Koffein-Grenze", unit: "% Tage (bis 13:30)", agg: "caf", ref: 0, goal: 100, curve: "linear", w: 9, find: /^(koffein|kaffee|espresso)/i, multi: true, make: ["Koffein", "Mal"] } ] },
   { id: "ghErnaeh", name: "Ernährung", w: 25, desc: "Viel Obst & Gemüse, genug Eiweiß und Ballaststoffe, kein Junk Food und Alkohol, dazu Nahrungsergänzung (D3, Zink, Omega-3, Bor, Magnesium, Probiotikum) sowie Wasser.", items: [
     { id: "ghEiweis", fastNeutral: true, name: "Eiweiß", unit: "g/Tag", agg: "day", ref: 40, goal: 120, curve: "concave", w: 20, find: /eiwei|protein/i, make: ["Eiweiß", "g"] },
     { id: "ghBallas", fastNeutral: true, name: "Ballaststoffe", unit: "g/Tag", agg: "day", ref: 5, goal: 30, curve: "concave", w: 15, find: /ballast/i, make: ["Ballaststoffe", "g"] },
@@ -265,6 +268,7 @@ function healthValue(id, now = Date.now()) {
   if (it.agg === "train") return trainAvg(now) * 100;
   if (it.agg === "bed" || it.agg === "bedsd") { const b = bedStats(n, now); return it.agg === "bed" ? b.score : b.sd; }
   if (it.agg === "junk") return junkStats(n, now).value;
+  if (it.agg === "meal") return mealValue(now);
   if (it.agg === "caf") { const N = sinceDays(firstEntry(healthSrc()), now); if (!N) return null; const act = new Set(); for (const mk in LOGS) for (const e of LOGS[mk]) if (!e.his && !e.tilg && !(e.eq && e.eq.auto) && !e.energy) act.add(dayStart(e.t));
     let s = 0, c = 0; for (let j = 0; j < N; j++) { const d = dayStart(now) - j * DAY; if (j === 0 && !act.has(d)) continue; s += act.has(d) ? cafScore(cafEff(n, d)) : cafScore(MISS.caf); c++; } return c ? s / c : null; }   // Tag ohne Eintrag in der App = etwas Koffein am Nachmittag
   const days = healthDays(now, it.window || 28), from = healthFrom(now, days), src = (n && n.src) || [];
@@ -369,6 +373,16 @@ function cafEff(n, d0, extra) { const s = cafSum(n, d0, extra); return s > 0 ? C
 function cafUntilToday(n, d0, a) { const L = Math.pow(2, CAF_CURVE[0][0] / CAF_HL) - cafSum(n, d0); if (L <= 0) return null; const h = CAF_HL * Math.log2(L / (+a > 0 ? +a : 1)); return h; }
 const cafHm = h => { if (h == null) return "–"; if (h < 0) return "nicht mehr"; const x = Math.round(h * 12) / 12, hh = Math.floor(x), mm = Math.round((x - hh) * 60); return `${hh}:${String(mm).padStart(2, "0")}`; };
 function cafScore(h) { if (h == null) return 100; const c = CAF_CURVE; if (h <= c[0][0]) return 100; for (let k = 1; k < c.length; k++) if (h <= c[k][0]) return c[k - 1][1] + (c[k][1] - c[k - 1][1]) * (h - c[k - 1][0]) / (c[k][0] - c[k - 1][0]); return 0; }
+/* ---------- Letzte Mahlzeit (3.82) ---------- */
+const MEAL_CURVE = [[1, 0], [2, 40], [3, 60], [4, 75], [5, 88], [6, 100]];
+const mealScore = g => { const c = MEAL_CURVE; if (g == null) return null; if (g <= c[0][0]) return 0; for (let k = 1; k < c.length; k++) if (g <= c[k][0]) return c[k - 1][1] + (c[k][1] - c[k - 1][1]) * (g - c[k - 1][0]) / (c[k][0] - c[k - 1][0]); return 100; };
+const mealDefBed = d0 => { const w = new Date(d0).getDay(); return w === 5 || w === 6 ? 23 : 22; };   // Pauls Zeiten: Woche 22 Uhr, Fr/Sa 23 Uhr
+function mealBed(d0) { const bz = S.nodes.ghBettZt; let last = null; if (bz) for (const mk of [monthKey(d0), monthKey(d0 + DAY)]) for (const e of LOGS[mk] || []) if (e.k === "task" && (bz.src || []).includes(e.task) && nightKey(e.t) === d0 && (!last || e.t > last)) last = e.t; return last ? { h: bedHours(last), real: true } : { h: mealDefBed(d0), real: false }; }
+function mealLast(d0) { const n = S.nodes.ghMahlz1; let last = null; if (n) for (const mk of [monthKey(d0), monthKey(d0 + DAY)]) for (const e of LOGS[mk] || []) if (e.k === "task" && (n.src || []).includes(e.task) && e.t >= d0 + 5 * 3600e3 && e.t < d0 + 29 * 3600e3 && (!last || e.t > last)) last = e.t; return last == null ? null : (last - d0) / 3600e3; }
+/* Tageswert 0–100 für den Abend d0, null = kein Eintrag (neutral); Fastentag = 100 */
+function mealDay(d0) { if (typeof isFastDay === "function" && isFastDay(d0)) return 100; const m = mealLast(d0); if (m == null) return null; const b = mealBed(d0); return mealScore(Math.max(0, b.h - m)); }
+function mealValue(now) { const n = S.nodes.ghMahlz1, f = n ? firstEntry(n.src || []) : Infinity; if (f === Infinity || f > now) return null;   // erst ab dem ersten eigenen Eintrag
+  let s = 0, c = 0; const t0 = dayStart(now), d1 = dayStart(f - 5 * 3600e3); for (let j = 0; j < 28 && t0 - j * DAY >= d1; j++) { const v = mealDay(t0 - j * DAY); if (v != null) { s += v; c++; } } return c ? s / c : null; }
 function lastCaf(n, d0) { let last = null; for (const e of LOGS[monthKey(d0)] || []) if (e.k === "task" && (n?.src || []).includes(e.task) && e.t >= d0 && e.t < d0 + DAY && (last == null || e.t > last)) last = e.t; return last == null ? null : (last - d0) / 3600e3; }
 function partCount(tids, from, to) { let c = 0; for (const tid of tids || []) for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === tid && e.t >= from && e.t <= to) c += +e.a || 0; return c; }
 function partWeek(n, k, t) { const w0 = weekStart(t); let m = 0; for (const tid of ((n && n.srcParts) || [])[k] || []) for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === tid && e.t >= w0 && e.t <= t) m += (+e.a || 0) * unitScale(S.tasks[tid]) * (e.hi ? 2 : 1) * setMgFactor(e); return m; }   // 🔥 intensiv zählt doppelt (2.72), 💪 Arme & Rumpf ×0,5 (3.43)
@@ -399,7 +413,7 @@ function healthGold(e) {
   if (!e || e.k !== "task") return 0;
   let g = 0; const d0 = dayStart(e.t), t = S.tasks[e.task];
   for (const it of HEALTH_ITEMS) {
-    const n = S.nodes[it.id]; if (!n || !(n.src || []).includes(e.task) || it.agg === "train" || it.agg === "bedsd" || it.agg === "caf" || it.agg === "junk") continue;   // Koffein, Süßes/Junk/Alkohol geben kein Gold
+    const n = S.nodes[it.id]; if (!n || !(n.src || []).includes(e.task) || it.agg === "train" || it.agg === "bedsd" || it.agg === "caf" || it.agg === "junk" || it.agg === "meal") continue;   // Koffein, Süßes/Junk/Alkohol geben kein Gold
     if (it.agg === "bed") { const k = nightKey(e.t), first = !Object.values(LOGS).some(a => a.some(x => x !== e && x.k === "task" && (n.src || []).includes(x.task) && nightKey(x.t) === k)); if (first) g += HEALTH_GOLD * bedScore(bedHours(e.t)) / 100; continue; }
     if (it.agg === "wk") { const w0 = weekStart(e.t), before = partCount(n.src, w0, e.t) - (+e.a || 0); g += HEALTH_GOLD * (Math.min(1, (before + (+e.a || 0)) / it.per) - Math.min(1, Math.max(0, before) / it.per)); continue; }
     if (it.agg === "tdose") { const k = ((n.srcParts || [])[0] || []).includes(e.task) ? 0 : ((n.srcParts || [])[1] || []).includes(e.task) ? 1 : -1; if (k < 0) continue; const tgt = it.parts[k].dose / 7, fs = unitScale(S.tasks[e.task]); let before = 0; for (const mk in LOGS) for (const x of LOGS[mk]) if (x !== e && x.k === "task" && x.task === e.task && dayStart(x.t) === d0 && x.t <= e.t) before += (+x.a || 0) * fs; g += HEALTH_GOLD * (Math.min(1, (before + (+e.a || 0) * fs) / tgt) - Math.min(1, before / tgt)); continue; }
@@ -432,6 +446,8 @@ function healthSourceHtml(id) {
   if (it.agg === "junk") { const st = junkStats(n);
     return `<div class="small muted">Nicht Ja/Nein, sondern die Menge zählt. Süßigkeiten in Gramm pro Tag: 5 g 98 · 10 g 95 · 25 g 88 · 50 g 70 · 100 g 35 · 150 g 10 · ab 200 g 0. Junk Food in Portionen à 600 kcal pro Tag: ½ = 78 · 1 = 50 · 1½ = 30 · 2 = 15 · ab 3 = 0; beides wird pro Tag multipliziert. Alkohol in Gläsern à 10 g (0,25 l Bier, 0,1 l Wein, 3 cl Schnaps) pro Woche: 1 = 85 · 3 = 65 · 5 = 45 · 8 = 25 · 10 = 10 · ab 14 = 0. Wert = ½ Essen + ½ Alkohol. Tage ganz ohne Eintrag in der App zählen 50.</div>
     <div class="small num">Essen ${fmt1(st.food)} · Alkohol ${fmt1(st.alc)} (diese Woche ${fmtAmt(st.week)} Gläser) · heute ${fmt(st.today)}</div>`; }
+  if (it.agg === "meal") return `<div class="small muted">Nach Bryan Johnson („Blueprint“): Je mehr Zeit zwischen letzter Mahlzeit und Schlaf, desto niedriger der Ruhepuls in der Nacht und desto besser der Schlaf. Trag „Letzte Mahlzeit“ ein, wenn die Küche zu ist (oder nachträglich mit Uhrzeit). Tageswert nach dem Abstand zum Schlafen: 1 h 0 · 2 h 40 · 3 h 60 · 4 h 75 · 5 h 88 · ab 6 h 100. Schlafenszeit aus „Ins Bett“, sonst So–Do 22 Uhr, Fr/Sa 23 Uhr. Tag ohne Eintrag zählt nicht, Fastentag = 100. Ab 3 h ist das Tagesziel erfüllt. Schnitt der letzten 28 Tage.</div>
+    <div class="small muted">Schrittweise: erst 2 h, dann 3, dann 4 – jeder Schritt zeigt sich am nächsten Morgen im Schlaf.</div>`;
   if (it.agg === "caf") { const l = lastCaf(n, dayStart(Date.now())); return `<div class="small muted">Trag „Koffein“ ein, wenn du Kaffee, Energy Drink oder Pre-Workout trinkst. Tageswert nach dem letzten Koffein: bis 13:30 100 · 14:30 80 · 15:30 55 · 16:30 30 · 17:30 10 · ab 18:30 0; Tag ohne Koffein = 100. Die Menge zählt mit: Kaffee = 1, Espresso/Tee/Cola = ½, großer Kaffee/Energy = 1½, Pre-Workout = 2. Doppelte Menge wirkt wie 4,4 h später getrunken. Ein Tag ganz ohne Eintrag in der App zählt 50. Schnitt seit deinem ersten Eintrag, höchstens 28 Tage.${l != null ? ` Heute zuletzt ${fmtClock(l)} Uhr.` : ""}</div>
     <div class="small muted">Warum 13:30: Eine Tasse Kaffee sollte laut einer Meta-Analyse mindestens 8,8 h vor dem Schlafen getrunken werden, ein Pre-Workout 13,2 h (also morgens).</div>`; }
   if (it.agg === "train") return `<div class="small muted">Aus deinen harten Sätzen: Trainingsreiz aller Muskeln, Schnitt der letzten 4 Wochen. Sätze trägst du wie bisher ein.</div>`;
@@ -520,7 +536,7 @@ function talentForm(tid, t) {
   const T = HEALTH.find(x => x.id === tid); if (!T) return 0;
   const lv = it => S.nodes[it.id] ? healthForm(it, healthValue(it.id, t)) : 0;
   if (T.dose) return lv(HEALTH_ITEMS.find(i => i.id === T.id));
-  const items = HEALTH_ITEMS.filter(i => i.talent === tid && !hOff(i.id)), tw = items.reduce((s, i) => s + i.w, 0);   // entfernte Zeilen zählen nicht (2.63)
+  const items = HEALTH_ITEMS.filter(i => i.talent === tid && !hOff(i.id) && !(i.neutral && S.nodes[i.id] && healthValue(i.id, t) == null)), tw = items.reduce((s, i) => s + i.w, 0);   // entfernte Zeilen zählen nicht (2.63); ohne Eintrag neutral (3.82)
   return tw ? items.reduce((s, i) => s + lv(i) * i.w, 0) / tw : 0;
 }
 const hpLevel = tid => S.hprog?.t?.[tid]?.L ?? HPROG.start;
@@ -568,6 +584,8 @@ function healthBadgeStats() {
   const kf = S.nodes.ghKoffe1, first = firstEntry(healthSrc());
   if (kf && first !== Infinity) { const act = new Set(); for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && !e.his && e.t >= dayStart(first)) act.add(dayStart(e.t));
     for (const d of act) if (d < today && cafScore(cafEff(kf, d)) >= 100 - 1e-9) st.caf++; }
+  if (S.nodes.ghMahlz1) { let run = 0; st.meal3 = 0; st.meal4 = 0; const f = firstEntry(S.nodes.ghMahlz1.src || []);   // 3.82: Tage am Stück ≥ 3 h, Tage ≥ 4 h
+    if (f !== Infinity) for (let d = dayStart(f); d < today; d += DAY) { const v = mealDay(d); if (v == null) continue; if (v >= 60 - 1e-9) { run++; st.meal3 = Math.max(st.meal3, run); } else run = 0; if (v >= 75 - 1e-9) st.meal4++; } }
   const T = S.nodes.ghTraini;
   if (T) { const tf = firstEntry([...new Set((T.srcParts || []).flat())]);
     if (tf !== Infinity) for (let w = weekStart(tf); w <= Date.now(); w += 7 * DAY) { if (trainCov(T, Math.min(Date.now(), w + 7 * DAY - 1)).cov >= 1 - 1e-9) st.train++; } }
@@ -577,6 +595,8 @@ BADGES.push(
   { id: "bed7", icon: "☾", name: "Pünktlich im Bett", desc: "7 Nächte zwischen 21 und 23 Uhr eingeschlafen", tier: 1, val: () => healthBadgeStats().bed, goal: 7 },
   { id: "bed30", icon: "☾", name: "Schlafrhythmus", desc: "30 Nächte zwischen 21 und 23 Uhr", tier: 2, val: () => healthBadgeStats().bed, goal: 30 },
   { id: "bed100", icon: "☾", name: "Hüter der Nacht", desc: "100 Nächte zwischen 21 und 23 Uhr", tier: 3, val: () => healthBadgeStats().bed, goal: 100 },
+  { id: "meal7", icon: "🍽", name: "Küche zu", desc: "7 Tage am Stück: letzte Mahlzeit mindestens 3 h vor dem Schlafen", tier: 1, val: () => healthBadgeStats().meal3 || 0, goal: 7 },
+  { id: "meal30", icon: "🍽", name: "Blueprint", desc: "30 Tage: letzte Mahlzeit mindestens 4 h vor dem Schlafen", tier: 2, val: () => healthBadgeStats().meal4 || 0, goal: 30 },
   { id: "caf7", icon: "☕", name: "Koffein im Griff", desc: "7 Tage, Koffein nur bis zur Grenze", tier: 1, val: () => healthBadgeStats().caf, goal: 7 },
   { id: "caf30", icon: "☕", name: "Klarer Abend", desc: "30 Tage, Koffein nur bis zur Grenze", tier: 2, val: () => healthBadgeStats().caf, goal: 30 },
   { id: "caf100", icon: "☕", name: "Koffein-Meister", desc: "100 Tage, Koffein nur bis zur Grenze", tier: 3, val: () => healthBadgeStats().caf, goal: 100 },
@@ -646,6 +666,7 @@ function dayGoals(t0 = dayStart(Date.now())) {
   if (n("ghClean1")) out.push(["ghClean1", junkDay(n("ghClean1"), t0, Date.now()) / 100]);   // ab 1.61: Tageswert Süßes × Junk
   if (n("ghVitami")) { const src = n("ghVitami").src || []; const vi = healthItem("ghVitami"); out.push(["ghVitami", src.length ? src.filter(tid => todaySum([tid], t0) > 0 || coverLeft(vi, tid, t0) > 0).length / src.length : 0]); }   // ab 1.54: Anteil der erledigten Einnahmen
   if (n("ghKoffe1")) out.push(["ghKoffe1", cafScore(cafEff(n("ghKoffe1"), t0)) / 100]);
+  if (n("ghMahlz1") && firstEntry(n("ghMahlz1").src || []) < t0 + DAY) { const v = mealDay(t0); if (v != null) out.push(["ghMahlz1", clamp(v / 60, 0, 1)]); }   // 3.82: Tagesziel ab 3 h voll, ohne Eintrag neutral
   for (const id of ["ghEiweis", "ghBallas", "ghObstGe", "ghWasser"]) { const x = n(id), i = healthItem(id); if (x && i) out.push([id, clamp(todaySum(x.src, t0) / i.goal, 0, 1)]); }
   if (typeof fastGoalDay === "function" && fastGoalDay(t0)) out.push(["fast", 1]);   // 2.76: Fasten zählt am Fastentag und am Tag, an dem ein gezähltes Fasten endet, als erfülltes Tagesziel
   if (typeof isFastDay === "function" && isFastDay(t0)) return out.filter(([id, v]) => !FAST_NEUTRAL.includes(id) || (id === "ghVitami" && v >= 1 - 1e-9));   // Fastentag: Essensziele ruhen (2.45)
@@ -704,6 +725,10 @@ function viewTasks() {
       b += goalRow("Ins Bett", last ? `heute ${fmtClock(bedHours(last))} Uhr · Nachtwert ${fmt(bedScore(bedHours(last)))}` : "ideal 21–23 Uhr · tippe beim Hinlegen", last ? bedScore(bedHours(last)) / 100 : 0, last ? moreBtn(tid) : qBtn(tid, 1, "Jetzt") + moreBtn(tid)); }
     const wk = wakeCalc(Date.now()); if (wk && wk.h >= 2) b += goalRow("Aufgewacht", wk.add >= 0.25 ? `Ins Bett ${fmtClock(bedHours(wk.bed))} Uhr · jetzt ${fmtAmt(wk.h)} h Schlaf${wk.have ? ` (${fmtAmt(wk.have)} h schon eingetragen)` : ""}` : `Ins Bett ${fmtClock(bedHours(wk.bed))} Uhr · Schlafdauer eingetragen`, null, (wk.add >= 0.25 ? `<button class="btn" style="width:auto;padding:8px 12px;font-size:14px;flex:none" data-act="wake">Jetzt</button>` : "") + `<button class="iconbtn" style="flex:none" data-act="wakesheet" aria-label="Aufwachzeit wählen">…</button>`);   // 2.29: Schlafdauer automatisch
     const sl = S.nodes.ghSchDau; if (sl) { const tid = firstSrc("ghSchDau"), v = todaySum(sl.src, t0); b += goalRow("Schlafdauer letzte Nacht", v ? `${fmtAmt(v)} ${esc(S.tasks[tid]?.unit || "h")} · ideal 9 h` : `morgens eintragen${wk && wk.h >= 2 ? " oder „Aufgewacht“" : ""} · ideal 9 h`, gmap.ghSchDau ?? 0, qBtn(tid, stepOf(tid, "ghSchDau"), `+${fmtAmt(stepOf(tid, "ghSchDau"))}`) + moreBtn(tid)); }
+    const mz = S.nodes.ghMahlz1; if (mz) { const tid = firstSrc("ghMahlz1"), m = mealLast(t0), bd = mealBed(t0), v = mealDay(t0), bt = fmtClock(bd.h), fast = typeof isFastDay === "function" && isFastDay(t0);
+      const sub = fast ? "Fastentag · zählt 100" : m != null ? `heute ${fmtClock(m)} Uhr · <b class="num">${fmtAmt(Math.round(Math.max(0, bd.h - m) * 10) / 10)} h</b> vor ${bt} Uhr${bd.real ? "" : " (geplant)"} · Tageswert ${fmt(v)}`
+        : `Küche zu bis <b class="num">${fmtClock(bd.h - 6)}</b> → 100 · bis ${fmtClock(bd.h - 3)} → 60 (Schlaf ${bt} Uhr)`;
+      b += goalRow("Letzte Mahlzeit", sub, v == null ? 0 : clamp(v / 60, 0, 1), qBtn(tid, 1, "Jetzt") + moreBtn(tid)); }
     const kf = S.nodes.ghKoffe1; if (kf) { const tid = firstSrc("ghKoffe1"), l = lastCaf(kf, t0), ef = cafEff(kf, t0); b += goalRow("Koffein", (l != null ? `heute zuletzt ${fmtClock(l)} Uhr · heute ${(() => { const a = todaySum([tid], t0); return `<b class="num">≈ ${fmt(a * 100)} mg</b> (${fmtAmt(Math.round(a * 100) / 100)} ${Math.abs(a - 1) < 0.005 ? "Tasse" : "Tassen"} Kaffee)`; })()}` : "heute noch keins") + `<br>${l != null ? "heute noch volle Punkte bis" : "volle Punkte bis"}: ${CAF_QUICK.map(([ic, v]) => { const h = cafUntilToday(kf, t0, v), past = h != null && h < (Date.now() - t0) / 3600e3; return `${ic} ${h == null || past ? "nicht mehr" : cafHm(h)}`; }).join(" · ")} · Kaffee ${(() => { const h = cafUntilToday(kf, t0, 1); return h == null || h < (Date.now() - t0) / 3600e3 ? "nicht mehr" : cafHm(h); })()}${l != null ? " · Koffein zählt zusammen" : ` · Pre-Workout ${cafUntil(2)}`}<span class="lchips">${CAF_QUICK.map(([ic, v, nm]) => `<button type="button" class="lchip cchip" data-act="hq" data-id="${esc(tid)}" data-a="${v}" aria-label="${nm} jetzt eintragen" title="${nm}">${ic}</button>`).join("")}</span>`, cafScore(ef) / 100, moreBtn(tid)); }
     for (const id of ["ghLicht1"]) if (S.nodes[id]) { const li = healthItem(id); for (const tid of S.nodes[id].src || []) { const v = todaySum([tid], t0), c = timedOf(li, tid);
       if (c === "screen") { const r = screenNight(tid, nightKey(Date.now())), hm = t => new Date(t).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
@@ -802,17 +827,17 @@ function logWake(t) {
   return logTask(w.tid, w.min ? Math.round(w.add * 60) : w.add, t);
 }
 /* Uhrzeit-Blatt für „Ins Bett“, „Koffein“ und „Aufgewacht“ (2.29): nur Tag + Uhrzeit, mit Bewertung */
-const TIME_KIND = id => (S.nodes.ghBettZt?.src || []).includes(id) ? "bed" : (S.nodes.ghKoffe1?.src || []).includes(id) ? "caf" : null;
+const TIME_KIND = id => (S.nodes.ghBettZt?.src || []).includes(id) ? "bed" : (S.nodes.ghKoffe1?.src || []).includes(id) ? "caf" : (S.nodes.ghMahlz1?.src || []).includes(id) ? "meal" : null;
 function openTimeSheet(tid, force) {
   const t = S.tasks[tid], kind = force || TIME_KIND(tid); if (!t || !kind) return openLogSheet(tid);
   const now = new Date(), hm = d => String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
   const def = kind === "bed" ? (now.getHours() >= 12 ? hm(now) : "22:30") : hm(now);
   const days = kind === "bed" ? [["0", now.getHours() >= 12 ? "Heute Nacht" : "Letzte Nacht"], ["1", now.getHours() >= 12 ? "Letzte Nacht" : "Vorletzte Nacht"]] : [["0", "Heute"], ["1", "Gestern"]];
-  openSheet(`${sheetHead(kind === "bed" ? "Ins Bett" : kind === "wake" ? "Aufgewacht" : "Koffein", kind === "wake" ? "Schlafdauer aus „Ins Bett“" : "Uhrzeit eintragen")}
+  openSheet(`${sheetHead(kind === "bed" ? "Ins Bett" : kind === "wake" ? "Aufgewacht" : kind === "meal" ? "Letzte Mahlzeit" : "Koffein", kind === "wake" ? "Schlafdauer aus „Ins Bett“" : "Uhrzeit eintragen")}
     <form data-form="timelog" data-id="${esc(tid)}" data-kind="${kind}" style="display:grid;gap:14px">
       <div class="field"><span class="lbl">${kind === "bed" ? "Nacht" : "Tag"}</span><div class="chiprow" role="group">${days.map(([v, l], k) => `<button type="button" data-act="tlday" data-v="${v}" aria-pressed="${k === 0}">${l}</button>`).join("")}</div><input type="hidden" id="tl-day" value="0"></div>
       ${kind === "caf" ? `<div class="field"><span class="lbl">Was</span><div class="chiprow" role="group">${CAF_DOSES.map(([v, l]) => `<button type="button" data-act="tlamt" data-v="${v}" aria-pressed="${v === 1}">${l}</button>`).join("")}</div><input type="hidden" id="tl-amt" value="1"></div>` : ""}
-      <div class="field"><label for="tl-time">${kind === "bed" ? "Eingeschlafen um" : kind === "wake" ? "Aufgewacht um" : "Getrunken um"}</label><input class="input num" type="time" id="tl-time" value="${def}" step="60"></div>
+      <div class="field"><label for="tl-time">${kind === "bed" ? "Eingeschlafen um" : kind === "wake" ? "Aufgewacht um" : kind === "meal" ? "Gegessen bis" : "Getrunken um"}</label><input class="input num" type="time" id="tl-time" value="${def}" step="60"></div>
       <div id="tl-prev" class="preview"></div>
       <button class="btn primary" type="submit">Eintragen</button>
     </form>`, { kind: "timelog", id: tid });
@@ -831,6 +856,8 @@ function updateTimePreview() {
   const t = timeSheetTs(), kind = f.dataset.kind;
   if (t > Date.now() + 60000) { el.innerHTML = `<div class="muted">Dieser Zeitpunkt liegt in der Zukunft.</div>`; return; }
   if (kind === "wake") { const w = wakeCalc(t); el.innerHTML = !w ? `<div class="muted">In den 16 Stunden davor fehlt „Ins Bett“.</div>` : `<div><span>Ins Bett ${fmtClock(bedHours(w.bed))} Uhr → ${fmtClock(hourOf(t))} Uhr</span><b class="num">${fmtAmt(w.h)} h</b></div><div class="muted"><span>${w.add >= 0.25 ? `wird eingetragen: ${fmtAmt(w.add)} h${w.have ? ` (${fmtAmt(w.have)} h schon da)` : ""}` : "schon eingetragen"}</span></div>`; return; }
+  if (kind === "meal") { const d0 = dayStart(t - 5 * 3600e3), m = (t - d0) / 3600e3, bd = mealBed(d0), g = Math.max(0, bd.h - m), sc = mealScore(g);
+    el.innerHTML = `<div><span>${fmtDate(t)}, ${fmtClock(hourOf(t))} Uhr · ${fmtAmt(Math.round(g * 10) / 10)} h vor ${fmtClock(bd.h)} Uhr</span><b class="num">Tageswert ${fmt(sc)}</b></div><div class="muted"><span>ab 6 h = 100 · 3 h = 60 (Tagesziel) · ${bd.real ? "Schlafenszeit aus „Ins Bett“" : "Schlafenszeit geplant (So–Do 22, Fr/Sa 23 Uhr)"}</span></div>`; return; }
   if (kind === "bed") { const sc = bedScore(bedHours(t)); el.innerHTML = `<div><span>${fmtDate(t)}, ${fmtClock(bedHours(t))} Uhr</span><b class="num">Nachtwert ${fmt(sc)}</b></div><div class="muted"><span>21–23 Uhr = 100</span><span class="num">≈ ${goldTxt(1 + Math.round(HEALTH_GOLD * sc / 100), true)}</span></div>`; }
   else { const h = (t - dayStart(t)) / 3600e3, kf = S.nodes.ghKoffe1, sc = cafScore(cafEff(kf, dayStart(t), [h, $("#tl-amt")?.value])), more = cafSum(kf, dayStart(t)) > 0;   // 3.11: mit dem, was an dem Tag schon eingetragen ist
     el.innerHTML = `<div><span>${fmtDate(t)}, ${fmtClock(h)} Uhr</span><b class="num">Tageswert ${fmt(sc)}</b></div><div class="muted"><span>${more ? "mit dem Koffein, das an dem Tag schon eingetragen ist" : "Kaffee bis 13:30"} · spät kostet Gold</span></div>`; }

@@ -326,6 +326,7 @@ function migrate() {
     dropRv41Edit(); if (S.rivals && S.rivals.passed) delete S.rivals.passed.rv41;
     S.rulesV = 73; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
+  if ((S.rulesV || 0) < 74) { ensureHealthNodes(); S.rulesV = 74; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }   // 3.82: Letzte Mahlzeit im Schlaf-Talent
 
 
 
