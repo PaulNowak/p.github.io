@@ -321,11 +321,29 @@ function skValTxt(n, L) {
   if (/€/.test(u) || Math.abs(v) >= 10000) return `${fmt(Math.round(v / 100) * 100)}${u && !/€/.test(u) ? " " + u : " €"}`;
   return `${fmtAmt(u === "kg" ? Math.round(v / 2.5) * 2.5 : Math.round(v * 10) / 10)}${u ? " " + u : ""}`;
 }
+/* 3.76 (Pauls Wunsch): Etappen eines Messwerts antippen → alle Teilziele mit Stand (z. B. Dips 100 kg, 105 kg …) */
+function skEtapTxt(x, ab, i) { return x.id !== "stLebSum" && (x.n.kind === "wert" || refOf(x.n) != null) ? skValTxt(x.n, skLvOf(i, x.id)) : `Level ${fmt1(skLvOf(i, x.id))}`; }
+function openSkEtap(key) {
+  const [ab, id] = String(key).split(":"), P = skPoints(), x = (P.ev[ab] || []).find(y => y.id === id); if (!x) return;
+  const now = Math.max(x.reached, x.base), wert = x.n.kind === "wert" && (ab === "STR" || ab === "AGI");
+  const rows = []; for (let i = 1; i <= x.N; i++) {
+    const pre = i <= x.base, ok = !pre && i <= x.reached, nxt = i === now + 1;
+    rows.push(`<div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline;padding:6px 0;border-bottom:1px solid var(--line)${nxt ? ";color:var(--accent)" : ""}">
+      <span><span aria-hidden="true">${ok ? "✅" : pre ? "▫️" : nxt ? "▶️" : "⬜"}</span> <b class="num">${esc(skEtapTxt(x, ab, i))}</b> <span class="small muted">Level ${fmt1(skLvOf(i, x.id))}</span></span>
+      <span class="small num ${ok ? "" : "muted"}" style="white-space:nowrap">${pre ? "vor dem Start" : `${ok ? "+" : ""}${fmt1(x.wf)} P`}</span></div>`);
+  }
+  const earned = x.got * x.wf, open = (x.N - now) * x.wf;
+  openSheet(`${sheetHead(x.n.name, `${ab} · Etappen`)}
+    <div class="sheetcard" style="gap:6px"><div class="small">${x.got} von ${x.N - x.base} Etappen · <b class="num">${fmt1(earned)} P</b> verdient${open > 0 ? ` · noch ${fmt1(open)} P offen` : ""}</div>
+      <div class="small muted">${wert ? "Zählt der beste Messwert seit dem Start der Fähigkeiten." : `Jetzt Level ${fmt1(x.L)}. Zählt der höchste erreichte Stand${x.base ? "; Etappen, die beim Start schon erreicht waren, zählen nicht" : ""}.`} Jede Etappe bringt ${fmt1(x.wf)} Punkte (Anteil am Attribut ${fmt(x.sh * 100)} %).</div></div>
+    <div style="margin-top:8px">${rows.join("")}</div>
+    <div class="btnrow" style="margin-top:12px"><button class="btn" data-act="close">Schließen</button></div>`);
+}
 function skAbCard(ab, P) {
   const st = sysStats().find(s => s.ab === ab), ev = P.ev[ab] || [], ch = skCharge(ab);
   const rows = ev.slice().sort((a, b) => b.sh - a.sh).map(x => { const nx = Math.max(x.reached, x.base) + 1, done = nx > x.N;
     const nextTxt = done ? "alle Etappen erreicht" : `nächste Etappe: <b>${esc(x.id !== "stLebSum" && (x.n.kind === "wert" || refOf(x.n) != null) ? skValTxt(x.n, skLvOf(nx, x.id)) : `Level ${skLvOf(nx, x.id)}`)}</b>${x.n.kind === "wert" && (ab === "STR" || ab === "AGI") ? "" : ` (jetzt Level ${fmt(x.L)})`}`;
-    return `<div class="small" style="display:flex;justify-content:space-between;gap:8px"><span>${esc(x.n.name)} <span class="muted">· ${nextTxt}</span></span><span class="num muted" style="white-space:nowrap">${x.got}/${x.N - x.base} · ${fmt1(x.wf)} P</span></div>`; }).join("");
+    return `<button type="button" class="small" data-act="sketap" data-id="${esc(ab + ":" + x.id)}" style="display:flex;justify-content:space-between;gap:8px;width:100%;text-align:left;background:none;border:0;padding:2px 0;color:inherit;font:inherit;cursor:pointer" aria-label="${esc(x.n.name)}: alle Etappen ansehen"><span>${esc(x.n.name)} <span class="muted">· ${nextTxt}</span></span><span class="num muted" style="white-space:nowrap">${x.got}/${x.N - x.base} · ${fmt1(x.wf)} P ›</span></button>`; }).join("");
   const cards = SKILLS.filter(s => s.ab === ab).map(d => { const r = skRank(d.id), c = r < SK_MAXR ? SK_COST[r + 1] - SK_COST[r] : null, can = c != null && P.free[ab] >= c, und = skUndoRankOk(d.id), slot = (S.sk.act || []).indexOf(d.id);
     return `<div class="perk${r ? " on" : ""}"><div class="perk-main"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><b>${d.ic} ${esc(d.name)}</b><span class="small muted num">Rang ${r} / ${SK_MAXR}</span></div>
       <span class="small muted">${esc(d.sub)}${slot >= 0 ? ` · aktiv auf Platz ${slot + 1}` : ""}</span>
@@ -377,6 +395,7 @@ document.addEventListener("click", ev => {
   else if (a === "skranks") openSkRanks(id);
   else if (a === "skcompare") openSkCompare();
   else if (a === "skflexopen") openSkFlex();
+  else if (a === "sketap") openSkEtap(id);
   else if (a === "skflex") { const [ab, n] = id.split(":"); const err = skFlexGive(ab, +n); if (err) { toast(esc(err)); return; } render(); openSkFlex(); toast(`+${fmt(+n)} Punkte für ${ab}`); }
   else if (a === "skconv") { const f = $("#sk-from")?.value, t = $("#sk-to")?.value, n = +$("#sk-n")?.value || 0; const err = skConvert(f, t, n); if (err) { toast(esc(err)); return; } const m = Math.floor(n / SK_CONV) * SK_CONV; render(); openSkFlex(); toast(`${f} → ${t}: ${fmt(m)} → ${fmt(m / SK_CONV)} Punkte`); }
   else if (a === "skmoveundo") { const [k, i] = id.split(":"); const err = skMoveUndo(k, +i); if (err) { toast(esc(err)); return; } render(); openSkFlex(); toast("Zurückgenommen"); }
