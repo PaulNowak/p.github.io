@@ -485,7 +485,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.71";
+const APP_VERSION = "3.72";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -4906,16 +4906,23 @@ document.addEventListener("click", ev => { const b = ev.target.closest("[data-ac
 /* 3.71 (Pauls Wunsch): Jinwoos Schatten. Erreicht er das Level, auf dem er den Gegner im Werk besiegt hätte, holt er sich dessen Schatten
    (Reihenfolge wie im Werk: Jobwechsel → Rotes Tor → Dämonenschloss → Ork-Raid → Hwang Dongsuk → Jeju → Erbe des Schattenmonarchen).
    [Level, Schatten, Gegner, Ort]; A.jwSh = erhaltene Schatten. */
-const JW_SHADOWS = [[30, "Igris", "Blutroter Kommandant Igris", "Jobwechsel-Prüfung"], [38, "Iron", "Kim Chul", "Rotes Tor"], [40, "Tank", "Eisbär-Anführer", "Rotes Tor"],
-  [46, "Kaisel", "Wyvern Kaisellin", "Dämonenschloss"], [52, "Tusk", "Hochork-Schamane Kargalgan", "Ork-Raid"], [58, "Greed", "Hwang Dongsuk", "Rache der Hwang-Brüder"],
-  [65, "Beru", "Ameisenkönig", "Insel Jeju"], [90, "Bellion", "Großmarschall Bellion", "Erbe des Schattenmonarchen"]];
+/* 3.72 (Pauls Wunsch): Level an den Gegnern in der Rangliste ausgerichtet – Jinwoo braucht etwa 2 Level mehr als der Besiegte
+   (Hwang Dongsuk 52,3 · Kim Chul 60,4 · Baruka 67,7 · Kargalgan 68,2 · Hwang Dong-Su 71,3 · Ameisenkönig 80,6). Greed ist der Schatten von
+   Hwang Dong-Su (bis 3.71 falsch Hwang Dongsuk). Hwang Dongsuk fällt vor dem Jobwechsel – Sieg ohne Schatten (5. Feld = kein Schatten). */
+const JW_SHADOWS = [[54.5, "Hwang Dongsuk", "Hwang Dongsuk", "Hinterhalt im C-Rang-Dungeon", 1], [57, "Igris", "Blutroter Kommandant Igris", "Jobwechsel-Prüfung"],
+  [62.5, "Iron", "Kim Chul", "Rotes Tor"], [64, "Tank", "Eisbär-Anführer", "Rotes Tor"], [67, "Kaisel", "Wyvern Kaisellin", "Dämonenschloss"],
+  [70.5, "Tusk", "Hochork-Schamane Kargalgan", "Ork-Raid"], [73.5, "Greed", "Hwang Dong-Su", "Rache der Hwang-Brüder"],
+  [82.5, "Beru", "Ameisenkönig", "Insel Jeju"], [92, "Bellion", "Großmarschall Bellion", "Erbe des Schattenmonarchen"]];
+const JW_SH = JW_SHADOWS.filter(x => !x[4]);
 function jwShadowHtml(A) {
-  const have = JW_SHADOWS.filter(x => (A.jwSh || []).includes(x[1])), nx = JW_SHADOWS.find(x => !(A.jwSh || []).includes(x[1]));
-  return `<div class="small" style="margin:-2px 0 8px 4px">🌑 <b>Schatten ${have.length}/${JW_SHADOWS.length}</b>${have.length ? `: ${have.map(x => esc(x[1])).join(", ")}` : ""}${nx ? `<span class="muted"> · nächster: ${esc(nx[1])} (${esc(nx[2])}, ${esc(nx[3])}) ab Level ${nx[0]}, noch ${fmt1(Math.max(0, nx[0] - A.jw))}</span>` : ""}</div>`;
+  const have = JW_SH.filter(x => (A.jwSh || []).includes(x[1])), nx = JW_SHADOWS.find(x => !(A.jwSh || []).includes(x[1]));
+  const nxt = nx ? nx[4] ? `nächster Sieg: ${esc(nx[2])} (${esc(nx[3])}) ab Level ${fmt1(nx[0])}` : `nächster: ${esc(nx[1])} (${esc(nx[2])}, ${esc(nx[3])}) ab Level ${fmt1(nx[0])}` : "";
+  return `<div class="small" style="margin:-2px 0 8px 4px">🌑 <b>Schatten ${have.length}/${JW_SH.length}</b>${have.length ? `: ${have.map(x => esc(x[1])).join(", ")}` : ""}${nx ? `<span class="muted"> · ${nxt}, noch ${fmt1(Math.max(0, nx[0] - A.jw))}</span>` : ""}</div>`;
 }
 const SAGA_WORLD = { rv41: "My Hero Academia", rvA2: "Solo Leveling" };
 function sagaPassable(id) { const w = SAGA_WORLD[id]; return RIVALS.filter(r => !isArch(r) && r[0] !== id && r[9] === w); }
 function sagaSeed(A, now) {
+  if (A.shV !== 2) { A.shV = 2; A.jwSh = null; }   // 3.72: neue Level, still neu einordnen
   if (!A.jwSh) A.jwSh = JW_SHADOWS.filter(x => A.jw >= x[0]).map(x => x[1]);   // 3.71: bisher Erreichtes still
   if (A.sagaV) return; A.sagaV = 1; A.ev = A.ev || [];
   A.dkPass = sagaPassable("rv41").filter(r => rivalLevel(r, now) <= (A.dk ?? DEKU.start)).map(r => r[0]);
@@ -4940,7 +4947,9 @@ function archSaga(prev, A, L, now) {
   if (archStage(A.jw) !== archStage(prev.jw)) ev.push({ w: "jw", tx: `${nJ} wird <b>${esc(archStage(A.jw))}</b> – ${A.jw > L ? "nur eine neue Bestwoche hält ihn auf." : "noch liegst du vorn."}` });
   const pJ = sagaNew(A.jwPass, sagaPassable("rvA2"), A.jw, now);
   if (pJ.length) ev.push({ w: "jw", tx: `${nJ} hat ${sagaNames(pJ)} eingeholt${pJ.length === 1 ? ` (Level ${fmt1(pJ[0].L)})` : ""} – ${sagaGap(A.jw, L)}.` });
-  for (const x of JW_SHADOWS) if (A.jw >= x[0] && !A.jwSh.includes(x[1])) { A.jwSh.push(x[1]); ev.push({ w: "sh", tx: `„Erhebe dich.“ ${nJ} besiegt ${esc(x[2])} (${esc(x[3])}) und holt sich den Schatten <b>${esc(x[1])}</b> – ${A.jwSh.length}/${JW_SHADOWS.length} Schatten, ${sagaGap(A.jw, L)}.` }); }
+  for (const x of JW_SHADOWS) if (A.jw >= x[0] && !A.jwSh.includes(x[1])) { A.jwSh.push(x[1]); const n = JW_SH.filter(y => A.jwSh.includes(y[1])).length;
+    ev.push({ w: "sh", tx: x[4] ? `${nJ} besiegt <b>${esc(x[2])}</b> (${esc(x[3])}) – noch ohne Schatten, die Schattenextraktion kommt erst mit dem Jobwechsel. ${sagaGap(A.jw, L)[0].toUpperCase() + sagaGap(A.jw, L).slice(1)}.`
+      : `„Erhebe dich.“ ${nJ} besiegt ${esc(x[2])} (${esc(x[3])}) und holt sich den Schatten <b>${esc(x[1])}</b> – ${n}/${JW_SH.length} Schatten, ${sagaGap(A.jw, L)}.` }); }
   for (const e of ev) e.t = now;
   A.ev = A.ev.concat(ev).slice(-40);
   return ev;
