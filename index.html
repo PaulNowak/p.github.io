@@ -485,7 +485,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.82";
+const APP_VERSION = "3.83";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -2547,8 +2547,18 @@ function mealBed(d0) { const bz = S.nodes.ghBettZt; let last = null; if (bz) for
 function mealLast(d0) { const n = S.nodes.ghMahlz1; let last = null; if (n) for (const mk of [monthKey(d0), monthKey(d0 + DAY)]) for (const e of LOGS[mk] || []) if (e.k === "task" && (n.src || []).includes(e.task) && e.t >= d0 + 5 * 3600e3 && e.t < d0 + 29 * 3600e3 && (!last || e.t > last)) last = e.t; return last == null ? null : (last - d0) / 3600e3; }
 /* Tageswert 0–100 für den Abend d0, null = kein Eintrag (neutral); Fastentag = 100 */
 function mealDay(d0) { if (typeof isFastDay === "function" && isFastDay(d0)) return 100; const m = mealLast(d0); if (m == null) return null; const b = mealBed(d0); return mealScore(Math.max(0, b.h - m)); }
-function mealValue(now) { const n = S.nodes.ghMahlz1, f = n ? firstEntry(n.src || []) : Infinity; if (f === Infinity || f > now) return null;   // erst ab dem ersten eigenen Eintrag
-  let s = 0, c = 0; const t0 = dayStart(now), d1 = dayStart(f - 5 * 3600e3); for (let j = 0; j < 28 && t0 - j * DAY >= d1; j++) { const v = mealDay(t0 - j * DAY); if (v != null) { s += v; c++; } } return c ? s / c : null; }
+/* 3.83 (Pauls Wunsch): Die Schlaf-Form soll durch den neuen Wert nicht steigen – Tage vor dem ersten Eintrag gelten als „Regel nicht
+   eingehalten“ (Wert 30 ≈ 1¾ h vor dem Schlaf). Schlaf-Form bei Paul: vorher 69,8 → jetzt 69,0. Danach: Tag ohne Eintrag neutral. */
+const MEAL_MISS = 30;
+function mealValue(now) {
+  const n = S.nodes.ghMahlz1; if (!n) return null;
+  const f = firstEntry(n.src || []), d1 = f === Infinity ? Infinity : dayStart(f - 5 * 3600e3), h0 = firstEntry(healthSrc()), dh = h0 === Infinity ? dayStart(now) : dayStart(h0);
+  let s = 0, c = 0; const t0 = dayStart(now);
+  for (let j = 0; j < 28; j++) { const d = t0 - j * DAY; if (d < dh) break;
+    if (d < d1) { if (j === 0) continue; s += MEAL_MISS; c++; continue; }
+    const v = mealDay(d); if (v != null) { s += v; c++; } }
+  return c ? s / c : null;
+}
 function lastCaf(n, d0) { let last = null; for (const e of LOGS[monthKey(d0)] || []) if (e.k === "task" && (n?.src || []).includes(e.task) && e.t >= d0 && e.t < d0 + DAY && (last == null || e.t > last)) last = e.t; return last == null ? null : (last - d0) / 3600e3; }
 function partCount(tids, from, to) { let c = 0; for (const tid of tids || []) for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === tid && e.t >= from && e.t <= to) c += +e.a || 0; return c; }
 function partWeek(n, k, t) { const w0 = weekStart(t); let m = 0; for (const tid of ((n && n.srcParts) || [])[k] || []) for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === tid && e.t >= w0 && e.t <= t) m += (+e.a || 0) * unitScale(S.tasks[tid]) * (e.hi ? 2 : 1) * setMgFactor(e); return m; }   // 🔥 intensiv zählt doppelt (2.72), 💪 Arme & Rumpf ×0,5 (3.43)
@@ -2612,7 +2622,7 @@ function healthSourceHtml(id) {
   if (it.agg === "junk") { const st = junkStats(n);
     return `<div class="small muted">Nicht Ja/Nein, sondern die Menge zählt. Süßigkeiten in Gramm pro Tag: 5 g 98 · 10 g 95 · 25 g 88 · 50 g 70 · 100 g 35 · 150 g 10 · ab 200 g 0. Junk Food in Portionen à 600 kcal pro Tag: ½ = 78 · 1 = 50 · 1½ = 30 · 2 = 15 · ab 3 = 0; beides wird pro Tag multipliziert. Alkohol in Gläsern à 10 g (0,25 l Bier, 0,1 l Wein, 3 cl Schnaps) pro Woche: 1 = 85 · 3 = 65 · 5 = 45 · 8 = 25 · 10 = 10 · ab 14 = 0. Wert = ½ Essen + ½ Alkohol. Tage ganz ohne Eintrag in der App zählen 50.</div>
     <div class="small num">Essen ${fmt1(st.food)} · Alkohol ${fmt1(st.alc)} (diese Woche ${fmtAmt(st.week)} Gläser) · heute ${fmt(st.today)}</div>`; }
-  if (it.agg === "meal") return `<div class="small muted">Nach Bryan Johnson („Blueprint“): Je mehr Zeit zwischen letzter Mahlzeit und Schlaf, desto niedriger der Ruhepuls in der Nacht und desto besser der Schlaf. Trag „Letzte Mahlzeit“ ein, wenn die Küche zu ist (oder nachträglich mit Uhrzeit). Tageswert nach dem Abstand zum Schlafen: 1 h 0 · 2 h 40 · 3 h 60 · 4 h 75 · 5 h 88 · ab 6 h 100. Schlafenszeit aus „Ins Bett“, sonst So–Do 22 Uhr, Fr/Sa 23 Uhr. Tag ohne Eintrag zählt nicht, Fastentag = 100. Ab 3 h ist das Tagesziel erfüllt. Schnitt der letzten 28 Tage.</div>
+  if (it.agg === "meal") return `<div class="small muted">Nach Bryan Johnson („Blueprint“): Je mehr Zeit zwischen letzter Mahlzeit und Schlaf, desto niedriger der Ruhepuls in der Nacht und desto besser der Schlaf. Trag „Letzte Mahlzeit“ ein, wenn die Küche zu ist (oder nachträglich mit Uhrzeit). Tageswert nach dem Abstand zum Schlafen: 1 h 0 · 2 h 40 · 3 h 60 · 4 h 75 · 5 h 88 · ab 6 h 100. Schlafenszeit aus „Ins Bett“, sonst So–Do 22 Uhr, Fr/Sa 23 Uhr. Tag ohne Eintrag zählt nicht, Fastentag = 100. Die Tage vor deinem ersten Eintrag zählen mit 30 (Regel noch nicht eingehalten), bis sie aus den 28 Tagen herausfallen. Ab 3 h ist das Tagesziel erfüllt. Schnitt der letzten 28 Tage.</div>
     <div class="small muted">Schrittweise: erst 2 h, dann 3, dann 4 – jeder Schritt zeigt sich am nächsten Morgen im Schlaf.</div>`;
   if (it.agg === "caf") { const l = lastCaf(n, dayStart(Date.now())); return `<div class="small muted">Trag „Koffein“ ein, wenn du Kaffee, Energy Drink oder Pre-Workout trinkst. Tageswert nach dem letzten Koffein: bis 13:30 100 · 14:30 80 · 15:30 55 · 16:30 30 · 17:30 10 · ab 18:30 0; Tag ohne Koffein = 100. Die Menge zählt mit: Kaffee = 1, Espresso/Tee/Cola = ½, großer Kaffee/Energy = 1½, Pre-Workout = 2. Doppelte Menge wirkt wie 4,4 h später getrunken. Ein Tag ganz ohne Eintrag in der App zählt 50. Schnitt seit deinem ersten Eintrag, höchstens 28 Tage.${l != null ? ` Heute zuletzt ${fmtClock(l)} Uhr.` : ""}</div>
     <div class="small muted">Warum 13:30: Eine Tasse Kaffee sollte laut einer Meta-Analyse mindestens 8,8 h vor dem Schlafen getrunken werden, ein Pre-Workout 13,2 h (also morgens).</div>`; }
