@@ -515,6 +515,7 @@ function rankTick() {
   let changed = false;
   /* Erzrivalen (2.02): eigene Fortschreibung und eigene Meldungen, nicht in „passed“ (man kann sie mehrmals überholen) */
   const A0 = S.rivals.arch, prev = A0 ? { bk: A0.bk, jw: A0.jw, dk: A0.dk ?? DEKU.start, P: A0.P, day: !!(A0.h && A0.h[dayKey(now)]) } : null, A = archTick(L, now);
+  if (prev && !fresh) { try { const sg = archSaga(prev, A, L, now); if (sg.length) { changed = true; for (const e of sg.slice(0, 4)) out.msgs.push("📖 " + e.tx); } } catch (e) { console.error(e); } }
   if (!prev || !prev.day || Math.abs(prev.bk - A.bk) >= 0.005 || Math.abs(prev.jw - A.jw) >= 0.005) changed = true;
   if (prev && !fresh) for (const [id, was, cur] of [["rvA1", prev.bk, A.bk], ["rvA2", prev.jw, A.jw], ["rv41", prev.dk, A.dk]]) {
     const r = RIVALS.find(x => x[0] === id), nm = esc(rivalName(r)), day = dayKey(now), wasAhead = was > prev.P, isAhead = cur > L;
@@ -693,6 +694,46 @@ function leagueHeroHtml() {
 document.addEventListener("click", ev => { const b = ev.target.closest("[data-act='rankopen']"); if (!b) return; UI.rankView = b.dataset.id; UI.tab = "rank"; render(); scrollTop0(); });
 
 /* ---------- Erzrivalen in der Ansicht (2.02) ---------- */
+/* ---------- Saga der Erzrivalen (3.70, Pauls Wunsch) ----------
+   Meilensteine von Deku und Jinwoo werden als Ereignis gemeldet (Toast) und in der Erzrivalen-Karte als „Saga“ gesammelt:
+   - Deku überholt erstmals eine Figur aus My Hero Academia, erreicht eine neue Stufe (Full Cowling …), Bakugo und Deku überholen sich gegenseitig.
+   - Jinwoo steigt einen Jäger-Rang auf (E → D → … → S → Legende), erreicht eine neue Stufe (The Awakened …) oder überholt erstmals
+     eine Figur aus Solo Leveling. Jede Meldung sagt, wo du im Vergleich stehst. A.ev = [{t, w, tx}] (höchstens 40). */
+const SAGA_WORLD = { rv41: "My Hero Academia", rvA2: "Solo Leveling" };
+function sagaPassable(id) { const w = SAGA_WORLD[id]; return RIVALS.filter(r => !isArch(r) && r[0] !== id && r[9] === w); }
+function sagaSeed(A, now) {
+  if (A.sagaV) return; A.sagaV = 1; A.ev = A.ev || [];
+  A.dkPass = sagaPassable("rv41").filter(r => rivalLevel(r, now) <= (A.dk ?? DEKU.start)).map(r => r[0]);
+  A.jwPass = sagaPassable("rvA2").filter(r => rivalLevel(r, now) <= A.jw).map(r => r[0]);
+}
+/* Neu überholte Figuren, aufsteigend nach Level; mehrere auf einmal werden zu einer Meldung zusammengefasst */
+function sagaNew(seen, pool, x, now) { const out = []; for (const r of pool) { if (seen.includes(r[0])) continue; const Lr = rivalLevel(r, now); if (x >= Lr) { seen.push(r[0]); out.push({ r, L: Lr }); } } return out.sort((a, b) => a.L - b.L); }
+function sagaNames(l) { const n = l.map(x => `<b>${esc(rivalName(x.r))}</b>`); if (n.length === 1) return n[0]; const k = n.length > 4 ? n.slice(-3) : n.slice(0, -1); const last = n.length > 4 ? `${n.length - 3} weiteren` : n[n.length - 1]; return n.length > 4 ? `${k.join(", ")} und ${last}` : `${k.join(", ")} und ${last}`; }
+function sagaGap(x, L) { const d = x - L; return Math.abs(d) < 0.05 ? "gleichauf mit dir" : d > 0 ? `${fmt1(d)} Level vor dir` : `${fmt1(-d)} Level hinter dir`; }
+function archSaga(prev, A, L, now) {
+  sagaSeed(A, now); const ev = [], dk = A.dk ?? DEKU.start, nD = esc(rivalName(RIVALS.find(x => x[0] === "rv41"))), nJ = esc(rivalName(RIVALS.find(x => x[0] === "rvA2"))), nB = esc(rivalName(RIVALS.find(x => x[0] === "rvA1")));
+  /* Deku */
+  if (dekuStage(dk) !== dekuStage(prev.dk)) ev.push({ w: "dk", tx: `${nD} erreicht <b>${esc(dekuStage(dk))}</b> (Level ${fmt1(dk)}) – ${sagaGap(dk, L)}.` });
+  const pD = sagaNew(A.dkPass, sagaPassable("rv41"), dk, now);
+  if (pD.length) { const top = pD[pD.length - 1]; ev.push({ w: "dk", tx: `${nD} ist an ${sagaNames(pD)} vorbei${pD.length === 1 ? ` (Level ${fmt1(top.L)})` : ""} – ${top.L > L ? `${pD.length === 1 ? "" : `${esc(rivalName(top.r))} ist `}${fmt1(top.L - L)} Level vor dir. Zieh nach!` : pD.length === 1 ? "den hast du schon hinter dir." : "die hast du schon hinter dir."}` }); }
+  const bkWas = prev.bk > prev.dk, bkNow = A.bk > dk;
+  if (bkWas && !bkNow) ev.push({ w: "dk", tx: `${nD} hat <b>${nB}</b> überholt! Bakugo wird zurückschlagen – ${nD} ist ${sagaGap(dk, L)}.` });
+  if (!bkWas && bkNow) ev.push({ w: "bk", tx: `${nB} hat sich <b>${nD}</b> zurückgeholt – ${sagaGap(A.bk, L)}.` });
+  /* Jinwoo */
+  const tW = tierOf(prev.jw)[0], tN = tierOf(A.jw)[0];
+  if (tW !== tN) ev.push({ w: "jw", tx: `${nJ} steigt auf: <b>${esc(tN)}</b>-Jäger (Level ${fmt1(A.jw)}) – ${sagaGap(A.jw, L)}.` });
+  if (archStage(A.jw) !== archStage(prev.jw)) ev.push({ w: "jw", tx: `${nJ} wird <b>${esc(archStage(A.jw))}</b> – ${A.jw > L ? "nur eine neue Bestwoche hält ihn auf." : "noch liegst du vorn."}` });
+  const pJ = sagaNew(A.jwPass, sagaPassable("rvA2"), A.jw, now);
+  if (pJ.length) ev.push({ w: "jw", tx: `${nJ} hat ${sagaNames(pJ)} eingeholt${pJ.length === 1 ? ` (Level ${fmt1(pJ[0].L)})` : ""} – ${sagaGap(A.jw, L)}.` });
+  for (const e of ev) e.t = now;
+  A.ev = A.ev.concat(ev).slice(-40);
+  return ev;
+}
+function sagaHtml(A, max = 4) {
+  const ev = (A && A.ev || []).slice(-max).reverse(); if (!ev.length) return "";
+  const ic = { dk: "🟢", jw: "🌑", bk: "💥" };
+  return `<div class="sheetcard" style="gap:6px;margin-top:4px"><div class="small" style="font-weight:600">📖 Saga</div>${ev.map(e => `<div class="small" style="display:flex;gap:8px"><span aria-hidden="true">${ic[e.w] || "⚔"}</span><span>${e.tx} <span class="muted">· ${esc(fmtDay(e.t))}</span></span></div>`).join("")}</div>`;
+}
 function archInfo(L) {
   const A = S.rivals && S.rivals.arch; if (!A) return null;
   const r1 = RIVALS.find(x => x[0] === "rvA1"), r2 = RIVALS.find(x => x[0] === "rvA2"), r3 = RIVALS.find(x => x[0] === "rv41"), R = A.best || 0, R4 = A.r4 || 0, dk = A.dk ?? DEKU.start;
@@ -705,7 +746,7 @@ function archCardHtml(list, L) {
   const want = ARCH.mult * k.R4, eff = Math.min(Math.max(ARCH.base, want), archJwCap(k.A.jw, Date.now())), jr = eff * archF(k.A.jw);
   const t2 = `wächst ${fmt1(jr)} Level pro Woche (${want < ARCH.base ? `Grundtempo; deine beste Woche der letzten 4 Wochen: ${fmt1(k.R4)}` : `deine beste Woche der letzten 4 Wochen: ${fmt1(k.R4)}`}${eff < want - 0.05 ? "; gebremst: Level 90 erst Ende Februar 2028" : ""}). Je höher sein Rang, desto langsamer steigt er.${k.d2 > 0 ? " Einholen kannst du ihn nur mit einer neuen Bestwoche." : ""}`;
   const eD = Math.min(DEKU.mult * Math.max(ARCH.base, want), archDkCap(k.dk, Date.now())), t3 = `wächst ${fmt1(eD * archF(k.dk))} Level pro Woche – halb so schnell wie Jinwoo, aber mit höherem Start. Wie weit er kommt, hängt an deinem Tempo – bis über All Might hinaus.`;
-  return `<section><div class="sechead"><h3>⚔ Erzrivalen</h3><span class="small muted">wachsen mit dir</span></div><div class="rlist">${row(k.r2, k.d2, `${esc(k.n2)} ${t2}`)}${row(k.r3, k.d3, `${esc(k.n3)} ${t3}`)}${row(k.r1, k.d1, `${esc(k.n1)} ${t1}`)}</div></section>`;
+  return `<section><div class="sechead"><h3>⚔ Erzrivalen</h3><span class="small muted">wachsen mit dir</span></div><div class="rlist">${row(k.r2, k.d2, `${esc(k.n2)} ${t2}`)}${row(k.r3, k.d3, `${esc(k.n3)} ${t3}`)}${row(k.r1, k.d1, `${esc(k.n1)} ${t1}`)}</div>${sagaHtml(k.A)}</section>`;
 }
 function archLineHtml(L) {
   const k = archInfo(L); if (!k) return "";

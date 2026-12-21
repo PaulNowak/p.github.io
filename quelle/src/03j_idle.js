@@ -226,12 +226,14 @@ function awayAttrItems(m, base, seen, now, tilg) {
   }
   return out;
 }
+/* 3.70: Saga-Meldungen der Erzrivalen seit der Pause (entstehen erst nach awayTick in rankTick, darum hier live) */
+function awaySaga(a) { const A = S.rivals && S.rivals.arch; return ((A && A.ev) || []).filter(e => e.t >= a.since).slice(-4).map(e => ({ icon: e.w === "jw" ? "◆" : "⚔", text: e.tx.replace(/<[^>]+>/g, ""), act: "rank" })); }
 function awayCardHtml() {
   const a = S.away; if (!a || !a.items || Date.now() - a.t > 12 * 3600e3) return "";
   const h = Math.round((a.t - a.since) / 3600e3), when = h >= 48 ? `${Math.round(h / 24)} Tage` : `${h} Stunden`;
   return `<section class="sheetcard awaycard" style="gap:10px;margin-bottom:14px"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><h3 style="margin:0">Während du weg warst</h3><button class="link small" data-act="awayclose">Schließen</button></div>
     <div class="small muted">Seit ${esc(when)}</div>
-    <div style="display:grid;gap:8px">${a.items.map(it => `<${it.act || it.id ? "button" : "div"} class="awayrow"${it.act ? ` data-act="tab" data-tab="${it.act}"` : it.id ? ` data-act="open" data-id="${esc(it.id)}"` : ""}><span class="awayico${it.good ? " good" : it.good === false ? " bad" : ""}" aria-hidden="true">${esc(it.icon)}</span><span>${esc(it.text)}${(it.sub || []).map(x => `<span class="small muted" style="display:block;margin-top:2px">${esc(x)}</span>`).join("")}</span></${it.act || it.id ? "button" : "div"}>`).join("")}</div></section>`;
+    <div style="display:grid;gap:8px">${[...a.items, ...awaySaga(a)].map(it => `<${it.act || it.id ? "button" : "div"} class="awayrow"${it.act ? ` data-act="tab" data-tab="${it.act}"` : it.id ? ` data-act="open" data-id="${esc(it.id)}"` : ""}><span class="awayico${it.good ? " good" : it.good === false ? " bad" : ""}" aria-hidden="true">${esc(it.icon)}</span><span>${esc(it.text)}${(it.sub || []).map(x => `<span class="small muted" style="display:block;margin-top:2px">${esc(x)}</span>`).join("")}</span></${it.act || it.id ? "button" : "div"}>`).join("")}</div></section>`;
 }
 
 /* ---------- Ansicht im Schatz-Tab: Talente und Sammlung ---------- */
