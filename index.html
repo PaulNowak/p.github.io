@@ -485,7 +485,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.102";
+const APP_VERSION = "3.103";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -6771,6 +6771,7 @@ function devAction(a, b) {
    - Auslosung: 20 Töpfe à 5 nach Level, jede der 5 Gruppen (A–E) bekommt aus jedem Topf einen → 5 Gruppen à 20.
    - Gruppenphase Tag 1–19: täglich zwei Kämpfe, 12 und 21 Uhr. Jeder gegen jeden, Hin- und Rückrunde (38 Kämpfe, Rückrunde = Revanche).
    - Platz 1–6 jeder Gruppe kommen sicher weiter (30). Die fünf Siebten kämpfen jeder gegen jeden (Tag 20–22), die besten 2 kommen dazu → 32.
+   - K.-o. ab 3.103: Paarungen komplett zufällig ausgelost (keine Setzliste mehr).
    - Gold-K.-o. (Plätze 1–32): Tag 23, 25, 27, 29 (Halbfinale), 30 (Finale 21 Uhr, Spiel um Platz 3 12 Uhr), jeweils 21 Uhr.
      Silber-K.-o. (Plätze 33–64, 2.47 nach Pauls Wunsch) an denselben Tagen: die 3 Siebten, die es nicht in Gold geschafft haben,
      Platz 8–12 jeder Gruppe (25) und die besten 4 der fünf Dreizehnten aus eigenen Entscheidungsduellen (Tag 20–22, wie die Siebten).
@@ -7074,9 +7075,14 @@ function tourCalc(T, now = Date.now()) {
   const byPlace = (from, to) => { const r = []; for (let p = from; p <= to; p++) r.push(...out.groups.map(g => g[p]).filter(Boolean).sort(cmp)); return r.map(x => x.id); };
   const silverIds = piRank.slice(2).map(x => x.id).concat(byPlace(TOUR.direct + 1, TOUR.silver - 1), qRank.slice(0, TOUR.silverPi).map(x => x.id));
   const restIds = silverIds.concat(qRank.slice(TOUR.silverPi).map(x => x.id), byPlace(TOUR.silver + 1, 99));
-  const bracket = ids => { const b = TOUR_ORDER.map(i => ids[i - 1]); for (let i = 0; i < b.length; i += 2) if (grpOf[b[i]] === grpOf[b[i + 1]]) for (let j = i + 2; j < b.length; j += 2) if (grpOf[b[j + 1]] !== grpOf[b[i]] && grpOf[b[i + 1]] !== grpOf[b[j]]) { [b[i + 1], b[j + 1]] = [b[j + 1], b[i + 1]]; break; } return b; };
+  /* 3.103 (Pauls Wunsch: Dynamik statt vorhersehbarer Setzliste): Nach der Vorrunde werden Gold- und Silber-K.-o. komplett zufällig
+     ausgelost – jeder kann auf jeden treffen, auch auf Gruppenersten oder Teilnehmer der eigenen Gruppe. Gilt für Turniere, deren
+     K.-o. bei der Einführung noch nicht begonnen hatte (T.drawV = 1); ältere behalten die Setzliste. */
+  if (T.drawV == null) { T.drawV = now < tourAt(T, ...TOUR.ko[0]) ? 1 : 0; try { saveState(); } catch (e) {} }
+  const bracket = (ids, tag) => { if (T.drawV === 1) return ids.slice().sort((a, b) => tourHash(T.seed, "draw", tag, a) - tourHash(T.seed, "draw", tag, b));
+    const b = TOUR_ORDER.map(i => ids[i - 1]); for (let i = 0; i < b.length; i += 2) if (grpOf[b[i]] === grpOf[b[i + 1]]) for (let j = i + 2; j < b.length; j += 2) if (grpOf[b[j + 1]] !== grpOf[b[i]] && grpOf[b[i + 1]] !== grpOf[b[j]]) { [b[i + 1], b[j + 1]] = [b[j + 1], b[i + 1]]; break; } return b; };
   const ko = (ids, tag, base) => {
-    let cur = bracket(ids); const rounds = [], place = {}; let size = cur.length, sf = null;
+    let cur = bracket(ids, tag); const rounds = [], place = {}; let size = cur.length, sf = null;
     for (let j = 0; j < TOUR.ko.length && cur.length > 1; j++) { const [day, slot] = TOUR.ko[j], nx = [], pairs = [];
       for (let i = 0; i < cur.length; i += 2) { const a = cur[i], b = cur[i + 1], x = duel(`k${tag}${j}:${a}:${b}`, a, b, day, slot, tag, `${tag === "s" ? "Silber · " : ""}${TOUR.koNames[j]}`); pairs.push({ a, b, x });
         if (x) { nx.push(x.w); place[x.w === a ? b : a] = [base + size / 2 + 1, base + size]; } else nx.push(null); }
@@ -7249,7 +7255,7 @@ function viewTour() {
   if (c.pi) h += piHtml(c.pi, "Entscheidung Gold", "die 5 Siebten · 2 kommen ins Gold-K.-o.", 2, "#E3AE4A");
   if (c.pi13) h += piHtml(c.pi13, "Entscheidung Silber", "die 5 Dreizehnten · 4 kommen ins Silber-K.-o.", TOUR.silverPi, "#AEB8C4");
   for (const [br, title] of [[c.gold, "Gold-K.-o. · Plätze 1–32"], [c.silver, "Silber-K.-o. · Plätze 33–64"]]) { if (!br) continue;
-    h += `<section><div class="sechead"><h3>${title}</h3></div>${br.rounds.map(rd => `<div class="small muted" style="margin:10px 0 4px">${esc(rd.name)} · ${tourTimeTxt(tourAt(T, rd.day, rd.slot))}</div><div class="rlist">${rd.pairs.map(p => `<div class="rrow${p.a === "me" || p.b === "me" ? " me" : ""}" style="display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)"><span style="min-width:0;overflow-wrap:anywhere;${p.x && p.x.w === p.a ? "font-weight:700" : ""}">${esc(tourName(p.a))}</span><span class="small muted">–</span><span style="min-width:0;overflow-wrap:anywhere;text-align:right;${p.x && p.x.w === p.b ? "font-weight:700" : ""}">${esc(tourName(p.b))}</span></div>`).join("")}</div>`).join("")}${br.third ? `<div class="small muted" style="margin:10px 0 4px">Spiel um Platz 3</div><div class="rlist"><div class="rrow" style="display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)"><span>${esc(tourName(br.third.a))}</span><span class="small muted">–</span><span style="text-align:right">${esc(tourName(br.third.b))}</span></div></div>` : ""}</section>`; }
+    h += `<section><div class="sechead"><h3>${title}</h3>${T.drawV === 1 ? `<span class="small muted">🎲 frei ausgelost</span>` : ""}</div>${br.rounds.map(rd => `<div class="small muted" style="margin:10px 0 4px">${esc(rd.name)} · ${tourTimeTxt(tourAt(T, rd.day, rd.slot))}</div><div class="rlist">${rd.pairs.map(p => `<div class="rrow${p.a === "me" || p.b === "me" ? " me" : ""}" style="display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)"><span style="min-width:0;overflow-wrap:anywhere;${p.x && p.x.w === p.a ? "font-weight:700" : ""}">${esc(tourName(p.a))}</span><span class="small muted">–</span><span style="min-width:0;overflow-wrap:anywhere;text-align:right;${p.x && p.x.w === p.b ? "font-weight:700" : ""}">${esc(tourName(p.b))}</span></div>`).join("")}</div>`).join("")}${br.third ? `<div class="small muted" style="margin:10px 0 4px">Spiel um Platz 3</div><div class="rlist"><div class="rrow" style="display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)"><span>${esc(tourName(br.third.a))}</span><span class="small muted">–</span><span style="text-align:right">${esc(tourName(br.third.b))}</span></div></div>` : ""}</section>`; }
   if (c.place) h += `<div class="sheetcard"><b>Dein Endplatz: ${tourPlaceTxt(c.place)}</b>${S.tourBest && S.tourBest < 999 ? `<span class="small muted">Bestplatzierung bisher: Platz ${S.tourBest}</span>` : ""}</div>`;
   h += `<details class="duelhow" style="margin-top:12px"><summary class="small muted">Ablauf und Belohnungen</summary><p class="small muted">5 Gruppen à 20, jeder gegen jeden mit Hin- und Rückrunde, täglich um 12 und 21 Uhr (Tag 1–19). Platz 1–6 kommen ins Gold-K.-o. (Plätze 1–32), die fünf Siebten kämpfen jeder gegen jeden (Tag 20–22), die besten zwei kommen dazu. Ins Silber-K.-o. (Plätze 33–64) kommen die drei übrigen Siebten, Platz 8–12 jeder Gruppe und die besten vier der fünf Dreizehnten aus eigenen Entscheidungsduellen (ebenfalls Tag 20–22). Beide K.-o.-Runden ab Tag 23, jeweils 21 Uhr. Wer ausscheidet, wird nach der Gruppenphase eingeordnet (Plätze 65–100). Am Tag nach dem Finale beginnt das nächste Turnier.</p><p class="small muted">Endplatz-Prämie: Silber 49–64 1.200 · 41–48 1.600 · 37–40 2.000 · 35–36 2.500 · Silber-Finale 5.500 · Silber-Sieg 6.000 Gold. Gold-K.-o. 17–32 6.500 · Achtelfinale 10.000 · Viertelfinale 15.000 · Platz 4 20.000 · Platz 3 23.000 · Finale 30.000 · Sieg 40.000 Gold. Dazu Truhen nach Platz (Sieg mythisch … Plätze 35–64 gewöhnlich). Turnierklasse: nach dem ersten Achtelfinale „Herausforderer“ (Gegner +2, Prämien +10 %), nach dem ersten Halbfinale „Elite“ (+4, +20 %), nach dem ersten Sieg „Meister“ (+6, +30 %), danach je weiterem Sieg ein Meister-Stern (+1, +5 %), jeweils ab dem nächsten Turnier und dauerhaft. Je Sieg Gold (10 % deines Tagesgolds), K.-o.-Sieg Silber +100 und Gold +300, Überraschungssieg (Chance unter 25 %) eine seltene Truhe, gewonnene Revanche extra Gold. Der Prämien-Zuschlag der Klasse gilt für alles Turnier-Gold: Siege, Revanche, K.-o.-Gold, Endplatz und die Talente Siegprämie und Preisgeld (Truhen bleiben gleich). Keine XP.</p></details>`;
   return h;
