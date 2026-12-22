@@ -14,7 +14,7 @@
 const ORD = { full: 0.9, floor: 0, malus: 20, show: 0.95, gold: 10, blitzMin: 15, grace: 5, c0: 0.45 };
 /* Skala (ab 1.77): was die Prozente bedeuten. [ab, Name, Beschreibung] */
 const ORD_BANDS = [[0.9, "Schön", "alles im Rhythmus erledigt"], [0.7, "Ordentlich", "einzelnes ist fällig"], [0.4, "Unordentlich", "vieles ist überfällig"], [0, "Verwahrlost", "lange nichts gemacht"]];
-const ordBand = c => c == null ? null : ORD_BANDS.find(b => c >= b[0] - 1e-9) || ORD_BANDS[ORD_BANDS.length - 1];
+const ordBand = c => c == null ? null : ORD_BANDS.find(b => Math.round(c * 100) >= Math.round(b[0] * 100)) || ORD_BANDS[ORD_BANDS.length - 1];   // 3.119: nach dem angezeigten (gerundeten) Prozentwert – 69,6 % zeigt „70 %“ und gilt als Ordentlich
 const ORD_FLOORS = [["eg", "EG"], ["og", "OG"], ["dg", "DG"], ["haus", "Ganzes Haus"], ["garten", "Garten"]];
 const ORD_ZONES = [
   ["ozGBad", "eg", "Gästebad"], ["ozKuech", "eg", "Küche"], ["ozWohn", "eg", "Wohnzimmer"], ["ozEss", "eg", "Essbereich"], ["ozHWR", "eg", "Hauswirtschaftsraum"], ["ozFlur", "eg", "Flur"],
