@@ -214,7 +214,7 @@ function migrate() {
   }
   if ((S.rulesV || 0) < 54) {   // 2.65: Talent Körperwerte (25 % der Gesundheit), Messungen als Verlaufseinträge k:"mark"
     if (S.nodes[HEALTH_ATTR] && !S.nodes[KOERPER]) S.nodes[KOERPER] = { id: KOERPER, name: "Körperwerte", parent: HEALTH_ATTR, kind: "koerper", weight: 0, order: 9, xp: 0,
-      desc: "Messwerte statt Verhalten: Blutdruck, Taille ÷ Größe, Blutfette (Non-HDL) und Blutzucker, je 0–100 Punkte nach dem Life's Essential 8 der American Heart Association (Taille nach NICE), gleich gewichtet. 25 % der Gesundheit, zählt sofort. Blutdruck und Taille monatlich, Blutwerte jährlich. Ohne neue Messung verblassen gute Werte langsam auf 50." };
+      desc: "Messwerte statt Verhalten: Blutdruck, Taille ÷ Größe, Körperfett, Blutfette (Non-HDL) und Blutzucker, je 0–100 Punkte nach dem Life's Essential 8 der American Heart Association (Taille nach NICE, Körperfett nach Gallagher 2000), gleich gewichtet, Körperfett halb. 25 % der Gesundheit, zählt sofort. Blutdruck, Taille und Körperfett monatlich, Blutwerte jährlich. Ohne neue Messung verblassen gute Werte langsam auf 50." };
     S.markStart = S.markStart || Date.now();
     S.rulesV = 54; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
@@ -334,6 +334,10 @@ function migrate() {
   if ((S.rulesV || 0) < 76) {   // 3.111: Hawks, Endeavor, Mirio, Shoto im laufenden Turnier ab morgen mit neuem Level
     const T = S.tour; if (T && T.lv && typeof tourDayOf === "function") { const d = tourDayOf(T, Date.now()) + 1; T.lvNew = T.lvNew || {}; for (const id of ["rv81", "rv86", "rv09", "rv54"]) if (T.lv[id] != null && T.lvNew[id] == null) T.lvNew[id] = d; }
     S.rulesV = 76; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
+  }
+  if ((S.rulesV || 0) < 77) {   // 3.116: Körperfett zählt jetzt mit Punkten – Beschreibung des Körperwerte-Talents anpassen
+    if (S.nodes && S.nodes.ghKoerpe) S.nodes.ghKoerpe.desc = "Messwerte statt Verhalten: Blutdruck, Taille ÷ Größe, Körperfett, Blutfette (Non-HDL) und Blutzucker, je 0–100 Punkte nach dem Life's Essential 8 der American Heart Association (Taille nach NICE, Körperfett nach Gallagher 2000), gleich gewichtet, Körperfett halb. 25 % der Gesundheit, zählt sofort. Blutdruck, Taille und Körperfett monatlich, Blutwerte jährlich. Ohne neue Messung verblassen gute Werte langsam auf 50.";
+    S.rulesV = 77; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
 
 
