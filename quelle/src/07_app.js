@@ -348,6 +348,7 @@ function setupUpdates() {
   const hadController = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener("controllerchange", () => { if (hadController) showUpdateBar(); });
   navigator.serviceWorker.register("sw.js").then(reg => { swReg = reg; }).catch(() => {});
+  /* 3.100: Kommt die App nach langer Pause aus dem Hintergrund zurück (iOS lädt sie dann nicht neu), die Abwesenheitskarte trotzdem bilden */
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkUpdate(false); });
 }
 function checkUpdate(manual) {
@@ -355,4 +356,5 @@ function checkUpdate(manual) {
   if (!navigator.onLine) { if (manual) toast("Offline. Für Updates brauchst du kurz Internet."); return; }
   swReg.update().then(() => { if (manual && !swReg.installing && !swReg.waiting) toast(`Du hast die neueste Version (${APP_VERSION}).`); }).catch(() => { if (manual) toast("Update-Suche fehlgeschlagen. Versuche es später noch einmal."); });
 }
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && S && Date.now() - (S.seen || 0) >= AWAY_MIN) { awayDone = false; render(); } });   // 3.100
 boot();

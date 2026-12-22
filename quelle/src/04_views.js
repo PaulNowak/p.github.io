@@ -30,7 +30,8 @@ function render() {
   try { if (typeof baTick === "function") baTick(); } catch (e) { console.error(e); }   // ★ starke Tage, Durchbruch (3.15)
   if (S.cleanupNews) { const c = S.cleanupNews; delete S.cleanupNews; saveState(); setTimeout(() => toast(`Aufgeräumt: ${c.tasks} alte Aufgaben und ${c.nodes} alte Skills gelöscht. Dein Verlauf bleibt erhalten.`), 600); }
   if (hn) setTimeout(() => { const l = hn[hn.length - 1]; toast(`Gesundheit, Zyklus ${l.k}: ` + l.row.map(r => `${S.nodes[r[0]]?.name} ${r[2] >= r[1] ? "+" : "−"}${fmt1(Math.abs(r[2] - r[1]))}`).join(" · ")); }, 300);
-  try { awayTick(); seenTick(); histTick(); } catch (e) {}
+  try { awayTick(); } catch (e) { console.error(e); }   // 3.100: Fehler hier dürfen seenTick nicht mitreißen (und umgekehrt)
+  try { seenTick(); histTick(); } catch (e) {}
   rankTickToast();   // Rivalen überholt (1.91)
   dqTickToast();   // Tägliche Quest (2.23)
   jobTickToast();   // Prüfungen (2.24)

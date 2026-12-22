@@ -757,10 +757,24 @@ function archSaga(prev, A, L, now) {
   A.ev = A.ev.concat(ev).slice(-40);
   return ev;
 }
+function sagaNext(A) {
+  const out = [], now = Date.now(), dk = A.dk ?? DEKU.start, nm = id => esc(rivalName(RIVALS.find(x => x[0] === id)));
+  const ds = DEKU_STAGES.find(x => x[0] > dk); if (ds) out.push(`🟢 ${nm("rv41")}: ${esc(ds[1])} bei ${ds[0]}`);
+  const pr = sagaPassable("rv41").filter(r => !(A.dkPass || []).includes(r[0])).map(r => [r, rivalLevel(r, now)]).filter(x => x[1] > dk).sort((a, b) => a[1] - b[1])[0];
+  if (pr) out.push(`🟢 überholt ${esc(rivalName(pr[0]))} in ${fmt1(pr[1] - dk)}`);
+  const jw = A.jw || 0, sh = typeof JW_SHADOWS !== "undefined" ? JW_SHADOWS.find(x => !(A.jwSh || []).includes(x[1])) : null, js = ARCH_STAGES.find(x => x[0] > jw), jk = typeof JW_SK !== "undefined" ? JW_SK.find(x => x[0] > jw) : null;
+  const cand = [js && [js[0], `${esc(js[1])}`], sh && [sh[0], sh[4] ? `Sieg über ${esc(sh[2])}` : `Schatten ${esc(sh[1])}`], jk && [jk[0], `${jk[3]} ${esc(jk[1])}`]].filter(Boolean).sort((a, b) => a[0] - b[0])[0];
+  if (cand) out.push(`🔷 ${nm("rvA2")}: ${cand[1]} bei ${fmt1(cand[0])} (jetzt ${fmt1(jw)})`);
+  return out;
+}
 function sagaHtml(A, max = 4) {
-  const ev = (A && A.ev || []).slice(-max).reverse(); if (!ev.length) return "";
+  const ev = (A && A.ev || []).slice(-max).reverse();
   const ic = { dk: "🟢", jw: "🔷", sh: "🌑", bk: "💥" };
-  return `<div class="sheetcard" style="gap:6px;margin-top:4px"><div class="small" style="font-weight:600">📖 Saga</div>${ev.map(e => `<div class="small" style="display:flex;gap:8px"><span aria-hidden="true">${ic[e.w] || "⚔"}</span><span>${e.tx} <span class="muted">· ${esc(fmtDay(e.t))}</span></span></div>`).join("")}</div>`;
+  /* 3.100: immer sichtbar – ohne Ereignisse (oder darunter) die nächsten Meilensteine von Deku und Jinwoo */
+  const nx = A ? sagaNext(A) : [];
+  const nextH = nx.length ? `<div class="small muted" style="margin-top:2px">Als Nächstes: ${nx.join(" · ")}</div>` : "";
+  if (!ev.length) return `<div class="sheetcard" style="gap:6px;margin-top:4px"><div class="small" style="font-weight:600">📖 Saga</div><div class="small muted">Noch keine Ereignisse – hier erscheinen die Meilensteine von Deku, Bakugo und Jinwoo.</div>${nextH}</div>`;
+  return `<div class="sheetcard" style="gap:6px;margin-top:4px"><div class="small" style="font-weight:600">📖 Saga</div>${ev.map(e => `<div class="small" style="display:flex;gap:8px"><span aria-hidden="true">${ic[e.w] || "⚔"}</span><span>${e.tx} <span class="muted">· ${esc(fmtDay(e.t))}</span></span></div>`).join("")}${nextH}</div>`;
 }
 function archInfo(L) {
   const A = S.rivals && S.rivals.arch; if (!A) return null;
