@@ -485,7 +485,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.111";
+const APP_VERSION = "3.112";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -5112,9 +5112,22 @@ function jwShadowHtml(A) {
 }
 const SAGA_WORLD = { rv41: "My Hero Academia", rvA2: "Solo Leveling" };
 function sagaPassable(id) { const w = SAGA_WORLD[id]; return RIVALS.filter(r => !isArch(r) && r[0] !== id && r[9] === w); }
+/* 3.112 (Pauls Wunsch): Mirio und Shoto wachsen bis Ende 2028 – jedes erste Überholen in der Rangliste kommt in die Saga
+   (mehrere auf einmal zusammengefasst), mit ihrem neuen Platz. A.grPass[id] = schon Überholte. */
+const SAGA_GROW = ["rv09", "rv54"];
+function sagaGrowEv(A, L, now) {
+  const ev = []; A.grPass = A.grPass || {};
+  for (const id of SAGA_GROW) { const g = RIVALS.find(x => x[0] === id); if (!g) continue; const Lg = rivalLevel(g, now), seen = A.grPass[id] = A.grPass[id] || [];
+    const nw = RIVALS.filter(r => r[0] !== id && !seen.includes(r[0]) && rivalLevel(r, now) < Lg).map(r => ({ r, L: rivalLevel(r, now) })).sort((a, b) => a.L - b.L);
+    if (!nw.length) continue; for (const x of nw) seen.push(x.r[0]);
+    const place = 1 + RIVALS.filter(r => r[0] !== id && rivalLevel(r, now) > Lg).length + (L > Lg ? 1 : 0);
+    ev.push({ w: "gr", tx: `${esc(rivalName(g))} macht Boden gut: überholt ${sagaNames(nw)} – jetzt Platz ${place} der Rangliste (Level ${fmt1(Lg)}${Lg > L ? `, ${fmt1(Lg - L)} vor dir` : `, ${fmt1(L - Lg)} hinter dir`}).` }); }
+  return ev;
+}
 function sagaSeed(A, now) {
   if (A.shV !== 2) { A.shV = 2; A.jwSh = null; }   // 3.72: neue Level, still neu einordnen
   if (!A.jwSh) A.jwSh = JW_SHADOWS.filter(x => A.jw >= x[0]).map(x => x[1]);   // 3.71: bisher Erreichtes still
+  if (!A.grPass) { A.grPass = {}; for (const id of SAGA_GROW) { const g = RIVALS.find(x => x[0] === id); if (g) A.grPass[id] = RIVALS.filter(r => r[0] !== id && rivalLevel(r, now) < rivalLevel(g, now)).map(r => r[0]); } }   // 3.112: still einordnen
   if (A.sagaV) return; A.sagaV = 1; A.ev = A.ev || [];
   A.dkPass = sagaPassable("rv41").filter(r => rivalLevel(r, now) <= (A.dk ?? DEKU.start)).map(r => r[0]);
   A.jwPass = sagaPassable("rvA2").filter(r => rivalLevel(r, now) <= A.jw).map(r => r[0]);
@@ -5142,6 +5155,7 @@ function archSaga(prev, A, L, now) {
     ev.push({ w: "sh", tx: x[4] ? `${nJ} besiegt <b>${esc(x[2])}</b> (${esc(x[3])}) – noch ohne Schatten, die Schattenextraktion kommt erst mit dem Jobwechsel. ${sagaGap(A.jw, L)[0].toUpperCase() + sagaGap(A.jw, L).slice(1)}.`
       : `„Erhebe dich.“ ${nJ} besiegt ${esc(x[2])} (${esc(x[3])}) und holt sich den Schatten <b>${esc(x[1])}</b> – ${n}/${JW_SH.length} Schatten, ${sagaGap(A.jw, L)}.` }); }
   if (typeof JW_SK !== "undefined") for (const x of JW_SK) if (x[0] > 0 && prev.jw < x[0] && A.jw >= x[0]) ev.push({ w: "jw", tx: `${nJ} erlernt <b>${x[3]} ${esc(x[1])}</b> – ${esc(x[2])}.` });   // 3.73
+  ev.push(...sagaGrowEv(A, L, now));   // 3.112
   for (const e of ev) e.t = now;
   A.ev = A.ev.concat(ev).slice(-40);
   return ev;
@@ -5158,11 +5172,11 @@ function sagaNext(A) {
 }
 function sagaHtml(A, max = 4) {
   const ev = (A && A.ev || []).slice(-max).reverse();
-  const ic = { dk: "🟢", jw: "🔷", sh: "🌑", bk: "💥" };
+  const ic = { dk: "🟢", jw: "🔷", sh: "🌑", bk: "💥", gr: "⬆️" };
   /* 3.100: immer sichtbar – ohne Ereignisse (oder darunter) die nächsten Meilensteine von Deku und Jinwoo */
   const nx = A ? sagaNext(A) : [];
   const nextH = nx.length ? `<div class="small muted" style="margin-top:2px">Als Nächstes: ${nx.join(" · ")}</div>` : "";
-  if (!ev.length) return `<div class="sheetcard" style="gap:6px;margin-top:4px"><div class="small" style="font-weight:600">📖 Saga</div><div class="small muted">Noch keine Ereignisse – hier erscheinen die Meilensteine von Deku, Bakugo und Jinwoo.</div>${nextH}</div>`;
+  if (!ev.length) return `<div class="sheetcard" style="gap:6px;margin-top:4px"><div class="small" style="font-weight:600">📖 Saga</div><div class="small muted">Noch keine Ereignisse – hier erscheinen die Meilensteine von Deku, Bakugo und Jinwoo und wenn Mirio oder Shoto in der Rangliste aufsteigen.</div>${nextH}</div>`;
   return `<div class="sheetcard" style="gap:6px;margin-top:4px"><div class="small" style="font-weight:600">📖 Saga</div>${ev.map(e => `<div class="small" style="display:flex;gap:8px"><span aria-hidden="true">${ic[e.w] || "⚔"}</span><span>${e.tx} <span class="muted">· ${esc(fmtDay(e.t))}</span></span></div>`).join("")}${nextH}</div>`;
 }
 function archInfo(L) {
