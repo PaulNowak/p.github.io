@@ -437,9 +437,10 @@ function openOrdDue(fsel) {
 function openOrdZone(zid) {
   const z = ordZone(zid); if (!z) return;
   const ts = ordTasks().filter(t => t.ord.z === zid).sort((a, b) => (ordCond(a) ?? 2) - (ordCond(b) ?? 2) || a.name.localeCompare(b.name)), Z = ordZ(ts);
+  const gx = {}; for (const x of ordRanked(ts.map(t => ({ t, c: ordCond(t) })).filter(x => x.c != null && x.c < 1))) if (x.g >= 0.0005) gx[x.t.id] = x;   // 3.118: Gewinn für den Hauszustand auch in der Bereichsübersicht
   const y = document.querySelector(".sheet")?.scrollTop;
   openSheet(`${sheetHead(z[2], (ORD_FLOORS.find(f => f[0] === z[1]) || [, ""])[1] + " · Zustand " + ordPct(Z))}
-    <div style="display:grid;gap:14px">${ts.length ? ts.map(t => ordRow(t)).join("") : `<div class="empty">Noch keine Aufgaben in diesem Bereich.</div>`}
+    <div style="display:grid;gap:14px">${ts.length ? ts.map(t => ordRow(t, { gain: gx[t.id] })).join("") : `<div class="empty">Noch keine Aufgaben in diesem Bereich.</div>`}
     <button class="btn" data-act="ordnew" data-id="${esc(zid)}">+ Aufgabe</button>
     <div class="small muted">✓ = du hast es erledigt (XP und Gold). „Andere“ = jemand anderes hat es erledigt: der Zustand wird wieder voll, ohne XP und Gold. Aufgabe antippen zum Ändern.</div></div>`, { kind: "ordzone", id: zid, key: "ordzone:" + zid, re: () => openOrdZone(zid) });
   if (y) { const s = document.querySelector(".sheet"); if (s) s.scrollTop = y; }
