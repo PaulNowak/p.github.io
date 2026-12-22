@@ -314,8 +314,8 @@ const RIVAL_LEGEND_296 = { rv52: 96.4, rv01: 96.0, rv53: 94.0, rv02: 93.5, rv57:
    als Hawks, aber weit hinter All Mights Bestform 91) 78 */
 for (const r of RIVALS) if (r[0] === "rv81") r[3] = 70; else if (r[0] === "rv86") r[3] = 78;
 /* 3.106 (Pauls Wunsch): Mirio und Shoto wachsen wie in der Serie – Start ab 22.12.2026 weiter unten (Mirio über der Klasse 1-A,
-   Shoto knapp an ihrer Spitze), Ziel Ende Februar 2028 (Mirio 65, Shoto 67, beide dann vor Mirko 64). Danach bleiben sie dort. */
-const RIVAL_GROW_3106 = { rv09: [57, 65], rv54: [55.5, 67] }, RG_T0 = new Date(2026, 11, 22).getTime(), RG_T1 = new Date(2028, 1, 29, 23, 59).getTime();
+   Shoto knapp an ihrer Spitze), Ziel Ende Februar 2028 (Mirio 66, Shoto 67, beide dann vor Mirko 64). Danach bleiben sie dort. */
+const RIVAL_GROW_3106 = { rv09: [57, 66], rv54: [55.5, 67] }   // 3.107: Mirio-Ziel 66 (deutlicher vor Mirko 64), RG_T0 = new Date(2026, 11, 22).getTime(), RG_T1 = new Date(2028, 1, 29, 23, 59).getTime();
 for (const r of RIVALS) { const g = RIVAL_GROW_3106[r[0]]; if (!g) continue; const w0 = (RG_T0 - RIVAL_T0) / (7 * DAY), tr = (g[1] - g[0]) / ((RG_T1 - RG_T0) / (7 * DAY));
   r[4] = tr; r[3] = g[0] - tr * w0; r[7] = g[1]; }
 for (const r of RIVALS) if (RIVAL_LEGEND_296[r[0]] != null) { r[3] = RIVAL_LEGEND_296[r[0]]; r[4] = 0.25 / 52; r[7] = r[3] + 5; }   // 3.55: Deckel +5 statt +1 – die Größten wachsen langsam über 100 (Gojō in etwa 15 Jahren)
