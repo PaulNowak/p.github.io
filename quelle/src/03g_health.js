@@ -948,19 +948,19 @@ const MK_KFA = [[4, 30], [6, 60], [8, 85], [10, 100], [15, 100], [20, 75], [25, 
 const kfaShift = (by) => { const y = by || (S.settings && S.settings.byear), a = y ? new Date().getFullYear() - y : 30; return a >= 60 ? 5 : a >= 40 ? 3 : 0; };
 const KFA_SRC = { cal: "Caliper", foto: "Fotovergleich", calfoto: "Caliper + Fotos", bia: "Waage (BIA)", dexa: "DEXA" };
 const MARKS = [
-  { k: "bp", name: "Blutdruck", every: 30, wait: 28, scale: "unter 120/80 = 100 · 120–129 = 75 · 130–139 oder 80–89 = 50 · 140–159 oder 90–99 = 25 · ab 160 oder 100 = 0 (der schlechtere Wert zählt)",
+  { k: "bp", name: "Blutdruck", every: 30, wait: 28, w: 0.4, scale: "unter 120/80 = 100 · 120–129 = 75 · 130–139 oder 80–89 = 50 · 140–159 oder 90–99 = 25 · ab 160 oder 100 = 0 (der schlechtere Wert zählt)",
     how: "Zu Hause am Oberarm nach 5 Minuten Sitzen: an 3–7 Tagen morgens und abends je 2 Messungen, den Schnitt eintragen." },
-  { k: "waist", name: "Taille ÷ Größe", every: 30, wait: 28, scale: "bis 0,50 = 100 · 0,55 = 70 · 0,60 = 30 · 0,65 = 15 · ab 0,70 = 0",
+  { k: "waist", name: "Taille ÷ Größe", every: 30, wait: 28, w: 0.35, scale: "bis 0,50 = 100 · 0,55 = 70 · 0,60 = 30 · 0,65 = 15 · ab 0,70 = 0",
     how: "Morgens, entspannt ausgeatmet: Maßband waagerecht in der Mitte zwischen unterster Rippe und oberem Beckenrand." },
-  { k: "kfa", name: "Körperfett", unit: "%", every: 30, wait: 28, w: 0.5, since: new Date(2026, 11, 22).getTime(),
-    scale: "Männer 20–39 Jahre: 10–15 % = 100 · 8 % oder 20 % = 85 bzw. 75 · 25 % = 40 · 30 % = 15 · ab 35 % = 0 · unter 8 % fallend (6 % = 60) · ab 40 Jahren alle Grenzen +3, ab 60 +5 · zählt halb",
-    how: "Immer gleich messen: morgens, nüchtern, vor dem Training. Caliper mit 3 oder 7 Falten (Jackson-Pollock), jede Falte zweimal, den Schnitt nehmen; zur Kontrolle mit Referenzfotos vergleichen. Caliper liegt etwa ±3 Prozentpunkte neben der DEXA, Waagen (BIA) deutlich ungenauer. Für den Verlauf zählt vor allem: gleiche Methode, gleiche Person, gleiche Uhrzeit." },
-  { k: "lipid", name: "Blutfette (Non-HDL)", every: 365, wait: 90, scale: "unter 130 mg/dl = 100 · 130–159 = 60 · 160–189 = 40 · 190–219 = 20 · ab 220 = 0",
-    how: "Non-HDL = Gesamtcholesterin minus HDL, z. B. aus einem Einsendetest mit Blutfetten und HbA1c. Werte in mmol/l werden umgerechnet." },
-  { k: "glu", name: "Blutzucker", every: 365, wait: 90, scale: "HbA1c unter 5,7 % bzw. nüchtern unter 100 mg/dl = 100 · 5,7–6,4 % bzw. 100–125 = 60 · darüber Diabetes-Bereich (40 und weniger, bitte ärztlich abklären)",
-    how: "Am besten HbA1c aus einem Einsendetest. Ersatz: Schnitt aus mindestens 5 Nüchternmessungen. Ein Sensor-Schätzwert (GMI) zählt nur unter 5,7 %, darüber ist er bei Gesunden nicht aussagekräftig." }
+  { k: "kfa", name: "Körperfett", unit: "%", every: 30, wait: 28, w: 0.25, since: new Date(2026, 11, 22).getTime(),
+    scale: "Männer 20–39 Jahre: 10–15 % = 100 · 8 % oder 20 % = 85 bzw. 75 · 25 % = 40 · 30 % = 15 · ab 35 % = 0 · unter 8 % fallend (6 % = 60) · ab 40 Jahren alle Grenzen +3, ab 60 +5",
+    how: "Immer gleich messen: morgens, nüchtern, vor dem Training. Caliper mit 3 oder 7 Falten (Jackson-Pollock), jede Falte zweimal, den Schnitt nehmen; zur Kontrolle mit Referenzfotos vergleichen. Caliper liegt etwa ±3 Prozentpunkte neben der DEXA, Waagen (BIA) deutlich ungenauer. Für den Verlauf zählt vor allem: gleiche Methode, gleiche Person, gleiche Uhrzeit." }
 ];
+/* 3.117 (Pauls Wunsch): Blutfette und Blutzucker ohne Punkte – kaum regelmäßig messbar, und Süßes und Fast Food stecken schon in der Ernährung.
+   Ihr Anteil geht an die drei Monatswerte: Blutdruck 40 %, Taille ÷ Größe 35 %, Körperfett 25 % (Fett zusammen 60 %, aber Taille vorn, weil sie das Bauchfett zeigt). */
 const MARKS_INFO = [
+  { k: "lipid", name: "Blutfette (Non-HDL)", unit: "mg/dl", how: "Non-HDL = Gesamtcholesterin minus HDL, z. B. aus einem Einsendetest mit Blutfetten und HbA1c. Werte in mmol/l werden umgerechnet. Nur für den Verlauf." },
+  { k: "glu", name: "Blutzucker", unit: "%", how: "Am besten HbA1c aus einem Einsendetest. Ersatz: Schnitt aus mindestens 5 Nüchternmessungen. Ein Sensor-Schätzwert (GMI) liegt bei Gesunden meist etwas über dem HbA1c. Nur für den Verlauf." },
   { k: "rhr", name: "Ruhepuls", unit: "/min", how: "Morgens vor dem Aufstehen oder Wochenschnitt der Uhr. Nur für den Verlauf." },
   { k: "testo", name: "Testosteron", unit: "ng/dl", lab: true, how: "Aus dem Labor, morgens abgenommen. Normbereich steht auf dem Befund. Nur für den Verlauf." },
   { k: "vitd", name: "Vitamin D (25-OH)", unit: "ng/ml", lab: true, how: "Aus dem Labor oder Einsendetest. Normbereich steht auf dem Befund. Nur für den Verlauf." }
@@ -1012,8 +1012,8 @@ function koerperCardHtml() {
   let b = "";
   for (const d of MARKS) { const ev = markEval(d.k, now); b += goalRow(esc(d.name), markSub(ev), ev.pts == null ? null : ev.pts / 100, markBtn(d.k)); }
   const info = MARKS_INFO.map(d => { const l = markEntries().find(e => e.m === d.k); return goalRow(esc(d.name), l ? `${markFmt(l)} · ${fmtShort(l.t)}` : "noch nichts eingetragen", null, markBtn(d.k)); }).join("");
-  b += `<details${UI.mkInfo ? " open" : ""} data-ui="mkInfo"><summary class="small muted" style="cursor:pointer">Ohne Punkte, nur Verlauf: Ruhepuls, Testosteron, Vitamin D</summary><div style="display:grid;gap:12px;margin-top:10px">${info}</div></details>`;
-  b += `<div class="small muted">Punkte nach dem Life's Essential 8 der American Heart Association, Taille nach NICE, Körperfett nach Gallagher 2000, gleitend zwischen den Stufen. Jeder Wert zählt gleich viel (Körperfett halb, weil die Taille das Bauchfett schon abbildet) und sofort, ohne Zyklen. Ohne neue Messung verblassen gute Werte langsam auf 50, schlechte bleiben bis zur nächsten Messung.</div>`;
+  b += `<details${UI.mkInfo ? " open" : ""} data-ui="mkInfo"><summary class="small muted" style="cursor:pointer">Ohne Punkte, nur Verlauf: Blutfette, Blutzucker, Ruhepuls, Testosteron, Vitamin D</summary><div style="display:grid;gap:12px;margin-top:10px">${info}</div></details>`;
+  b += `<div class="small muted">Punkte nach dem Life's Essential 8 der American Heart Association, Taille nach NICE, Körperfett nach Gallagher 2000, gleitend zwischen den Stufen. Anteile: Blutdruck 40 %, Taille 35 %, Körperfett 25 % (die Taille zeigt das Bauchfett schon mit). Zählt sofort, ohne Zyklen. Ohne neue Messung verblassen gute Werte langsam auf 50, schlechte bleiben bis zur nächsten Messung.</div>`;
   return `<section class="sheetcard" style="gap:14px;--pc:${colorOf(KOERPER)}"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><h3 style="margin:0">Körperwerte</h3><button class="link small" data-act="open" data-id="${KOERPER}" data-tab="held">${s == null ? "noch nicht gemessen" : `Level ${Math.floor(s)}`}${i && i.share ? ` · ${pct(i.share)} der Gesundheit` : ""}</button></div>${b}</section>`;
 }
 /* fällige Körperwerte für die Karte „Messung fällig“ */
