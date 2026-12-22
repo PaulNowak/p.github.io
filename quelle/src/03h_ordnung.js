@@ -229,7 +229,7 @@ const ordLossHtml = () => { const l = ordStatusLoss(); return l.total < 0.05 ? `
 const ordFactorOf = Z => Z == null ? 1 : ORD.floor + (1 - ORD.floor) * Math.min(1, Z / ORD.full);
 function houseFactor(now = Date.now()) { if (!S || !S.ord) return 1; return ordFactorOf(ordHouseZAvg(now)); }   // 2.25: 7-Tage-Schnitt
 const ordPct = v => v == null ? "–" : Math.round(v * 100) + " %";
-const ordColor = c => c == null ? "var(--muted)" : classColor(c >= 0.9 ? "B" : c >= 0.7 ? "C" : c >= 0.4 ? "D" : "E");
+const ordColor = c => { if (c == null) return "var(--muted)"; const p = Math.round(c * 100); return classColor(p >= 90 ? "B" : p >= 70 ? "C" : p >= 40 ? "D" : "E"); };   // 3.120: Farbe wie Stufe nach dem angezeigten Prozentwert
 function ordDue(t, now = Date.now()) {
   const last = ordLastMap()[t.id] ?? null, I = Math.max(1, +t.ord.d || 7);
   const lastTxt = last == null ? "noch nicht eingetragen" : dayStart(last) === dayStart(now) ? "heute erledigt" : `zuletzt vor ${Math.max(1, Math.round((dayStart(now) - dayStart(last)) / DAY))} ${Math.round((dayStart(now) - dayStart(last)) / DAY) === 1 ? "Tag" : "Tagen"}`;
