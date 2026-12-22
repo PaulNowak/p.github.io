@@ -116,7 +116,10 @@ function tourNpcG(T, id, day) {
   while (a.length <= day) { const d = a.length; a.push(a[d - 1] * 0.6 + (tourHash(T.seed, "f", id, d) - 0.5) * 0.12); }
   return clamp((T.mu[id] || 0) + a[Math.max(0, day)], -0.3, 0.3);
 }
-const tourNpcT = (T, id, day) => { const L = T.lv[id] ?? 50; return Math.min(100, L + (100 - L) * tourNpcG(T, id, day)) + tourCls(T).T; };   // + Turnierklasse (2.49), ab 2.89 ohne Deckel bei 100
+/* 3.111 (Pauls Wunsch): geänderte Rivalen (T.lvNew[id] = ab Turniertag) kämpfen ab diesem Tag mit ihrem aktuellen Level statt dem
+   der Auslosung – frühere Kämpfe bleiben, wie sie waren. Wachsende (Mirio, Shoto) wachsen dabei auch im Turnier weiter. */
+const tourLvAt = (T, id, day) => { const f = T.lvNew && T.lvNew[id]; if (f && day >= f) { const r = RIVALS.find(x => x[0] === id); if (r) return rivalLv(r, Math.min(Date.now(), dayAdd(T.start, day - 1) + 12 * 3600e3)); } return T.lv[id] ?? 50; };
+const tourNpcT = (T, id, day) => { const L = tourLvAt(T, id, day); return Math.min(100, L + (100 - L) * tourNpcG(T, id, day)) + tourCls(T).T; };   // + Turnierklasse (2.49), ab 2.89 ohne Deckel bei 100
 const tourArrow = (T, id, day) => { const g = tourNpcG(T, id, day); return g > 0.03 ? "↑" : g < -0.03 ? "↓" : "→"; };
 
 /* ---------- Pauls Form ---------- */

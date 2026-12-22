@@ -485,7 +485,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.110";
+const APP_VERSION = "3.111";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -1160,11 +1160,15 @@ function migrate() {
     dropRv41Edit(); if (S.rivals && S.rivals.passed) delete S.rivals.passed.rv41;
     S.rulesV = 73; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
+  if ((S.rulesV || 0) < 74) { ensureHealthNodes(); S.rulesV = 74; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }   // 3.82: Letzte Mahlzeit im Schlaf-Talent
   if ((S.rulesV || 0) < 75) {   // 3.104: Hawks und Endeavor ersetzen Grimmjow und Biscuit – eigene Bilder der alten Figuren gesichert und entfernt
     try { const E = rivalEditLoad(); if (E && (E.rv81 || E.rv86)) { store.set("grind.rivals.v1.vor3104", JSON.stringify({ rv81: E.rv81, rv86: E.rv86 })); delete E.rv81; delete E.rv86; rivalEditSave(); } } catch (e) {}
     S.rulesV = 75; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
-  if ((S.rulesV || 0) < 74) { ensureHealthNodes(); S.rulesV = 74; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }   // 3.82: Letzte Mahlzeit im Schlaf-Talent
+  if ((S.rulesV || 0) < 76) {   // 3.111: Hawks, Endeavor, Mirio, Shoto im laufenden Turnier ab morgen mit neuem Level
+    const T = S.tour; if (T && T.lv && typeof tourDayOf === "function") { const d = tourDayOf(T, Date.now()) + 1; T.lvNew = T.lvNew || {}; for (const id of ["rv81", "rv86", "rv09", "rv54"]) if (T.lv[id] != null && T.lvNew[id] == null) T.lvNew[id] = d; }
+    S.rulesV = 76; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
+  }
 
 
 
@@ -6897,7 +6901,10 @@ function tourNpcG(T, id, day) {
   while (a.length <= day) { const d = a.length; a.push(a[d - 1] * 0.6 + (tourHash(T.seed, "f", id, d) - 0.5) * 0.12); }
   return clamp((T.mu[id] || 0) + a[Math.max(0, day)], -0.3, 0.3);
 }
-const tourNpcT = (T, id, day) => { const L = T.lv[id] ?? 50; return Math.min(100, L + (100 - L) * tourNpcG(T, id, day)) + tourCls(T).T; };   // + Turnierklasse (2.49), ab 2.89 ohne Deckel bei 100
+/* 3.111 (Pauls Wunsch): geänderte Rivalen (T.lvNew[id] = ab Turniertag) kämpfen ab diesem Tag mit ihrem aktuellen Level statt dem
+   der Auslosung – frühere Kämpfe bleiben, wie sie waren. Wachsende (Mirio, Shoto) wachsen dabei auch im Turnier weiter. */
+const tourLvAt = (T, id, day) => { const f = T.lvNew && T.lvNew[id]; if (f && day >= f) { const r = RIVALS.find(x => x[0] === id); if (r) return rivalLv(r, Math.min(Date.now(), dayAdd(T.start, day - 1) + 12 * 3600e3)); } return T.lv[id] ?? 50; };
+const tourNpcT = (T, id, day) => { const L = tourLvAt(T, id, day); return Math.min(100, L + (100 - L) * tourNpcG(T, id, day)) + tourCls(T).T; };   // + Turnierklasse (2.49), ab 2.89 ohne Deckel bei 100
 const tourArrow = (T, id, day) => { const g = tourNpcG(T, id, day); return g > 0.03 ? "↑" : g < -0.03 ? "↓" : "→"; };
 
 /* ---------- Pauls Form ---------- */

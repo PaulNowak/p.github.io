@@ -326,11 +326,15 @@ function migrate() {
     dropRv41Edit(); if (S.rivals && S.rivals.passed) delete S.rivals.passed.rv41;
     S.rulesV = 73; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
+  if ((S.rulesV || 0) < 74) { ensureHealthNodes(); S.rulesV = 74; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }   // 3.82: Letzte Mahlzeit im Schlaf-Talent
   if ((S.rulesV || 0) < 75) {   // 3.104: Hawks und Endeavor ersetzen Grimmjow und Biscuit – eigene Bilder der alten Figuren gesichert und entfernt
     try { const E = rivalEditLoad(); if (E && (E.rv81 || E.rv86)) { store.set("grind.rivals.v1.vor3104", JSON.stringify({ rv81: E.rv81, rv86: E.rv86 })); delete E.rv81; delete E.rv86; rivalEditSave(); } } catch (e) {}
     S.rulesV = 75; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
-  if ((S.rulesV || 0) < 74) { ensureHealthNodes(); S.rulesV = 74; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }   // 3.82: Letzte Mahlzeit im Schlaf-Talent
+  if ((S.rulesV || 0) < 76) {   // 3.111: Hawks, Endeavor, Mirio, Shoto im laufenden Turnier ab morgen mit neuem Level
+    const T = S.tour; if (T && T.lv && typeof tourDayOf === "function") { const d = tourDayOf(T, Date.now()) + 1; T.lvNew = T.lvNew || {}; for (const id of ["rv81", "rv86", "rv09", "rv54"]) if (T.lv[id] != null && T.lvNew[id] == null) T.lvNew[id] = d; }
+    S.rulesV = 76; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
+  }
 
 
 
