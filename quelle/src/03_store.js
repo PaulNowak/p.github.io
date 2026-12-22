@@ -326,6 +326,10 @@ function migrate() {
     dropRv41Edit(); if (S.rivals && S.rivals.passed) delete S.rivals.passed.rv41;
     S.rulesV = 73; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
+  if ((S.rulesV || 0) < 75) {   // 3.104: Hawks und Endeavor ersetzen Grimmjow und Biscuit – eigene Bilder der alten Figuren gesichert und entfernt
+    try { const E = rivalEditLoad(); if (E && (E.rv81 || E.rv86)) { store.set("grind.rivals.v1.vor3104", JSON.stringify({ rv81: E.rv81, rv86: E.rv86 })); delete E.rv81; delete E.rv86; rivalEditSave(); } } catch (e) {}
+    S.rulesV = 75; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
+  }
   if ((S.rulesV || 0) < 74) { ensureHealthNodes(); S.rulesV = 74; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S)); }   // 3.82: Letzte Mahlzeit im Schlaf-Talent
 
 
@@ -644,6 +648,6 @@ function restoreBackup(obj) {
   const rv0 = st.rulesV || 0; S = st; LOGS = logs; migrate(); AVATAR = av;   // 2.60: Einträge vor der Migration, damit Migrationen mit Einträgen (z. B. rulesV 49) die richtigen sehen
   if (!S.decayAt || obj.format === "grind-1") S.decayAt = Date.now();
   saveState(); for (const mk in LOGS) saveLog(mk); saveAvatar();
-  if (obj && obj.rivals && typeof obj.rivals === "object") { rivalEditSave(obj.rivals); if (rv0 < 73) dropRv41Edit(); }   // 1.92; 3.54 Zushi-Bild nicht auf Deku
+  if (obj && obj.rivals && typeof obj.rivals === "object") { rivalEditSave(obj.rivals); if (rv0 < 73) dropRv41Edit(); if (rv0 < 75) { const E = rivalEditLoad(); if (E && (E.rv81 || E.rv86)) { delete E.rv81; delete E.rv86; rivalEditSave(); } } }   // 3.104   // 1.92; 3.54 Zushi-Bild nicht auf Deku
 }
 
