@@ -221,7 +221,8 @@ BADGES.push(
    - Gesundheit: eigener Bonus bis +2 Level (HEAT.max), weil die Wirkung in den Studien zusätzlich zur Fitness auftritt.
      Tag zählt ab 10 min Wärme, voll ab 20 min (mehrere Gänge am Tag zählen zusammen); Woche = Summe der Tage ÷ 4, höchstens 1
      (Finnland: 4–7× am besten, 2–3× etwa halb so viel); Bonus = 2 × Schnitt der letzten 4 Wochen (wie beim Fasten). */
-const HEAT = { max: 2, minMin: 10, fullMin: 20, perWeek: 4, zoneCap: 100, rx: /sauna|hei(ß|ss)es ?bad|warmbad|hot ?tub|whirlpool/i };
+/* 3.101 (Pauls Wunsch nach Studienvergleich): Bonus bis +4 statt +2 – Kohortenstudien mit Sterblichkeit (Laukkanen 2015, 2018) sind stärker als die Evidenz fürs Fasten (bis +10). Zone-2-Grenze bleibt 100 min, weil Wärme die Fitness kaum hebt. */
+const HEAT = { max: 4, minMin: 10, fullMin: 20, perWeek: 4, zoneCap: 100, rx: /sauna|hei(ß|ss)es ?bad|warmbad|hot ?tub|whirlpool/i };
 const heatTid = () => { if (!S) return null; if (S.tasks.tghWaerme) return "tghWaerme"; const t = Object.values(S.tasks).find(x => HEAT.rx.test(x.name || "")); return t ? t.id : null; };
 let heatCache = { k: "" };
 /* Minuten je Kalendertag (Tagesanfang → Minuten) */
@@ -260,12 +261,12 @@ function heatRowHtml() {
   const now = Date.now(), wm = heatWeekMin(now), hb = heatBonus(now), d0 = dayStart(now);
   let days = 0; for (const [d, min] of heatDays()) if (d >= weekStart(now) && d <= now && min >= HEAT.minMin) days++;
   const today = heatDays().get(d0) || 0;
-  const sub = `diese Woche ${fmtAmt(wm)} min · ${days} von 4 Tagen mit ≥ 10 min · Bonus jetzt <b class="num">+${fmt1(hb)}</b> Gesundheit (bis +2)<br>zählt als Zone 2 (höchstens ${HEAT.zoneCap} min pro Woche)${today ? ` · heute ${fmtAmt(today)} min` : ""} · freiwillig, kein Abzug`;
+  const sub = `diese Woche ${fmtAmt(wm)} min · ${days} von 4 Tagen mit ≥ 10 min · Bonus jetzt <b class="num">+${fmt1(hb)}</b> Gesundheit (bis +${HEAT.max})<br>zählt als Zone 2 (höchstens ${HEAT.zoneCap} min pro Woche)${today ? ` · heute ${fmtAmt(today)} min` : ""} · freiwillig, kein Abzug`;
   return goalRow(esc(S.tasks[tid].name), sub, heatVal(now), qBtn(tid, stepOf(tid), `+${fmtAmt(stepOf(tid))}`) + moreBtn(tid));
 }
 
 /* ========== Level-Boni im Überblick (2.58, Pauls Wunsch „die Boni allgemein und aktuell durch Sauna und Fasten in der Gesamtübersicht erkennbar machen“) ==========
-   Boni kommen zusätzlich zur Form obendrauf, nie als Abzug. Bisher nur auf Gesundheit: Fasten (bis +10 ab 2.74, nur Saft bis +5 ab 2.77) und Sauna/heißes Bad (bis +2).
+   Boni kommen zusätzlich zur Form obendrauf, nie als Abzug. Bisher nur auf Gesundheit: Fasten (bis +10 ab 2.74, nur Saft bis +5 ab 2.77) und Sauna/heißes Bad (bis +4 ab 3.101).
    Neue Boni hier eintragen, dann erscheinen sie überall: Held-Karte (bonusLineHtml, ab 2.75 nur die Summe), Gesundheitsseite (bonusBoxHtml), Charakter oben (charBonusLineHtml). */
 function levelBoni(id) {
   if (id !== HEALTH_ATTR || !S) return [];
