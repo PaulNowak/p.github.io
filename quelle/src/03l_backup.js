@@ -15,6 +15,7 @@ async function autoList() {
   try { return await autoTx("readonly", async st => { const keys = await idbReq(st.getAllKeys()); const out = []; for (const k of keys) { const v = await idbReq(st.get(k)); out.push({ k, t: v.t, size: v.data.length, why: v.why || "täglich" }); } return out.sort((a, b) => b.t - a.t); }); } catch (e) { return []; }
 }
 async function autoSave(why = "täglich", key) {
+  if (PREVIEW) return false;   // 3.122: in der Appvorschau keine Sicherung
   if (!S) return false;
   const now = Date.now(), k = key || toDateInput(now), data = JSON.stringify(backupData());
   try {
@@ -65,4 +66,33 @@ document.addEventListener("click", async ev => {
   else if (a === "autorestore") { if (!armed(b, "Wirklich?")) return; const v = await autoGet(id); if (!v) { toast("Sicherung nicht gefunden."); return; }
     await autoSave("vor dem Laden", "vor-" + Date.now());
     try { restoreBackup(JSON.parse(v.data)); RIVAL_EDIT = null; closeSheet(); render(); toast(`Sicherung vom ${esc(fmtDay(v.t))} geladen.<br><span class="small">Der Stand davor ist als „vor dem Laden“ gesichert.</span>`); } catch (e) { toast("Laden fehlgeschlagen: " + esc(e.message)); } }
+});
+
+/* ---------- 3.122 Appvorschau ---------- */
+function previewSettingsHtml() {
+  return `<label class="switch"><span><b>👀 Appvorschau</b><br><span class="small muted">Zum Zeigen bei Freunden: Attribute, Level, Ränge und alle Funktionen bleiben sichtbar, Geldbeträge, Körperwerte und dein Profilbild werden verdeckt. Backup, Laden und Löschen sind gesperrt. Was in der Vorschau passiert, wird <b>nicht gespeichert</b> – beim Ausschalten lädt die App neu und alles ist wie vorher. Eigene Einträge also erst danach machen.</span></span><input type="checkbox" id="st-preview" ${PREVIEW ? "checked" : ""}></label>`;
+}
+const PV_MONEY = /\d{1,3}(?:[.\u202f\u00a0 ]\d{3})*(?:,\d+)?(\s?(?:Mio\.?|Tsd\.?|k)?\s?€)/g;
+function pvMaskText(root) {
+  if (!PREVIEW || !root) return;
+  if (root.nodeType === 3) { const v = root.nodeValue; if (v && v.includes("€") && /\d/.test(v)) { const n = v.replace(PV_MONEY, "•••$1"); if (n !== v) root.nodeValue = n; } return; }
+  if (root.nodeType !== 1) return;
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); const list = []; while (w.nextNode()) list.push(w.currentNode); list.forEach(pvMaskText);
+  const ins = root.tagName === "INPUT" ? [root] : root.querySelectorAll ? root.querySelectorAll("input") : [];
+  for (const i of ins) { if (i.type === "checkbox" || i.type === "radio" || i.type === "file" || i.type === "date" || i.type === "time") continue;
+    const lb = (i.id && document.querySelector(`label[for="${CSS.escape(i.id)}"]`)) || i.closest(".field")?.querySelector("label,.lbl");
+    if (/^mk-/.test(i.id || "") || /€/.test(lb ? lb.textContent : "") || /€/.test(i.placeholder || "")) i.style.webkitTextSecurity = "disc"; }
+}
+if (PREVIEW) { const mo = new MutationObserver(ms => { for (const m of ms) { if (m.type === "characterData") pvMaskText(m.target); else m.addedNodes.forEach(pvMaskText); } });
+  const go = () => { pvMaskText(document.body); mo.observe(document.body, { childList: true, subtree: true, characterData: true }); };
+  if (document.body) go(); else document.addEventListener("DOMContentLoaded", go); }
+const PV_BLOCK = ["export", "autofile", "autorestore", "wipe", "avatar", "rmavatar"];
+document.addEventListener("click", ev => {
+  if (!PREVIEW) return; const b = ev.target.closest("[data-act]"), fl = ev.target.closest('label[for="st-file"],#st-file');
+  if (fl || (b && PV_BLOCK.includes(b.dataset.act))) { ev.preventDefault(); ev.stopImmediatePropagation(); toast("In der Appvorschau gesperrt"); }
+}, true);
+document.addEventListener("change", ev => {
+  if (!ev.target || ev.target.id !== "st-preview") return;
+  if (ev.target.checked) { store.set(KEY_PREVIEW, "1"); location.reload(); }   // neu laden, damit alles verdeckt startet
+  else { PREVIEW = false; store.del(KEY_PREVIEW); location.reload(); }          // Vorschau verwerfen: gespeicherten Stand neu laden
 });

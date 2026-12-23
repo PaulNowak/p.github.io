@@ -978,6 +978,7 @@ function markPts(e) {
   return null;
 }
 function markFmt(e) {
+  if (PREVIEW) return "••• " + (markDef(e.m)?.unit || "");   // 3.122: Appvorschau
   const v = e.v || [], d = markDef(e.m);
   if (e.m === "bp") return `${v[0]}/${v[1]} mmHg`;
   if (e.m === "waist") return `${fmtAmt(v[0])} cm bei ${fmtAmt(v[1])} cm · ${dec(v[0] / v[1], 2)}`;

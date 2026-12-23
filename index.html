@@ -61,7 +61,7 @@ button{cursor:pointer}
 .brand{font-family:var(--f-display);font-weight:800;font-size:26px;letter-spacing:.06em;text-transform:uppercase;line-height:1}
 .status{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--ok)}
-.dot.saving{background:var(--gold)} .dot.local{background:var(--p7)} .dot.err{background:var(--warn)}
+.dot.saving{background:var(--gold)} .dot.local{background:var(--p7)} .dot.err{background:var(--warn)} .dot.pv{background:var(--accent,#6EA8FF);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent,#6EA8FF) 30%,transparent)}
 .iconbtn{display:inline-grid;place-items:center;width:40px;height:40px;border-radius:12px;border:1px solid var(--line);background:var(--raised)}
 .iconbtn svg{width:20px;height:20px}
 h1,h2,h3{font-family:var(--f-display);font-weight:700;line-height:1.05;margin:0;text-wrap:balance}
@@ -485,7 +485,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.120";
+const APP_VERSION = "3.122";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -833,10 +833,14 @@ document.addEventListener("focusout", () => setTimeout(() => { const a = documen
 window.visualViewport?.addEventListener("resize", () => { const a = document.activeElement; if (window.scrollY && (!a || !a.matches || !a.matches("input,textarea,select"))) window.scrollTo(0, 0); });
 
 /* ========== Speichern (nur auf diesem Gerät) ========== */
+/* 3.122 Appvorschau (Pauls Wunsch, zum Zeigen bei Freunden): Solange sie an ist, wird nichts gespeichert (Spielwiese) und persönliche
+   Angaben (Geldbeträge, Körperwerte, Profilbild) sind verdeckt. Beim Beenden lädt die App neu – alles aus der Vorschau ist verworfen. */
+const KEY_PREVIEW = "grind.preview.v1";
+let PREVIEW = false; try { PREVIEW = localStorage.getItem(KEY_PREVIEW) === "1"; } catch (e) {}
 const store = {
   get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
-  set(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } },
-  del(k) { try { localStorage.removeItem(k); } catch (e) {} },
+  set(k, v) { if (PREVIEW && k !== KEY_PREVIEW) return true; try { localStorage.setItem(k, v); return true; } catch (e) { return false; } },
+  del(k) { if (PREVIEW && k !== KEY_PREVIEW) return; try { localStorage.removeItem(k); } catch (e) {} },
   keys() { try { return Object.keys(localStorage); } catch (e) { return []; } },
 };
 let saveOk = true;
@@ -1219,7 +1223,7 @@ function migrateStatus() {
 function saveState() { touch(); saveOk = store.set(KEY_STATE, JSON.stringify(S)) && saveOk; flagSave(); }
 function saveLog(mk) { const arr = LOGS[mk] || []; if (arr.length) saveOk = store.set(KEY_LOG + mk, JSON.stringify(arr)) && saveOk; else store.del(KEY_LOG + mk); touch(); flagSave(); }
 function saveAvatar() { if (AVATAR) saveOk = store.set(KEY_AVATAR, AVATAR) && saveOk; else store.del(KEY_AVATAR); flagSave(); }
-function flagSave() { const d = $("#savedot"), l = $("#savelbl"); if (!d) return; d.className = "dot" + (saveOk ? "" : " err"); l.textContent = saveOk ? "Auf dem Gerät" : "Speicher voll"; if (!saveOk) toast("Speichern fehlgeschlagen. Exportiere ein Backup unter Einstellungen."); saveOk = true; }
+function flagSave() { const d = $("#savedot"), l = $("#savelbl"); if (!d) return; d.className = "dot" + (saveOk ? "" : " err"); l.textContent = PREVIEW ? "Vorschau" : saveOk ? "Auf dem Gerät" : "Speicher voll"; if (PREVIEW) d.className = "dot pv"; if (!saveOk) toast("Speichern fehlgeschlagen. Exportiere ein Backup unter Einstellungen."); saveOk = true; }
 
 /* ========== Aktionen ========== */
 function levelsSnapshot() { const m = model(); const o = { __char: m.level }; for (const id in m.info) o[id] = m.info[id].level; return o; }
@@ -3239,6 +3243,7 @@ function markPts(e) {
   return null;
 }
 function markFmt(e) {
+  if (PREVIEW) return "••• " + (markDef(e.m)?.unit || "");   // 3.122: Appvorschau
   const v = e.v || [], d = markDef(e.m);
   if (e.m === "bp") return `${v[0]}/${v[1]} mmHg`;
   if (e.m === "waist") return `${fmtAmt(v[0])} cm bei ${fmtAmt(v[1])} cm · ${dec(v[0] / v[1], 2)}`;
@@ -5542,6 +5547,7 @@ async function autoList() {
   try { return await autoTx("readonly", async st => { const keys = await idbReq(st.getAllKeys()); const out = []; for (const k of keys) { const v = await idbReq(st.get(k)); out.push({ k, t: v.t, size: v.data.length, why: v.why || "täglich" }); } return out.sort((a, b) => b.t - a.t); }); } catch (e) { return []; }
 }
 async function autoSave(why = "täglich", key) {
+  if (PREVIEW) return false;   // 3.122: in der Appvorschau keine Sicherung
   if (!S) return false;
   const now = Date.now(), k = key || toDateInput(now), data = JSON.stringify(backupData());
   try {
@@ -5592,6 +5598,35 @@ document.addEventListener("click", async ev => {
   else if (a === "autorestore") { if (!armed(b, "Wirklich?")) return; const v = await autoGet(id); if (!v) { toast("Sicherung nicht gefunden."); return; }
     await autoSave("vor dem Laden", "vor-" + Date.now());
     try { restoreBackup(JSON.parse(v.data)); RIVAL_EDIT = null; closeSheet(); render(); toast(`Sicherung vom ${esc(fmtDay(v.t))} geladen.<br><span class="small">Der Stand davor ist als „vor dem Laden“ gesichert.</span>`); } catch (e) { toast("Laden fehlgeschlagen: " + esc(e.message)); } }
+});
+
+/* ---------- 3.122 Appvorschau ---------- */
+function previewSettingsHtml() {
+  return `<label class="switch"><span><b>👀 Appvorschau</b><br><span class="small muted">Zum Zeigen bei Freunden: Attribute, Level, Ränge und alle Funktionen bleiben sichtbar, Geldbeträge, Körperwerte und dein Profilbild werden verdeckt. Backup, Laden und Löschen sind gesperrt. Was in der Vorschau passiert, wird <b>nicht gespeichert</b> – beim Ausschalten lädt die App neu und alles ist wie vorher. Eigene Einträge also erst danach machen.</span></span><input type="checkbox" id="st-preview" ${PREVIEW ? "checked" : ""}></label>`;
+}
+const PV_MONEY = /\d{1,3}(?:[.\u202f\u00a0 ]\d{3})*(?:,\d+)?(\s?(?:Mio\.?|Tsd\.?|k)?\s?€)/g;
+function pvMaskText(root) {
+  if (!PREVIEW || !root) return;
+  if (root.nodeType === 3) { const v = root.nodeValue; if (v && v.includes("€") && /\d/.test(v)) { const n = v.replace(PV_MONEY, "•••$1"); if (n !== v) root.nodeValue = n; } return; }
+  if (root.nodeType !== 1) return;
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); const list = []; while (w.nextNode()) list.push(w.currentNode); list.forEach(pvMaskText);
+  const ins = root.tagName === "INPUT" ? [root] : root.querySelectorAll ? root.querySelectorAll("input") : [];
+  for (const i of ins) { if (i.type === "checkbox" || i.type === "radio" || i.type === "file" || i.type === "date" || i.type === "time") continue;
+    const lb = (i.id && document.querySelector(`label[for="${CSS.escape(i.id)}"]`)) || i.closest(".field")?.querySelector("label,.lbl");
+    if (/^mk-/.test(i.id || "") || /€/.test(lb ? lb.textContent : "") || /€/.test(i.placeholder || "")) i.style.webkitTextSecurity = "disc"; }
+}
+if (PREVIEW) { const mo = new MutationObserver(ms => { for (const m of ms) { if (m.type === "characterData") pvMaskText(m.target); else m.addedNodes.forEach(pvMaskText); } });
+  const go = () => { pvMaskText(document.body); mo.observe(document.body, { childList: true, subtree: true, characterData: true }); };
+  if (document.body) go(); else document.addEventListener("DOMContentLoaded", go); }
+const PV_BLOCK = ["export", "autofile", "autorestore", "wipe", "avatar", "rmavatar"];
+document.addEventListener("click", ev => {
+  if (!PREVIEW) return; const b = ev.target.closest("[data-act]"), fl = ev.target.closest('label[for="st-file"],#st-file');
+  if (fl || (b && PV_BLOCK.includes(b.dataset.act))) { ev.preventDefault(); ev.stopImmediatePropagation(); toast("In der Appvorschau gesperrt"); }
+}, true);
+document.addEventListener("change", ev => {
+  if (!ev.target || ev.target.id !== "st-preview") return;
+  if (ev.target.checked) { store.set(KEY_PREVIEW, "1"); location.reload(); }   // neu laden, damit alles verdeckt startet
+  else { PREVIEW = false; store.del(KEY_PREVIEW); location.reload(); }          // Vorschau verwerfen: gespeicherten Stand neu laden
 });
 
 /* ========== System (2.23, Pauls Wunsch „mehr Solo-Leveling-Gefühl“) ==========
@@ -8954,7 +8989,7 @@ const ICON = {
 };
 const bar = (p, cls = "") => `<div class="bar ${cls}"><i style="width:${clamp(p * 100, 0, 100).toFixed(1)}%;--w:${Math.max(1, clamp(p * 100, 0, 100)).toFixed(1)}"></i></div>`;
 const frac = L => L - Math.floor(L);
-const avatarHtml = () => AVATAR ? `<img src="${esc(AVATAR)}" alt="Profilbild">` : `<span>${esc((S.character.name || "?").trim().charAt(0).toUpperCase())}</span>`;
+const avatarHtml = () => AVATAR && !PREVIEW ? `<img src="${esc(AVATAR)}" alt="Profilbild">` : `<span>${esc((S.character.name || "?").trim().charAt(0).toUpperCase())}</span>`;
 
 function render() {
   const v = $("#view");
@@ -8997,7 +9032,7 @@ function render() {
 
 function topbar(left) {
   const gold = goldCfg().on && UI.tab !== "loot" ? `<button class="goldchip num" data-act="tab" data-tab="loot" aria-label="Gold: ${fmt(goldBalance())}">${coin}${fmt(goldBalance())}</button>` : "";
-  return `<div class="topbar">${left || '<div class="brand">Grind</div>'}<div class="btnrow" style="align-items:center;flex-wrap:nowrap">${gold}<span class="status"><span id="savedot" class="dot"></span><span id="savelbl">Auf dem Gerät</span></span><button class="iconbtn" data-act="settings" aria-label="Einstellungen">${ICON.gear}</button></div></div>`;
+  return `<div class="topbar">${left || '<div class="brand">Grind</div>'}<div class="btnrow" style="align-items:center;flex-wrap:nowrap">${gold}<span class="status"><span id="savedot" class="dot${PREVIEW ? " pv" : ""}"></span><span id="savelbl">${PREVIEW ? "Vorschau" : "Auf dem Gerät"}</span></span><button class="iconbtn" data-act="settings" aria-label="Einstellungen">${ICON.gear}</button></div></div>`;
 }
 
 function viewHome() {
@@ -9626,6 +9661,7 @@ function openSettings(panel) {
     <button type="button" class="btn" data-act="resetui">Design zurücksetzen</button>
   </div>
   <div data-panel="data" style="display:grid;gap:14px" ${panel === "data" ? "" : "hidden"}>
+    ${previewSettingsHtml()}
     <div style="display:grid;gap:8px"><h3>Backup</h3><p class="small muted" style="margin:0">Alle Daten liegen nur auf diesem Gerät. Sichere sie regelmäßig als Datei, z. B. vor einem Handywechsel.</p>
       <div class="btnrow"><button type="button" class="btn" data-act="export">Backup speichern</button><label class="btn" for="st-file" style="cursor:pointer">Backup laden</label><input type="file" id="st-file" accept="application/json,.json" hidden></div>
       <p class="small muted" style="margin:0" id="st-persist"></p></div>

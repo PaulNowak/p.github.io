@@ -19,7 +19,7 @@ const ICON = {
 };
 const bar = (p, cls = "") => `<div class="bar ${cls}"><i style="width:${clamp(p * 100, 0, 100).toFixed(1)}%;--w:${Math.max(1, clamp(p * 100, 0, 100)).toFixed(1)}"></i></div>`;
 const frac = L => L - Math.floor(L);
-const avatarHtml = () => AVATAR ? `<img src="${esc(AVATAR)}" alt="Profilbild">` : `<span>${esc((S.character.name || "?").trim().charAt(0).toUpperCase())}</span>`;
+const avatarHtml = () => AVATAR && !PREVIEW ? `<img src="${esc(AVATAR)}" alt="Profilbild">` : `<span>${esc((S.character.name || "?").trim().charAt(0).toUpperCase())}</span>`;
 
 function render() {
   const v = $("#view");
@@ -62,7 +62,7 @@ function render() {
 
 function topbar(left) {
   const gold = goldCfg().on && UI.tab !== "loot" ? `<button class="goldchip num" data-act="tab" data-tab="loot" aria-label="Gold: ${fmt(goldBalance())}">${coin}${fmt(goldBalance())}</button>` : "";
-  return `<div class="topbar">${left || '<div class="brand">Grind</div>'}<div class="btnrow" style="align-items:center;flex-wrap:nowrap">${gold}<span class="status"><span id="savedot" class="dot"></span><span id="savelbl">Auf dem Gerät</span></span><button class="iconbtn" data-act="settings" aria-label="Einstellungen">${ICON.gear}</button></div></div>`;
+  return `<div class="topbar">${left || '<div class="brand">Grind</div>'}<div class="btnrow" style="align-items:center;flex-wrap:nowrap">${gold}<span class="status"><span id="savedot" class="dot${PREVIEW ? " pv" : ""}"></span><span id="savelbl">${PREVIEW ? "Vorschau" : "Auf dem Gerät"}</span></span><button class="iconbtn" data-act="settings" aria-label="Einstellungen">${ICON.gear}</button></div></div>`;
 }
 
 function viewHome() {

@@ -1,8 +1,12 @@
 /* ========== Speichern (nur auf diesem Gerät) ========== */
+/* 3.122 Appvorschau (Pauls Wunsch, zum Zeigen bei Freunden): Solange sie an ist, wird nichts gespeichert (Spielwiese) und persönliche
+   Angaben (Geldbeträge, Körperwerte, Profilbild) sind verdeckt. Beim Beenden lädt die App neu – alles aus der Vorschau ist verworfen. */
+const KEY_PREVIEW = "grind.preview.v1";
+let PREVIEW = false; try { PREVIEW = localStorage.getItem(KEY_PREVIEW) === "1"; } catch (e) {}
 const store = {
   get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
-  set(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } },
-  del(k) { try { localStorage.removeItem(k); } catch (e) {} },
+  set(k, v) { if (PREVIEW && k !== KEY_PREVIEW) return true; try { localStorage.setItem(k, v); return true; } catch (e) { return false; } },
+  del(k) { if (PREVIEW && k !== KEY_PREVIEW) return; try { localStorage.removeItem(k); } catch (e) {} },
   keys() { try { return Object.keys(localStorage); } catch (e) { return []; } },
 };
 let saveOk = true;
@@ -385,7 +389,7 @@ function migrateStatus() {
 function saveState() { touch(); saveOk = store.set(KEY_STATE, JSON.stringify(S)) && saveOk; flagSave(); }
 function saveLog(mk) { const arr = LOGS[mk] || []; if (arr.length) saveOk = store.set(KEY_LOG + mk, JSON.stringify(arr)) && saveOk; else store.del(KEY_LOG + mk); touch(); flagSave(); }
 function saveAvatar() { if (AVATAR) saveOk = store.set(KEY_AVATAR, AVATAR) && saveOk; else store.del(KEY_AVATAR); flagSave(); }
-function flagSave() { const d = $("#savedot"), l = $("#savelbl"); if (!d) return; d.className = "dot" + (saveOk ? "" : " err"); l.textContent = saveOk ? "Auf dem Gerät" : "Speicher voll"; if (!saveOk) toast("Speichern fehlgeschlagen. Exportiere ein Backup unter Einstellungen."); saveOk = true; }
+function flagSave() { const d = $("#savedot"), l = $("#savelbl"); if (!d) return; d.className = "dot" + (saveOk ? "" : " err"); l.textContent = PREVIEW ? "Vorschau" : saveOk ? "Auf dem Gerät" : "Speicher voll"; if (PREVIEW) d.className = "dot pv"; if (!saveOk) toast("Speichern fehlgeschlagen. Exportiere ein Backup unter Einstellungen."); saveOk = true; }
 
 /* ========== Aktionen ========== */
 function levelsSnapshot() { const m = model(); const o = { __char: m.level }; for (const id in m.info) o[id] = m.info[id].level; return o; }
