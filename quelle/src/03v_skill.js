@@ -230,6 +230,9 @@ function skEval() {
     for (const x of out[ab]) { const T = 220 * x.sh / shSum, W = x.ws.slice(x.base).reduce((a, b) => a + b, 0) || 1; x.tot = T; x.wsf = x.ws.map((w, i) => i < x.base ? 0 : w / W * T);
       const open = x.wsf.slice(x.base); x.wf = open.length ? open.reduce((a, b) => a + b, 0) / open.length : 0;
       x.pts = x.wsf.slice(x.base, Math.max(x.base, x.reached)).reduce((a, b) => a + b, 0);
+      /* 3.127 (Pauls Wunsch): Ein Messwert, der beim Start schon ganz oben stand (keine offene Etappe), schreibt seine Punkte einmalig gut –
+         sonst wäre gerade der best erfüllte Wert nichts wert (bei Paul: Wasser). */
+      if (x.base > 0 && x.base >= x.N) { x.pts = T; x.full = true; }
       /* 3.125: Beim Umstieg auf Gewichtsschritte geht kein verdienter Punkt verloren – der Stand nach den alten 5-Level-Etappen bleibt als Untergrenze. */
       if (ab === "STR" && !SK_VSTEP[x.id] && skVStep(x.id)) { if (!sk.kfloor) sk.kfloor = {};
         if (sk.kfloor[x.id] == null) { const oi = x.bestL >= SK_ET.from - 1e-9 ? Math.min(SK_ET.n, Math.floor((x.bestL - SK_ET.from) / SK_ET.step + 1e-9) + 1) : 0; sk.kfloor[x.id] = T * oi / SK_ET.n; ch = true; }
@@ -439,7 +442,7 @@ function openSkEtap(key) {
 function skAbCard(ab, P) {
   const st = sysStats().find(s => s.ab === ab), ev = P.ev[ab] || [], ch = skCharge(ab);
   const rows = ev.slice().sort((a, b) => b.sh - a.sh).map(x => { const nx = Math.max(x.reached, x.base) + 1, done = nx > x.N;
-    const nextTxt = done ? "alle Etappen erreicht" : `nächste Etappe: <b>${esc(x.id !== "stLebSum" && (x.n.kind === "wert" || refOf(x.n) != null) ? skValTxt(x.n, skLvOf(nx, x.id)) : `Level ${skLvOf(nx, x.id)}`)}</b>${x.n.kind === "wert" && (ab === "STR" || ab === "AGI") ? "" : ` (jetzt ${esc(skNowTxt(x, ab))})`}`;
+    const nextTxt = done ? (x.full ? `schon beim Start ganz oben · ${fmt1(x.pts)} P gutgeschrieben` : "alle Etappen erreicht") : `nächste Etappe: <b>${esc(x.id !== "stLebSum" && (x.n.kind === "wert" || refOf(x.n) != null) ? skValTxt(x.n, skLvOf(nx, x.id)) : `Level ${skLvOf(nx, x.id)}`)}</b>${x.n.kind === "wert" && (ab === "STR" || ab === "AGI") ? "" : ` (jetzt ${esc(skNowTxt(x, ab))})`}`;
     return `<button type="button" class="small" data-act="sketap" data-id="${esc(ab + ":" + x.id)}" style="display:flex;justify-content:space-between;gap:8px;width:100%;text-align:left;background:none;border:0;padding:2px 0;color:inherit;font:inherit;cursor:pointer" aria-label="${esc(x.n.name)}: alle Etappen ansehen"><span>${esc(x.n.name)} <span class="muted">· ${nextTxt}</span></span><span class="num muted" style="white-space:nowrap">${x.got}/${x.N - x.base} · ${fmt1(x.wf)} P ›</span></button>`; }).join("");
   const cards = SKILLS.filter(s => s.ab === ab).map(d => { const r = skRank(d.id), c = r < SK_MAXR ? SK_COST[r + 1] - SK_COST[r] : null, can = c != null && P.free[ab] >= c, und = skUndoRankOk(d.id), slot = (S.sk.act || []).indexOf(d.id);
     return `<div class="perk${r ? " on" : ""}"><div class="perk-main"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><b>${d.ic} ${esc(d.name)}</b><span class="small muted num">Rang ${r} / ${SK_MAXR}</span></div>
