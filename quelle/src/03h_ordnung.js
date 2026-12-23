@@ -225,7 +225,9 @@ function ordFullLevel(id) {
   if (id === "fdd59cf2") { const i = m.info.fdd59cf2; if (!i || i.base == null) return null; return i.base + ordStatusLoss().ls; }
   return null;
 }
-const ordLossHtml = () => { const l = ordStatusLoss(); return l.total < 0.05 ? `<b style="color:${ordColor(1)}">Status bekommt den vollen Wert.</b>` : `<b style="color:${ordColor(0)}">Unordnung kostet Status −${fmt1(l.total)} Level</b> <span class="muted">(Schnitt 7 Tage: Malus −${fmt1(l.malus)}, Lebensstandard −${fmt1(l.ls)})</span>`; };
+/* 3.123 (Pauls Wunsch): In der Appvorschau ist der Schnitt der letzten 7 Tage verdeckt – und alles, was daraus folgt (Anteil im Lebensstandard, Status-Verlust). */
+const pvH = (v, c) => PREVIEW ? `<span style="color:var(--muted)">•••</span>` : c ? `<b style="color:${c}">${v}</b>` : `<b>${v}</b>`;
+const ordLossHtml = () => { if (PREVIEW) return `<span class="muted">Unordnung kostet Status ••• Level (Schnitt 7 Tage verdeckt)</span>`; const l = ordStatusLoss(); return l.total < 0.05 ? `<b style="color:${ordColor(1)}">Status bekommt den vollen Wert.</b>` : `<b style="color:${ordColor(0)}">Unordnung kostet Status −${fmt1(l.total)} Level</b> <span class="muted">(Schnitt 7 Tage: Malus −${fmt1(l.malus)}, Lebensstandard −${fmt1(l.ls)})</span>`; };
 const ordFactorOf = Z => Z == null ? 1 : ORD.floor + (1 - ORD.floor) * Math.min(1, Z / ORD.full);
 function houseFactor(now = Date.now()) { if (!S || !S.ord) return 1; return ordFactorOf(ordHouseZAvg(now)); }   // 2.25: 7-Tage-Schnitt
 const ordPct = v => v == null ? "–" : Math.round(v * 100) + " %";
@@ -374,14 +376,14 @@ setInterval(() => { const el = document.getElementById("blitz-t"); if (!el) retu
 /* ---------- Ansichten ---------- */
 function ordSummaryHtml() {
   const Z = ordHouseZ(), A = ordHouseZAvg(), F = ordFactorOf(A), f = finCfg(), hv = +f.hauswert || 0;
-  return `<div style="display:flex;align-items:baseline;gap:12px"><div class="bignum num" style="font-size:52px;color:${ordColor(Z)}">${ordPct(Z).replace(" %", "")}<small>%</small></div><div class="small muted" style="flex:1"><b style="color:${ordColor(Z)};font-size:15px">${esc(ordBand(Z)?.[1] || "")}</b><br>Hauszustand jetzt · für Status zählt der Schnitt der letzten 7 Tage: <b style="color:${ordColor(A)}">${ordPct(A)}</b>. Das Haus zählt damit mit <b style="color:${ordColor(F >= 1 ? 1 : A)}">${ordPct(F)}</b> seines Werts im Lebensstandard (${fmt(hv * F)} € von ${fmt(hv)} €)</div></div>
+  return `<div style="display:flex;align-items:baseline;gap:12px"><div class="bignum num" style="font-size:52px;color:${ordColor(Z)}">${ordPct(Z).replace(" %", "")}<small>%</small></div><div class="small muted" style="flex:1"><b style="color:${ordColor(Z)};font-size:15px">${esc(ordBand(Z)?.[1] || "")}</b><br>Hauszustand jetzt · für Status zählt der Schnitt der letzten 7 Tage: ${pvH(ordPct(A), ordColor(A))}. Das Haus zählt damit mit ${pvH(ordPct(F), ordColor(F >= 1 ? 1 : A))} seines Werts im Lebensstandard (${fmt(hv * F)} € von ${fmt(hv)} €)</div></div>
     <div class="small">${ordLossHtml()}</div>`;
 }
 /* Kleiner Kasten auf der Status- und Lebensstandard-Seite */
 function ordStatusBox() {
   if (!S.ord) return "";
   const Z = ordHouseZ(), A = ordHouseZAvg(), F = ordFactorOf(A);
-  return `<button class="sheetcard" style="gap:6px;text-align:left;color:inherit;width:100%" data-act="ordopen"><div style="display:flex;justify-content:space-between;gap:10px"><b>Haus & Garten</b><span class="small muted">Tab Haus ›</span></div><div class="small muted num">Hauszustand <b style="color:${ordColor(Z)}">${ordPct(Z)} · ${esc(ordBand(Z)?.[1] || "")}</b> · Schnitt 7 Tage <b style="color:${ordColor(A)}">${ordPct(A)}</b> · Haus zählt <b>${ordPct(F)}</b> im Lebensstandard</div><div class="small">${ordLossHtml()}</div></button>`;
+  return `<button class="sheetcard" style="gap:6px;text-align:left;color:inherit;width:100%" data-act="ordopen"><div style="display:flex;justify-content:space-between;gap:10px"><b>Haus & Garten</b><span class="small muted">Tab Haus ›</span></div><div class="small muted num">Hauszustand <b style="color:${ordColor(Z)}">${ordPct(Z)} · ${esc(ordBand(Z)?.[1] || "")}</b> · Schnitt 7 Tage ${pvH(ordPct(A), ordColor(A))} · Haus zählt ${pvH(ordPct(F))} im Lebensstandard</div><div class="small">${ordLossHtml()}</div></button>`;
 }
 /* Skala: Bänder mit Markierung des aktuellen Zustands, darunter die Erklärung (ab 1.77) */
 function ordScaleHtml(Z) {

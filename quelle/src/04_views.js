@@ -178,7 +178,7 @@ function subRow(id, via) {
 }
 function nodeExtra(id) {
   const n = S.nodes[id], i = model().info[id];
-  return i.group ? `${i.children.length} ${i.depth === 0 ? "Talente" : "Einträge"}` : isContainer(n) ? "Noch leer" : n.kind === "koerper" ? koerperExtra() : typeof DEV !== "undefined" && id === DEV.node ? (i.skip ? "noch kein Arbeitstag" : `Ø ${fmtAmt(n.cur)} h pro Arbeitstag · Ziel 6 h · 7 h = Lvl 100`) : n.kind === "wert" ? `Wert ${fmtAmt(n.cur)} ${esc(n.unit || "")} · Ziel ${fmtAmt(goalOf(n))}` : n.kind === "quest" ? `${pct(i.quest)} erfüllt` : `${fmt(n.xp)} XP`;
+  return i.group ? `${i.children.length} ${i.depth === 0 ? "Talente" : "Einträge"}` : isContainer(n) ? "Noch leer" : n.kind === "koerper" ? koerperExtra() : typeof DEV !== "undefined" && id === DEV.node ? (i.skip ? "noch kein Arbeitstag" : `Ø ${fmtAmt(n.cur)} h pro Arbeitstag · Ziel 6 h · 7 h = Lvl 100`) : n.kind === "wert" ? `Wert ${fmtAmt(n.cur)} ${esc(n.unit || "")} · Ziel ${fmtAmt(goalOf(n))}${n.unit === "€" ? " €" : ""}` : n.kind === "quest" ? `${pct(i.quest)} erfüllt` : `${fmt(n.xp)} XP`;
 }
 
 function nodeRow(id) {
