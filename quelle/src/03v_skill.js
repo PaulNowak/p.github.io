@@ -379,7 +379,7 @@ function skValTxt(n, L) {
   const v = n.scale === "log" ? ref * Math.exp((L - 30) / 70 * Math.log(goal / ref)) : ref + (L - 30) / 70 * (goal - ref), u = n.unit || "";
   if (u === "s") { const s = Math.round(v / 5) * 5; return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; }
   if (/€/.test(u) || Math.abs(v) >= 10000) return `${fmt(Math.round(v / 100) * 100)}${u && !/€/.test(u) ? " " + u : " €"}`;
-  return `${fmtAmt(u === "kg" ? Math.round(v / 2.5) * 2.5 : Math.round(v * 10) / 10)}${u ? " " + u : ""}`;
+  return `${fmtAmt(u === "kg" ? Math.ceil(v / 2.5 - 1e-6) * 2.5 : Math.round(v * 10) / 10)}${u ? " " + u : ""}`;   // 3.124: kg aufrunden – das angezeigte Gewicht reicht dann sicher für die Etappe
 }
 /* 3.76 (Pauls Wunsch): Etappen eines Messwerts antippen → alle Teilziele mit Stand (z. B. Dips 100 kg, 105 kg …) */
 function skEtapTxt(x, ab, i) { return x.id !== "stLebSum" && (x.n.kind === "wert" || refOf(x.n) != null) ? skValTxt(x.n, skLvOf(i, x.id)) : `Level ${fmt1(skLvOf(i, x.id))}`; }
