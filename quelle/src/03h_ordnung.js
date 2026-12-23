@@ -322,12 +322,12 @@ function ordFocus(now = Date.now()) { const f = S && S.ord && S.ord.focus; retur
 function ordFloorOf(t) { const z = t && t.ord && ordZone(t.ord.z); if (!z) return null; if (["eg", "og", "dg"].includes(z[1])) return z[1]; const m = /\b(EG|OG|DG)\b/.exec(t.name || ""); return m ? m[1].toLowerCase() : z[1]; }   // Treppe OG wischen → OG, sonst Ganzes Haus / Garten
 function ordFocusSet(f, now = Date.now()) { if (!S.ord) return; if (ORD_FOCUS.includes(f) && ordFocus(now) !== f) { S.ord.focus = { f, until: now + ORD_FOCUS_H * 3600e3 }; UI.ordFloor = f; } else delete S.ord.focus; saveState(); }
 function ordFocusHtml(now = Date.now()) {
-  /* 3.92 (Pauls Wunsch): je Etage der Gewinn für den Hauszustand, wenn alle ihre fälligen Aufgaben einmal erledigt würden */
+  /* 3.92/3.121 (Pauls Wunsch): je Etage der Gewinn für den Hauszustand, wenn alle ihre fälligen Aufgaben komplett erledigt würden (Ziel-Aufgaben ganz) */
   const f = ordFocus(now), due = {}, gain = {}, W = ordTasks().reduce((a, t) => ordCond(t, now) == null ? a : a + Math.max(0.1, +t.ord.w || 1), 0) || 1;
-  for (const t of ordTasks()) { const fl = ordFloorOf(t), c = fl ? ordCond(t, now) : null; if (fl && c != null && ordDue(t, now).due) { due[fl] = (due[fl] || 0) + 1; gain[fl] = (gain[fl] || 0) + ordGainOf(t, c, now) / W; } }
+  for (const t of ordTasks()) { const fl = ordFloorOf(t), c = fl ? ordCond(t, now) : null; if (fl && c != null && ordDue(t, now).due) { due[fl] = (due[fl] || 0) + 1; gain[fl] = (gain[fl] || 0) + Math.max(0.1, +t.ord.w || 1) * Math.max(0, 1 - c) / W; } }   // 3.121: ganzes offenes Ziel, nicht nur ein Schritt
   const chips = ORD_FOCUS.map(id => `<button data-act="ordfocus" data-id="${id}" aria-pressed="${f === id}" style="display:grid;justify-items:center;line-height:1.15;padding-top:6px;padding-bottom:6px"><span class="small num" style="color:var(--ok)">${gain[id] ? `+${fmt1(gain[id] * 100)} %` : "–"}</span><span>${esc(ORD_FLOORS.find(x => x[0] === id)[1])} <span class="num muted">${due[id] || 0}</span></span></button>`).join("");
   const until = f ? new Date(S.ord.focus.until).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) : "";
-  return `<div style="display:grid;gap:6px"><div class="small muted">${f ? `Gerade im <b>${esc(ordFocusName(f))}</b>: seine Aufgaben kommen zuerst, bei „Am dringendsten“ und im Blitz · bis ${until} · nochmal tippen = überall · grün = Hauszustand, wenn alle fälligen erledigt` : "Wo bist du gerade? Etage wählen, dann kommen ihre Aufgaben zuerst (Zahl = fällig, grün = Hauszustand, wenn alle erledigt)."}</div><div class="chiprow" role="group" aria-label="Fokus-Etage">${chips}</div></div>`;
+  return `<div style="display:grid;gap:6px"><div class="small muted">${f ? `Gerade im <b>${esc(ordFocusName(f))}</b>: seine Aufgaben kommen zuerst, bei „Am dringendsten“ und im Blitz · bis ${until} · nochmal tippen = überall · grün = Hauszustand, wenn alle fälligen komplett erledigt` : "Wo bist du gerade? Etage wählen, dann kommen ihre Aufgaben zuerst (Zahl = fällig, grün = Hauszustand, wenn alle erledigt)."}</div><div class="chiprow" role="group" aria-label="Fokus-Etage">${chips}</div></div>`;
 }
 function ordRanked(list, now = Date.now()) {
   const W = ordTasks().reduce((a, t) => ordCond(t, now) == null ? a : a + Math.max(0.1, +t.ord.w || 1), 0) || 1, fo = ordFocus(now);
@@ -424,11 +424,11 @@ function openOrdDue(fsel) {
   const chips = [["all", "Alle"]].concat(ORD_FOCUS.map(f => [f, ordFocusShort(f)])).map(([id, nm]) => { const n = (id === "all" ? base : base.filter(x => ordFloorOf(x.t) === id)).filter(x => ordDue(x.t, now).due).length;
     return `<button data-act="ordduef" data-id="${id}" aria-pressed="${id === sel}">${esc(nm)} <span class="num muted">${n}</span></button>`; }).join("");
   const due = ordRanked(all.filter(x => ordDue(x.t, now).due), now), later = ordRanked(all.filter(x => !ordDue(x.t, now).due), now);
-  const y = document.querySelector(".sheet")?.scrollTop, sum = due.reduce((a, x) => a + x.g, 0);
+  const y = document.querySelector(".sheet")?.scrollTop, sum = due.reduce((a, x) => a + x.gAll, 0), sum1 = due.reduce((a, x) => a + x.g, 0);   // 3.121: komplett (ganzes offenes Ziel)
   openSheet(`${sheetHead("Am dringendsten", `${sel === "all" ? "Haus & Garten" : esc(ordFocusShort(sel))} · ${due.length} fällig${sel === "all" && fo ? ` · ${ordFocusShort(fo)} zuerst` : ""}`)}
     <div style="display:grid;gap:14px">
       <div class="chiprow" role="group" aria-label="Bereich">${chips}</div>
-      <div class="small muted">${sel === "all" ? `Reihenfolge wie oben: ${fo ? `erst ${esc(ordFocusShort(fo))}, dann ` : ""}größter` : "Größter"} Gewinn für den Hauszustand zuerst, bei Gleichstand die schnellere. Alle fälligen${sel === "all" ? "" : ` im Bereich ${esc(ordFocusShort(sel))}`} einmal erledigt: <b style="color:var(--ok)">+${fmt1(sum * 100)} %</b>.</div>
+      <div class="small muted">${sel === "all" ? `Reihenfolge wie oben: ${fo ? `erst ${esc(ordFocusShort(fo))}, dann ` : ""}größter` : "Größter"} Gewinn für den Hauszustand zuerst, bei Gleichstand die schnellere. Alle fälligen${sel === "all" ? "" : ` im Bereich ${esc(ordFocusShort(sel))}`} komplett erledigt (offene Ziele ganz): <b style="color:var(--ok)">+${fmt1(sum * 100)} %</b>${sum - sum1 > 0.0005 ? ` · je einmal: +${fmt1(sum1 * 100)} %` : ""}.</div>
       ${due.length ? due.map(x => ordRow(x.t, { zone: true, gain: x })).join("") : `<div class="empty">Gerade ist nichts fällig.</div>`}
       ${later.length ? `<details><summary class="small muted">Noch nicht fällig (${later.length})</summary><div style="display:grid;gap:14px;margin-top:10px">${later.map(x => ordRow(x.t, { zone: true, gain: x })).join("")}</div></details>` : ""}
     </div>`, { kind: "orddue", key: "orddue", re: () => openOrdDue(UI.ordDueF) });
