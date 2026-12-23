@@ -131,6 +131,10 @@ const SK_FINE = ["stBrutto", "stNetto1", "05ad260a", "80d926d7", "fpassiv1"];
 /* 3.80 (Pauls Korrektur): Der frühere Beginn gilt nur für Lymphe & Bewegung (weiter Weg). Alle anderen Messwerte: ab Level 50,
    bzw. ab dem Startstand, wenn der höher war. */
 const SK_LOWFROM = ["ghLymph1"];
+/* 3.126 (Pauls Wunsch): Bei Freiheit (PER) zählen die Etappen ab seinem Startpunkt statt ab Level 50 – sonst liegen die Schritte zu weit weg.
+   Die erste Etappe ist die nächste über dem Stand beim Start; die 220 × Anteil verteilen sich dann auf den ganzen Weg bis Level 100. */
+const SK_LOWAB = ["PER"];
+const skLow = (id, ab) => SK_LOWFROM.includes(id) || SK_LOWAB.includes(ab);
 const skFrom = id => (S && S.sk && S.sk.from && S.sk.from[id]) || SK_ET.from;
 const skStep = id => SK_FINE.includes(id) ? 2.5 : SK_ET.step;
 /* 3.78 (Pauls Wunsch): Geld-Etappen in runden Beträgen – Einkommen alle 500 €, Vermögen alle 5.000 € (ab dem Wert bei der ersten Etappe bis zum
@@ -191,6 +195,11 @@ function skEval() {
       else { sk.base[id] = skIdx(oldLv(sk.base[id]), id); sk.et[id] = Math.max(skIdx(oldLv(sk.et[id]), id), sk.base[id]); }
     }
   }
+  if (sk.lowV !== 1) {   // 3.126: Freiheit-Messwerte unter Level 50 ohne verdiente Etappe neu ab dem jetzigen Stand beginnen
+    sk.lowV = 1; ch = true;
+    for (const ab of SK_LOWAB) for (const x of skMeasures(ab)) { const id = x.id;
+      if (x.L < SK_ET.from && sk.from && sk.from[id] === SK_ET.from && !((sk.et[id] || 0) > (sk.base[id] || 0))) { delete sk.from[id]; delete sk.base[id]; delete sk.et[id]; } }
+  }
   for (const ab of SK_AB) {
     out[ab] = [];
     for (const x of skMeasures(ab)) {
@@ -201,7 +210,7 @@ function skEval() {
         const now = skIdx(x.L, x.id);
         if (ab === "INT" || ab === "PER" || ab === "VIT") {
           if (!sk.from) sk.from = {};
-          if (sk.from[x.id] == null) { const st = skStep(x.id); sk.from[x.id] = SK_LOWFROM.includes(x.id) && x.L < SK_ET.from && (sk.base[x.id] || 0) === 0 && !(sk.et[x.id] > 0) ? Math.max(st, (Math.floor(x.L / st + 1e-9) + 1) * st) : SK_ET.from; ch = true; }
+          if (sk.from[x.id] == null) { const st = skStep(x.id); sk.from[x.id] = skLow(x.id, ab) && x.L < SK_ET.from && (sk.base[x.id] || 0) === 0 && !(sk.et[x.id] > 0) ? Math.max(st, (Math.floor((x.L + st / 2) / st + 1e-9) + 1) * st) : SK_ET.from; ch = true; }
           const now2 = skIdx(x.L, x.id);
           if (sk.base[x.id] == null) { sk.base[x.id] = now2; ch = true; } base = sk.base[x.id];
           if ((sk.et[x.id] || 0) < now2) { sk.et[x.id] = now2; ch = true; }
