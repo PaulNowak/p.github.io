@@ -485,7 +485,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.130";
+const APP_VERSION = "3.131";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -1181,6 +1181,12 @@ function migrate() {
     if (S.nodes && S.nodes.ghKoerpe) S.nodes.ghKoerpe.desc = "Messwerte statt Verhalten: Blutdruck (40 %), Taille ÷ Größe (35 %) und Körperfett (25 %), je 0–100 Punkte nach dem Life's Essential 8 der American Heart Association (Taille nach NICE, Körperfett nach Gallagher 2000). 25 % der Gesundheit, zählt sofort, monatlich messen. Blutfette und Blutzucker nur als Verlauf. Ohne neue Messung verblassen gute Werte langsam auf 50.";
     S.rulesV = 78; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
+  if ((S.rulesV || 0) < 79) {   // 3.131: Gon ersetzt Goreinu (eigenes Bild gesichert und entfernt), Gon-san geplant, Gon/Killua im laufenden Turnier ab morgen mit neuem Level
+    try { const E = rivalEditLoad(); if (E && E.rv96) { store.set("grind.rivals.v1.vor3131", JSON.stringify({ rv96: E.rv96 })); delete E.rv96; rivalEditSave(); } } catch (e) {}
+    S.rivals = S.rivals || {}; if (!S.rivals.gon && typeof gonPlan === "function" && S.createdAt) S.rivals.gon = gonPlan();
+    const T = S.tour; if (T && T.lv && typeof tourDayOf === "function") { const d = tourDayOf(T, Date.now()) + 1; T.lvNew = T.lvNew || {}; for (const id of ["rv96", "rv83"]) if (T.lv[id] != null && T.lvNew[id] == null) T.lvNew[id] = d; }
+    S.rulesV = 79; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
+  }
 
 
 
@@ -1498,7 +1504,7 @@ function restoreBackup(obj) {
   const rv0 = st.rulesV || 0; S = st; LOGS = logs; migrate(); AVATAR = av;   // 2.60: Einträge vor der Migration, damit Migrationen mit Einträgen (z. B. rulesV 49) die richtigen sehen
   if (!S.decayAt || obj.format === "grind-1") S.decayAt = Date.now();
   saveState(); for (const mk in LOGS) saveLog(mk); saveAvatar();
-  if (obj && obj.rivals && typeof obj.rivals === "object") { rivalEditSave(obj.rivals); if (rv0 < 73) dropRv41Edit(); if (rv0 < 75) { const E = rivalEditLoad(); if (E && (E.rv81 || E.rv86)) { delete E.rv81; delete E.rv86; rivalEditSave(); } } }   // 3.104   // 1.92; 3.54 Zushi-Bild nicht auf Deku
+  if (obj && obj.rivals && typeof obj.rivals === "object") { rivalEditSave(obj.rivals); if (rv0 < 73) dropRv41Edit(); if (rv0 < 79) { const E = rivalEditLoad(); if (E && E.rv96) { delete E.rv96; rivalEditSave(); } } if (rv0 < 75) { const E = rivalEditLoad(); if (E && (E.rv81 || E.rv86)) { delete E.rv81; delete E.rv86; rivalEditSave(); } } }   // 3.104   // 1.92; 3.54 Zushi-Bild nicht auf Deku
 }
 
 
@@ -4537,7 +4543,9 @@ function menPct(L) { for (let i = 1; i < MEN_PCT.length; i++) { const [a, pa] = 
 function hashStr(s) { let h = 2166136261; for (const ch of s) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return (h >>> 0) / 4294967296; }
 function rivalLevel(r, t = Date.now()) {
   if (r[6] === "arch") return archLevel(r[0], t);   // Erzrivalen (2.02)
-  const [id, , , base0, trend, amp] = r, wk = (t - RIVAL_T0) / (7 * DAY), ph = hashStr(id) * 2 * Math.PI, pl = typeof RIVAL_PATH !== "undefined" ? rivalPathL(id, t) : null, base = pl ?? base0;
+  const [id, , , base0, trend, amp] = r, wk = (t - RIVAL_T0) / (7 * DAY), ph = hashStr(id) * 2 * Math.PI; let pl = typeof RIVAL_PATH !== "undefined" ? rivalPathL(id, t) : null;
+  if (id === "rv96" && typeof GON !== "undefined") { const g = gonSt(); if (g && t >= g.t0) { if (t < g.t1) return GON.san; const p = (t - g.t1) / (GON.rec * DAY); if (p < 1) pl = GON.low + (pl - GON.low) * p; } }   // 3.131 Gon-san
+  const base = pl ?? base0;
   return clamp(Math.min(r[7] || 120, base + (pl != null ? 0 : trend * wk)) + amp * (0.6 * Math.sin(wk * 0.9 + ph) + 0.4 * Math.sin(wk * 2.3 + ph * 1.7)), 1, 120);   // 3.55: Rivalen über 100 möglich (bis 120)
 }
 /* Eigene Namen, Beinamen und Bilder der Rivalen (ab 1.92, Pauls Wunsch): nur auf dem Gerät und im Backup,
@@ -4680,7 +4688,7 @@ const RIVAL_NAMES_232 = {
   rv69: ["Mashirao Ojiro", "Tailman", "K", "My Hero Academia"],
   rv95: ["Kim Sangshik", "Der E-Rang-Veteran", "I", "Solo Leveling"],
   rv21: ["Yuga Aoyama", "Can't Stop Twinkling", "P", "My Hero Academia"],
-  rv96: ["Goreinu", "Der Gorilla", "K", "Hunter x Hunter"],
+  rv96: ["Gon Freecss", "Der Junge von Whale Island", "K", "Hunter x Hunter"],   // 3.131: ersetzt Goreinu (Pauls Wunsch)
   rv47: ["Toru Hagakure", "Invisible Girl", "P", "My Hero Academia"],
   rv22: ["Park Heejin", "Magierin der Weißen Tiger", "I", "Solo Leveling"],
   rv98: ["Sung Jinah", "Jinwoos Schwester", "I", "Solo Leveling"]
@@ -4756,7 +4764,20 @@ for (const r of RIVALS) if (r[0] === "rv81") r[3] = 70; else if (r[0] === "rv86"
 /* 3.106–3.113 (Pauls Wunsch): Mirio und Shoto wachsen in ihrer Rolle weiter (Stützpunkte, dazwischen linear, danach fest):
    Mirio (Potenzial zur Nummer 1, All Mights Nachfolger): 57 heute → 75 Ende 2028 → 85 Ende 2030 → 89 Ende 2032.
    Shoto (übertrifft seinen Vater): 55,5 → 74 Ende 2028 → 80 Ende 2030 (vor Endeavor 78) → 84 Ende 2032. Unabhängig von deinem Tempo. */
-const RIVAL_PATH = { rv09: [["2026-12-22", 57], ["2028-12-31", 75], ["2030-12-31", 85], ["2032-12-31", 89]], rv54: [["2026-12-22", 55.5], ["2028-12-31", 74], ["2030-12-31", 80], ["2032-12-31", 84]] };
+const RIVAL_PATH = { rv09: [["2026-12-22", 57], ["2028-12-31", 75], ["2030-12-31", 85], ["2032-12-31", 89]], rv54: [["2026-12-22", 55.5], ["2028-12-31", 74], ["2030-12-31", 80], ["2032-12-31", 84]],
+  /* 3.131 (Pauls Wunsch): Gon und Killua wachsen als Hauptfiguren unabhängig von dir – beide um 2030/31 an Silva, Chrollo und Neferpitou vorbei,
+     Gon 2032 knapp unter Netero (87), Killua dicht dahinter; Meruem (93) bleibt der Stärkste in Hunter x Hunter. */
+  rv96: [["2026-12-24", 62], ["2028-12-31", 72], ["2030-12-31", 82], ["2032-12-31", 88]], rv83: [["2026-12-24", 64], ["2028-12-31", 73], ["2030-12-31", 81], ["2032-12-31", 86]] };
+/* 3.131 Gon-san (Pauls Wunsch): Irgendwann in den nächsten 12 Monaten (zufällig, gespeichert in S.rivals.gon) rutscht Gon in den Gon-san-Zustand –
+   Level 99, niemand kennt sein Limit. Er bleibt so lange darin, dass er ein ganzes Turnier bestreiten kann (bis zum Ende des ersten Turniers,
+   das nach dem Beginn ausgelost wird). Danach hat er sein Nen verloren: Level 45, in 18 Monaten zurück auf seinem Pfad. */
+const GON = { id: "rv96", san: 99, low: 45, rec: 548 };
+const gonSt = () => (typeof S !== "undefined" && S && S.rivals && S.rivals.gon) || null;
+function gonPlan(now = Date.now()) {
+  const t0 = dayStart(now + (7 + Math.random() * 358) * DAY) + Math.floor(6 + Math.random() * 16) * 3600000;
+  let s = tourStartFor(t0 + 5 * DAY); if (dayAdd(s, -5) < t0) s = dayAdd(s, TOUR.cycle);
+  return { t0, t1: dayAdd(s, TOUR.days) };
+}
 const rpT = d => { const [y, m, dd] = d.split("-").map(Number); return new Date(y, m - 1, dd, 12).getTime(); };
 function rivalPathL(id, t) { const P = RIVAL_PATH[id]; if (!P) return null; if (t <= rpT(P[0][0])) return P[0][1];
   for (let k = 1; k < P.length; k++) { const a = rpT(P[k - 1][0]), b = rpT(P[k][0]); if (t <= b) return P[k - 1][1] + (P[k][1] - P[k - 1][1]) * (t - a) / (b - a); } return P[P.length - 1][1]; }
@@ -5195,10 +5216,21 @@ const SAGA_WORLD = { rv41: "My Hero Academia", rvA2: "Solo Leveling" };
 function sagaPassable(id) { const w = SAGA_WORLD[id]; return RIVALS.filter(r => !isArch(r) && r[0] !== id && r[9] === w); }
 /* 3.112 (Pauls Wunsch): Mirio und Shoto wachsen bis Ende 2028 – jedes erste Überholen in der Rangliste kommt in die Saga
    (mehrere auf einmal zusammengefasst), mit ihrem neuen Platz. A.grPass[id] = schon Überholte. */
-const SAGA_GROW = ["rv09", "rv54"];
+const SAGA_GROW = ["rv09", "rv54", "rv96", "rv83"];   // 3.131: + Gon und Killua
+function gonSagaEv(A, L, now) {
+  const g = gonSt(), r = RIVALS.find(x => x[0] === GON.id), ev = []; if (!g || !r) return ev; const nm = `<b>${esc(rivalName(r))}</b>`;
+  if (now >= g.t0 && !A.gon1) { A.gon1 = now; ev.push({ w: "gon", tx: `${nm} – Gon-san! Aus Wut und Verzweiflung opfert Gon sein ganzes Potenzial und wird erwachsen: Level ${GON.san}${(() => { const pl = 1 + RIVALS.filter(x => x[0] !== GON.id && rivalLevel(x, now) > GON.san).length; return pl === 1 ? ", an der Spitze der Rangliste" : ` – Platz ${pl} der Rangliste`; })()}. Niemand kennt sein Limit. Der Zustand hält bis ${new Date(g.t1).toLocaleDateString("de-DE")} – lang genug für ein ganzes Turnier.` }); }
+  if (now >= g.t1 && !A.gon2) { A.gon2 = now; const Lg = rivalLevel(r, now); A.grPass = A.grPass || {}; A.grPass[GON.id] = RIVALS.filter(x => x[0] !== GON.id && rivalLevel(x, now) < Lg).map(x => x[0]);
+    ev.push({ w: "gon", tx: `Der Preis von Gon-san: ${nm} hat sein Nen verloren und fällt auf Level ${fmt1(Lg)} – ${sagaGap(Lg, L)}. Er kämpft sich in etwa 18 Monaten zurück.` }); }
+  if (now >= g.t1 + GON.rec * DAY && !A.gon3) { A.gon3 = now; ev.push({ w: "gon", tx: `${nm} hat sein Nen zurück – Level ${fmt1(rivalLevel(r, now))}, wieder auf seinem Weg nach oben.` }); }
+  return ev;
+}
 function sagaGrowEv(A, L, now) {
   const ev = []; A.grPass = A.grPass || {};
-  for (const id of SAGA_GROW) { const g = RIVALS.find(x => x[0] === id); if (!g) continue; const Lg = rivalLevel(g, now), seen = A.grPass[id] = A.grPass[id] || [];
+  for (const id of SAGA_GROW) { const g = RIVALS.find(x => x[0] === id); if (!g) continue; const Lg = rivalLevel(g, now);
+    if (!A.grPass[id]) { A.grPass[id] = RIVALS.filter(r => r[0] !== id && rivalLevel(r, now) < Lg).map(r => r[0]); continue; }   // 3.131: neu dabei – still einordnen
+    if (id === GON.id) { const gs = gonSt(); if (gs && now >= gs.t0 && now < gs.t1) continue; }   // im Gon-san-Zustand meldet gonSagaEv
+    const seen = A.grPass[id];
     const nw = RIVALS.filter(r => r[0] !== id && !seen.includes(r[0]) && rivalLevel(r, now) < Lg).map(r => ({ r, L: rivalLevel(r, now) })).sort((a, b) => a.L - b.L);
     if (!nw.length) continue; for (const x of nw) seen.push(x.r[0]);
     const place = 1 + RIVALS.filter(r => r[0] !== id && rivalLevel(r, now) > Lg).length + (L > Lg ? 1 : 0);
@@ -5238,6 +5270,7 @@ function archSaga(prev, A, L, now) {
       : `„Erhebe dich.“ ${nJ} besiegt ${esc(x[2])} (${esc(x[3])}) und holt sich den Schatten <b>${esc(x[1])}</b> – ${n}/${JW_SH.length} Schatten, ${sagaGap(A.jw, L)}.` }); }
   if (typeof JW_SK !== "undefined") for (const x of JW_SK) if (x[0] > 0 && prev.jw < x[0] && A.jw >= x[0]) ev.push({ w: "jw", tx: `${nJ} erlernt <b>${x[3]} ${esc(x[1])}</b> – ${esc(x[2])}.` });   // 3.73
   ev.push(...sagaGrowEv(A, L, now));   // 3.112
+  ev.push(...gonSagaEv(A, L, now));    // 3.131
   for (const e of ev) e.t = now;
   A.ev = A.ev.concat(ev).slice(-40);
   return ev;
@@ -5255,7 +5288,7 @@ function sagaNext(A) {
 }
 function sagaHtml(A, max = 4) {
   const ev = (A && A.ev || []).slice(-max).reverse();
-  const ic = { dk: "🟢", jw: "🔷", sh: "🌑", bk: "💥", gr: "⬆️" };
+  const ic = { dk: "🟢", jw: "🔷", sh: "🌑", bk: "💥", gr: "⬆️", gon: "⚡" };
   /* 3.100: immer sichtbar – ohne Ereignisse (oder darunter) die nächsten Meilensteine von Deku und Jinwoo */
   const nx = A ? sagaNext(A) : [];
   const nextH = nx.length ? `<div class="small muted" style="margin-top:2px">Als Nächstes: ${nx.join(" · ")}</div>` : "";
@@ -5322,7 +5355,7 @@ document.addEventListener("change", ev => {
    (Profil × 10 + Abstand, 1–100), dass diese Formel genau das Level des Rivalen ergibt. Ohne Profil: alte Regel (feste Abweichung + Typ). */
 const DUEL_TYPE = { K: "STR", A: "AGI", V: "VIT", I: "INT", P: "PER" };
 const DUEL_ORDER = ["STR", "AGI", "VIT", "INT", "PER"], DUEL_W = [0.35, 0.25, 0.18, 0.12, 0.10];
-const RIVAL_PROFILE = { rv52: [8,9,8,9,10], rv01: [8,8,8,10,10], rv53: [10,9,10,6,9], rv02: [6,7,7,10,9], rv57: [10,9,9,10,8], rv59: [10,9,7,6,7], rv60: [8,10,7,8,9], rv61: [10,6,10,6,7], rv62: [8,8,9,7,7], rv51: [9,9,8,8,6], rv63: [8,10,7,7,9], rv64: [10,8,10,2,6], rv66: [8,10,7,6,9], rv65: [6,7,6,10,9], rv67: [9,10,9,6,8], rv68: [6,10,6,7,9], rv50: [10,6,7,7,6], rv71: [9,5,10,5,5], rv70: [9,8,8,6,6], rv75: [7,10,6,6,8], rv05: [9,7,9,2,6], rv72: [6,8,8,9,9], rv79: [9,6,7,5,6], rv73: [6,9,6,8,8], rv74: [8,10,6,5,7], rv76: [7,6,7,9,7], rv06: [8,5,8,8,6], rv77: [10,4,9,5,4], rv48: [6,9,5,6,8], rv78: [9,8,9,7,8], rv07: [5,5,5,9,7], rv80: [6,5,6,8,7], rv25: [8,7,8,4,7], rv81: [6,10,5,8,10], rv23: [8,7,10,5,6], rv10: [9,6,7,3,5], rv82: [6,8,6,8,8], rv24: [9,10,7,3,8], rv49: [9,5,9,4,6], rv08: [6,7,5,9,8], rv83: [6,10,6,8,8], rv54: [8,6,6,7,6], rv26: [6,4,8,4,5], rv27: [6,6,9,6,7], rv09: [7,9,7,6,9], rv84: [7,5,8,3,5], rv55: [5,6,8,8,6], rv28: [5,6,5,8,8], rv85: [4,7,5,8,9], rv29: [6,7,6,7,8], rv86: [10,7,9,7,7], rv11: [6,9,5,6,7], rv30: [5,6,5,9,8], rv12: [5,6,5,8,8], rv56: [7,5,8,4,6], rv31: [6,5,8,4,6], rv87: [4,8,3,5,7], rv13: [6,10,5,6,8], rv32: [3,5,4,6,8], rv14: [4,6,5,8,7], rv33: [5,6,6,6,7], rv34: [5,6,5,6,8], rv15: [4,5,4,10,6], rv88: [7,5,9,3,4], rv35: [8,5,8,4,5], rv58: [4,8,4,6,7], rv36: [5,6,5,6,8], rv16: [5,9,5,6,5], rv37: [6,6,6,7,7], rv38: [4,5,4,8,6], rv03: [4,5,5,6,6], rv89: [3,8,3,6,7], rv17: [5,6,4,5,9], rv39: [5,4,5,7,5], rv40: [4,7,4,4,6], rv90: [5,4,5,6,8], rv18: [3,5,3,5,7], rv41: [9,9,7,9,7], rv19: [6,7,4,2,5], rv42: [4,5,4,6,9], rv43: [3,5,3,7,6], rv44: [2,3,3,5,5], rv91: [2,3,4,6,6], rv04: [3,4,5,6,5], rv92: [2,3,4,6,4], rv45: [2,4,3,4,5], rv93: [1,2,2,6,4], rv20: [5,7,5,3,5], rv94: [5,3,4,7,6], rv46: [4,6,4,5,5], rv69: [6,5,5,4,4], rv95: [3,3,4,5,4], rv21: [4,4,3,4,5], rv96: [6,4,6,3,4], rv47: [2,5,3,4,6], rv22: [3,6,4,8,6], rv98: [1,3,2,6,4], rvA1: [8,9,7,7,7], rvA2: [9,9,8,7,9] };
+const RIVAL_PROFILE = { rv52: [8,9,8,9,10], rv01: [8,8,8,10,10], rv53: [10,9,10,6,9], rv02: [6,7,7,10,9], rv57: [10,9,9,10,8], rv59: [10,9,7,6,7], rv60: [8,10,7,8,9], rv61: [10,6,10,6,7], rv62: [8,8,9,7,7], rv51: [9,9,8,8,6], rv63: [8,10,7,7,9], rv64: [10,8,10,2,6], rv66: [8,10,7,6,9], rv65: [6,7,6,10,9], rv67: [9,10,9,6,8], rv68: [6,10,6,7,9], rv50: [10,6,7,7,6], rv71: [9,5,10,5,5], rv70: [9,8,8,6,6], rv75: [7,10,6,6,8], rv05: [9,7,9,2,6], rv72: [6,8,8,9,9], rv79: [9,6,7,5,6], rv73: [6,9,6,8,8], rv74: [8,10,6,5,7], rv76: [7,6,7,9,7], rv06: [8,5,8,8,6], rv77: [10,4,9,5,4], rv48: [6,9,5,6,8], rv78: [9,8,9,7,8], rv07: [5,5,5,9,7], rv80: [6,5,6,8,7], rv25: [8,7,8,4,7], rv81: [6,10,5,8,10], rv23: [8,7,10,5,6], rv10: [9,6,7,3,5], rv82: [6,8,6,8,8], rv24: [9,10,7,3,8], rv49: [9,5,9,4,6], rv08: [6,7,5,9,8], rv83: [6,10,6,8,8], rv54: [8,6,6,7,6], rv26: [6,4,8,4,5], rv27: [6,6,9,6,7], rv09: [7,9,7,6,9], rv84: [7,5,8,3,5], rv55: [5,6,8,8,6], rv28: [5,6,5,8,8], rv85: [4,7,5,8,9], rv29: [6,7,6,7,8], rv86: [10,7,9,7,7], rv11: [6,9,5,6,7], rv30: [5,6,5,9,8], rv12: [5,6,5,8,8], rv56: [7,5,8,4,6], rv31: [6,5,8,4,6], rv87: [4,8,3,5,7], rv13: [6,10,5,6,8], rv32: [3,5,4,6,8], rv14: [4,6,5,8,7], rv33: [5,6,6,6,7], rv34: [5,6,5,6,8], rv15: [4,5,4,10,6], rv88: [7,5,9,3,4], rv35: [8,5,8,4,5], rv58: [4,8,4,6,7], rv36: [5,6,5,6,8], rv16: [5,9,5,6,5], rv37: [6,6,6,7,7], rv38: [4,5,4,8,6], rv03: [4,5,5,6,6], rv89: [3,8,3,6,7], rv17: [5,6,4,5,9], rv39: [5,4,5,7,5], rv40: [4,7,4,4,6], rv90: [5,4,5,6,8], rv18: [3,5,3,5,7], rv41: [9,9,7,9,7], rv19: [6,7,4,2,5], rv42: [4,5,4,6,9], rv43: [3,5,3,7,6], rv44: [2,3,3,5,5], rv91: [2,3,4,6,6], rv04: [3,4,5,6,5], rv92: [2,3,4,6,4], rv45: [2,4,3,4,5], rv93: [1,2,2,6,4], rv20: [5,7,5,3,5], rv94: [5,3,4,7,6], rv46: [4,6,4,5,5], rv69: [6,5,5,4,4], rv95: [3,3,4,5,4], rv21: [4,4,3,4,5], rv96: [9,8,9,4,9], rv47: [2,5,3,4,6], rv22: [3,6,4,8,6], rv98: [1,3,2,6,4], rvA1: [8,9,7,7,7], rvA2: [9,9,8,7,9] };
 /* 3.55: Verschiebung (Level) je Profil, damit die Kampfstärke in Duell 2.0 dem Level entspricht – gemessen gegen das Referenzfeld, Stand 20.12.2026 (Rivalen ab Level 72) */
 const RIVAL_FIT2 = {rv01: 3.3, rv02: 4.9, rv05: 10.7, rv06: 4.6, rv07: 4.4, rv51: 5.1, rv50: 4.5, rv48: 6.3, rv23: 6.3, rv52: 3.5, rv53: 7.5, rv57: 2.7, rv59: 6.1, rv60: 4.6, rv61: 6.6, rv62: 3.2, rv63: 5.6, rv64: 13.3, rv65: 5.6, rv66: 7.1, rv67: 6.4, rv68: 7.1, rv70: 5.3, rv71: 7.3, rv72: 4, rv73: 4.9, rv74: 7.1, rv75: 6.1, rv78: 3.2, rv79: 4.9};
 const duelF = v => [...v].sort((a, b) => b - a).reduce((a, x, i) => a + x * DUEL_W[i], 0);
@@ -8613,7 +8646,7 @@ const rivalSkRank = L => clamp(Math.round((L - 40) / 6), 0, 10);
 /* 3.62 (Pauls Wunsch 21.12.): Signatur-Fähigkeiten nach Charakter statt nach Profil – [Fähigkeit, Gewicht]. Gewicht 1 + 0,5 wie bisher,
    1,25 + 0,25 bei einer klar dominanten Fähigkeit (z. B. Gojō Infinity → Vorbereitet, Nanami 7:3 → Schwachstelle, Kirishima → Eiserne Haut).
    Ohne Eintrag gilt die Regel nach Profil (Spezialist des stärksten Attributs + Allrounder des zweitstärksten). */
-const RIVAL_SK = { rv01: [["vorb", 1], ["ana", 0.5]], rv02: [["vorb", 1], ["ana", 0.5]], rv03: [["zerm", 1], ["blitz", 0.5]], rv04: [["vorb", 1], ["sinn", 0.5]], rv05: [["vern", 1], ["unv", 0.5]], rv06: [["vern", 1], ["haut", 0.5]], rv07: [["vern", 1], ["schw", 0.5]], rv08: [["ana", 1], ["vorb", 0.5]], rv09: [["sinn", 1.25], ["blitz", 0.25]], rv10: [["bers", 1], ["haut", 0.5]], rv11: [["bers", 1], ["blitz", 0.5]], rv12: [["ana", 1], ["sinn", 0.5]], rv13: [["blitz", 1], ["schw", 0.5]], rv14: [["schw", 1], ["ana", 0.5]], rv15: [["vorb", 1], ["ana", 0.5]], rv16: [["blitz", 1.25], ["zerm", 0.25]], rv17: [["schw", 1.25], ["blitz", 0.25]], rv18: [["schw", 1], ["sinn", 0.5]], rv19: [["blitz", 1], ["vern", 0.5]], rv20: [["zerm", 1.25], ["blitz", 0.25]], rv21: [["schw", 1], ["vern", 0.5]], rv22: [["unv", 1.25], ["vorb", 0.25]], rv51: [["vern", 1], ["schw", 0.5]], rv50: [["vern", 1.25], ["haut", 0.25]], rv48: [["blitz", 1], ["schw", 0.5]], rv49: [["vern", 1], ["haut", 0.5]], rv23: [["unv", 1.25], ["bers", 0.25]], rv24: [["blitz", 1], ["bers", 0.5]], rv25: [["bers", 1], ["haut", 0.5]], rv26: [["haut", 1.25], ["unv", 0.25]], rv27: [["unv", 1], ["schw", 0.5]], rv28: [["vorb", 1], ["ana", 0.5]], rv29: [["sinn", 1], ["schw", 0.5]], rv30: [["zerm", 1], ["schw", 0.5]], rv31: [["haut", 1], ["vern", 0.5]], rv32: [["zerm", 1], ["schw", 0.5]], rv33: [["schw", 1], ["vern", 0.5]], rv34: [["bers", 1], ["haut", 0.5]], rv35: [["haut", 1], ["unv", 0.5]], rv36: [["zerm", 1], ["sinn", 0.5]], rv37: [["ana", 1], ["haut", 0.5]], rv38: [["zerm", 1.25], ["ana", 0.25]], rv39: [["unv", 1], ["vern", 0.5]], rv40: [["blitz", 1.25], ["sinn", 0.25]], rv41: [["ana", 1], ["vern", 0.5]], rv42: [["sinn", 1], ["schw", 0.5]], rv43: [["vorb", 1], ["sinn", 0.5]], rv44: [["zerm", 1], ["vorb", 0.5]], rv45: [["zerm", 1.25], ["vorb", 0.25]], rv46: [["zerm", 1], ["blitz", 0.5]], rv47: [["vorb", 1.25], ["sinn", 0.25]], rv52: [["vorb", 1.25], ["vern", 0.25]], rv53: [["bers", 1], ["vern", 0.5]], rv54: [["zerm", 1], ["vern", 0.5]], rv55: [["unv", 1], ["ana", 0.5]], rv56: [["zerm", 1.25], ["haut", 0.25]], rv57: [["ana", 1.25], ["haut", 0.25]], rv58: [["vorb", 1], ["blitz", 0.5]], rv59: [["vern", 1], ["unv", 0.5]], rv60: [["blitz", 1.25], ["vern", 0.25]], rv61: [["vern", 1], ["unv", 0.5]], rv62: [["unv", 1], ["vern", 0.5]], rv63: [["sinn", 1], ["blitz", 0.5]], rv64: [["bers", 1], ["haut", 0.5]], rv65: [["vorb", 1], ["ana", 0.5]], rv66: [["blitz", 1], ["sinn", 0.5]], rv67: [["bers", 1], ["unv", 0.5]], rv68: [["blitz", 1], ["schw", 0.5]], rv69: [["sinn", 1], ["blitz", 0.5]], rv70: [["bers", 1], ["vern", 0.5]], rv71: [["haut", 1.25], ["unv", 0.25]], rv72: [["sinn", 1], ["ana", 0.5]], rv73: [["zerm", 1], ["vorb", 0.5]], rv74: [["vern", 1], ["blitz", 0.5]], rv75: [["blitz", 1], ["schw", 0.5]], rv76: [["schw", 1.25], ["ana", 0.25]], rv77: [["haut", 1.25], ["vern", 0.25]], rv78: [["haut", 1], ["vern", 0.5]], rv79: [["vern", 1], ["blitz", 0.5]], rv80: [["vorb", 1], ["ana", 0.5]], rv81: [["blitz", 1], ["sinn", 0.5]], rv82: [["zerm", 1], ["vorb", 0.5]], rv83: [["blitz", 1.25], ["schw", 0.25]], rv84: [["haut", 1], ["bers", 0.5]], rv85: [["zerm", 1.25], ["ana", 0.25]], rv86: [["vern", 1], ["haut", 0.5]], rv87: [["schw", 1], ["blitz", 0.5]], rv88: [["haut", 1.25], ["unv", 0.25]], rv89: [["blitz", 1], ["sinn", 0.5]], rv90: [["zerm", 1], ["vern", 0.5]], rv91: [["unv", 1.25], ["vorb", 0.25]], rv92: [["vorb", 1], ["sinn", 0.5]], rv93: [["vorb", 1], ["ana", 0.5]], rv94: [["ana", 1], ["vorb", 0.5]], rv95: [["haut", 1], ["unv", 0.5]], rv96: [["vorb", 1.25], ["blitz", 0.25]], rv98: [["vorb", 1], ["sinn", 0.5]], rvA1: [["vern", 1], ["blitz", 0.5]], rvA2: [["zerm", 1], ["schw", 0.5]] };
+const RIVAL_SK = { rv01: [["vorb", 1], ["ana", 0.5]], rv02: [["vorb", 1], ["ana", 0.5]], rv03: [["zerm", 1], ["blitz", 0.5]], rv04: [["vorb", 1], ["sinn", 0.5]], rv05: [["vern", 1], ["unv", 0.5]], rv06: [["vern", 1], ["haut", 0.5]], rv07: [["vern", 1], ["schw", 0.5]], rv08: [["ana", 1], ["vorb", 0.5]], rv09: [["sinn", 1.25], ["blitz", 0.25]], rv10: [["bers", 1], ["haut", 0.5]], rv11: [["bers", 1], ["blitz", 0.5]], rv12: [["ana", 1], ["sinn", 0.5]], rv13: [["blitz", 1], ["schw", 0.5]], rv14: [["schw", 1], ["ana", 0.5]], rv15: [["vorb", 1], ["ana", 0.5]], rv16: [["blitz", 1.25], ["zerm", 0.25]], rv17: [["schw", 1.25], ["blitz", 0.25]], rv18: [["schw", 1], ["sinn", 0.5]], rv19: [["blitz", 1], ["vern", 0.5]], rv20: [["zerm", 1.25], ["blitz", 0.25]], rv21: [["schw", 1], ["vern", 0.5]], rv22: [["unv", 1.25], ["vorb", 0.25]], rv51: [["vern", 1], ["schw", 0.5]], rv50: [["vern", 1.25], ["haut", 0.25]], rv48: [["blitz", 1], ["schw", 0.5]], rv49: [["vern", 1], ["haut", 0.5]], rv23: [["unv", 1.25], ["bers", 0.25]], rv24: [["blitz", 1], ["bers", 0.5]], rv25: [["bers", 1], ["haut", 0.5]], rv26: [["haut", 1.25], ["unv", 0.25]], rv27: [["unv", 1], ["schw", 0.5]], rv28: [["vorb", 1], ["ana", 0.5]], rv29: [["sinn", 1], ["schw", 0.5]], rv30: [["zerm", 1], ["schw", 0.5]], rv31: [["haut", 1], ["vern", 0.5]], rv32: [["zerm", 1], ["schw", 0.5]], rv33: [["schw", 1], ["vern", 0.5]], rv34: [["bers", 1], ["haut", 0.5]], rv35: [["haut", 1], ["unv", 0.5]], rv36: [["zerm", 1], ["sinn", 0.5]], rv37: [["ana", 1], ["haut", 0.5]], rv38: [["zerm", 1.25], ["ana", 0.25]], rv39: [["unv", 1], ["vern", 0.5]], rv40: [["blitz", 1.25], ["sinn", 0.25]], rv41: [["ana", 1], ["vern", 0.5]], rv42: [["sinn", 1], ["schw", 0.5]], rv43: [["vorb", 1], ["sinn", 0.5]], rv44: [["zerm", 1], ["vorb", 0.5]], rv45: [["zerm", 1.25], ["vorb", 0.25]], rv46: [["zerm", 1], ["blitz", 0.5]], rv47: [["vorb", 1.25], ["sinn", 0.25]], rv52: [["vorb", 1.25], ["vern", 0.25]], rv53: [["bers", 1], ["vern", 0.5]], rv54: [["zerm", 1], ["vern", 0.5]], rv55: [["unv", 1], ["ana", 0.5]], rv56: [["zerm", 1.25], ["haut", 0.25]], rv57: [["ana", 1.25], ["haut", 0.25]], rv58: [["vorb", 1], ["blitz", 0.5]], rv59: [["vern", 1], ["unv", 0.5]], rv60: [["blitz", 1.25], ["vern", 0.25]], rv61: [["vern", 1], ["unv", 0.5]], rv62: [["unv", 1], ["vern", 0.5]], rv63: [["sinn", 1], ["blitz", 0.5]], rv64: [["bers", 1], ["haut", 0.5]], rv65: [["vorb", 1], ["ana", 0.5]], rv66: [["blitz", 1], ["sinn", 0.5]], rv67: [["bers", 1], ["unv", 0.5]], rv68: [["blitz", 1], ["schw", 0.5]], rv69: [["sinn", 1], ["blitz", 0.5]], rv70: [["bers", 1], ["vern", 0.5]], rv71: [["haut", 1.25], ["unv", 0.25]], rv72: [["sinn", 1], ["ana", 0.5]], rv73: [["zerm", 1], ["vorb", 0.5]], rv74: [["vern", 1], ["blitz", 0.5]], rv75: [["blitz", 1], ["schw", 0.5]], rv76: [["schw", 1.25], ["ana", 0.25]], rv77: [["haut", 1.25], ["vern", 0.25]], rv78: [["haut", 1], ["vern", 0.5]], rv79: [["vern", 1], ["blitz", 0.5]], rv80: [["vorb", 1], ["ana", 0.5]], rv81: [["blitz", 1], ["sinn", 0.5]], rv82: [["zerm", 1], ["vorb", 0.5]], rv83: [["blitz", 1.25], ["schw", 0.25]], rv84: [["haut", 1], ["bers", 0.5]], rv85: [["zerm", 1.25], ["ana", 0.25]], rv86: [["vern", 1], ["haut", 0.5]], rv87: [["schw", 1], ["blitz", 0.5]], rv88: [["haut", 1.25], ["unv", 0.25]], rv89: [["blitz", 1], ["sinn", 0.5]], rv90: [["zerm", 1], ["vern", 0.5]], rv91: [["unv", 1.25], ["vorb", 0.25]], rv92: [["vorb", 1], ["sinn", 0.5]], rv93: [["vorb", 1], ["ana", 0.5]], rv94: [["ana", 1], ["vorb", 0.5]], rv95: [["haut", 1], ["unv", 0.5]], rv96: [["vern", 1], ["bers", 0.5]], rv98: [["vorb", 1], ["sinn", 0.5]], rvA1: [["vern", 1], ["blitz", 0.5]], rvA2: [["zerm", 1], ["schw", 0.5]] };
 /* 3.73 (Pauls Wunsch): Jinwoo bekommt eigene Fähigkeiten aus Solo Leveling. Sie schalten sich mit seinem Level frei und nutzen die
    Mechanik einer bestehenden Fähigkeit (gleiche Kampfregeln). Gesamtgewicht wie bei anderen Rivalen 1,5, mit jedem Schatten +0,05
    (8 Schatten: 1,9 – die Schattenarmee macht ihn als Erzrivalen etwas stärker). [ab Level, Name, Untertitel, Symbol, Mechanik, Anteil] */

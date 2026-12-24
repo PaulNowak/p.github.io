@@ -347,6 +347,12 @@ function migrate() {
     if (S.nodes && S.nodes.ghKoerpe) S.nodes.ghKoerpe.desc = "Messwerte statt Verhalten: Blutdruck (40 %), Taille ÷ Größe (35 %) und Körperfett (25 %), je 0–100 Punkte nach dem Life's Essential 8 der American Heart Association (Taille nach NICE, Körperfett nach Gallagher 2000). 25 % der Gesundheit, zählt sofort, monatlich messen. Blutfette und Blutzucker nur als Verlauf. Ohne neue Messung verblassen gute Werte langsam auf 50.";
     S.rulesV = 78; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
+  if ((S.rulesV || 0) < 79) {   // 3.131: Gon ersetzt Goreinu (eigenes Bild gesichert und entfernt), Gon-san geplant, Gon/Killua im laufenden Turnier ab morgen mit neuem Level
+    try { const E = rivalEditLoad(); if (E && E.rv96) { store.set("grind.rivals.v1.vor3131", JSON.stringify({ rv96: E.rv96 })); delete E.rv96; rivalEditSave(); } } catch (e) {}
+    S.rivals = S.rivals || {}; if (!S.rivals.gon && typeof gonPlan === "function" && S.createdAt) S.rivals.gon = gonPlan();
+    const T = S.tour; if (T && T.lv && typeof tourDayOf === "function") { const d = tourDayOf(T, Date.now()) + 1; T.lvNew = T.lvNew || {}; for (const id of ["rv96", "rv83"]) if (T.lv[id] != null && T.lvNew[id] == null) T.lvNew[id] = d; }
+    S.rulesV = 79; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
+  }
 
 
 
@@ -664,6 +670,6 @@ function restoreBackup(obj) {
   const rv0 = st.rulesV || 0; S = st; LOGS = logs; migrate(); AVATAR = av;   // 2.60: Einträge vor der Migration, damit Migrationen mit Einträgen (z. B. rulesV 49) die richtigen sehen
   if (!S.decayAt || obj.format === "grind-1") S.decayAt = Date.now();
   saveState(); for (const mk in LOGS) saveLog(mk); saveAvatar();
-  if (obj && obj.rivals && typeof obj.rivals === "object") { rivalEditSave(obj.rivals); if (rv0 < 73) dropRv41Edit(); if (rv0 < 75) { const E = rivalEditLoad(); if (E && (E.rv81 || E.rv86)) { delete E.rv81; delete E.rv86; rivalEditSave(); } } }   // 3.104   // 1.92; 3.54 Zushi-Bild nicht auf Deku
+  if (obj && obj.rivals && typeof obj.rivals === "object") { rivalEditSave(obj.rivals); if (rv0 < 73) dropRv41Edit(); if (rv0 < 79) { const E = rivalEditLoad(); if (E && E.rv96) { delete E.rv96; rivalEditSave(); } } if (rv0 < 75) { const E = rivalEditLoad(); if (E && (E.rv81 || E.rv86)) { delete E.rv81; delete E.rv86; rivalEditSave(); } } }   // 3.104   // 1.92; 3.54 Zushi-Bild nicht auf Deku
 }
 
