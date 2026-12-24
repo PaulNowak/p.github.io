@@ -93,7 +93,9 @@ function keepHoldLine(t = Date.now()) {
   if (!open.length) return `Kraft gehalten ✓ (alle ${ids.length} Tests, 7 Tage)`;
   return `Kraft verfällt: ${open.map(id => { const g = setGroup(Object.keys(KEEP_MAP[id])[0]); return `${g ? g[1] + " " : ""}${KEEP_SHORT[id]} ${fmtAmt(Math.floor(keepNodeSetsAt(gl, id, t) * 10) / 10)}/${KEEP_NODE_SETS}`; }).join(" · ")}`;
 }
-function setWeekSplit(t = Date.now()) { const z = setMainTid(), w0 = weekStart(t), out = {}; if (z) for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === z && e.t >= w0 && e.t <= t && e.mg) out[e.mg] = (out[e.mg] || 0) + (+e.a || 0); return out; }
+function setWeekSplit(t = Date.now()) { const z = setMainTid(), w0 = weekStart(t), out = {}; if (z) for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === z && e.t >= w0 && e.t <= t && e.mg) out[e.mg] = (out[e.mg] || 0) + (+e.a || 0);
+  if (typeof kraftSetList === "function") for (const [tt, v, g] of kraftSetList()) if (tt >= w0 && tt <= t && g) out[g] = (out[g] || 0) + v;   // 3.134: Kraft-Messungen zählen in der Aufteilung mit (Pauls Hinweis: Überkopfdrücken fehlte dort)
+  return out; }
 function zoneWeekSplit(t = Date.now()) { const z = zoneMainTid(), w0 = weekStart(t); let run = 0, hi = 0; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === z && e.t >= w0 && e.t <= t) { if (e.run) run += +e.a || 0; if (e.hi) hi += +e.a || 0; } return { run, hi }; }
 function mergeJogTasks() {
   const T = S.nodes.ghTraini, z = zoneMainTid(); if (!T || !z) return;
