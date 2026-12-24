@@ -77,10 +77,10 @@ function zoneTag(e) { if (e.k !== "task" || e.task !== zoneMainTid()) return; co
    (Kniebeugen, Kreuzheben, Klimmzüge, Dips/Überkopfdrücken, Farmers Walk). Gewählt vor dem Abhaken, gilt für alle weiteren
    Sätze des Tages, bis du wechselst oder abwählst. 💪 Arme & Rumpf einzeln zählt ×0,5 (wie andere Übungen), die übrigen ×1.
    Ohne Wahl zählt ein Satz ×1 wie bisher. Eintrag: e.mg. */
-const SET_GROUPS = [["beine", "🦵", "Beine", "Kniebeugen, Ausfallschritte, Beinpresse"], ["heben", "🏋️", "Hüfte & unterer Rücken", "Kreuzheben, Hip Thrust, Good Mornings"], ["ziehen", "🧗", "Ziehen: Rücken & Bizeps", "Klimmzüge, Rudern, Latzug"], ["druecken", "🤜", "Drücken: Brust, Schultern & Trizeps", "Bankdrücken, Dips, Überkopfdrücken"], ["tragen", "🧳", "Tragen & Ganzkörper", "Farmers Walk, Kettlebell"], ["iso", "💪", "Arme & Rumpf einzeln", "Bizeps, Trizeps, Bauch · zählt ×0,5"]];
+const SET_GROUPS = [["beine", "🦵", "Beine", "Kniebeugen, Ausfallschritte, Beinpresse"], ["heben", "🏋️", "Hüfte & unterer Rücken", "Kreuzheben, Hip Thrust, Good Mornings"], ["ziehen", "🧗", "Ziehen: Rücken & Bizeps", "Klimmzüge, Rudern, Latzug"], ["druecken", "🤜", "Drücken: Brust, Schultern & Trizeps", "Bankdrücken, Dips, Überkopfdrücken"], ["tragen", "🧳", "Tragen & Ganzkörper", "Farmers Walk, Kettlebell"], ["iso", "💪", "Arme & Rumpf einzeln", "Bizeps, Trizeps, Bauch · zählt ×0,5"], ["seit", "🪽", "Schultern einzeln", "Seitheben · zählt ×0,5"]];   // 3.133: Seitheben (Pauls Wunsch) – eigene Gruppe, nicht Arme & Rumpf
 const setGroup = g => SET_GROUPS.find(x => x[0] === g);
 const setMainTid = () => ((S.nodes.ghTraini?.srcParts || [])[0] || [])[0] || null;
-const setMgFactor = e => e && e.mg === "iso" ? 0.5 : 1;
+const setMgFactor = e => e && (e.mg === "iso" || e.mg === "seit") ? 0.5 : 1;
 function setMode() { const m = S.setMode; return m && m.d === dayStart(Date.now()) ? m : { d: dayStart(Date.now()), g: null }; }
 function setModeToggle(g) { const m = setMode(); S.setMode = { d: m.d, g: m.g === g ? null : g }; saveState(); }
 function setTag(e) { if (e.k !== "task" || e.task !== setMainTid()) return; const m = setMode(); if (m.g && setGroup(m.g)) e.mg = m.g; }
@@ -809,7 +809,7 @@ function viewTasks() {
       { const sm = setMode(), sp = setWeekSplit(), spl = SET_GROUPS.filter(g => sp[g[0]]).map(g => `${g[1]} ${fmtAmt(sp[g[0]])}`).join(" · "), sg = setGroup(sm.g);
         const chips = SET_GROUPS.map(([k, ic, nm, ex]) => `<button type="button" class="lchip" data-act="setgroup" data-k="${k}" aria-pressed="${sm.g === k}" aria-label="${esc(nm)}: ${esc(ex)}" title="${esc(nm)}">${ic}</button>`).join("");
         const kh = keepHoldLine();
-        b += goalRow("Harte Sätze", `diese Woche ${fmtAmt(c.sets)}${spl ? ` (${spl})` : ""} · Ziel 40, zusammen mit Zone 2 = 100 %${kh ? `<br>${kh}` : ""}<span class="lchips">${chips}<span>${sg ? `nächste Sätze: ${sg[1]} ${esc(sg[2])} · ${esc(sg[3])}` : "Muskelgruppe wählen, dann abhaken · 💪 Arme & Rumpf zählt ×0,5"}</span></span>`, null, stid ? qBtn(stid, stepOf(stid), `+${fmtAmt(stepOf(stid))}`) + moreBtn(stid) : ""); }
+        b += goalRow("Harte Sätze", `diese Woche ${fmtAmt(c.sets)}${spl ? ` (${spl})` : ""} · Ziel 40, zusammen mit Zone 2 = 100 %${kh ? `<br>${kh}` : ""}<span class="lchips">${chips}<span>${sg ? `nächste Sätze: ${sg[1]} ${esc(sg[2])} · ${esc(sg[3])}` : "Muskelgruppe wählen, dann abhaken · 💪 Arme & Rumpf und 🪽 Seitheben zählen ×0,5"}</span></span>`, null, stid ? qBtn(stid, stepOf(stid), `+${fmtAmt(stepOf(stid))}`) + moreBtn(stid) : ""); }
       if (ztid) { const zm = zoneMode(), zs = zoneWeekSplit(), chip = (k, ic, lbl) => `<button type="button" class="lchip" data-act="zonemode" data-k="${k}" aria-pressed="${!!zm[k]}" aria-label="${lbl}" title="${lbl}">${ic}</button>`;
         const nx = zm.run || zm.hi ? `nächster Eintrag: ${[zm.run ? "Joggen" : "", zm.hi ? "intensiv, zählt doppelt" : ""].filter(Boolean).join(" · ")}` : "🏃 Joggen · 🔥 intensiv zählt doppelt";
         const parts = [c.heat ? `${fmtAmt(c.heat)} aus Sauna/Bad` : "", zs.run ? `${fmtAmt(zs.run)} Joggen` : "", zs.hi ? `${fmtAmt(zs.hi)} intensiv ×2` : ""].filter(Boolean);

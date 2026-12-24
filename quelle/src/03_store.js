@@ -594,9 +594,9 @@ const keepShare = (list, t) => 1 - Math.min(1, keepSetsAt(list, t) / KEEP_SETS);
    McMaster 2013: Ø −14,5 % nach ≈ 7 Wochen ohne Training). Je Messwert ab 2 passenden effektiven Sätzen in 7 Tagen kein Verfall, darunter anteilig.
    Gewichte je Gruppe; Sätze ohne Gruppe zählen ×0,2 für jeden Messwert (10 Sätze gleichmäßig = alle geschützt). 💪 hat schon ×0,5 im Satzwert. */
 const KEEP_NODE_SETS = 2, KEEP_UNTAGGED = 0.2;
-const KEEP_MAP = { "113": { beine: 1, heben: 0.5 }, "111": { heben: 1, beine: 0.5 }, "115": { ziehen: 1, iso: 0.5 }, "5ec37f29": { druecken: 1, iso: 0.5 }, "114": { druecken: 1, iso: 0.5 }, "112": { tragen: 1, heben: 0.5, ziehen: 0.5 } };
+const KEEP_MAP = { "113": { beine: 1, heben: 0.5 }, "111": { heben: 1, beine: 0.5 }, "115": { ziehen: 1, iso: 0.5 }, "5ec37f29": { druecken: 1, iso: 0.5 }, "114": { druecken: 1, iso: 0.5, seit: 0.5 }, "112": { tragen: 1, heben: 0.5, ziehen: 0.5 } };
 const KEEP_SHORT = { "111": "Kreuzheben", "113": "Kniebeugen", "115": "Klimmzüge", "5ec37f29": "Dips", "112": "Farmers Walk", "114": "Überkopf" };
-const KEEP_NAME_RX = [["heben", /kreuzheb|deadlift|hip ?thrust|good ?morning/i], ["beine", /kniebeug|squat|beinpresse|ausfallschritt|lunge/i], ["ziehen", /klimmz|rudern|latzug|pull/i], ["druecken", /\bdips?\b|bankdr|überkopf|ueberkopf|liegestütz|push|drück|drueck/i], ["tragen", /farmer|kettlebell|tragen/i], ["iso", /bizeps|trizeps|bauch|curl/i]];
+const KEEP_NAME_RX = [["heben", /kreuzheb|deadlift|hip ?thrust|good ?morning/i], ["beine", /kniebeug|squat|beinpresse|ausfallschritt|lunge/i], ["ziehen", /klimmz|rudern|latzug|pull/i], ["druecken", /\bdips?\b|bankdr|überkopf|ueberkopf|liegestütz|push|drück|drueck/i], ["tragen", /farmer|kettlebell|tragen/i], ["seit", /seitheb|lateral ?raise/i], ["iso", /bizeps|trizeps|bauch|curl/i]];
 function keepGroupOf(e, t) { if (e.mg) return e.mg; const nm = `${t.name || ""} ${e.name || ""}`; for (const [g, rx] of KEEP_NAME_RX) if (rx.test(nm)) return g; return null; }
 function keepGroupList() {
   const out = [];
