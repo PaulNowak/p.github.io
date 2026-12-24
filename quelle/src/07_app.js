@@ -359,3 +359,4 @@ function checkUpdate(manual) {
 }
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && S && Date.now() - (S.seen || 0) >= AWAY_MIN) { awayDone = false; render(); } });   // 3.100
 boot();
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") try { awayLeave(); } catch (e) { console.error(e); } });   // 3.129

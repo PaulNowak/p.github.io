@@ -485,7 +485,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.128";
+const APP_VERSION = "3.129";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -4228,6 +4228,7 @@ function awayTick() {
     if (c0 != null) { const d = m.level - c0; if (Math.abs(d) >= 0.05) items.push({ icon: d > 0 ? "▲" : "▼", text: `Charakter ${d > 0 ? "+" : "−"}${fmt1(Math.abs(d))} Level`, good: d > 0 });
     }
     { const base = awayBase(seen, snap); if (base) items.push(...awayAttrItems(m, base, seen, now, tilg)); }
+    try { const sk = awaySkItem(seen); if (sk) items.push(sk); } catch (e) { console.error(e); }   // 3.129: Fähigkeitspunkte
     if (S.ord && typeof ordHouseZ === "function") {
       let zs = 0, zw = 0; for (const t of ordTasks()) { const c = ordCond(t, seen, ordLastBefore(t.id, seen)); if (c == null) continue; const w = Math.max(0.1, +t.ord.w || 1); zs += w * c; zw += w; }
       const z0 = zw ? zs / zw : null, z1 = ordHouseZ(now); if (z0 != null && z1 != null && Math.abs(z1 - z0) >= 0.01) items.push({ icon: "⌂", text: `Hauszustand ${Math.round(z0 * 100)} → ${Math.round(z1 * 100)} %`, good: z1 > z0, act: "haus" });
@@ -4246,8 +4247,33 @@ function awaySnap() {
   const m = model(), n = {};
   for (const r of m.roots) if ((m.info[r.id].share || 0) > 0) n[r.id] = Math.round(m.info[r.id].level * 100) / 100;
   for (const id of histNodeIds(m)) if (m.info[id]) n[id] = Math.round(m.info[id].level * 100) / 100;
-  return { t: Date.now(), c: Math.round(m.level * 100) / 100, n };
+  const out = { t: Date.now(), c: Math.round(m.level * 100) / 100, n };
+  try { const sk = awaySkSnap(); if (sk) out.sk = sk; } catch (e) { console.error(e); }
+  return out;
 }
+/* 3.129 (Pauls Wunsch): In der Pause erreichte Etappen und Fähigkeitspunkte. Verglichen wird mit dem Stand beim letzten Öffnen:
+   tot = ganze Punkte, earn = je Attribut, pool = freier Topf, ba = ★ Bonus, e = je Messwert [erreichte Etappe, Punkte]. */
+function awaySkSnap() {
+  if (!S.sk || typeof skPoints !== "function") return null;
+  const P = skPoints(), e = {}; for (const ab of SK_AB) for (const x of P.ev[ab]) e[x.id] = [x.reached, Math.round(x.pts * 100) / 100];
+  return { tot: P.total, earn: Object.assign({}, P.earn), pool: P.pool, ba: P.ba, e };
+}
+function awaySkItem(seen) {
+  const b = S.seenSnap && S.seenSnap.sk; if (!b || !S.sk || Math.abs((S.seenSnap.t || 0) - seen) >= 3600e3) return null;
+  const P = skPoints(), hits = [];
+  for (const ab of SK_AB) for (const x of P.ev[ab]) { const o = b.e[x.id]; if (!o || x.reached <= o[0]) continue;
+    const dp = x.pts - o[1], ne = x.reached - Math.max(o[0], x.base); if (dp < 0.01 || ne < 1) continue;
+    hits.push({ dp, tx: `${ab} · ${x.n.name}: ${ne > 1 ? `${ne} Etappen bis ` : "Etappe "}${skEtapTxt(x, ab, x.reached)} erreicht (+${fmt1(dp)} P)` }); }
+  const dba = P.ba - (b.ba || 0); if (dba > 0) hits.push({ dp: dba, tx: `★ Bonus-Attribut: +${fmt(dba)} P` });
+  if (!hits.length) return null;
+  hits.sort((a, c) => c.dp - a.dp);
+  const d = P.total - b.tot, sub = hits.slice(0, 4).map(h => h.tx); if (hits.length > 4) sub.push(`+${hits.length - 4} weitere`);
+  const wo = SK_AB.filter(ab => P.earn[ab] > (b.earn[ab] || 0)).map(ab => `${ab} +${fmt(P.earn[ab] - (b.earn[ab] || 0))}`); if (P.pool > b.pool) wo.push(`freier Topf +${fmt(P.pool - b.pool)}`);
+  if (d > 0 && wo.length) sub.push(`Gutgeschrieben: ${wo.join(" · ")}`); else if (d <= 0) sub.push("Zählt zum nächsten ganzen Punkt");
+  return { icon: "✦", text: d > 0 ? `+${fmt(d)} ${d === 1 ? "Fähigkeitspunkt" : "Fähigkeitspunkte"}` : "Fähigkeiten: Etappe erreicht", good: true, act: "skills", sub };
+}
+/* 3.129: Beim Verlassen den Stand festhalten, damit kurz vorher selbst Verdientes nicht als „während du weg warst“ erscheint. */
+function awayLeave() { if (!S || !S.seen || Date.now() - S.seen >= AWAY_MIN) return; S.seenSnap = awaySnap(); S.seen = S.seenSnap.t; saveState(); }
 function awayBase(seen, snap) {
   const b = S.seenSnap; if (b && b.n && Math.abs((b.t || 0) - seen) < 3600e3) return b.n;
   if (snap) return Object.assign({}, snap.n || {}, snap.a || {});   // Fallback: Tagesstand (Messwerte auf 0,1 gerundet)
@@ -4304,7 +4330,7 @@ function awayCardHtml() {
   const h = Math.round((a.t - a.since) / 3600e3), when = h >= 48 ? `${Math.round(h / 24)} Tage` : `${h} Stunden`;
   return `<section class="sheetcard awaycard" style="gap:10px;margin-bottom:14px"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><h3 style="margin:0">Während du weg warst</h3><button class="link small" data-act="awayclose">Schließen</button></div>
     <div class="small muted">Seit ${esc(when)}</div>
-    <div style="display:grid;gap:8px">${[...a.items, ...awaySaga(a)].map(it => `<${it.act || it.id ? "button" : "div"} class="awayrow"${it.act ? ` data-act="tab" data-tab="${it.act}"` : it.id ? ` data-act="open" data-id="${esc(it.id)}"` : ""}><span class="awayico${it.good ? " good" : it.good === false ? " bad" : ""}" aria-hidden="true">${esc(it.icon)}</span><span>${esc(it.text)}${(it.sub || []).map(x => `<span class="small muted" style="display:block;margin-top:2px">${esc(x)}</span>`).join("")}</span></${it.act || it.id ? "button" : "div"}>`).join("")}</div></section>`;
+    <div style="display:grid;gap:8px">${[...a.items, ...awaySaga(a)].map(it => `<${it.act || it.id ? "button" : "div"} class="awayrow"${it.act === "skills" ? ` data-act="awayskills"` : it.act ? ` data-act="tab" data-tab="${it.act}"` : it.id ? ` data-act="open" data-id="${esc(it.id)}"` : ""}><span class="awayico${it.good ? " good" : it.good === false ? " bad" : ""}" aria-hidden="true">${esc(it.icon)}</span><span>${esc(it.text)}${(it.sub || []).map(x => `<span class="small muted" style="display:block;margin-top:2px">${esc(x)}</span>`).join("")}</span></${it.act || it.id ? "button" : "div"}>`).join("")}</div></section>`;
 }
 
 /* ---------- Ansicht im Schatz-Tab: Talente und Sammlung ---------- */
@@ -4405,6 +4431,7 @@ document.addEventListener("click", ev => {
   const b = ev.target.closest("[data-act]"); if (!b || !S) return;
   const a = b.dataset.act, id = b.dataset.id;
   if (a === "loottab") { UI.lootTab = id; render(); }
+  else if (a === "awayskills") { UI.tab = "loot"; UI.lootTab = "skills"; render(); scrollTop0(); }
   else if (a === "awayclose") { delete S.away; saveState(); render(); }
   else if (a === "perklearn") { const p = perkDef(id); if (!p) return; if (!armed(b, `${p.name} für ${fmt(perkCost(p))}?`)) return;
     const e = learnPerk(id); if (!e) { toast("Nicht genug Gold."); return; } const nb = checkBadges(); render();
@@ -10006,6 +10033,7 @@ function checkUpdate(manual) {
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && S && Date.now() - (S.seen || 0) >= AWAY_MIN) { awayDone = false; render(); } });   // 3.100
 document.querySelectorAll(".ti").forEach(s => s.outerHTML = ICON[s.dataset.icon]);
 boot();
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") try { awayLeave(); } catch (e) { console.error(e); } });   // 3.129
 
 </script>
 </body>
