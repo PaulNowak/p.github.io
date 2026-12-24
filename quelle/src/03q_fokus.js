@@ -226,7 +226,7 @@ function nextStepCalc(now) {
     if (!last) { const sc = Math.round(bedScore(bedHours(now))); return { ico: "☾", title: "Ab ins Bett", sub: `Jetzt hinlegen zählt ${sc} für die Einschlafzeit (ideal 21–23 Uhr).`, btn: qBtn(btid, 1, "Jetzt") }; }
   }
   /* Morgens: Aufgewacht */
-  if (h >= 4 && h < 12 && typeof wakeCalc === "function") { const wk = wakeCalc(now);
+  if (h >= 4 && h < 12 && typeof wakeCalc === "function") { const wk = wakeCalc(wakeNow());
     if (wk && wk.h >= 2 && wk.h <= 11 && wk.add >= 0.25) return { ico: "☀", title: "Aufgewacht eintragen", sub: `Ins Bett ${fmtClock(bedHours(wk.bed))} Uhr · jetzt ${fmtAmt(wk.h)} h Schlaf`, btn: `<button class="btn" style="width:auto;padding:8px 12px;font-size:14px;flex:none" data-act="wake">Jetzt</button>` }; }
   /* Tagsüber: fällige Messung */
   if (h >= 8 && h < 20) { const m = measureState(now).find(x => x.due.length);

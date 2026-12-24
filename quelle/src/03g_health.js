@@ -745,7 +745,7 @@ function viewTasks() {
     let b = "";
     const bz = S.nodes.ghBettZt; if (bz) { const tid = firstSrc("ghBettZt"); let last = null; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && (bz.src || []).includes(e.task) && nightKey(e.t) === nightKey(Date.now()) && (!last || e.t > last)) last = e.t;
       b += goalRow("Ins Bett", last ? `heute ${fmtClock(bedHours(last))} Uhr · Nachtwert ${fmt(bedScore(bedHours(last)))}` : "ideal 21–23 Uhr · tippe beim Hinlegen", last ? bedScore(bedHours(last)) / 100 : 0, last ? moreBtn(tid) : qBtn(tid, 1, "Jetzt") + moreBtn(tid)); }
-    const wk = wakeCalc(Date.now()); if (wk && wk.h >= 2) b += goalRow("Aufgewacht", wk.add >= 0.25 ? `Ins Bett ${fmtClock(bedHours(wk.bed))} Uhr · jetzt ${fmtAmt(wk.h)} h Schlaf${wk.have ? ` (${fmtAmt(wk.have)} h schon eingetragen)` : ""}` : `Ins Bett ${fmtClock(bedHours(wk.bed))} Uhr · Schlafdauer eingetragen`, null, (wk.add >= 0.25 ? `<button class="btn" style="width:auto;padding:8px 12px;font-size:14px;flex:none" data-act="wake">Jetzt</button>` : "") + `<button class="iconbtn" style="flex:none" data-act="wakesheet" aria-label="Aufwachzeit wählen">…</button>`);   // 2.29: Schlafdauer automatisch
+    const wk = wakeCalc(wakeNow()); if (wk && wk.h >= 2) b += goalRow("Aufgewacht", wk.add >= 0.25 ? `Ins Bett ${fmtClock(bedHours(wk.bed))} Uhr · jetzt ${fmtAmt(wk.h)} h Schlaf${wk.have ? ` (${fmtAmt(wk.have)} h schon eingetragen)` : ""}` : `Ins Bett ${fmtClock(bedHours(wk.bed))} Uhr · Schlafdauer eingetragen`, null, (wk.add >= 0.25 ? `<button class="btn" style="width:auto;padding:8px 12px;font-size:14px;flex:none" data-act="wake">Jetzt</button>` : "") + `<button class="iconbtn" style="flex:none" data-act="wakesheet" aria-label="Aufwachzeit wählen">…</button>`);   // 2.29: Schlafdauer automatisch
     const sl = S.nodes.ghSchDau; if (sl) { const tid = firstSrc("ghSchDau"), v = todaySum(sl.src, t0); b += goalRow("Schlafdauer letzte Nacht", v ? `${fmtAmt(v)} ${esc(S.tasks[tid]?.unit || "h")} · ideal 9 h` : `morgens eintragen${wk && wk.h >= 2 ? " oder „Aufgewacht“" : ""} · ideal 9 h`, gmap.ghSchDau ?? 0, qBtn(tid, stepOf(tid, "ghSchDau"), `+${fmtAmt(stepOf(tid, "ghSchDau"))}`) + moreBtn(tid)); }
     const mz = S.nodes.ghMahlz1; if (mz) { const tid = firstSrc("ghMahlz1"), m = mealLast(t0), bd = mealBed(t0), v = mealDay(t0), bt = fmtClock(bd.h), fast = typeof isFastDay === "function" && isFastDay(t0);
       const sub = fast ? "Fastentag · zählt 100" : m != null ? `heute ${fmtClock(m)} Uhr · <b class="num">${fmtAmt(Math.round(Math.max(0, bd.h - m) * 10) / 10)} h</b> vor ${bt} Uhr${bd.real ? "" : " (geplant)"} · Tageswert ${fmt(v)}`
@@ -832,6 +832,9 @@ function healthPreview(t, a, tv) {
   const where = its.map(i => { const T = HEALTH.find(x => x.id === i.talent) || HEALTH.find(x => x.id === i.id); return `${esc(i.name)}${T && T.id !== i.id ? ` <span class="muted">(${esc(T.name)})</span>` : ""}`; }).join(", ");
   return `<div><b>Zählt für</b><span>${where}</span></div><div class="muted"><span>Gold</span><span class="num">${noGold(t.id) ? "kostet Gold wie XP (1 je 1.000 XP)" : `≈ ${goldTxt(1 + g, true)}`}</span></div>`;
 }
+/* 3.128 (Pauls Wunsch): „Jetzt“ bei Aufgewacht trägt 10 Minuten früher ein – er geht morgens meist nicht direkt ans Handy. */
+const WAKE_OFF = 10 * 60000;
+const wakeNow = () => Date.now() - WAKE_OFF;
 /* Aufgewacht (2.29): Schlafdauer = Aufwachzeit − letzter „Ins Bett“ in den 16 Stunden davor, auf ¼ Stunde gerundet.
    Stehen für diesen Tag schon Schlaf-Einträge, wird nur der Rest eingetragen (nie doppelt). */
 function wakeCalc(t) {
@@ -853,7 +856,7 @@ const TIME_KIND = id => (S.nodes.ghBettZt?.src || []).includes(id) ? "bed" : (S.
 function openTimeSheet(tid, force) {
   const t = S.tasks[tid], kind = force || TIME_KIND(tid); if (!t || !kind) return openLogSheet(tid);
   const now = new Date(), hm = d => String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
-  const def = kind === "bed" ? (now.getHours() >= 12 ? hm(now) : "22:30") : hm(now);
+  const def = kind === "bed" ? (now.getHours() >= 12 ? hm(now) : "22:30") : kind === "wake" ? hm(new Date(wakeNow())) : hm(now);
   const days = kind === "bed" ? [["0", now.getHours() >= 12 ? "Heute Nacht" : "Letzte Nacht"], ["1", now.getHours() >= 12 ? "Letzte Nacht" : "Vorletzte Nacht"]] : [["0", "Heute"], ["1", "Gestern"]];
   openSheet(`${sheetHead(kind === "bed" ? "Ins Bett" : kind === "wake" ? "Aufgewacht" : kind === "meal" ? "Letzte Mahlzeit" : "Koffein", kind === "wake" ? "Schlafdauer aus „Ins Bett“" : "Uhrzeit eintragen")}
     <form data-form="timelog" data-id="${esc(tid)}" data-kind="${kind}" style="display:grid;gap:14px">

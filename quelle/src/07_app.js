@@ -213,7 +213,7 @@ document.addEventListener("click", e => {
     case "tourduel": openTourDuel(id); break;
     case "devoff": devAction(a, b); break;   // Softwareanalyse: Frei (2.85)
     case "faststart": case "faststop": case "fastsheet": case "fastsetstart": case "fastcancel": case "fastjuice": fastAction(a, b); break;   // Wasserfasten (2.45)
-    case "wake": afterLog(logWake(Date.now())); break;   // Schlafdauer aus „Ins Bett“ (2.29)
+    case "wake": afterLog(logWake(wakeNow())); break;   // 3.128: 10 Minuten früher   // Schlafdauer aus „Ins Bett“ (2.29)
     case "wakesheet": { const tid = firstSrc("ghSchDau"); if (tid) openTimeSheet(tid, "wake"); break; }
     case "tlamt": { $("#tl-amt").value = b.dataset.v; b.parentElement.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); updateTimePreview(); break; }
     case "tlday": { $("#tl-day").value = b.dataset.v; b.parentElement.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); updateTimePreview(); break; }
