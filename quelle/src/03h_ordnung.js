@@ -1,7 +1,7 @@
 /* ========== Ordnung: Haus & Garten (ab 1.76, Pauls Wunsch 05.12.2026) ==========
    Das Haus zählt im Lebensstandard (Status) nur so viel, wie es gepflegt ist.
    - Jede Ordnungs-Aufgabe hat einen Rhythmus (alle d Tage), eine Wichtigkeit w (1–3) und optional eine Saison (Monate).
-   - Zustand einer Aufgabe: direkt nach dem Erledigen 100 %, bis zur Fälligkeit langsam auf 80 %,
+   - Zustand einer Aufgabe: direkt nach dem Erledigen 100 %, bis zur Fälligkeit langsam auf 85 % (bis 3.134: 80 %),
      danach in einem weiteren Rhythmus (mindestens 3 Tage) auf 0 %.
    - Hauszustand Z = gewichteter Durchschnitt aller Aufgaben in Saison. Außerhalb der Saison zählt eine Aufgabe nicht.
    - Faktor auf den Hauswert im Lebensstandard: F = 25 % + 75 % × min(1, Z ÷ 90 %). Ab 90 % zählt das Haus voll.
@@ -111,7 +111,7 @@ function ordLastBefore(tid, time, skip) {
 /* Startpunkt einer Aufgabe ohne Erledigung (ab 1.77): unordentlich angenommen – jede Aufgabe steht beim Start bzw. Saisonbeginn auf c0 (45 %),
    damit sich Aufräumen sofort lohnt. o.s: später angelegte Aufgaben starten ab Anlage (1.87). */
 function ordBase(o, now = Date.now()) {
-  const I = Math.max(1, +o.d || 7), c0 = S.ord?.c0 ?? 0.9, off = c0 >= 0.8 ? (1 - c0) / 0.2 * I : I + (0.8 - c0) / 0.8 * Math.max(I, 3);
+  const I = Math.max(1, +o.d || 7), c0 = S.ord?.c0 ?? 0.9, off = c0 >= ORD_DUE ? (1 - c0) / (1 - ORD_DUE) * I : I + (ORD_DUE - c0) / ORD_DUE * Math.max(I, 3);
   return Math.max(S.ord?.start || now, ordSeasonStart(o, now), o.s || 0) - off * DAY;
 }
 /* Tage seit dem letzten Erledigen (mit Startwert) und Rhythmus */
@@ -121,11 +121,14 @@ function ordDays(t, now = Date.now(), last) {
   const base = ordBase(o, now), L = last == null ? base : Math.max(last, base);
   return { d: Math.max(0, (now - L) / DAY), I };
 }
-/* Rhythmus-Kurve: bis zur Fälligkeit 100 → 80 %, danach in max(Rhythmus, 3 Tage) auf 0 */
-const ordCurve = (d, I) => d <= I ? 1 - 0.2 * d / I : Math.max(0, 0.8 - 0.8 * (d - I) / Math.max(I, 3));
+/* Rhythmus-Kurve: bis zur Fälligkeit 100 → 85 %, danach in max(Rhythmus, 3 Tage) auf 0.
+   3.135 (Pauls Wunsch): 85 statt 80 % bei Fälligkeit – wer alles pünktlich erledigt, liegt im Schnitt bei ≈ 92,5 % und damit sicher in „Schön“
+   (vorher genau 90 %, ohne Puffer). Bis zur Fälligkeit verliert das Haus ≈ 1,9 statt 2,5 Prozentpunkte am Tag; danach wie bisher steil auf 0. */
+const ORD_DUE = 0.85;
+const ordCurve = (d, I) => d <= I ? 1 - (1 - ORD_DUE) * d / I : Math.max(0, ORD_DUE - ORD_DUE * (d - I) / Math.max(I, 3));
 /* Ziel-Aufgaben (ab 1.88, Pauls Wunsch, z. B. Wäsche 5× in 14 Tagen).
    Ab 3.02 (Pauls Wunsch, „sauber entsprechend der Logik“): n× in d Tagen = n Einzelaufgaben mit Rhythmus d. Die letzten n Erledigungen
-   altern je nach der Rhythmus-Kurve (100 → 80 % bei Fälligkeit → 0), der Zustand ist ihr Schnitt. Fehlende Erledigungen zählen ab dem
+   altern je nach der Rhythmus-Kurve (100 → 85 % bei Fälligkeit → 0), der Zustand ist ihr Schnitt. Fehlende Erledigungen zählen ab dem
    Startpunkt (c0). Eine Menge von 2 in einem Eintrag zählt als 2 Erledigungen. Wer genau im Plan bleibt, liegt wie bei Einzelaufgaben bei ≈ 90 %;
    kein Absturz mehr nach d Tagen. Bis 3.01: erledigt in den letzten d Tagen ÷ n (im Plan 100 %, Menge zählte 1). */
 const ordGoal = o => Math.max(1, Math.round(+o.n || 1));
@@ -236,7 +239,7 @@ function ordDue(t, now = Date.now()) {
   const last = ordLastMap()[t.id] ?? null, I = Math.max(1, +t.ord.d || 7);
   const lastTxt = last == null ? "noch nicht eingetragen" : dayStart(last) === dayStart(now) ? "heute erledigt" : `zuletzt vor ${Math.max(1, Math.round((dayStart(now) - dayStart(last)) / DAY))} ${Math.round((dayStart(now) - dayStart(last)) / DAY) === 1 ? "Tag" : "Tagen"}`;
   if (!ordActive(t.ord, now)) return { txt: `Saison ${ordSeasonText(t.ord)}`, due: false, lastTxt };
-  if (ordGoal(t.ord) > 1) { const n = ordGoal(t.ord), { k } = ordCount(t, now), c = ordCond(t, now); return { txt: `${k} / ${n} in ${fmtAmt(+t.ord.d)} Tagen${k < n ? ` · noch ${n - k}` : " · Ziel erreicht"}`, due: c < 0.8, lastTxt }; }
+  if (ordGoal(t.ord) > 1) { const n = ordGoal(t.ord), { k } = ordCount(t, now), c = ordCond(t, now); return { txt: `${k} / ${n} in ${fmtAmt(+t.ord.d)} Tagen${k < n ? ` · noch ${n - k}` : " · Ziel erreicht"}`, due: c < ORD_DUE - 1e-9, lastTxt }; }
   const { d } = ordDays(t, now), left = Math.ceil(I - d - 1e-9);
   return { txt: left > 0 ? `fällig in ${left} ${left === 1 ? "Tag" : "Tagen"}` : left === 0 ? "heute fällig" : `seit ${-left} ${left === -1 ? "Tag" : "Tagen"} fällig`, due: left <= 0, lastTxt };
 }
@@ -395,8 +398,8 @@ function ordScaleHtml(Z) {
   return `<div role="img" aria-label="Skala: Hauszustand ${ordPct(Z)} (${esc(cur || "")})" style="display:grid;gap:8px;margin-top:6px"><div style="position:relative;display:flex;gap:3px">${segs}${mark}</div><div class="ordlegend">${legend}</div></div>
     <details${UI.ordScale ? " open" : ""} data-ui="ordScale"><summary class="small muted" style="cursor:pointer">Was bedeuten die Prozente?</summary>
     <div class="small" style="display:grid;gap:10px;margin-top:8px">
-      <div><b>Eine Aufgabe</b><div class="preview" style="margin-top:4px"><div><span>gerade erledigt</span><b class="num">100 %</b></div><div><span>Rhythmus vorbei, jetzt fällig</span><b class="num">80 %</b></div><div><span>halben Rhythmus überfällig</span><b class="num">40 %</b></div><div><span>ganzen Rhythmus überfällig</span><b class="num">0 %</b></div></div>
-        <div class="muted" style="margin-top:4px">Beispiel Bad (alle 7 Tage): nach 7 Tagen 80 %, nach 10–11 Tagen 40 %, nach 14 Tagen 0 %. Tägliche Aufgaben brauchen 3 Tage bis 0 %. Aufgaben mit Ziel (z. B. Wäsche 5× in 14 Tagen) zählen wie 5 Einzelaufgaben mit Rhythmus 14 Tage: Jede deiner letzten 5 Erledigungen altert nach derselben Kurve, der Zustand ist ihr Schnitt. Wer gleichmäßig im Plan bleibt, liegt bei etwa 90 %; eine Menge von 2 zählt doppelt.</div></div>
+      <div><b>Eine Aufgabe</b><div class="preview" style="margin-top:4px"><div><span>gerade erledigt</span><b class="num">100 %</b></div><div><span>Rhythmus vorbei, jetzt fällig</span><b class="num">85 %</b></div><div><span>halben Rhythmus überfällig</span><b class="num">43 %</b></div><div><span>ganzen Rhythmus überfällig</span><b class="num">0 %</b></div></div>
+        <div class="muted" style="margin-top:4px">Beispiel Bad (alle 7 Tage): nach 7 Tagen 85 %, nach 10–11 Tagen gut 40 %, nach 14 Tagen 0 %. Tägliche Aufgaben brauchen 3 Tage bis 0 %. Aufgaben mit Ziel (z. B. Wäsche 5× in 14 Tagen) zählen wie 5 Einzelaufgaben mit Rhythmus 14 Tage: Jede deiner letzten 5 Erledigungen altert nach derselben Kurve, der Zustand ist ihr Schnitt. Wer gleichmäßig im Plan bleibt, liegt bei etwa 92 % – also in „Schön“ mit gut einem Tag Puffer; eine Menge von 2 zählt doppelt.</div></div>
       <div><b>Bereich und Haus</b><div class="muted">Durchschnitt der Aufgaben, wichtige zählen mehr (Wichtigkeit 1–3). Wer alles genau im Rhythmus macht, liegt bei etwa 90 %.</div>
         <div class="preview" style="margin-top:4px">${ORD_BANDS.map((b, k) => `<div><span style="color:${ordColor(b[0] + 0.001)}">${esc(b[1])}</span><span>${k ? Math.round(b[0] * 100) + "–" + (Math.round(ORD_BANDS[k - 1][0] * 100) - 1) : Math.round(b[0] * 100) + "–100"} % · ${esc(b[2])}</span></div>`).join("")}</div></div>
       <div><b>Wirkung auf Status</b><div class="preview" style="margin-top:4px">${[0, 0.3, 0.6, 0.9].map(z => `<div><span>Hauszustand ${Math.round(z * 100)} %${z === 0.9 ? " und mehr" : ""}</span><b class="num">Malus −${fmt1(ordMalusOf(z))} · Haus ${ordPct(ordFactorOf(z))}</b></div>`).join("")}</div>
