@@ -170,8 +170,16 @@ const HEALTH = [
    linear:  Tage pro Woche, jeder Tag zählt gleich viel
    sleep:   umgedrehtes U – unter 5 h 0, 6 h 40, 7 h 70, 7,5 h 85, 9 h 100 (Ideal), darüber fallend */
 const SLEEP_CURVE = [[5, 0], [6, 40], [7, 70], [7.5, 85], [9, 100], [10, 85], [11, 70]];
+/* 3.132 (Pauls Wunsch): Eiweiß nach Körpergewicht. Voll ab 1,6 g/kg (Morton 2018: darüber kein weiterer Zuwachs an Muskelmasse,
+   obere Grenze des Vertrauensbereichs ≈ 2,2 g/kg; Nunes 2022 ebenso ab 1,6 g/kg). Darunter steil fallend, weil der größte Effekt zwischen 1 und 1,6 g/kg liegt.
+   0,4 g/kg 0 · 0,8 g/kg 35 (Bedarf ohne Sport) · 1,0 g/kg 55 · 1,2 g/kg 72 · 1,4 g/kg 87 · 1,6 g/kg 100. Bei 80 kg: 64 g 35 · 70 g 43 · 90 g 66 · 128 g 100. */
+const PROT = { kg: [[0.4, 0], [0.8, 35], [1, 55], [1.2, 72], [1.4, 87], [1.6, 100]], opt: 1.6, max: 2.2 };
+const bodyW = () => (typeof S !== "undefined" && S && S.settings && +S.settings.weight > 30) ? +S.settings.weight : 80;
+const protPts = gkg => { const c = PROT.kg; if (gkg <= c[0][0]) return 0; for (let k = 1; k < c.length; k++) if (gkg <= c[k][0]) return c[k - 1][1] + (c[k][1] - c[k - 1][1]) * (gkg - c[k - 1][0]) / (c[k][0] - c[k - 1][0]); return 100; };
+const protGkg = L => { const c = PROT.kg; if (L <= 0) return c[0][0]; for (let k = 1; k < c.length; k++) if (L <= c[k][1]) return c[k - 1][0] + (c[k][0] - c[k - 1][0]) * (L - c[k - 1][1]) / (c[k][1] - c[k - 1][1]); return PROT.opt; };
 function healthForm(it, v) {
   if (v == null || v === "" || !isFinite(+v)) return it.agg === "bedsd" ? 50 : 0; v = +v;   // Regelmäßigkeit braucht 3 Nächte, bis dahin 50 (1.58)
+  if (it.curve === "pkg") return protPts(v / bodyW());   // 3.132 Eiweiß nach g/kg
   if (it.curve === "sleep") { const c = SLEEP_CURVE; if (v <= c[0][0]) return 0; for (let k = 1; k < c.length; k++) if (v <= c[k][0]) return c[k - 1][1] + (c[k][1] - c[k - 1][1]) * (v - c[k - 1][0]) / (c[k][0] - c[k - 1][0]); return c[c.length - 1][1]; }
   const x = clamp((v - it.ref) / (it.goal - it.ref), 0, 1);
   return 100 * (it.curve === "concave" ? 1 - (1 - x) * (1 - x) : x);
@@ -179,6 +187,7 @@ function healthForm(it, v) {
 const HEALTH_ITEMS = HEALTH.flatMap(t => t.dose ? [Object.assign({ id: t.id, name: t.name, talent: HEALTH_ATTR, agg: "dose" }, t.dose)] : t.items.map(i => Object.assign({ talent: t.id }, i)));
 const HEALTH_OBSOLETE = ["ghSchrit", "ghTrampo", "ghAtemMo", "ghLymRou", "ghKopfPf", "ghKopf01", "ghZaehne", "ghSchZei", "ghReiz01", "ghZone21"];   // Lymph-Einzelwerte bis 1.33, Kopf & Pflege bis 1.37
 const healthItem = id => HEALTH_ITEMS.find(i => i.id === id);
+{ const pit = healthItem("ghEiweis"); if (pit) { pit.curve = "pkg"; Object.defineProperty(pit, "goal", { get: () => Math.round(PROT.opt * bodyW()) }); Object.defineProperty(pit, "ref", { get: () => Math.round(PROT.kg[0][0] * bodyW()) }); } }   // 3.132
 /* 2.63: Gesundheits-Zeile und Aufgabe sind gekoppelt. Wird die letzte Aufgabe einer Zeile gelöscht, ist die Zeile aus (S.hoff):
    Knoten weg, zählt nicht mehr zur Form, wird bei Updates nicht neu angelegt. „Wieder aufnehmen“ legt Zeile und Aufgabe neu an. */
 const hOff = id => !!(S && S.hoff && S.hoff[id]);
@@ -773,7 +782,7 @@ function viewTasks() {
     if (fday) b += `<div class="small muted">Fastentag: Eiweiß, Ballaststoffe, Obst & Gemüse und Nahrungsergänzung ruhen heute – kein Abzug. Wasser zählt weiter.</div>`;
     if (pday) b += `<div class="small muted">Fasten heute (mindestens 8 h des Tages): offene Essensziele ruhen – kein Abzug; was schon erfüllt ist, zählt weiter. Wasser zählt weiter.</div>`;
     for (const id of ["ghEiweis", "ghBallas", "ghObstGe", "ghWasser"]) { const x = S.nodes[id], i = healthItem(id); if (!x || !i) continue; const tid = firstSrc(id), v = todaySum(x.src, t0), rest = FAST_NEUTRAL.includes(id) && (fday || (pday && v < i.goal - 1e-9));
-      b += goalRow(esc(i.name), `${fmtAmt(v)} / ${fmtAmt(i.goal)} ${esc(i.unit.replace("/Tag", ""))}${rest ? " · ruht (Fastentag)" : ""}`, rest ? null : gmap[id] ?? 0, qBtn(tid, stepOf(tid, id), `+${fmtAmt(stepOf(tid, id))}`) + moreBtn(tid)); }
+      b += goalRow(esc(i.name), `${fmtAmt(v)} / ${fmtAmt(i.goal)} ${esc(i.unit.replace("/Tag", ""))}${id === "ghEiweis" ? ` · 1,6 g/kg bei ${fmtAmt(bodyW())} kg` : ""}${rest ? " · ruht (Fastentag)" : ""}`, rest ? null : gmap[id] ?? 0, qBtn(tid, stepOf(tid, id), `+${fmtAmt(stepOf(tid, id))}`) + moreBtn(tid)); }
     const J = S.nodes.ghClean1, Ji = healthItem("ghClean1"); if (J && Ji) { const st = junkStats(J);
       Ji.parts.forEach((p, k) => { const tid = junkPart(J, k)[0]; if (!tid) return; const v = k === 2 ? st.week : todaySum([tid], t0), sc = k === 0 ? curveAt(SWEET_CURVE, v) : k === 1 ? curveAt(JUNK_CURVE, v) : curveAt(ALC_CURVE, v);
         b += goalRow(esc(p.name), k === 2 ? `diese Woche ${fmtAmt(v)} ${v === 1 ? "Glas" : "Gläser"} · Wochenwert ${fmt(sc)}` + (p.hint ? `<br>${esc(p.hint)}` : "") : `heute ${fmtAmt(v)} ${esc(p.unit)} · Tageswert ${fmt(sc)}` + (p.hint ? `<br>${esc(p.hint)}` : ""), sc / 100, qBtn(tid, stepOf(tid), `+${fmtAmt(stepOf(tid))}`) + moreBtn(tid)); }); }

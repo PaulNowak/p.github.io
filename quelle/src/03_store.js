@@ -353,6 +353,11 @@ function migrate() {
     const T = S.tour; if (T && T.lv && typeof tourDayOf === "function") { const d = tourDayOf(T, Date.now()) + 1; T.lvNew = T.lvNew || {}; for (const id of ["rv96", "rv83"]) if (T.lv[id] != null && T.lvNew[id] == null) T.lvNew[id] = d; }
     S.rulesV = 79; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
+  if ((S.rulesV || 0) < 80) {   // 3.132: Eiweiß nach Körpergewicht (Paul: ca. 80 kg) – Ziel 1,6 g/kg
+    S.settings = S.settings || {}; if (!S.settings.weight) S.settings.weight = 80;
+    if (S.nodes && S.nodes.ghEiweis && typeof healthItem === "function") { S.nodes.ghEiweis.goal = healthItem("ghEiweis").goal; S.nodes.ghEiweis.ref = healthItem("ghEiweis").ref; }
+    S.rulesV = 80; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
+  }
 
 
 

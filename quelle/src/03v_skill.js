@@ -422,7 +422,7 @@ function skValTxt(n, L) {
      Ziele daraus zurückrechnen statt mit der Messwert-Skala (Lymphe Level 50 = 50 % Tagesnutzen, nicht 28,6 %). */
   const it = typeof healthItem === "function" ? healthItem(n.id) : null;
   if (it && it.curve !== "sleep" && it.ref != null && it.goal != null) {
-    const q = clamp(L / 100, 0, 1), xq = it.curve === "concave" ? 1 - Math.sqrt(1 - q) : q, v = it.ref + xq * (it.goal - it.ref), u = it.unit || n.unit || "";
+    const q = clamp(L / 100, 0, 1), xq = it.curve === "concave" ? 1 - Math.sqrt(1 - q) : q, v = it.curve === "pkg" ? protGkg(q * 100) * bodyW() : it.ref + xq * (it.goal - it.ref), u = it.unit || n.unit || "";
     return `${fmtAmt(Math.round(v * 10) / 10)}${u ? " " + u : ""}`;
   }
   const ref = refOf(n), goal = goalOf(n); if (ref == null || goal == null) return `Level ${fmt(L)}`;
