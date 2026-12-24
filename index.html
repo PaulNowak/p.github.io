@@ -485,7 +485,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.135";
+const APP_VERSION = "3.136";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -4981,8 +4981,12 @@ function myWeekXp(ws) { let s = 0; for (const mk in LOGS) for (const e of LOGS[m
 function weekBase(ws) { const v = [1, 2, 3, 4].map(k => myWeekXp(ws - k * 7 * DAY)).filter(x => x > 0); return v.length ? Math.max(8000, v.reduce((a, b) => a + b, 0) / v.length) : 25000; }
 function rivalWeekXp(id, ws, base, t) {
   /* Erzrivalen (2.03): gleichmäßige Grundwoche (1,0 × Basis) + ihr echter Level-Zuwachs seit Wochenbeginn als XP – wer schneller wächst, holt mehr XP */
-  const arch = id === "rvA1" || id === "rvA2" || id === "rv41", grow = arch ? Math.max(0, archLevel(id, Math.min(t, Date.now())) - archLevel(id, ws - 1)) * XP_PER_LEVEL : 0;
-  const W = base * (arch ? 1 : 0.45 + 1.1 * hashStr(id + ":w" + ws)), sh = [0, 1, 2, 3, 4, 5, 6].map(d => 0.3 + hashStr(id + ":" + ws + ":" + d)), tot = sh.reduce((a, b) => a + b, 0);
+  /* 3.136 (Pauls Wunsch): Die stark wachsenden Hauptfiguren liegen im Wochenrennen in der Regel weit vorn.
+     Erzrivalen 1,3–1,9 × Basis + Level-Zuwachs (hängt an deinem Tempo), Mirio/Shoto/Gon/Killua (feste Pfade) 1,5–2,2 × Basis + Pfad-Zuwachs;
+     übrige Rivalen wie bisher 0,45–1,55 × Basis. Zuwachs höchstens 1 × Basis pro Woche. */
+  const arch = id === "rvA1" || id === "rvA2" || id === "rv41", path = !arch && typeof RIVAL_PATH !== "undefined" && !!RIVAL_PATH[id], h = hashStr(id + ":w" + ws), tt = Math.min(t, Date.now());
+  const grow = Math.min(base, arch ? Math.max(0, archLevel(id, tt) - archLevel(id, ws - 1)) * XP_PER_LEVEL : path ? Math.max(0, rivalPathL(id, tt) - rivalPathL(id, ws)) * XP_PER_LEVEL : 0);
+  const W = base * (arch ? 1.3 + 0.6 * h : path ? 1.5 + 0.7 * h : 0.45 + 1.1 * h), sh = [0, 1, 2, 3, 4, 5, 6].map(d => 0.3 + hashStr(id + ":" + ws + ":" + d)), tot = sh.reduce((a, b) => a + b, 0);
   const el = clamp((t - ws) / DAY, 0, 7), d0 = Math.floor(el); let s = 0; for (let d = 0; d < Math.min(d0, 7); d++) s += sh[d]; if (d0 < 7) s += sh[d0] * (el - d0);
   return Math.round(W * s / tot + grow);
 }
