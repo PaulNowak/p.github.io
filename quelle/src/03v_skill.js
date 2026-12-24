@@ -313,14 +313,30 @@ const SK_GAPS = [0, 5];
 /* 3.26: Vergleich gegen echte Rivalen-Profile (jedes 4. aus RIVAL_PROFILE, ≈ 25) statt gegen einen künstlich ausgeglichenen Gegner –
    der hatte keine „stärkste Waffe“ und benachteiligte z. B. Analyse (Pauls Einwand). Je Profil 80 Kämpfe, gleicher Zufall mit/ohne. */
 const skRefProfs = () => Object.values(RIVAL_PROFILE).filter((_, i) => i % 4 === 0);
-function skRefChance(A, gap, sp) { const K = duelF(A); let w = 0, n = 0; skRefProfs().forEach((pr, j) => { const B = duelFit(pr, K + gap, 200), rnd = duelRng(7919 * (j + 1) + gap); for (let k = 0; k < 80; k++) { if (duelFight(A, B, rnd, null, sp)) w++; n++; } }); return w / n; }
+function skRefChance(A, gap, sp, K0) { const K = K0 != null ? K0 : duelF(A); let w = 0, n = 0; skRefProfs().forEach((pr, j) => { const B = duelFit(pr, K + gap, 200), rnd = duelRng(7919 * (j + 1) + gap); for (let k = 0; k < 80; k++) { if (duelFight(A, B, rnd, null, sp)) w++; n++; } }); return w / n; }
 let skGainMem = { k: "", v: {} };
-function skGain(sp, gap) {
-  const A = typeof tourMyVec === "function" ? tourMyVec() : [50, 50, 50, 50, 50], k0 = `${ver}|${duelVer()}|${A.map(x => Math.round(x)).join(",")}`;
+/* 3.129 (Pauls Wunsch): Prognose in drei (vier) Fällen – jetzt, ohne Ordnungs-Malus (Status mit vollem Lebensstandard und ohne Malus),
+   Gesundheits-Boni voll (Fasten und Sauna/Bad auf Maximum) und beides. Die Gegner bleiben so stark wie jetzt (dein heutiger Kampfwert),
+   damit man sieht, was der stärkere Status bzw. die bessere Gesundheit selbst bringt. */
+const SK_SCEN = [["now", "Jetzt"], ["ord", "Ohne Ordnungs-Malus"], ["boni", "Gesundheits-Boni voll"], ["both", "Beides"]];
+function skScenDL(sc) {
+  const dL = {}, txt = [];
+  if (sc === "ord" || sc === "both") { const l = typeof ordStatusLoss === "function" && S.ord ? ordStatusLoss().total : 0; if (l > 0.05) { dL.fdd59cf2 = l; txt.push(`Status +${fmt1(l)}`); } }
+  if (sc === "boni" || sc === "both") { const B = typeof levelBoni === "function" ? levelBoni(HEALTH_ATTR) : [], d = B.reduce((a, b) => a + Math.max(0, b.max - b.v), 0); if (d > 0.05) { dL[HEALTH_ATTR] = d; txt.push(`Gesundheit +${fmt1(d)}`); } }
+  return { dL, txt };
+}
+function skGain(sp, gap, sc = "now") {
+  const A0 = typeof tourMyVec === "function" ? tourMyVec() : [50, 50, 50, 50, 50], A = sc === "now" ? A0 : tourMyVec(skScenDL(sc).dL), K0 = duelF(A0);
+  const k0 = `${ver}|${duelVer()}|${A0.map(x => Math.round(x * 10)).join(",")}`;
   if (skGainMem.k !== k0) skGainMem = { k: k0, v: {} };
-  const key = gap + "|" + JSON.stringify(sp); if (skGainMem.v[key] != null) return skGainMem.v[key];
-  const bk = "base|" + gap; if (skGainMem.v[bk] == null) skGainMem.v[bk] = skRefChance(A, gap, null);
-  return (skGainMem.v[key] = skRefChance(A, gap, sp) - skGainMem.v[bk]);
+  const pre = sc + "|" + A.map(x => Math.round(x * 10)).join(",") + "|", key = pre + gap + "|" + JSON.stringify(sp); if (skGainMem.v[key] != null) return skGainMem.v[key];
+  return (skGainMem.v[key] = skRefChance(A, gap, sp, K0) - skBase(gap, sc));
+}
+function skBase(gap, sc = "now") {
+  const A0 = typeof tourMyVec === "function" ? tourMyVec() : [50, 50, 50, 50, 50], A = sc === "now" ? A0 : tourMyVec(skScenDL(sc).dL), K0 = duelF(A0);
+  const k0 = `${ver}|${duelVer()}|${A0.map(x => Math.round(x * 10)).join(",")}`; if (skGainMem.k !== k0) skGainMem = { k: k0, v: {} };
+  const bk = sc + "|" + A.map(x => Math.round(x * 10)).join(",") + "|base|" + gap; if (skGainMem.v[bk] == null) skGainMem.v[bk] = skRefChance(A, gap, null, K0);
+  return skGainMem.v[bk];
 }
 const skPp = x => `${x >= 0 ? "+" : "−"}${fmt(Math.abs(x * 100))}`;
 function openSkRanks(id) {
@@ -333,12 +349,18 @@ function openSkRanks(id) {
     <div style="display:grid;gap:8px">${rows.join("")}<button class="btn" data-act="close">Schließen</button></div>`);
 }
 function openSkCompare() {
-  const rows = SKILLS.map(d => { const g5 = SK_GAPS.map(gp => skGain(skP(d, 5), gp)), g10 = SK_GAPS.map(gp => skGain(skP(d, 10), gp));
+  const sc = UI.skSc || "now", sd = skScenDL(sc), b0 = SK_GAPS.map(gp => skBase(gp)), bs = SK_GAPS.map(gp => skBase(gp, sc)), pc = x => `${Math.round(x * 100)} %`;
+  const was = (g, d) => sc === "now" ? "" : ` <span class="muted">(jetzt ${skPp(d)})</span>`;
+  const rows = SKILLS.map(d => { const g5 = SK_GAPS.map(gp => skGain(skP(d, 5), gp, sc)), g10 = SK_GAPS.map(gp => skGain(skP(d, 10), gp, sc)), n5 = sc === "now" ? g5 : SK_GAPS.map(gp => skGain(skP(d, 5), gp)), n10 = sc === "now" ? g10 : SK_GAPS.map(gp => skGain(skP(d, 10), gp));
     return `<div class="sheetcard" style="gap:4px;padding:10px 12px"><div style="display:flex;justify-content:space-between;gap:8px"><b>${d.ic} ${esc(d.name)}</b><span class="small muted">${d.ab} · Rang ${skRank(d.id)}</span></div>
-      <span class="small num">Rang 5: eng <b>${skPp(g5[0])}</b> · dahinter <b>${skPp(g5[1])}</b></span><span class="small num">Rang 10: eng <b>${skPp(g10[0])}</b> · dahinter <b>${skPp(g10[1])}</b></span>
+      <span class="small num">Rang 5: eng <b>${skPp(g5[0])}</b>${was(g5[0], n5[0])} · dahinter <b>${skPp(g5[1])}</b>${was(g5[1], n5[1])}</span><span class="small num">Rang 10: eng <b>${skPp(g10[0])}</b>${was(g10[0], n10[0])} · dahinter <b>${skPp(g10[1])}</b>${was(g10[1], n10[1])}</span>
       <button class="link small" style="text-align:left" data-act="skranks" data-id="${d.id}">alle Ränge</button></div>`; }).join("");
+  const chips = `<div class="chiprow" role="group" aria-label="Fall" style="margin-bottom:8px">${SK_SCEN.map(([v, l]) => `<button type="button" data-act="skscen" data-id="${v}" aria-pressed="${v === sc}">${l}</button>`).join("")}</div>`;
+  const head = `<div class="sheetcard" style="gap:4px;padding:10px 12px;margin-bottom:8px"><span class="small">${sc === "now" ? "Dein Profil wie jetzt." : sd.txt.length ? `Dein Profil mit <b>${sd.txt.join(" · ")}</b> Level, Gegner so stark wie jetzt.` : "Hier fehlt nichts – dieser Fall entspricht deinem jetzigen Stand."}</span>
+    <span class="small num">Siegchance ohne Fähigkeit: eng <b>${pc(bs[0])}</b>${sc === "now" ? "" : ` <span class="muted">(jetzt ${pc(b0[0])})</span>`} · dahinter <b>${pc(bs[1])}</b>${sc === "now" ? "" : ` <span class="muted">(jetzt ${pc(b0[1])})</span>`}</span></div>`;
   openSheet(`${sheetHead("Fähigkeiten vergleichen", "Rang 5 und Rang 10")}
-    <div class="small muted" style="margin-bottom:8px">Prozentpunkte Siegchance mit deinem jetzigen Profil, voll geladen, voller Platz. Gerechnet gegen 25 echte Rivalen-Profile: „eng“ = gleich stark, „dahinter“ = 5 Level stärker. Wie viel du davon erreichst, hängt an deinen Etappen; die Werte ändern sich mit deinem Profil.</div>
+    <div class="small muted" style="margin-bottom:8px">Prozentpunkte Siegchance, voll geladen, voller Platz. Gerechnet gegen 25 echte Rivalen-Profile: „eng“ = so stark wie du jetzt, „dahinter“ = 5 Level stärker. Wie viel du davon erreichst, hängt an deinen Etappen; die Werte ändern sich mit deinem Profil.</div>
+    ${chips}${head}
     <div style="display:grid;gap:8px">${rows}<button class="btn" data-act="close">Schließen</button></div>`, { key: "skcmp", re: openSkCompare });
 }
 /* ---------- Punkte verteilen (3.33) ---------- */
@@ -494,6 +516,7 @@ document.addEventListener("click", ev => {
   else if (a === "skslotpick") openSkSlot(+id);
   else if (a === "skranks") openSkRanks(id);
   else if (a === "skcompare") openSkCompare();
+  else if (a === "skscen") { UI.skSc = id; openSkCompare(); }
   else if (a === "skflexopen") openSkFlex();
   else if (a === "sketap") openSkEtap(id);
   else if (a === "skflex") { const [ab, n] = id.split(":"); const err = skFlexGive(ab, +n); if (err) { toast(esc(err)); return; } render(); openSkFlex(); toast(`+${fmt(+n)} Punkte für ${ab}`); }
