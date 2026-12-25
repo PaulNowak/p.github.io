@@ -289,10 +289,10 @@ function skCharge(ab, t = Date.now()) {
   return (skChMem.v[ab] = clamp(x, 0.3, 1));
 }
 /* Kampf-Parameter für Paul (Seite 0): aktive Plätze × Rang × Ladung; null ohne aktive Fähigkeit */
-function skParams(t = Date.now(), tour = false, pmO = 0) {   // tour: Turnierkampf – nur dort wirkt der Trank der Meisterschaft (3.141)
+function skParams(t = Date.now(), tour = false, pmO = null) {   // tour: Turnierkampf – nur dort wirkt der Trank der Meisterschaft (3.141)
   if (!S || !S.sk) return null; const sk = S.sk, out = {}; let any = false;
   (sk.act || []).forEach((id, i) => { const d = id && skDef(id), r = d ? skRank(id) : 0, f = skSlotPct(i); if (!d || !r || !f) return;
-    const pm = pmO || (tour && typeof potionSkToday === "function" ? potionSkToday(t) : 0), q = f * (pm ? pm : skCharge(d.ab, t)), p = skP(d, r); /* 3.141: Trank der Meisterschaft – voll geladen × 1,5 */ for (const k in p) out[k] = (out[k] || 0) + (k === "lastHp" ? p[k] : p[k] * q); any = true; });
+    const pm = pmO || (tour && typeof potionSkToday === "function" ? potionSkToday(t) : null), c = skCharge(d.ab, t), q = f * (pm ? Math.max(c, Math.min(pm.skMax, c * pm.sk)) : c), p = skP(d, r); /* 3.142: Trank der Meisterschaft – Ladung ×2, höchstens 125 % */ for (const k in p) out[k] = (out[k] || 0) + (k === "lastHp" ? p[k] : p[k] * q); any = true; });
   if (!any) return null;
   if (out.ini) out.ini = Math.min(1, out.ini); if (out.extra) out.extra = Math.min(0.9, out.extra); if (out.counter) out.counter = Math.min(0.9, out.counter); if (out.last) out.last = Math.min(1, out.last);
   if (out.decoy) out.decoy = Math.min(0.75, out.decoy); if (out.dfb) out.dfb = Math.min(0.75, out.dfb); if (out.tac) out.tac = Math.min(0.75, out.tac); if (out.haut) out.haut = Math.min(0.75, out.haut); if (out.ko) out.ko = Math.min(0.75, out.ko);
@@ -318,7 +318,7 @@ let skGainMem = { k: "", v: {} };
 /* 3.141: Was bringt der Trank der Meisterschaft? Enger Kampf mit deinem Profil: ohne Fähigkeiten · heute (Ladung) · mit Trank */
 let skPotMem = { k: "", v: null };
 function skPotionOdds() {
-  const sp = skParams(), m = (POTIONS.find(x => x.id === "meister") || {}).sk || 1.5, k = `${ver}|${duelVer()}|${JSON.stringify(sp)}`; if (skPotMem.k === k) return skPotMem.v;
+  const sp = skParams(), m = POTIONS.find(x => x.id === "meister"), k = `${ver}|${duelVer()}|${JSON.stringify(sp)}`; if (skPotMem.k === k) return skPotMem.v;
   let v = null; if (sp && typeof tourMyVec === "function") { const A = tourMyVec(); v = { p0: skRefChance(A, 0, null), p1: skRefChance(A, 0, sp), p2: skRefChance(A, 0, skParams(Date.now(), false, m)) }; }
   skPotMem = { k, v }; return v;
 }

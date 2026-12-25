@@ -45,7 +45,9 @@ const POTIONS = [
   { id: "held", name: "Heldentrank", eff: "+3 Kampfwert im nächsten K.-o.-Kampf", price: 1000, T: 3, ko: true },   // 3.141: 2.500 → 1.000 (vorher teurer als 4 Kampfelixiere, obwohl nur ein Kampf)
   /* 3.141 (Pauls Wunsch): Trank für die Fähigkeiten – aktive Fähigkeiten heute voll geladen und mit 1,5-facher Wirkung (Obergrenzen bleiben).
      Simulation mit Pauls Profil: Berserker 3 + Vorbereitet 3 (Platz 2 50 %) +13,5 → zusätzlich ≈ +4–5 Siegchance, mit höheren Rängen mehr. */
-  { id: "meister", name: "Trank der Meisterschaft", eff: "Deine aktiven Fähigkeiten wirken heute voll geladen und 1,5-fach (Obergrenzen bleiben)", price: 500, sk: 1.5 }
+  /* 3.142 (Pauls Nachfrage „nicht zu stark?“): „voll geladen ×1,5“ brachte im engen Kampf +7 bis +28, gegen Stärkere bis +42 und umging die Ladung
+     aus dem echten Leben. Jetzt Ladung ×2, höchstens 125 %: +3 bis +7 mit Pauls Rängen, später bis ≈ +15 – wer lädt, hat mehr davon. */
+  { id: "meister", name: "Trank der Meisterschaft", eff: "Die Ladung deiner aktiven Fähigkeiten zählt heute doppelt (höchstens 125 %)", price: 500, sk: 2, skMax: 1.25 }
 ];
 /* 3.141: Wirkung eines Tranks in einem engen Kampf (gleich starker Gegner), gleiche Rechnung wie im Turnier */
 function potionOddsTxt(d) {
@@ -58,7 +60,7 @@ function potionOddsTxt(d) {
   } catch (e) {}
   return "";
 }
-const potionSkToday = (t = Date.now()) => { const P = (S && S.potions) || [], day = dayStart(t), p = P.find(x => x.day === day && x.id === "meister"); return p ? POTIONS.find(x => x.id === "meister").sk : 0; };
+const potionSkToday = (t = Date.now()) => { const P = (S && S.potions) || [], day = dayStart(t), p = P.find(x => x.day === day && x.id === "meister"); return p ? POTIONS.find(x => x.id === "meister") : null; };
 /* Dauerhafte Fähigkeiten (Kampferfahrung, Turnierroutine, Nervenstärke) sind seit 2.53 Talente im Ast „Kampf“ (03j_idle.js, S.perks).
    Bis 2.52 lagen sie hier als BOOSTS mit S.boosts; Umzug in der Migration rulesV 45. */
 const FIGHT_PERKS = ["erfahrung", "routine", "nerven", "luecke"];
@@ -255,8 +257,8 @@ function rewardItemsHtml(bal) {
     const d = GEAR_TIERS[t], refund = gearRefund(cur), cost = d.price - refund, can = !locked && bal >= cost;
     h += row(`⚔ ${esc(gearName(s.id, t))} <span class="small" style="color:${d.color}">${esc(d.name)}</span>`, `${esc(s.name)} · ${gearEffTxt(s.id, t, 0, d.b)} · ${goldTxt(cost)}${locked ? ` · 🔒 ${esc(d.needTxt)}` : days(cost)}`, cost, "gearbuy", `${s.id}:${t}`, "Kaufen", can, locked ? null : bal / cost);
   }
-  for (const d of POTIONS) { const pr = potionPrice(d), can = run && !pt && !(d.ko && ho) && bal >= pr, why = !run ? " · nur während eines Turniers" : pt ? " · heute schon ein Trank" : d.ko && ho ? " · wartet schon auf den K.-o.-Kampf" : days(pr);
-    h += row(`🧪 ${esc(d.name)}`, `${esc(d.eff)} · ${goldTxt(pr)}${why}`, pr, "potionbuy", d.id, "Trinken", can, null); }
+  for (const d of POTIONS) { const pr = potionPrice(d), can = run && !pt && !(d.ko && ho) && bal >= pr, why = !run ? " · nur während eines Turniers" : pt ? " · heute schon ein Trank" : d.ko && ho ? " · wartet schon auf den K.-o.-Kampf" : days(pr), ot = potionOddsTxt(d);
+    h += row(`🧪 ${esc(d.name)}`, `${esc(d.eff)}${ot ? ` · ${ot}` : ""} · ${goldTxt(pr)}${why}`, pr, "potionbuy", d.id, "Trinken", can, null); }
   const ctx = boostCtx();
   for (const id of FIGHT_PERKS) { const b = perkDef(id), L = perkL(id), nx = L < b.tiers.length ? b.tiers[L] : null; if (!nx) continue; const open = perkOpen(b), can = open && bal >= nx[1];
     h += row(`✚ ${esc(b.name)} <span class="small muted">Vorteil · Stufe ${L + 1}</span>`, `${L ? "insgesamt " : ""}${esc(b.eff(nx[0]))} ${esc(b.w)} · enger Kampf 50 % → ${evenOdds(boostKw(b, L + 1, ctx))} % Siegchance · ${goldTxt(nx[1])}${open ? days(nx[1]) : ` · 🔒 ${esc(b.needTxt)}`}`, nx[1], "perklearn", id, "Lernen", can, open ? bal / nx[1] : null); }
