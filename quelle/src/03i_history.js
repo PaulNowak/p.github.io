@@ -37,7 +37,7 @@ function histSeries() {
     if (d + DAY - 1 >= base.t && last) { list.push(Object.assign({}, last, { t: d })); continue; }
     const end = d + DAY - 1; let c = base.c; const a = Object.assign({}, base.a);
     for (const e of ents) if (e.t > end) { c -= xpOf(e) / XP_PER_LEVEL; for (const [id, x] of e.xa || []) if (a[id] != null && share[id] > 0) a[id] -= x / (share[id] * XP_PER_LEVEL); }
-    last = { t: d, c: clamp(c, 0, 100), a: Object.fromEntries(Object.entries(a).map(([id, v]) => [id, clamp(v, 0, 100)])), rec: true };
+    last = { t: d, c: clamp(c, 0, LV_MAX), a: Object.fromEntries(Object.entries(a).map(([id, v]) => [id, clamp(v, 0, LV_MAX)])), rec: true };
     list.push(last);
   }
   histCache = { ver, S, list };
@@ -54,7 +54,7 @@ function lineChart(pts, opt) {
   const ext = opt.ext || [], ev = ext.flatMap(e => e.vals.filter(v => v != null));   // weitere Linien (Erzrivalen, 2.04)
   let lo = Math.min(...pts.map(p => p.v), ...ev), hi = Math.max(...pts.map(p => p.v), ...ev);
   for (const g of opt.guides || []) if (g.v <= hi + 6 && g.v >= lo - 6) { lo = Math.min(lo, g.v); hi = Math.max(hi, g.v); }
-  const span = Math.max(opt.minSpan || 4, hi - lo); lo = Math.max(0, (lo + hi) / 2 - span / 2 - span * 0.08); hi = Math.min(100, lo + span * 1.16);
+  const span = Math.max(opt.minSpan || 4, hi - lo); lo = Math.max(0, (lo + hi) / 2 - span / 2 - span * 0.08); hi = Math.min(Math.max(100, hi), lo + span * 1.16);   // 3.158: über 100 möglich
   const x = i => P.l + (pts.length < 2 ? (W - P.l - P.r) / 2 : i * (W - P.l - P.r) / (pts.length - 1)), y = v => P.t + (1 - (v - lo) / (hi - lo || 1)) * (H - P.t - P.b);
   const ticks = []; const step = span > 30 ? 10 : span > 12 ? 5 : span > 5 ? 2 : 1; for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) ticks.push(v);
   let s = `<svg class="hchart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(opt.label)}" data-pts='${esc(JSON.stringify(pts.map(p => [p.t, Math.round(p.v * 10) / 10, p.rec ? 1 : 0])))}' data-x0="${P.l}" data-x1="${W - P.r}" data-unit="${esc(opt.unit || "Level")}"${ext.length ? ` data-ext='${esc(JSON.stringify(ext.map(e => [e.name, e.vals.map(v => v == null ? null : Math.round(v * 10) / 10)])))}'` : ""}>`;
@@ -171,7 +171,7 @@ function nodeHistVal(n, p) {
   if (p.n && p.n[n.id] != null) return p.n[n.id];
   if (n.kind === "wert" && Array.isArray(n.hist) && n.hist.length && !(typeof healthItem === "function" && healthItem(n.id)) && !(typeof AUTO_WERT !== "undefined" && AUTO_WERT[n.id])) {
     const end = p.t + DAY - 1; let v = null; for (const [t, x] of n.hist) if (t <= end) v = x; else break;
-    if (v != null) return clamp(levelForValue(Object.assign({}, n, { cur: v })), 0, 100);
+    if (v != null) return clamp(levelForValue(Object.assign({}, n, { cur: v })), 0, LV_MAX);
   }
   return null;
 }

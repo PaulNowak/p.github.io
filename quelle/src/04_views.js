@@ -220,7 +220,7 @@ function viewNode(id) {
       ${isFrozen(id) ? "" : `<button class="iconbtn" data-act="editnode" data-id="${esc(id)}" aria-label="Bearbeiten">${ICON.edit}</button>`}</div>
     <div class="lvlrow"><div class="bignum num"${lvStyle(L)}><small>LVL</small>${Math.floor(L)}</div><div class="lvlmeta">`;
   if (!i.group && (n.kind || "xp") === "xp") {
-    const nxt = xpForLevel(Math.floor(L) + 1), cur = xpForLevel(Math.floor(L));
+    const nxt = xpForLevel(lvHard(Math.floor(L) + 1)), cur = xpForLevel(lvHard(Math.floor(L)));   // 3.158: über 100 abnehmend
     h += `<div class="small muted num">${fmt(n.xp)} XP · noch ${fmt(nxt - (n.xp || 0))} bis Level ${Math.floor(L) + 1}</div>${bar(((n.xp || 0) - cur) / (nxt - cur), "xp seg")}`;
   } else h += `<div class="small muted num">${pct(frac(L))} bis Level ${Math.floor(L) + 1}</div>${bar(frac(L), "xp seg")}`;
   { const fl = typeof ordFullLevel === "function" ? ordFullLevel(id) : null; if (fl != null && fl - L >= 0.05) h += `<div class="small num" style="margin-top:6px">Ohne Unordnung Level <b>${fmt1(fl)}</b> <span class="muted">(jetzt ${fmt1(L)})</span></div>`; }   // 2.28

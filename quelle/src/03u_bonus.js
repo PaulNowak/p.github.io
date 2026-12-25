@@ -77,7 +77,7 @@ function baApply(roots, info, B0) {   // B0: fester Bonus für die Simulation (3
   if (!(B > 0)) return 0;
   const rs = roots.filter(r => (info[r.id].share || 0) > 0).sort((a, b) => info[b.id].level - info[a.id].level);
   let add = 0;
-  for (const r of rs) { if (B <= 1e-9) break; const i = info[r.id], room = Math.max(0, 100 - i.level), d = Math.min(room, B); if (d <= 0) continue; i.ba = (i.ba || 0) + d; i.level += d; add += d * i.share; B -= d; }
+  for (const r of rs) { if (B <= 1e-9) break; const i = info[r.id], room = Math.max(0, LV_MAX - i.level), d = Math.min(room, B); if (d <= 0) continue; i.ba = (i.ba || 0) + d; i.level += d; add += d * i.share; B -= d; }
   return add;
 }
 /* Starke Tage und Nachlass */

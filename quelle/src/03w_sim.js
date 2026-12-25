@@ -35,8 +35,8 @@ function simMeasures(ab, t) {
 const simHasVal = (n, ab) => ab !== "VIT" && n.kind === "wert" && refOf(n) != null && goalOf(n) != null && n.cur != null && n.cur !== "";
 const simRG = (n, t) => { const g = grows(n) ? growthFactor(t) : 1; return grows(n) ? [Math.round(n.ref * g), Math.round(n.goal * g)] : [n.ref, n.goal]; };
 function simLvOf(n, v, t) { const [ref, goal] = simRG(n, t), span = goal - ref; if (!span) return 0;
-  return clamp(n.scale === "log" ? (v > 0 ? 30 + 70 * Math.log(v / ref) / Math.log(goal / ref) : 0) : 30 + 70 * (v - ref) / span, 0, 100); }
-function simValOf(n, L, t) { const [ref, goal] = simRG(n, t); return n.scale === "log" ? ref * Math.exp((L - 30) / 70 * Math.log(goal / ref)) : ref + (L - 30) / 70 * (goal - ref); }
+  return lvSoft(Math.max(0, n.scale === "log" ? (v > 0 ? 30 + 70 * Math.log(v / ref) / Math.log(goal / ref) : 0) : 30 + 70 * (v - ref) / span)); }   // 3.158: über 100 abnehmend
+function simValOf(n, L, t) { const [ref, goal] = simRG(n, t); L = lvHard(L); return n.scale === "log" ? ref * Math.exp((L - 30) / 70 * Math.log(goal / ref)) : ref + (L - 30) / 70 * (goal - ref); }
 /* Lebensstandard: Eingabe ohne Unordnung; der Hausanteil zählt dann nach dem Hauszustand */
 const simLsFull = () => { const f = finCfg(); return (+f.hauswert || 0) + (+f.auto || 0) + (+f.ausstattung || 0); };
 const simLsShare = () => { const f = finCfg(), v = simLsFull(); return v > 0 ? (+f.hauswert || 0) / v : 0; };
@@ -64,12 +64,12 @@ const simBase = (D, k) => D.fix && D.fix[k] !== undefined ? D.fix[k] : simLive()
 /* Attribut-Level aus den Eingaben, ohne ★ Bonus. res: Rest zum echten Level (Rundungen), damit ohne Änderung genau das heutige Level herauskommt */
 function simAttrRaw(D, ab, t, shift = 0) {
   let L = 0; const z = simGet(D, "z"), ms = simMeasures(ab, t).map(x => {
-    const val = simHasVal(x.n, ab), raw = +simGet(D, "m:" + x.id) || 0; let v = raw, l0 = val ? simLvOf(x.n, v, t) : clamp(v, 0, 100);
-    if (shift) { l0 = clamp(l0 + shift, 0, 100); if (val) v = simValOf(x.n, l0, t); }
+    const val = simHasVal(x.n, ab), raw = +simGet(D, "m:" + x.id) || 0; let v = raw, l0 = val ? simLvOf(x.n, v, t) : clamp(v, 0, simLvMax(x.n, ab));
+    if (shift) { l0 = clamp(l0 + shift, 0, val ? LV_MAX : simLvMax(x.n, ab)); if (val) v = simValOf(x.n, l0, t); }
     let l = l0; if (val && simLs(x.n)) l = simLvOf(x.n, v * (1 - simLsShare() * (1 - ordFactorOf(z))), t);
     L += x.sh * l; return Object.assign(x, { val, raw, L: l, L0: l0 }); });
   if (ab === "INT" && S.ord) L = Math.max(0, L - ordMalusOf(z));
-  if (ab === "VIT") for (const k of ["fast", "heat"]) L = Math.min(100, L + (+simGet(D, k) || 0));
+  if (ab === "VIT") for (const k of ["fast", "heat"]) L = Math.max(L, Math.min(100, L + (+simGet(D, k) || 0)));
   return { L, ms };
 }
 /* ★ Bonus-Attribut (3.152, Pauls Wunsch: „auch konfigurierbar, inkl. Bonus und Konsequenzen“). Regeln wie in 03u_bonus.js:
@@ -81,7 +81,7 @@ function simBa(D) {
   return { on, L, r, w, z, pause, rest, cap, B: on && !rest ? BA.W[w] / 100 * Math.min(L, cap) : 0, pts: on ? Math.max((S.ba && S.ba.skp) || 0, baSkAt(L)) : 0, sd: g("sd") };
 }
 /* Verteilung des Bonus auf die Attribut-Level (stärkstes zuerst, Überlauf ins nächste) – wie baApply */
-function simBaSplit(base, B) { const o = {}; for (const ab of Object.keys(base).sort((a, b) => base[b] - base[a])) { if (B <= 1e-9) break; const d = Math.min(100 - base[ab], B); if (d > 0) { o[ab] = d; B -= d; } } return o; }
+function simBaSplit(base, B) { const o = {}; for (const ab of Object.keys(base).sort((a, b) => base[b] - base[a])) { if (B <= 1e-9) break; const d = Math.min(LV_MAX - base[ab], B); if (d > 0) { o[ab] = d; B -= d; } } return o; }
 let simResMem = { k: null };
 function simRes(ab) {
   const k = `${ver}|${Math.floor(Date.now() / 600e3)}`; if (simResMem.k !== k || simResMem.S !== S) simResMem = { k, S, v: {} };
@@ -90,7 +90,7 @@ function simRes(ab) {
 }
 function simEval(D, noBa = false) {   // noBa: ohne ★ Bonus, zum Vergleich
   const t = simTime(D.date), m = model(), st = sysStats(), E = { D, t, today: simToday(t), attrs: {}, W: clamp(+simGet(D, "w") || 0, 0, 1) }, info = {};
-  for (const s of st) { const a = simAttrRaw(D, s.ab, t), L = clamp(a.L + simRes(s.ab), 0, 100); E.attrs[s.ab] = { id: s.id, name: s.name, ms: a.ms, base: L, L }; info[s.id] = { level: L, share: 0 }; }
+  for (const s of st) { const a = simAttrRaw(D, s.ab, t), L = clamp(a.L + simRes(s.ab), 0, LV_MAX); E.attrs[s.ab] = { id: s.id, name: s.name, ms: a.ms, base: L, L }; info[s.id] = { level: L, share: 0 }; }
   /* Charakter-Level: Säulen-Regel wie in model(), danach ★ Bonus aufs stärkste Attribut */
   const roots = m.roots.filter(r => info[r.id]), pil = pillarWeights(roots, info, new Date(t).getFullYear()), tw = roots.reduce((a, r) => a + Math.max(0, +r.weight || 0), 0);
   E.L = 0; for (const r of roots) { const p = pil && pil.byId[r.id], i = info[r.id]; i.share = pil ? (p ? p.w / pil.total : 0) : S.settings.normalize !== false ? (tw ? Math.max(0, +r.weight || 0) / tw : 0) : (+r.weight || 0) / 100; E.L += i.level * i.share; }
@@ -180,10 +180,11 @@ function simPoints(D, E) {
 
 /* ---------- Eingaben lesen und schreiben ---------- */
 const simNode = k => S.nodes[k.slice(2)];
+const simLvMax = (n, ab) => ab === "VIT" || !n || n.kind === "quest" || n.kind === "koerper" ? 100 : LV_MAX;   // 3.158
 const simAbOf = id => SK_AB.find(ab => simMeasures(ab, Date.now()).some(x => x.id === id));
 function simKind(k) {
-  if (k.startsWith("a:")) return { u: "", lo: 1, hi: 100, st: 1 };
-  if (k.startsWith("m:")) { const n = simNode(k), ab = simAbOf(k.slice(2)); return n && simHasVal(n, ab) ? { u: n.unit || "", val: 1, lo: 0, hi: 1e9, dec: /€/.test(n.unit || "") || k === "m:stLebSum" ? 0 : 1 } : { u: "Level", lo: 0, hi: 100 }; }
+  if (k.startsWith("a:")) return { u: "", lo: 1, hi: k === "a:VIT" ? 100 : LV_MAX, st: 1 };   // 3.158: über 100 möglich
+  if (k.startsWith("m:")) { const n = simNode(k), ab = simAbOf(k.slice(2)); return n && simHasVal(n, ab) ? { u: n.unit || "", val: 1, lo: 0, hi: 1e9, dec: /€/.test(n.unit || "") || k === "m:stLebSum" ? 0 : 1 } : { u: "Level", lo: 0, hi: simLvMax(n, ab) }; }
   if (k === "w" || k === "z") return { u: "%", f: 100, lo: 0, hi: 1, st: 0.05 };
   if (k.startsWith("ch:")) return { u: "%", f: 100, lo: 0.3, hi: 1, st: 0.1 };
   if (k === "fast") return { u: "Level", lo: 0, hi: FAST.max, st: 1 };
@@ -208,10 +209,10 @@ function simPut(k, v) { const D = simD(), b = simBase(D, k); if (v === b || (typ
 /* Attribut direkt setzen: alle Messwerte um gleich viele Level verschieben, bis das Attribut passt. So passen auch Etappen und Fähigkeitspunkte dazu. */
 function simSetAttr(ab, target) {
   const D = simD(), t = simTime(D.date), E = simEval(D), a = E.attrs[ab]; if (!a) return; const res = simRes(ab), base = {}; for (const x in E.attrs) base[x] = E.attrs[x].base;
-  const f = s => { base[ab] = clamp(simAttrRaw(D, ab, t, s).L + res, 0, 100); return base[ab] + (simBaSplit(base, E.ba.B)[ab] || 0); }; let lo = -100, hi = 100;
+  const f = s => { base[ab] = clamp(simAttrRaw(D, ab, t, s).L + res, 0, LV_MAX); return base[ab] + (simBaSplit(base, E.ba.B)[ab] || 0); }; let lo = -150, hi = 150;
   for (let i = 0; i < 44; i++) { const m = (lo + hi) / 2; if (f(m) < target) lo = m; else hi = m; }
   const s = (lo + hi) / 2;
-  for (const x of simAttrRaw(D, ab, t).ms) { const L = clamp(x.L0 + s, 0, 100); if (Math.abs(L - x.L0) > 1e-6) simPut("m:" + x.id, x.val ? simValOf(x.n, L, t) : L); }
+  for (const x of simAttrRaw(D, ab, t).ms) { const L = clamp(x.L0 + s, 0, LV_MAX); if (Math.abs(L - x.L0) > 1e-6) simPut("m:" + x.id, x.val ? simValOf(x.n, L, t) : L); }
 }
 function simResetAttr(ab) { const D = simD(); for (const x of simMeasures(ab, Date.now())) delete D.ov["m:" + x.id]; D.dirty = true; }
 function simSet(k, v) { if (k.startsWith("a:")) simSetAttr(k.slice(2), v); else simPut(k, v); }

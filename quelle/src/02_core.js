@@ -1,6 +1,6 @@
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.157";
+const APP_VERSION = "3.158";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -31,9 +31,15 @@ const growthFactor = (t = Date.now()) => { const d = new Date(t), mo = (d.getFul
 const grows = n => !!n && GROWTH.ids.includes(n.id);
 const refOf = n => grows(n) ? Math.round(n.ref * growthFactor()) : n.ref;
 const goalOf = n => grows(n) ? Math.round(n.goal * growthFactor()) : n.goal;
+/* 3.158 (Pauls Wunsch): Ziele, Talente und Attribute gehen über 100 hinaus – mit leicht abnehmendem Grenznutzen wie bei den Rivalen.
+   Bis 100 unverändert; darüber Level = 100 + K × ln(1 + Rohwert-Überschuss ÷ K), K = 40 (die Steigung bei 100 bleibt 1, ein Rohwert
+   von 140 zählt 128,9, 170 zählt 140,5), höchstens LV_MAX. Gesundheit (Form-Kurven), Körperwerte und Quests bleiben bei 100. */
+const LV_K = 40, LV_MAX = 150;
+const lvSoft = x => x <= 100 ? x : Math.min(LV_MAX, 100 + LV_K * Math.log(1 + (x - 100) / LV_K));
+const lvHard = L => L <= 100 ? L : 100 + LV_K * (Math.exp((Math.min(L, LV_MAX) - 100) / LV_K) - 1);   // Umkehrung: Rohwert zum Level
 const levelForValue = n => { const ref = refOf(n), goal = goalOf(n), span = (goal ?? 0) - (ref ?? 0); if (!span || n.cur == null || n.cur === "") return 0;
-  if (n.scale === "log") { const c = Number(n.cur); if (!(c > 0) || !(ref > 0) || !(goal > 0)) return 0; return Math.min(100, Math.max(0, 30 + 70 * Math.log(c / ref) / Math.log(goal / ref))); }
-  return Math.min(100, Math.max(0, 30 + 70 * (Number(n.cur) - ref) / span)); };   // ab 1.21 auf 0–100 gedeckelt
+  if (n.scale === "log") { const c = Number(n.cur); if (!(c > 0) || !(ref > 0) || !(goal > 0)) return 0; return lvSoft(Math.max(0, 30 + 70 * Math.log(c / ref) / Math.log(goal / ref))); }
+  return lvSoft(Math.max(0, 30 + 70 * (Number(n.cur) - ref) / span)); };   // 1.21–3.157 auf 100 gedeckelt, seit 3.158 darüber abnehmend
 
 /* Datum */
 const monthKey = t => { const d = new Date(t); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); };
@@ -89,8 +95,8 @@ function model() {
       i.level = L; i.week = W; i.group = true;
       if (n.id === "fdd59cf2" && typeof ordMalus === "function") { i.base = L; i.malus = ordMalus(); i.level = Math.max(0, L - i.malus); }   // Unordnung kostet Status direkt (1.80)
       if (S.hprog && isHealthTalent(n.id)) { i.form = L; i.level = hpLevel(n.id); }   // Gesundheit: Level folgt der Form in Zyklen (ab 1.35)
-      if (n.id === HEALTH_ATTR && typeof fastBonus === "function") { i.fast = fastBonus(); if (i.fast) i.level = Math.min(100, i.level + i.fast); }
-      if (n.id === HEALTH_ATTR && typeof heatBonus === "function") { i.heat = heatBonus(); if (i.heat) i.level = Math.min(100, i.level + i.heat); }   // Wärme-Bonus Sauna/Bad (2.57), nie Abzug   // Wasserfasten-Bonus (2.45), nie Abzug
+      if (n.id === HEALTH_ATTR && typeof fastBonus === "function") { i.fast = fastBonus(); if (i.fast) i.level = Math.max(i.level, Math.min(100, i.level + i.fast)); }
+      if (n.id === HEALTH_ATTR && typeof heatBonus === "function") { i.heat = heatBonus(); if (i.heat) i.level = Math.max(i.level, Math.min(100, i.level + i.heat)); }   // Wärme-Bonus Sauna/Bad (2.57), nie Abzug   // Wasserfasten-Bonus (2.45), nie Abzug
     } else {
       i.group = false;
       if (AUTO_WERT[n.id]) { const v = AUTO_WERT[n.id](); if (v != null) { n.cur = Math.round(v * 10) / 10; i.auto = true; } else if (typeof healthItem === "function" && healthItem(n.id)) n.cur = null; }
@@ -98,7 +104,7 @@ function model() {
       if (n.kind === "koerper") { const sc = typeof markScore === "function" ? markScore() : null; i.level = sc ?? 0; if (sc == null) i.skip = true; }   // Körperwerte (2.65): Punkte sofort, ohne Zyklen
       else if (n.kind === "wert") i.level = typeof healthItem === "function" && healthItem(n.id) ? healthForm(healthItem(n.id), n.cur) : levelForValue(n);   // Gesundheit: Form-Kurve (ab 1.37)
       else if (n.kind === "quest") { const q = questProgress(n); i.level = q * 100; i.quest = q; }
-      else i.level = Math.min(100, levelForXp(n.xp || 0));   // ab 1.21 höchstens 100
+      else i.level = lvSoft(levelForXp(n.xp || 0));   // 1.21–3.157 höchstens 100, seit 3.158 darüber abnehmend
       i.week = wxp[n.id] || 0;
       if (S.hprog && isHealthTalent(n.id)) { i.form = i.level; i.level = hpLevel(n.id); }
     }
