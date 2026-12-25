@@ -485,7 +485,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.137";
+const APP_VERSION = "3.138";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -8299,9 +8299,14 @@ const BA = {
 };
 const baF = v => (Math.round((v || 0) * 100) / 100).toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });   // Bonus mit 2 Stellen
 const baOn = () => !!(S && S.ba && S.ba.on);
-const baTask = () => baOn() && S.tasks[S.ba.task] ? S.tasks[S.ba.task] : null;
+/* 3.138 (Pauls Wunsch): Vorbereiten – das Bonus-Attribut lässt sich schon vor dem Freischalten kostenlos einrichten und üben.
+   Einträge werden ab dem Einrichten gesammelt (Level „vorgemerkt“), zählen aber erst nach dem Freischalten: Bonus, Fähigkeitspunkte,
+   Abzeichen und Level-Truhen gibt es nur freigeschaltet (für schon erreichte Level keine nachträglichen Truhen). */
+const baPre = () => !!(S && S.ba && S.ba.pre && !S.ba.on);
+const baCfg = () => baOn() || baPre();
+const baTask = () => baCfg() && S.tasks[S.ba.task] ? S.tasks[S.ba.task] : null;
 const baPerUnit = () => 1e6 / Math.max(1, +S.ba.mastery || 1);
-const baIsEntry = e => e && e.k === "task" && baOn() && e.task === S.ba.task && e.t >= (S.ba.t0 || 0) - 1000;   // erst ab Freischalten bzw. Neuausrichtung
+const baIsEntry = e => e && e.k === "task" && baCfg() && e.task === S.ba.task && e.t >= (S.ba.t0 || 0) - 1000;   // erst ab Freischalten bzw. Neuausrichtung
 const baXpOf = e => baIsEntry(e) ? Math.max(0, +e.a || 0) * baPerUnit() * (e.m || 1) : 0;
 
 /* 3.68 (Pauls Wunsch): Level mit abnehmendem Grenznutzen wie beim Vermögen (Log-Skala). Level = 100 × ln(1 + XP/u) ÷ ln(1 + 10⁶/u),
@@ -8315,11 +8320,19 @@ let baMem = { ver: -1 };
 function baStats() {
   if (baMem.ver === ver && baMem.S === S) return baMem.v;
   const v = { xp: 0, amt: 0, n: 0, last: null };
-  if (baOn()) for (const mk in LOGS) for (const e of LOGS[mk]) if (baIsEntry(e)) { v.xp += baXpOf(e); v.amt += +e.a || 0; v.n++; if (v.last == null || e.t > v.last) v.last = e.t; }
+  if (baCfg()) for (const mk in LOGS) for (const e of LOGS[mk]) if (baIsEntry(e)) { v.xp += baXpOf(e); v.amt += +e.a || 0; v.n++; if (v.last == null || e.t > v.last) v.last = e.t; }
   v.L = Math.min(100, baLvOfXp(v.xp));
   baMem = { ver, S, v }; return v;
 }
 const baLevel = () => baStats().L;
+function baStatsRaw() { let xp = 0; for (const mk in LOGS) for (const e of LOGS[mk]) if (baIsEntry(e)) xp += baXpOf(e); return { xp }; }
+function baPrepare(cfg) {   // 3.138: kostenlos einrichten, zählt erst nach dem Freischalten
+  const now = Date.now(), tid = "ba" + uid();
+  if (!S.tags.bonus) S.tags.bonus = "★ Bonus-Attribut";
+  S.tasks[tid] = { id: tid, order: Object.keys(S.tasks).length, since: now, name: cfg.task, tag: "bonus", unit: cfg.unit, step: cfg.step || 1, limit: null, count: 0, prio: false, desc: `★ ${cfg.name}: wird für dein Bonus-Attribut gesammelt – zählt ab dem Freischalten`, links: [], synced: true, ba: true };
+  S.ba = { on: false, pre: true, name: cfg.name, ab: cfg.ab, task: tid, mastery: cfg.mastery, t0: now, w: 0, r: 0, z: 0, best: 0, bt: 0 };
+  touch(); saveState();
+}
 const baCap = () => BA.R[(S.ba && S.ba.r) || 0];
 const baW = () => BA.W[(S.ba && S.ba.w) || 0] / 100;
 const baRestDays = () => BA.Z[(S.ba && S.ba.z) || 0];
@@ -8367,7 +8380,7 @@ function baTick() {
   if (add.length) { const w = add[add.length - 1][1]; setTimeout(() => toast(`💪 <b>Starker Tag</b> · Form ${fmt(w * 100)} %${add.length > 1 ? ` · ${add.length} neue` : ""}<br>★ Nachlass aufs Bonus-Attribut jetzt <b>${fmt1(baDisc() * 100)} %</b> (${baStrongN()} starke Tage)`), 900); }
   if (baOn() && S.ba.r < BA.R.length - 1 && baLevel() >= baCap() - 1e-9 && (S.ba.bt || 0) < baCap()) {
     S.ba.bt = baCap(); saveState();
-    setTimeout(() => toast(`★ <b>Grenze erreicht</b> · ${esc(S.ba.name)} Level ${fmt(baCap())}<br>Durchbruch möglich: Reife ${BA.R[S.ba.r + 1]} für ${fmt(baPrice(BA.RP[S.ba.r + 1]))} Gold (Schatz → ★ Bonus)`), 1300);
+    setTimeout(() => toast(`★ <b>Grenze erreicht</b> · ${esc(S.ba.name)} Level ${fmt(baCap())}<br>Durchbruch möglich: Reife ${BA.R[S.ba.r + 1]} für ${fmt(baPrice(BA.RP[S.ba.r + 1]))} Gold (Held → ★ Bonus-Attribut)`), 1300);
   }
 }
 /* Meilensteine */
@@ -8375,8 +8388,8 @@ const baTitle = L => { let t = null; for (const [lv, name] of BA.MS) if (L >= lv
 /* Nach einem Eintrag (aus logTask): neue ganze Level → Truhe, Meilensteine → größere Truhe und Titel */
 function baOnLog(e) {
   if (!baIsEntry(e) || e.his) return [];
+  e.bax = Math.round(baXpOf(e)); if (!baOn()) return [];   // 3.138: vorbereitet – XP vorgemerkt, Truhen erst freigeschaltet
   const st = baStats(), L = Math.floor(st.L + 1e-9), best = S.ba.best || 0, out = [];
-  e.bax = Math.round(baXpOf(e));
   if (L <= best) return out;
   e.bab = best; S.ba.best = L;
   let n = 0;
@@ -8403,7 +8416,13 @@ function baLogEntry(e) { const mk = monthKey(e.t); (LOGS[mk] = LOGS[mk] || []).p
 function baUnlock(cfg) {
   if (baOn()) return null;
   const price = baPrice(BA.unlock); if (goldBalance() < price) return null;
-  const now = Date.now(), tid = "ba" + uid();
+  const now = Date.now();
+  if (baPre() && S.tasks[S.ba.task]) {   // 3.138: aus der Vorbereitung – Aufgabe und gesammelte Einträge zählen ab jetzt
+    const pre = S.ba; S.ba = { on: true, name: pre.name, ab: pre.ab, task: pre.task, mastery: pre.mastery, t0: pre.t0 || now, w: 0, r: 0, z: 0, best: 0, bt: 0, preT: pre.t0 || now };
+    S.ba.best = Math.floor(baLvOfXp(baStatsRaw().xp) + 1e-9); baMem = {};
+    return baLogEntry({ id: uid(), t: now, k: "ba", kind: "unlock", lv: 0, name: `★ Bonus-Attribut freigeschaltet: ${pre.name}`, g: -price, his: true });
+  }
+  const tid = "ba" + uid();
   if (!S.tags.bonus) S.tags.bonus = "★ Bonus-Attribut";
   S.tasks[tid] = { id: tid, order: Object.keys(S.tasks).length, since: now, name: cfg.task, tag: "bonus", unit: cfg.unit, step: cfg.step || 1, limit: null, count: 0, prio: false, desc: `★ ${cfg.name}: zählt für dein Bonus-Attribut`, links: [], synced: true, ba: true };
   S.ba = { on: true, name: cfg.name, ab: cfg.ab, task: tid, mastery: cfg.mastery, t0: now, w: 0, r: 0, z: 0, best: 0, bt: 0 };
@@ -8452,7 +8471,8 @@ function baSysStatHtml() {
 /* Karte auf der Held-Seite */
 function baHomeHtml() {
   if (!S || !(typeof goldCfg === "function" && goldCfg().on)) return "";
-  if (!baOn()) return `<section><div class="sechead"><h2>★ Bonus-Attribut</h2></div><button class="sheetcard" data-act="baopen" style="text-align:left;gap:4px;width:100%"><b>Dein persönliches Ziel als Bonus</b><span class="small muted">Freischalten im Schatz für ${goldTxt(baPrice(BA.unlock))}${baDisc() > 0 ? ` (−${fmt1(baDisc() * 100)} %)` : ""} · zählt auf dein stärkstes Attribut ›</span></button></section>`;
+  if (baPre()) { const L = baStats().L; return `<section><div class="sechead"><h2>★ ${esc(S.ba.name)}</h2><button class="link" data-act="baopen">Freischalten</button></div><button class="sheetcard" data-act="baopen" style="text-align:left;gap:6px;width:100%"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><span class="small muted">Bonus-Attribut · vorbereitet · ${esc(S.ba.ab)}</span><b class="num" style="font-size:24px;color:var(--muted)">${Math.floor(L)}</b></div>${baBarHtml(L, BA.R[0])}<span class="small muted">Level wird vorgemerkt und zählt ab dem Freischalten (${goldTxt(baPrice(BA.unlock))}) ›</span></button></section>`; }   // 3.138
+  if (!baOn()) return `<section><div class="sechead"><h2>★ Bonus-Attribut</h2></div><button class="sheetcard" data-act="baopen" style="text-align:left;gap:4px;width:100%"><b>Dein persönliches Ziel als Bonus</b><span class="small muted">Jetzt schon einrichten und üben, freischalten für ${goldTxt(baPrice(BA.unlock))}${baDisc() > 0 ? ` (−${fmt1(baDisc() * 100)} %)` : ""} · zählt auf dein stärkstes Attribut ›</span></button></section>`;
   const st = baStats(), L = st.L, c = baCap(), B = baBonus(), rs = baRest(), t = baTarget(), tt = baTitle(L);
   return `<section><div class="sechead"><h2>★ ${esc(S.ba.name)}</h2><button class="link" data-act="baopen">Ausbauen</button></div>
     <div class="sheetcard" style="gap:6px"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><span class="small muted">${tt ? esc(tt) + " · " : ""}Bonus-Attribut · ${esc(S.ba.ab)}</span><b class="num" style="font-size:24px;color:var(--gold)">${Math.floor(L)}</b></div>
@@ -8464,6 +8484,17 @@ function baHomeHtml() {
 function viewBonusAttr() {
   baSyncStrong();
   let h = "";
+  if (baPre()) {   // 3.138: vorbereitet
+    const st = baStats(), L = st.L, tk = baTask(), p = baPrice(BA.unlock), can = goldBalance() >= p, per = baPerUnit(), Lf = Math.floor(L), toNext = Lf < 100 ? baXpOfLv(Lf + 1) - st.xp : 0;
+    h += `<section class="sheetcard" style="gap:8px"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><div><div class="eyebrow">★ Bonus-Attribut · vorbereitet</div><h3 style="margin:0">${esc(S.ba.name)} <span class="muted small">${esc(S.ba.ab)}</span></h3></div><b class="num" style="font-size:28px;color:var(--muted)">${Lf}</b></div>
+      ${baBarHtml(L, BA.R[0])}
+      <div class="small muted" style="margin-top:4px">${Lf < 100 ? `noch ${fmt(toNext)} XP bis Level ${Lf + 1} · ≈ ${fmtAmt(Math.ceil(toNext / per * 10) / 10)} ${esc(tk ? tk.unit : "")}` : "Meisterschaft erreicht"} · insgesamt ${fmtAmt(st.amt)} ${esc(tk ? tk.unit : "")}</div>
+      <div class="small">Dein Fortschritt wird <b>vorgemerkt</b>: Das Level wächst schon mit, zählt aber erst, wenn du freischaltest. Dann zählt Level ${fmt1(L)} sofort, mit Wertung 1 % bis zur Reife-Grenze ${BA.R[0]}, und die Fähigkeitspunkte kommen in den freien Topf (jetzt ${fmt(typeof baSkAt === "function" ? baSkAt(L) : 0)}).</div>
+      <div class="btnrow">${tk ? `<button class="btn" data-act="logsheet" data-id="${esc(tk.id)}" style="flex:1">Eintragen</button>` : ""}<button class="btn" data-act="basetup">Bearbeiten</button></div>
+      ${baDiscHtml()}
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span class="num">${baPriceTxt(BA.unlock, p)}</span><button class="btn primary" data-act="baunlockpre"${can ? "" : " disabled"}>${can ? "Freischalten" : `noch ${fmt(Math.max(0, p - goldBalance()))} Gold`}</button></div></section>`;
+    return h;
+  }
   if (!baOn()) {
     const p = baPrice(BA.unlock), can = goldBalance() >= p;
     h += `<section class="sheetcard" style="gap:10px"><div class="eyebrow">★ Bonus-Attribut</div><h3 style="margin:0">Dein persönliches Ziel als echter Bonus</h3>
@@ -8472,7 +8503,8 @@ function viewBonusAttr() {
       <div class="small muted">Start: Wertung 1 %, Reife bis Level 10, Ruhegrenze 30 Tage. Ohne Übung bleibt der Bonus 0 – Gold allein bringt nie Level.</div>
       <div class="small">✨ Dazu <b>bis 220 Fähigkeitspunkte</b> (je Level ≈ 2) in den freien Topf – frei auf jede Fähigkeit verteilbar.</div>
       ${baDiscHtml()}
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span class="num">${baPriceTxt(BA.unlock, p)}</span><button class="btn primary" data-act="basetup"${can ? "" : " disabled"}>${can ? "Freischalten" : "Noch zu wenig Gold"}</button></div></section>`;
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span class="num">${baPriceTxt(BA.unlock, p)}</span><button class="btn primary" data-act="basetup">${can ? "Einrichten & freischalten" : "Schon einrichten"}</button></div>
+      <div class="small muted">Du kannst es schon jetzt kostenlos einrichten und üben – dein Fortschritt wird vorgemerkt und zählt, sobald du freischaltest.</div></section>`;
     return h;
   }
   const st = baStats(), L = st.L, c = baCap(), B = baBonus(), rs = baRest(), t = baTarget(), nx = baNext(), tk = baTask(), tt = baTitle(L);
@@ -8507,7 +8539,8 @@ function openBaSetup() {
   const uDef = BA.UNITS.find(u => tk && u[1] === tk.unit) || BA.UNITS[0];
   const custom = tk && !BA.UNITS.some(u => u[1] === tk.unit);
   const opts = BA.UNITS.map(u => `<option value="${esc(u[1])}" data-m="${u[2]}" data-s="${u[3]}"${!custom && u === uDef ? " selected" : ""}>${esc(u[0])}</option>`).join("") + `<option value="__own"${custom ? " selected" : ""}>Eigene Einheit</option>`;
-  const h = `${sheetHead(on ? "★ " + esc(ba.name) : "★ Bonus-Attribut freischalten", on ? "Bearbeiten oder neu ausrichten" : `Preis ${fmt(baPrice(BA.unlock))} Gold`)}
+  const pre = baPre();
+  const h = `${sheetHead(on || pre ? "★ " + esc(ba.name) : "★ Bonus-Attribut einrichten", on ? "Bearbeiten oder neu ausrichten" : pre ? "Vorbereitet · zählt ab dem Freischalten" : `Freischalten ${fmt(baPrice(BA.unlock))} Gold – einrichten geht schon vorher`)}
     <form data-form="basetup" style="display:grid;gap:14px">
       <div class="grid2"><div class="field"><label for="ba-name">Name des Attributs</label><input class="input" id="ba-name" value="${esc(ba.name || "")}" placeholder="z. B. Gitarre" required></div>
         <div class="field"><label for="ba-ab">Kürzel</label><input class="input" id="ba-ab" value="${esc(ba.ab || "")}" maxlength="4" placeholder="GIT"></div></div>
@@ -8517,7 +8550,8 @@ function openBaSetup() {
       <div class="field"><label for="ba-mas">Menge bis Meisterschaft (Level 100)</label><input class="input num" id="ba-mas" inputmode="decimal" value="${esc(fmtAmt(ba.mastery || uDef[2]))}"></div>
       <div class="small muted" id="ba-hint"></div>
       ${on ? `<div class="small muted">Name und Kürzel ändern sich sofort. Ändern sich Aufgabe, Einheit oder Menge bis Meisterschaft, wird das Attribut <b>neu ausgerichtet</b>: Das Level beginnt wieder bei 0, deine gekauften Stufen bleiben.</div>` : `<div class="small muted">Das Level beginnt immer bei 0. Gekauft wird endgültig.</div>`}
-      <div class="btnrow"><button class="btn primary" type="submit" style="flex:1">${on ? "Speichern" : `Für ${fmt(baPrice(BA.unlock))} Gold freischalten`}</button></div></form>`;
+      ${pre ? `<div class="small muted">Ändern sich Aufgabe, Einheit oder Menge bis Meisterschaft, beginnt das vorgemerkte Level wieder bei 0.</div>` : ""}
+      <div class="btnrow">${on || pre ? `<button class="btn primary" type="submit" style="flex:1">Speichern</button>` : `<button class="btn" type="submit" data-mode="pre" style="flex:1">Kostenlos vorbereiten</button><button class="btn primary" type="submit" data-mode="buy" style="flex:1"${goldBalance() >= baPrice(BA.unlock) ? "" : " disabled"}>Für ${fmt(baPrice(BA.unlock))} freischalten</button>`}</div></form>`;
   openSheet(h, { kind: "basetup" });
   const upd = () => { const sel = $("#ba-unit"), o = sel.selectedOptions[0], own = sel.value === "__own", mas = parseNum($("#ba-mas").value) || 0, u = own ? ($("#ba-own").value.trim() || "Einheiten") : sel.value;
     $("#ba-own").closest(".field").style.opacity = own ? "1" : ".45";
@@ -8533,7 +8567,8 @@ function saveBaSetup(btn) {
   const step = own ? 1 : +(sel.selectedOptions[0].dataset.s || 1), mastery = parseNum($("#ba-mas").value);
   if (!(mastery > 0)) { toast("Bitte gib die Menge bis zur Meisterschaft an."); return; }
   const task = $("#ba-task").value.trim() || name;
-  if (!baOn()) {
+  if (!baOn() && !baPre() && btn && btn.dataset && btn.dataset.mode === "pre") { baPrepare({ name, ab, task, unit, step, mastery }); closeSheet(); render(); toast(`★ <b>${esc(name)}</b> vorbereitet<br>Trag „${esc(task)}“ ein – dein Fortschritt wird vorgemerkt und zählt ab dem Freischalten.`); return; }   // 3.138
+  if (!baOn() && !baPre()) {
     if (!armed(btn, `Endgültig für ${fmt(baPrice(BA.unlock))} freischalten?`)) return;
     const e = baUnlock({ name, ab, task, unit, step, mastery }); if (!e) { toast("Nicht genug Gold."); return; }
     closeSheet(); render(); toast(`★ <b>${esc(name)}</b> freigeschaltet · ${goldTxt(e.g)}<br>Trag unter Erledigen „${esc(task)}“ ein – jedes Level zählt.`); return;
@@ -8561,6 +8596,11 @@ document.addEventListener("click", ev => {
   const a = b.dataset.act, id = b.dataset.id;
   if (a === "baopen") { closeSheet(); UI.tab = "bonus"; render(); window.scrollTo(0, 0); }   // 3.137
   else if (a === "basetup") openBaSetup();
+  else if (a === "baunlockpre") {   // 3.138: vorbereitetes Bonus-Attribut freischalten
+    if (!armed(b, `Endgültig für ${fmt(baPrice(BA.unlock))} freischalten?`)) return;
+    const e = baUnlock(); if (!e) { toast("Nicht genug Gold."); return; }
+    const nb = checkBadges(); render(); toast(`★ <b>${esc(S.ba.name)}</b> freigeschaltet · ${goldTxt(e.g)}<br>Level ${fmt1(baLevel())} zählt ab sofort${baBonus() > 0 ? ` · Bonus +${baF(baBonus())}` : ""}${nb.length ? `<br>🏅 ${nb.map(x => esc(x.name)).join(", ")}` : ""}`, e.id);
+  }
   else if (a === "babuy") {
     const nx = baNext(), n = nx[id]; if (!n) return;
     if (!armed(b, `${fmt(n.price)} Gold?`)) return;
@@ -8569,7 +8609,7 @@ document.addEventListener("click", ev => {
     toast(`★ ${esc(e.name)} · ${goldTxt(e.g)}${id !== "z" ? `<br>Bonus jetzt <b class="num">+${baF(baBonus())}</b> Level` : ""}${nb.length ? `<br>🏅 Abzeichen: ${nb.map(x => esc(x.name)).join(", ")}` : ""}`, e.id);
   }
 });
-document.addEventListener("submit", ev => { const f = ev.target.closest('form[data-form="basetup"]'); if (!f) return; ev.preventDefault(); saveBaSetup(f.querySelector('button[type="submit"]')); });
+document.addEventListener("submit", ev => { const f = ev.target.closest('form[data-form="basetup"]'); if (!f) return; ev.preventDefault(); saveBaSetup(ev.submitter && ev.submitter.form === f ? ev.submitter : f.querySelector('button[type="submit"]')); });
 /* Erledigen: eigene kleine Karte für die eine Aufgabe */
 function baTasksHtml() {
   const tk = baTask(); if (!tk) return "";
