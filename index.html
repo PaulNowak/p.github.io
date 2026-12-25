@@ -463,6 +463,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 .simrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center}.simrow>label,.simrow>span:first-child{min-width:0;overflow-wrap:anywhere}.simhint{display:block;margin-top:2px}.simrow>select{width:150px}
 .simstep{display:flex;align-items:center;gap:4px}.simstep button{width:38px;height:40px;border-radius:10px;border:1px solid var(--line);background:var(--raised);font-size:20px;font-weight:700}.simstep input{width:74px;text-align:center;font-weight:700;padding:9px 4px}.simstep input:only-child{width:104px}.simrank{width:32px;text-align:center;font-size:18px}
 .simback{background:none;border:0;padding:4px 0;color:var(--gold);font:inherit;font-weight:700;text-align:left}.simattr{display:grid;gap:6px;padding-bottom:12px;border-bottom:1px solid var(--line)}.simattr summary,.simsub+summary{cursor:pointer;padding:6px 0}.simsub{display:grid;gap:12px;padding:8px 0 4px 12px;border-left:2px solid var(--line)}
+.simres{display:grid;gap:6px}
 .simskab{display:grid;gap:10px;padding-top:10px;border-top:1px solid var(--line)}.simslot{display:grid;gap:4px}.simpair{display:grid;grid-template-columns:minmax(0,1fr) 92px;gap:8px}
 .duelrep span{line-height:1.4}.duelhow summary{cursor:pointer;padding:4px 0}.duelhow p{margin:6px 0 0}
 .hnode{display:grid;grid-template-columns:minmax(0,1fr) auto 90px;gap:10px;align-items:center;padding:10px 12px;border:0;border-bottom:1px solid var(--line);background:none;color:inherit;font:inherit;text-align:left;width:100%}
@@ -493,7 +494,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.151";
+const APP_VERSION = "3.152";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -9266,7 +9267,7 @@ document.addEventListener("click", ev => {
 /* ========== Simulation (3.151, Pauls Wunsch 25.12.2026) ==========
    „Alle Eingaben manuell treffen, Fähigkeitspunkte komplett neu verteilen, ein Datum angeben – und gegen Rivalen einzeln sehen, wie ich abschneide.
    Form, Ordnung etc. angeben, Standard ist immer der aktuelle Wert, Simulationen mit Titel speichern.“
-   - Alle Eingaben liegen in einer flachen Liste (simLive): „m:<Messwert>“ Wert bzw. Level, „w“ Form, „z“ Ordnung, „fast“/„heat“ Gesundheits-Boni, „ba“ ★ Bonus,
+   - Alle Eingaben liegen in einer flachen Liste (simLive): „m:<Messwert>“ Wert bzw. Level, „w“ Form, „z“ Ordnung, „fast“/„heat“ Gesundheits-Boni, „ba:…“ ★ Bonus-Attribut (3.152),
      „rk:<Fähigkeit>“ Rang, „sl:<Platz>“ Ausbaustufe, „ac:<Platz>“ Fähigkeit, „ch:<Attribut>“ Ladung, „gear:“/„plus:“ Ausrüstung, „perk:“ Kampfvorteile.
    - Der Entwurf speichert nur Änderungen (ov); alles andere folgt dem aktuellen Stand. Eine gespeicherte Simulation friert zusätzlich den Stand
      beim Speichern ein (fix), damit sie später dasselbe zeigt; „Auf heute aktualisieren“ löst das wieder.
@@ -9314,7 +9315,8 @@ function simLive() {
   for (const ab of SK_AB) for (const x of simMeasures(ab, now)) v["m:" + x.id] = simLs(x.n) && simHasVal(x.n, ab) ? simLsFull() : simHasVal(x.n, ab) ? +x.n.cur : m.info[x.id].level || 0;
   v.w = duelW(now); if (S.ord) v.z = ordHouseZAvg(now) ?? 1;
   const hb = levelBoni(HEALTH_ATTR); for (const b of hb) v[b.k] = b.v;
-  if (baOn()) v.ba = baBonus(now);
+  const st0 = baStats(), Z = S.ba || {}; v["ba:on"] = baOn() && baTask() ? 1 : 0; v["ba:L"] = st0.L; v["ba:r"] = Z.r || 0; v["ba:w"] = Z.w || 0; v["ba:z"] = Z.z || 0;
+  v["ba:p"] = st0.last != null ? Math.max(0, (now - st0.last) / DAY) : 0; v["ba:sd"] = baStrongN();
   for (const d of SKILLS) v["rk:" + d.id] = skRank(d.id);
   for (let i = 0; i < 5; i++) { v["sl:" + i] = (S.sk && S.sk.slot ? S.sk.slot[i] : i === 0 ? 1 : 0) || 0; v["ac:" + i] = (S.sk && S.sk.act && S.sk.act[i]) || ""; }
   for (const ab of SK_AB) v["ch:" + ab] = skCharge(ab, now);
@@ -9336,20 +9338,30 @@ function simAttrRaw(D, ab, t, shift = 0) {
   if (ab === "VIT") for (const k of ["fast", "heat"]) L = Math.min(100, L + (+simGet(D, k) || 0));
   return { L, ms };
 }
+/* ★ Bonus-Attribut (3.152, Pauls Wunsch: „auch konfigurierbar, inkl. Bonus und Konsequenzen“). Regeln wie in 03u_bonus.js:
+   Bonus = Wertung × min(Level, Reife-Grenze) aufs stärkste Attribut, 0 wenn es ruht (Pause länger als die Ruhegrenze) oder nicht freigeschaltet ist.
+   Fähigkeitspunkte hängen nur am Level, nicht an Wertung, Reife oder Ruhen. */
+function simBa(D) {
+  const g = k => +simGet(D, "ba:" + k) || 0, on = !!g("on"), L = clamp(g("L"), 0, 100), r = clamp(g("r"), 0, BA.R.length - 1), w = clamp(g("w"), 0, BA.W.length - 1), z = clamp(g("z"), 0, BA.Z.length - 1), pause = g("p");
+  const rest = L > 0 && pause > BA.Z[z] + 1e-9, cap = BA.R[r];
+  return { on, L, r, w, z, pause, rest, cap, B: on && !rest ? BA.W[w] / 100 * Math.min(L, cap) : 0, pts: on ? Math.max((S.ba && S.ba.skp) || 0, baSkAt(L)) : 0, sd: g("sd") };
+}
+/* Verteilung des Bonus auf die Attribut-Level (stärkstes zuerst, Überlauf ins nächste) – wie baApply */
+function simBaSplit(base, B) { const o = {}; for (const ab of Object.keys(base).sort((a, b) => base[b] - base[a])) { if (B <= 1e-9) break; const d = Math.min(100 - base[ab], B); if (d > 0) { o[ab] = d; B -= d; } } return o; }
 let simResMem = { k: null };
 function simRes(ab) {
   const k = `${ver}|${Math.floor(Date.now() / 600e3)}`; if (simResMem.k !== k || simResMem.S !== S) simResMem = { k, S, v: {} };
   if (simResMem.v[ab] == null) { const st = sysStats().find(s => s.ab === ab), i = st && model().info[st.id]; simResMem.v[ab] = i ? i.level - (i.ba || 0) - simAttrRaw({ ov: {}, fix: null }, ab, Date.now()).L : 0; }
   return simResMem.v[ab];
 }
-function simEval(D) {
+function simEval(D, noBa = false) {   // noBa: ohne ★ Bonus, zum Vergleich
   const t = simTime(D.date), m = model(), st = sysStats(), E = { D, t, today: simToday(t), attrs: {}, W: clamp(+simGet(D, "w") || 0, 0, 1) }, info = {};
   for (const s of st) { const a = simAttrRaw(D, s.ab, t), L = clamp(a.L + simRes(s.ab), 0, 100); E.attrs[s.ab] = { id: s.id, name: s.name, ms: a.ms, base: L, L }; info[s.id] = { level: L, share: 0 }; }
   /* Charakter-Level: Säulen-Regel wie in model(), danach ★ Bonus aufs stärkste Attribut */
   const roots = m.roots.filter(r => info[r.id]), pil = pillarWeights(roots, info, new Date(t).getFullYear()), tw = roots.reduce((a, r) => a + Math.max(0, +r.weight || 0), 0);
   E.L = 0; for (const r of roots) { const p = pil && pil.byId[r.id], i = info[r.id]; i.share = pil ? (p ? p.w / pil.total : 0) : S.settings.normalize !== false ? (tw ? Math.max(0, +r.weight || 0) / tw : 0) : (+r.weight || 0) / 100; E.L += i.level * i.share; }
-  E.L += baApply(roots, info, +simGet(D, "ba") || 0);
-  for (const ab in E.attrs) E.attrs[ab].L = info[E.attrs[ab].id].level;
+  E.ba = simBa(D); if (noBa) E.ba.B = 0; E.L += baApply(roots, info, E.ba.B);
+  for (const ab in E.attrs) { E.attrs[ab].L = info[E.attrs[ab].id].level; E.attrs[ab].ba = info[E.attrs[ab].id].ba || 0; }
   /* Ausrüstung und Kampfvorteile (wie combatL, gearSk) */
   const gb = slot => { const g = +simGet(D, "gear:" + slot); return g >= 0 ? GEAR_TIERS[g].b + (g === GEAR_MAX ? +simGet(D, "plus:" + slot) || 0 : 0) : 0; };
   const pv = id => { const l = +simGet(D, "perk:" + id) || 0; return l ? perkDef(id).tiers[l - 1][0] : 0; };
@@ -9426,7 +9438,7 @@ function simPoints(D, E) {
     const n = Math.floor(raw + 1e-6), own = Math.floor(n * (1 - SK_FLEX) + 1e-6); o.own[ab] = own; o.total += n; o.pool += n - own; rawSum += raw;
     o.spent[ab] = SKILLS.filter(s => s.ab === ab).reduce((a, d) => a + SK_COST[+simGet(D, "rk:" + d.id) || 0], 0); o.used += o.spent[ab];
   }
-  o.pool = Math.max(o.pool, Math.floor(rawSum * SK_FLEX + 1e-6)) + P.ba; o.total += P.ba;
+  o.pool = Math.max(o.pool, Math.floor(rawSum * SK_FLEX + 1e-6)) + E.ba.pts; o.total += E.ba.pts; o.ba = E.ba.pts;
   o.need = SK_AB.reduce((a, ab) => a + Math.max(0, o.spent[ab] - o.own[ab]), 0);   // über den eigenen Punkten des Attributs: erst freier Topf, dann Umtausch 2 : 1
   const rest = Math.max(0, o.need - o.pool), cv = SK_AB.reduce((a, ab) => a + Math.floor(Math.max(0, o.own[ab] - o.spent[ab]) / SK_CONV), 0);
   o.fromPool = Math.min(o.need, o.pool); o.conv = Math.min(rest, cv); o.miss = rest - o.conv; return o;
@@ -9442,7 +9454,9 @@ function simKind(k) {
   if (k.startsWith("ch:")) return { u: "%", f: 100, lo: 0.3, hi: 1, st: 0.1 };
   if (k === "fast") return { u: "Level", lo: 0, hi: FAST.max, st: 1 };
   if (k === "heat") return { u: "Level", lo: 0, hi: HEAT.max, st: 1 };
-  if (k === "ba") return { u: "Level", lo: 0, hi: 100, st: 1 };
+  if (k === "ba:L") return { u: "Level", lo: 0, hi: 100, st: 1 };
+  if (k === "ba:p") return { u: "Tage", lo: 0, hi: 999, st: 5, dec: 0 };
+  if (k === "ba:sd") return { u: "Tage", lo: 0, hi: 5000, st: 10, dec: 0 };
   if (k.startsWith("plus:")) return { u: "", lo: 0, hi: 99, st: 1, dec: 0 };
   return { u: "", lo: -1, hi: 99, dec: 0 };
 }
@@ -9459,8 +9473,8 @@ function simParse(k, txt) {
 function simPut(k, v) { const D = simD(), b = simBase(D, k); if (v === b || (typeof v === "number" && typeof b === "number" && Math.abs(v - b) < 1e-6)) delete D.ov[k]; else D.ov[k] = v; D.dirty = true; }
 /* Attribut direkt setzen: alle Messwerte um gleich viele Level verschieben, bis das Attribut passt. So passen auch Etappen und Fähigkeitspunkte dazu. */
 function simSetAttr(ab, target) {
-  const D = simD(), t = simTime(D.date), a = simEval(D).attrs[ab]; if (!a) return; const ba = a.L - a.base, res = simRes(ab);
-  const f = s => clamp(simAttrRaw(D, ab, t, s).L + res, 0, 100) + ba; let lo = -100, hi = 100;
+  const D = simD(), t = simTime(D.date), E = simEval(D), a = E.attrs[ab]; if (!a) return; const res = simRes(ab), base = {}; for (const x in E.attrs) base[x] = E.attrs[x].base;
+  const f = s => { base[ab] = clamp(simAttrRaw(D, ab, t, s).L + res, 0, 100); return base[ab] + (simBaSplit(base, E.ba.B)[ab] || 0); }; let lo = -100, hi = 100;
   for (let i = 0; i < 44; i++) { const m = (lo + hi) / 2; if (f(m) < target) lo = m; else hi = m; }
   const s = (lo + hi) / 2;
   for (const x of simAttrRaw(D, ab, t).ms) { const L = clamp(x.L0 + s, 0, 100); if (Math.abs(L - x.L0) > 1e-6) simPut("m:" + x.id, x.val ? simValOf(x.n, L, t) : L); }
@@ -9483,13 +9497,23 @@ function simRow(D, E, N, k, label, sub) {
     <span class="simstep">${st ? `<button type="button" data-act="simstep" data-id="${esc(k)}|-1" aria-label="${label} verringern">−</button>` : ""}<input class="input num" id="si-${esc(k)}" data-sim="${esc(k)}" type="text" inputmode="${d.u === "s" ? "text" : "decimal"}" autocomplete="off" value="${esc(simShow(k, simVal(D, E, k)))}"${PREVIEW && (k === "z" || /€/.test(d.u)) ? ` style="-webkit-text-security:disc"` : ""}>${st ? `<button type="button" data-act="simstep" data-id="${esc(k)}|1" aria-label="${label} erhöhen">+</button>` : ""}</span></div>`;
 }
 const simSel = (D, k, label, opts) => { const v = String(simGet(D, k)), ch = D.ov[k] !== undefined; return `<div class="simrow"><label for="si-${k}"><b>${label}</b>${ch ? `<span class="small simhint"><button type="button" class="simback" data-act="simback" data-id="${k}" aria-label="${label.replace(/<[^>]+>/g, "")} zurücksetzen">↺ heute ${esc((opts.find(o => String(o[0]) === String(simLive()[k])) || ["", "–"])[1])}</button></span>` : ""}</label><select class="input" id="si-${k}" data-sim="${k}">${opts.map(([a, b]) => `<option value="${esc(String(a))}"${String(a) === v ? " selected" : ""}>${esc(b)}</option>`).join("")}</select></div>`; };
+const simList = () => (S.sims || []).slice().sort((a, b) => b.t - a.t);
+/* Knöpfe im Kopf: Entwurf speichern · geladene Simulation direkt aktualisieren, kopieren, umbenennen oder Änderungen verwerfen */
+function simBtns(D) {
+  const b = (act, l, c = "") => `<button type="button" class="btn${c}" style="flex:1 1 130px" data-act="${act}">${l}</button>`;
+  if (!D.id) return `<div class="btnrow">${b("simsave", "Speichern", " gold")}${b("simclear", "Zurücksetzen")}</div>`;
+  return D.dirty ? `<div class="btnrow">${b("simupd", "Änderungen speichern", " gold")}${b("simrevert", "Verwerfen")}</div><button type="button" class="link small" style="margin-top:6px" data-act="simcopy">Als neue Simulation speichern</button>`
+    : `<div class="btnrow">${b("simsave", "Umbenennen")}${b("simcopy", "Kopieren")}${b("simclear", "Neue Simulation")}</div>`;
+}
+const simHasDraft = D => D.dirty && (!!D.id || !!D.date || Object.keys(D.ov).length > 0);
 function simHead(D, E, N) {
   const fig = (id, big, l, s) => `<div id="so-${id}"><b class="num">${big}</b><span class="small muted">${l}</span><span class="small muted num">${s}</span></div>`;
   const n = Object.keys(D.ov).length;
-  return `<div class="sheetcard" style="gap:12px;margin-bottom:14px"><div id="so-title"><div class="eyebrow">Simulation · ${esc(simDateTxt(E.t))}</div><h3 style="margin:0;overflow-wrap:anywhere">${esc(D.title || (n || !E.today ? "Neuer Entwurf" : "Dein Stand von heute"))}</h3></div>
+  return `<div class="sheetcard" style="gap:12px;margin-bottom:14px"><div id="so-title"><div class="eyebrow">${D.id ? "Gespeicherte Simulation" : "Simulation"} · ${esc(simDateTxt(E.t))}${D.id && D.dirty ? " · geändert" : ""}</div><h3 style="margin:0;overflow-wrap:anywhere">${esc(D.title || (n || !E.today ? "Neuer Entwurf" : "Dein Stand von heute"))}</h3></div>
     <div class="simfigs">${fig("lv", fmt1(E.L), "Level", `heute ${fmt1(N.L)}`)}${fig("kw", fmt1(E.Tp), "Kampfwert mit Form", `heute ${fmt1(N.Tp)}`)}<div id="so-wins">${simWinsHtml(simPs(E.key), simPs(N.key))}</div></div>
     <div id="so-fix">${D.fix ? `<div class="small muted">Nicht geänderte Werte sind vom ${esc(fmtDate(D.fixT))}. <button type="button" class="link small" data-act="simfresh">Auf heute aktualisieren</button></div>` : ""}</div>
-    <div class="btnrow"><button type="button" class="btn gold" style="flex:1" data-act="simsave">Speichern</button><button type="button" class="btn" style="flex:1" data-act="simclear">Zurücksetzen</button></div></div>`;
+    ${(S.sims || []).length ? `<div class="field"><label for="si-load">Gespeicherte Simulation laden</label><select class="input" id="si-load"><option value="">${D.id ? "Neue Simulation" : "Auswählen"}</option>${simList().map(x => `<option value="${esc(x.id)}"${x.id === D.id ? " selected" : ""}>${esc(x.title)}</option>`).join("")}</select></div>` : ""}
+    <div id="so-btns">${simBtns(D)}</div></div>`;
 }
 function simInputs(D, E, N) {
   const today = toDateInput(Date.now()), R = (k, l, s) => simRow(D, E, N, k, l, s), plusM = mo => { const d = new Date(); d.setMonth(d.getMonth() + mo); return toDateInput(d.getTime()); };
@@ -9501,7 +9525,9 @@ function simInputs(D, E, N) {
     return `<div class="simattr">${R("a:" + ab, ab, esc(a.name))}<details data-ui="${ui}"${UI[ui] ? " open" : ""}><summary class="small muted">Einzelne Werte (${a.ms.length})</summary><div class="simsub">${a.ms.slice().sort((x, y) => y.sh - x.sh).map(x => R("m:" + x.id, esc(x.n.name), x.id === "stLebSum" && S.ord ? "ohne Unordnung" : "")).join("")}</div></details></div>`; }).join("")
     + `<div class="small muted">Änderst du ein Attribut, verschieben sich seine einzelnen Werte gleichmäßig mit. Daraus ergeben sich auch deine Fähigkeitspunkte.</div>`);
   const live = simLive();
-  h += sec("Form und Zustand", "", R("w", "Form", "Turnierform") + (live.z != null ? R("z", "Ordnung", "Schnitt 7 Tage") : "") + (live.fast != null ? R("fast", "Fasten", "Bonus auf VIT") : "") + (live.heat != null ? R("heat", "Sauna / Bad", "Bonus auf VIT") : "") + (live.ba != null ? R("ba", `★ ${esc(S.ba.name)}`, "Bonus aufs stärkste Attribut") : ""));
+  h += sec("Form und Zustand", "", R("w", "Form", "Turnierform") + (live.z != null ? R("z", "Ordnung", "Schnitt 7 Tage") : "") + (live.fast != null ? R("fast", "Fasten", "Bonus auf VIT") : "") + (live.heat != null ? R("heat", "Sauna / Bad", "Bonus auf VIT") : ""));
+  /* ★ Bonus-Attribut */
+  h += sec(`★ ${esc((S.ba && S.ba.name) || "Bonus-Attribut")}`, "", simSel(D, "ba:on", "Status", [[0, "gesperrt"], [1, "freigeschaltet"]]) + (+simGet(D, "ba:on") ? R("ba:L", "Level", "durch Übung") + simSel(D, "ba:w", "Wertung", BA.W.map((x, i) => [i, `${x} %`])) + simSel(D, "ba:r", "Reife", BA.R.map((x, i) => [i, `bis Level ${x}`])) + simSel(D, "ba:z", "Ruhegrenze", BA.Z.map((x, i) => [i, `${x} Tage`])) + R("ba:p", "Pause", "seit dem letzten Eintrag") + R("ba:sd", "Starke Tage", "Form ab 80 %, für den Nachlass") : "") + `<div id="so-ba">${simBaHtml(D, E)}</div>`);
   /* Fähigkeiten */
   h += `<section><div class="sechead"><h3>Fähigkeitspunkte</h3><span class="small muted num" id="so-ptot">${simPtTot(simPoints(D, E))}</span></div><div class="sheetcard" style="gap:12px"><div id="so-pts">${simPtsHtml(simPoints(D, E))}</div>
     <div class="btnrow"><button type="button" class="btn" style="flex:1" data-act="simsk0">Alle auf 0</button><button type="button" class="btn" style="flex:1" data-act="simsknow">Wie heute</button></div>
@@ -9514,12 +9540,51 @@ function simInputs(D, E, N) {
   h += sec("Ausrüstung und Vorteile", "", GEAR_SLOTS.map(s => simSel(D, "gear:" + s.id, `${s.name} <span class="small muted">${s.ab}</span>`, [[-1, "keine"], ...GEAR_TIERS.map((g, i) => [i, g.name])]) + (+simGet(D, "gear:" + s.id) === GEAR_MAX ? R("plus:" + s.id, `${s.name} veredelt`, "✦ Stufe") : "")).join("")
     + ["erfahrung", "luecke"].map(id => { const p = perkDef(id); return simSel(D, "perk:" + id, esc(p.name), [[0, "nicht gelernt"], ...p.tiers.map((x, i) => [i + 1, `Stufe ${i + 1}: ${p.s(x[0])}`])]); }).join("")
     + `<div class="small muted">Tränke, Turnierroutine und Nervenstärke wirken nur im Turnier und zählen hier wie im Liga-Duell nicht.</div>`);
+  if (goldCfg().on) h += sec("Goldbedarf", "", `<div id="so-gold" style="display:grid;gap:10px">${simGoldHtml(D, E)}</div>`);
   return h;
+}
+/* Was das ★ Bonus-Attribut in dieser Simulation bringt und was es dafür braucht */
+const simBaDisc = D => 1 - baDisc(+simGet(D, "ba:sd") || 0);
+function simBaGold(D) {
+  const b = simBa(D), l = simLive(); if (!b.on) return 0; const up = (P, k) => P.slice(+l["ba:" + k] + 1, b[k] + 1).reduce((a, x) => a + x, 0), on = +l["ba:on"];
+  return Math.round(((on ? 0 : BA.unlock) + up(BA.RP, "r") + up(BA.WP, "w") + up(BA.ZP, "z")) * simBaDisc(D));
+}
+function simBaHtml(D, E) {
+  const b = E.ba, l = simLive(), li = [], add = (t, c) => li.push(`<span class="small${c ? "" : " muted"}"${c ? ` style="color:var(--${c})"` : ""}>${t}</span>`), F = simEval(D, true), days = Math.floor((E.t - Date.now()) / DAY);
+  const per = S.ba && S.ba.mastery ? baPerUnit() : 1e6 / BA.UNITS[0][2], tk = baTask(), unit = tk && tk.unit ? tk.unit : BA.UNITS[0][1];
+  if (!b.on) { add(`Nicht freigeschaltet: kein Bonus und keine Fähigkeitspunkte${b.L >= 0.05 ? `, Level ${fmt1(b.L)} ist nur vorgemerkt` : ""}. Freischalten kostet ${fmt(BA.unlock * simBaDisc(D))} Gold.`); return `<div class="simres">${li.join("")}</div>`; }
+  const to = SK_AB.filter(ab => E.attrs[ab] && E.attrs[ab].ba > 0.004).sort((x, y) => E.attrs[y].ba - E.attrs[x].ba).map(ab => `+${baF(E.attrs[ab].ba)} auf ${ab}`);
+  if (b.rest) add(`<b>Ruht:</b> ${fmt(b.pause)} Tage Pause sind länger als die Ruhegrenze von ${BA.Z[b.z]} Tagen. Der Bonus zählt 0, Level und Fähigkeitspunkte bleiben.`, "warn");
+  else if (to.length) add(`<b>Bonus ${to.join(" und ")}</b> → Level +${baF(E.L - F.L)}, Kampfwert mit Form ${E.Tp >= F.Tp ? "+" : "−"}${baF(Math.abs(E.Tp - F.Tp))}`, "ok");
+  else add("Noch kein Bonus: Er wächst erst mit dem Level.");
+  add(`${fmt(b.pts)} Fähigkeitspunkte im freien Topf (heute ${fmt(simBa(simNew()).pts)}, höchstens ${BA_SK_MAX}).`);
+  if (b.r > 0 && b.r > +l["ba:r"] && b.L < BA.R[b.r - 1] - 1e-9) add(`Reife bis Level ${b.cap} lässt sich erst ab Level ${BA.R[b.r - 1]} kaufen. Mehr Bonus bringt sie hier noch nicht.`, "warn");
+  if (b.L > b.cap + 1e-9) add(`${fmt1(b.L - b.cap)} Level liegen über der Reife-Grenze ${b.cap} und zählen nicht für den Bonus.`, "gold");
+  const need = (baXpOfLv(b.L) - (baCfg() ? baStats().xp : 0)) / per;
+  if (need > 0.5 && b.L > +l["ba:L"] + 1e-6) add(`Übung dafür: noch ≈ ${fmt(need)} ${esc(unit)}${days >= 1 ? `, bis zum ${esc(simDateTxt(E.t))} also ≈ ${need / days >= 10 ? fmt(need / days) : fmt1(need / days)} ${esc(unit)} pro Tag` : ""}.`);
+  const more = b.sd - +l["ba:sd"]; if (more > Math.max(0, days)) add(`${fmt(more)} zusätzliche starke Tage schaffst du bis dahin nicht (${days >= 1 ? `noch ${fmt(days)} Tage` : "das Datum ist heute"}).`, "warn");
+  const g = simBaGold(D); add(g ? `Ausbau: ${fmt(g)} Gold (Nachlass ${fmt1((1 - simBaDisc(D)) * 100)} %).` : "Dafür brauchst du kein weiteres Gold.");
+  return `<div class="simres">${li.join("")}</div>`;
+}
+/* Goldbedarf der ganzen Simulation: alles, was über den heutigen Stand hinausgeht */
+function simGold(D, E) {
+  const l = simLive(), P = [["★ Bonus-Attribut", simBaGold(D)]]; let sl = 0, ge = 0, pk = 0;
+  for (let i = 1; i < 5; i++) sl += SK_SLOTS[i].slice(+l["sl:" + i], +simGet(D, "sl:" + i)).reduce((a, x) => a + x[1], 0);
+  for (const s of GEAR_SLOTS) { const c = +l["gear:" + s.id], n = +simGet(D, "gear:" + s.id); if (n > c) ge += GEAR_TIERS[n].price - gearRefund(c); if (n === GEAR_MAX) for (let k = +l["plus:" + s.id] + 1; k <= +simGet(D, "plus:" + s.id); k++) ge += plusCost(k); }
+  for (const id of ["erfahrung", "luecke"]) pk += perkDef(id).tiers.slice(+l["perk:" + id], +simGet(D, "perk:" + id)).reduce((a, x) => a + x[1], 0);
+  P.push(["Plätze", sl], ["Ausrüstung", ge], ["Vorteile", pk]); const days = Math.max(0, Math.floor((E.t - Date.now()) / DAY)), day = dayGold();
+  return { list: P.filter(x => x[1] > 0), sum: P.reduce((a, x) => a + x[1], 0), have: goldBalance(), days, day, then: goldBalance() + days * day };
+}
+function simGoldHtml(D, E) {
+  if (!goldCfg().on) return ""; const G = simGold(D, E); if (!G.sum) return `<span class="small muted">Diese Simulation braucht kein zusätzliches Gold.</span>`;
+  const row = (a, b, st) => `<div style="display:flex;justify-content:space-between;gap:10px${st || ""}"><span>${a}</span><span class="num" style="white-space:nowrap">${b}</span></div>`, ok = G.then >= G.sum;
+  return `<div style="display:grid;gap:6px">${G.list.map(x => row(x[0], fmt(x[1]))).join("")}${row("<b>Zusammen</b>", `<b>${fmt(G.sum)}</b>`, ";border-top:1px solid var(--line);padding-top:6px")}${row("Heute vorhanden", fmt(G.have), ";color:var(--muted)")}${G.days ? row(`Bis dahin bei ≈ ${fmt(G.day)} pro Tag`, `≈ ${fmt(G.then)}`, ";color:var(--muted)") : ""}</div>
+    <span class="small" style="color:var(--${ok ? "ok" : "warn"})">${ok ? "Das Gold reicht, wenn du sonst nichts ausgibst." : `Es ${G.days ? `fehlen am Ende ≈ ${fmt(G.sum - G.then)}` : `fehlen ${fmt(G.sum - G.then)}`} Gold. Gerechnet wird trotzdem.`}</span>`;
 }
 const simPtTot = P => `${fmt(P.used)} von ${fmt(P.total)} vergeben`;
 const simPtAb = (P, ab) => `${fmt(P.spent[ab])} von ${fmt(P.own[ab])} Punkten${P.spent[ab] > P.own[ab] ? ` · ${fmt(P.spent[ab] - P.own[ab])} aus Topf/Umtausch` : ""}`;
 function simPtsHtml(P) {
-  const nw = skPoints().total, a = `<span class="small muted">Mit diesen Werten hättest du ${fmt(P.total)} Punkte (heute ${fmt(nw)}), davon ${fmt(P.pool)} im freien Topf.</span>`;
+  const nw = skPoints().total, a = `<span class="small muted">Mit diesen Werten hättest du ${fmt(P.total)} Punkte (heute ${fmt(nw)}), davon ${fmt(P.pool)} im freien Topf${P.ba ? ` (${fmt(P.ba)} vom ★ Bonus-Attribut)` : ""}.</span>`;
   const b = P.miss ? `<b class="small" style="color:var(--warn)">Dafür fehlen dir ${fmt(P.miss)} Punkte. Gerechnet wird trotzdem.</b>` : P.conv ? `<span class="small" style="color:var(--gold)">Geht auf: ${fmt(P.fromPool)} aus dem Topf, ${fmt(P.conv)} über Umtausch 2 : 1.</span>` : P.need ? `<span class="small" style="color:var(--ok)">Geht auf: ${fmt(P.need)} aus dem freien Topf.</span>` : `<span class="small" style="color:var(--ok)">Geht auf.</span>`;
   return `<div style="display:grid;gap:4px">${a}${b}</div>`;
 }
@@ -9543,10 +9608,10 @@ function simRivals(D, E, N) {
     <div class="chiprow" role="group" aria-label="Auswahl" style="margin-bottom:12px">${SIM_F.map(([k, l]) => `<button type="button" data-act="simf" data-id="${k}" aria-pressed="${k === (UI.simF || "nah")}">${l}</button>`).join("")}</div><div id="so-rl">${simRivalList(D, E, N)}</div>`;
 }
 function simSaved(D) {
-  const l = (S.sims || []).slice().sort((a, b) => b.t - a.t);
+  const l = simList();
   if (!l.length) return `<div class="empty">Noch nichts gespeichert. Stell unter „Eingaben“ etwas ein und tippe auf „Speichern“.</div>`;
   return `<div class="list">${l.map(x => `<div class="sheetcard" style="gap:8px;padding:12px 14px"><div><b style="overflow-wrap:anywhere">${esc(x.title)}</b>${x.id === D.id ? ` <span class="chip gold">geöffnet</span>` : ""}<div class="small muted num">Simuliert für ${esc(fmtDate(simTime(x.date)))} · gespeichert ${esc(fmtDate(x.t))}</div>${x.res ? `<div class="small num">Level <b>${fmt1(x.res.L)}</b> · Kampfwert <b>${fmt1(x.res.Tp)}</b>${x.res.n != null ? ` · Favorit gegen <b>${x.res.n}</b> von ${x.res.of}` : ""}</div>` : ""}</div>
-    <div class="btnrow"><button type="button" class="btn" style="flex:1" data-act="simload" data-id="${esc(x.id)}">Öffnen</button><button type="button" class="btn danger" data-act="simdel" data-id="${esc(x.id)}">Löschen</button></div></div>`).join("")}</div>`;
+    <div class="btnrow"><button type="button" class="btn" style="flex:1" data-act="simload" data-id="${esc(x.id)}">Laden und bearbeiten</button><button type="button" class="btn danger" data-act="simdel" data-id="${esc(x.id)}">Löschen</button></div></div>`).join("")}</div>`;
 }
 function viewSim() {
   const D = simD(), E = simEval(D), N = simNowE(), v = ["ein", "riv", "sav"].includes(UI.simV) ? UI.simV : "ein"; simRun();
@@ -9566,11 +9631,11 @@ function simDuelTxt(r, sc, sim, d) {
   return `Heute hättest du gegen ${esc(rivalName(r))} <b class="num">${simPct(p0)} %</b>${df ? `, in der Simulation sind es ${Math.abs(df)} Prozentpunkte ${df > 0 ? "mehr" : "weniger"}` : ""}.${Math.abs(d.L - L0) >= 0.05 ? ` Sein Level: heute ${fmt1(L0)}, am ${esc(simDateTxt(sc.t))} ${fmt1(d.L)}.` : ""}`;
 }
 /* ---------- Speichern und Laden ---------- */
-function openSimSave() {
-  const D = simD(), old = D.id && (S.sims || []).find(x => x.id === D.id);
-  openSheet(`${sheetHead("Simulation speichern", simDateTxt(simTime(D.date)))}<form data-form="simsave" style="display:grid;gap:14px"><div class="field"><label for="sim-title">Titel</label><input class="input" id="sim-title" maxlength="60" required placeholder="z. B. Ende 2027 mit Rang-8-Berserker" value="${esc(D.title || "")}"></div>
+function openSimSave(copy) {
+  const D = simD(), old = !copy && D.id && (S.sims || []).find(x => x.id === D.id);
+  openSheet(`${sheetHead(old ? "Simulation umbenennen" : copy ? "Als neue Simulation speichern" : "Simulation speichern", simDateTxt(simTime(D.date)))}<form data-form="simsave" style="display:grid;gap:14px"><div class="field"><label for="sim-title">Titel</label><input class="input" id="sim-title" maxlength="60" required placeholder="z. B. Ende 2027 mit Rang-8-Berserker" value="${esc(copy && D.title ? D.title + " (Kopie)" : D.title || "")}"></div>
     <div class="small muted">Gespeichert werden alle Werte, auch die unveränderten von heute. So zeigt die Simulation später noch denselben Stand.</div>
-    <div class="btnrow"><button class="btn primary" type="submit" style="flex:1" data-new="${old ? "" : "1"}">${old ? "Änderungen speichern" : "Speichern"}</button>${old ? `<button class="btn" type="submit" style="flex:1" data-new="1">Als neue speichern</button>` : ""}</div></form>`, { kind: "simsave" });
+    <div class="btnrow"><button class="btn primary" type="submit" style="flex:1" data-new="${old ? "" : "1"}">Speichern</button></div></form>`, { kind: "simsave" });
 }
 function simSave(title, asNew) {
   const D = simD(), E = simEval(D), P = simPs(E.key), now = Date.now(), done = Object.keys(P).length >= RIVALS.length; S.sims = S.sims || [];
@@ -9580,30 +9645,45 @@ function simSave(title, asNew) {
   if (i < 0) S.sims.push(x); else S.sims[i] = x;
   Object.assign(D, { id: x.id, title, date: x.date, fix: Object.assign({}, x.fix), fixT: x.fixT, dirty: false }); simKeep(); saveState(); return null;
 }
-function simLoad(id) { const x = (S.sims || []).find(y => y.id === id); if (!x) return false; SIM = Object.assign(simNew(), { own: S.createdAt, id: x.id, title: x.title, date: x.date, ov: Object.assign({}, x.ov), fix: Object.assign({}, x.fix), fixT: x.fixT }); simKeep(); return true; }
+/* Laden mit Rückfrage, wenn ein Entwurf oder ungespeicherte Änderungen verloren gingen. Leere id = neue Simulation vom heutigen Stand */
+function simOpen(id, force) {
+  const D = simD(); if (!force && simHasDraft(D)) {
+    const x = (S.sims || []).find(y => y.id === id);
+    openSheet(`${sheetHead("Änderungen verwerfen?", D.title || "Neuer Entwurf")}<div class="small muted">Deine Änderungen sind noch nicht gespeichert und gehen verloren, wenn du ${x ? `„${esc(x.title)}“ lädst` : "neu anfängst"}.</div>
+      <div class="btnrow" style="margin-top:12px"><button class="btn danger" style="flex:1" data-act="simforce" data-id="${esc(id)}">Verwerfen</button><button class="btn" style="flex:1" data-act="close">Weiter bearbeiten</button></div>`, { kind: "simopen" });
+    render(); return;   // Auswahlfeld wieder auf den alten Stand
+  }
+  if (id) { if (!simLoad(id)) return; } else { SIM = Object.assign(simNew(), { own: S.createdAt }); simKeep(); }
+  UI.simV = "ein"; render(); scrollTop0(); toast(id ? `„${esc(SIM.title)}“ geladen – ändern und oben speichern` : "Neue Simulation vom heutigen Stand");
+}
+function simLoad(id) { const x = (S.sims || []).find(y => y.id === id); if (!x) return false; SIM = Object.assign(simNew(), { own: S.createdAt, id: x.id, title: x.title, date: x.date, ov: Object.assign({}, x.ov), fix: Object.assign({}, x.fix), fixT: x.fixT }); delete SIM.ov.ba; simKeep(); return true; }
 
 /* ---------- Ereignisse ---------- */
 document.addEventListener("click", ev => {
   const b = ev.target.closest("[data-act]"); if (!b || !S) return; const a = b.dataset.act, id = b.dataset.id || ""; if (!/^sim/.test(a)) return;
   if (a === "simrival") { const r = RIVALS.find(x => x[0] === id); closeSheet(); UI.tab = "sim"; UI.simV = "riv"; UI.simQ = r ? rivalName(r) : ""; render(); scrollTop0(); return; }
-  if (UI.tab !== "sim") return; const D = simD(), done = full => { simKeep(); if (full) render(); else simRefresh(); };
+  if (UI.tab !== "sim") return; if (a === "simforce") { closeSheet(); simOpen(id, true); return; } const D = simD(), done = full => { simKeep(); if (full) render(); else simRefresh(); };
   if (a === "simv") { UI.simV = id; render(); }
   else if (a === "simf") { UI.simF = id; UI.simQ = ""; render(); }
   else if (a === "simduel") openDuel(id, simEval(D));
   else if (a === "simdate") { D.date = id || null; D.dirty = true; done(true); }
   else if (a === "simstep") { const [k, s] = id.split("|"), d = simKind(k), v = simVal(D, simEval(D), k), q = d.st, n = +s > 0 ? (Math.floor(v / q + 1e-6) + 1) * q : (Math.ceil(v / q - 1e-6) - 1) * q; simSet(k, clamp(Math.round(n * 1000) / 1000, d.lo, d.hi)); done(); }
-  else if (a === "simback") { if (id.startsWith("a:")) simResetAttr(id.slice(2)); else { if (D.fix) D.ov[id] = simLive()[id]; else delete D.ov[id]; if (D.ov[id] === simBase(D, id)) delete D.ov[id]; D.dirty = true; } done(/^(gear|perk|ac|sl)/.test(id)); }
+  else if (a === "simback") { if (id.startsWith("a:")) simResetAttr(id.slice(2)); else { if (D.fix) D.ov[id] = simLive()[id]; else delete D.ov[id]; if (D.ov[id] === simBase(D, id)) delete D.ov[id]; D.dirty = true; } done(/^(gear|perk|ac|sl|ba:[onrwz])/.test(id)); }
   else if (a === "simrk") { const [k, s] = id.split("|"); simPut("rk:" + k, clamp(+simGet(D, "rk:" + k) + +s, 0, SK_MAXR)); done(); }
   else if (a === "simsk0") { for (const d of SKILLS) simPut("rk:" + d.id, 0); done(); }
   else if (a === "simsknow") { for (const d of SKILLS) simPut("rk:" + d.id, simLive()["rk:" + d.id]); done(); }
   else if (a === "simfresh") { D.fix = null; D.fixT = null; D.dirty = true; done(true); toast("Nicht geänderte Werte folgen wieder deinem aktuellen Stand."); }
-  else if (a === "simclear") { if ((Object.keys(D.ov).length || D.id) && !armed(b, "Alles auf heute?")) return; SIM = Object.assign(simNew(), { own: S.createdAt }); done(true); }
+  else if (a === "simclear") { if (!D.id && (Object.keys(D.ov).length || D.date) && !armed(b, "Alles auf heute?")) return; SIM = Object.assign(simNew(), { own: S.createdAt }); done(true); }
   else if (a === "simsave") openSimSave();
-  else if (a === "simload") { if (D.dirty && D.id !== id && Object.keys(D.ov).length && !armed(b, "Entwurf verwerfen?")) return; if (simLoad(id)) { UI.simV = "ein"; render(); scrollTop0(); } }
+  else if (a === "simcopy") openSimSave(true);
+  else if (a === "simupd") { const err = simSave(D.title, false); if (err) { toast(err); return; } render(); toast(`„${esc(D.title)}“ aktualisiert`); }
+  else if (a === "simrevert") { if (!armed(b, "Wirklich verwerfen?")) return; if (simLoad(D.id)) { render(); toast("Zurück auf den gespeicherten Stand"); } }
+  else if (a === "simload") simOpen(id);
   else if (a === "simdel") { if (!armed(b, "Wirklich löschen?")) return; S.sims = (S.sims || []).filter(x => x.id !== id); if (D.id === id) { D.id = null; D.dirty = true; simKeep(); } saveState(); render(); toast("Simulation gelöscht"); }
 });
 document.addEventListener("change", ev => {
   const e = ev.target; if (!e || !S || UI.tab !== "sim") return; const D = simD();
+  if (e.id === "si-load") { if (e.value !== (D.id || "")) simOpen(e.value); return; }
   if (e.id === "si-date") { D.date = e.value && e.value !== toDateInput(Date.now()) ? e.value : null; D.dirty = true; simKeep(); render(); return; }
   const k = e.dataset && e.dataset.sim; if (!k) return;
   if (e.tagName === "SELECT") {
