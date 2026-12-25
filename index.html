@@ -494,7 +494,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.156";
+const APP_VERSION = "3.157";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -9608,8 +9608,34 @@ function simPtsHtml(P) {
   const b = P.miss ? `<b class="small" style="color:var(--warn)">Dafür fehlen dir ${fmt(P.miss)} Punkte. Gerechnet wird trotzdem.</b>` : P.conv ? `<span class="small" style="color:var(--gold)">Geht auf: ${fmt(P.fromPool)} aus dem Topf, ${fmt(P.conv)} über Umtausch 2 : 1.</span>` : P.need ? `<span class="small" style="color:var(--ok)">Geht auf: ${fmt(P.need)} aus dem freien Topf.</span>` : `<span class="small" style="color:var(--ok)">Geht auf.</span>`;
   return `<div style="display:grid;gap:4px">${a}${b}</div>`;
 }
+/* 3.157 (Pauls Wunsch): Was bringt jeder Rang? Siegchance im engen Kampf (gleich starker Gegner, echte Rivalen-Profile) mit deinem
+   simulierten Profil, die Fähigkeit allein auf vollem Platz mit voller Ladung, gezählt wie im Kampf (SK_W). Im Hintergrund gerechnet. */
+let simSkMem = { k: "", v: {} }, simSkQ = [], simSkJob = 0;
+function simSkGet(E, d, r) {
+  if (!r) return 0; const k = E.vec.map(x => Math.round(x * 10)).join(","); if (simSkMem.k !== k) { simSkMem = { k, v: {} }; simSkQ = []; }
+  const key = d.id + "|" + r; if (simSkMem.v[key] != null) return simSkMem.v[key];
+  if (!simSkQ.some(x => x[1] === key)) simSkQ.push([E.vec.slice(), key, d, r]);
+  clearTimeout(simSkJob); simSkJob = setTimeout(simSkStep, 30); return null;
+}
+function simSkStep() {
+  const t0 = performance.now();
+  while (simSkQ.length && performance.now() - t0 < 25) {
+    const [A, key, d, r] = simSkQ.shift(), k = A.map(x => Math.round(x * 10)).join(","); if (simSkMem.k !== k) continue;
+    if (simSkMem.v.base == null) simSkMem.v.base = skRefChance(A, 0, null);
+    simSkMem.v[key] = skRefChance(A, 0, skMix([[d, r, 1]], A)) - simSkMem.v.base;
+    const el = document.getElementById("so-g-" + d.id); if (el && UI.tab === "sim") el.innerHTML = simSkGainTxt(d, +simGet(simD(), "rk:" + d.id) || 0);
+  }
+  if (simSkQ.length) simSkJob = setTimeout(simSkStep, 15);
+}
+const simSkPp = x => `${x >= 0 ? "+" : "−"}${fmt(Math.abs(Math.round(x * 100)))}`;
+function simSkGainTxt(d, r) {
+  const v = simSkMem.v, cur = r ? v[d.id + "|" + r] : 0, nx = r < SK_MAXR ? v[d.id + "|" + (r + 1)] : undefined;
+  if ((r && cur == null) || (r < SK_MAXR && nx == null)) return "Siegchance wird berechnet …";
+  return `Siegchance enger Kampf: ${r ? `Rang ${r} ${simSkPp(cur)}` : ""}${r < SK_MAXR ? `${r ? " · " : ""}Rang ${r + 1} ${simSkPp(nx)}${r ? ` (${simSkPp((Math.round(nx * 100) - Math.round(cur * 100)) / 100)})` : ""}` : ""}`;
+}
 function simRkTxt(D, E, d) { const r = +simGet(D, "rk:" + d.id), n = simLive()["rk:" + d.id], slot = [0, 1, 2, 3, 4].findIndex(i => simGet(D, "ac:" + i) === d.id && +simGet(D, "sl:" + i));
-  return `${r ? esc(skTxt(d, skP(d, r, E.vec))) : "nicht gelernt"}${r < SK_MAXR ? ` · nächster Rang ${SK_COST[r + 1] - SK_COST[r]}\u00a0P` : ""}${n !== r ? ` · heute Rang ${n}` : ""}${slot >= 0 ? ` · Platz ${slot + 1}` : r ? ` · <span style="color:var(--gold)">nicht aktiv</span>` : ""}`; }
+  simSkGet(E, d, r); if (r < SK_MAXR) simSkGet(E, d, r + 1);
+  return `${r ? esc(skTxt(d, skP(d, r, E.vec))) : "nicht gelernt"}${r < SK_MAXR ? ` · nächster Rang ${SK_COST[r + 1] - SK_COST[r]}\u00a0P` : ""}${n !== r ? ` · heute Rang ${n}` : ""}${slot >= 0 ? ` · Platz ${slot + 1}` : r ? ` · <span style="color:var(--gold)">nicht aktiv</span>` : ""}<br><span id="so-g-${d.id}" style="color:var(--ok)">${simSkGainTxt(d, r)}</span>`; }
 function simSlotTxt(D, E, i, nx) { const T = simPoints(D, E).total, up = +simGet(D, "sl:" + i) > simLive()["sl:" + i]; return up ? `Braucht ${fmt(nx[2])} verdiente Punkte${T >= nx[2] ? " ✓" : ` (hier ${fmt(T)})`} und ${fmt(SK_SLOTS[i].slice(simLive()["sl:" + i], +simGet(D, "sl:" + i)).reduce((a, s) => a + s[1], 0))} Gold.` : ""; }
 
 const SIM_F = [["nah", "In deiner Nähe"], ["haupt", "Hauptfiguren"], ["alle", "Alle"]];
