@@ -1076,16 +1076,26 @@ function duelVec(d, key) { const hi = duelVer() === 2 ? 200 : 100; return DUEL_O
    Ab Level 75 wird das Profil zusätzlich so verschoben, dass die Kampfstärke im neuen Kampf dem Level entspricht (RIVAL_FIT2, voll ab Level 85);
    sonst wären Spitzen-Profile wie Yujiro oder Urahara deutlich schwächer als ihr Level. */
 function rivalFitVec(id, prof, L) { if (duelVer() !== 2) return duelFit(prof, L); const w = clamp((L - 75) / 10, 0, 1); return duelFit(prof, L + w * (RIVAL_FIT2[id] || 0), 200); }
+/* 3.140 (Pauls Wunsch): Eine Siegchance überall – das Liga-Duell rechnet wie das Turnier: Kampfwert mit deiner Turnierform von heute,
+   ⅔ Rundenkampf + ⅓ Rivalen-Formel, Ausrüstung und Fähigkeiten voll. Gegner mit seinem Level von heute (im Turnier: Level bei der Auslosung). */
 function duelSim(r, d, now = Date.now()) {
-  const A = duelVec(d, "me"), B = duelVec(d, "rv"), seed = Math.floor(hashStr(r[0] + ":" + toDateInput(now)) * 4294967296), skO = typeof skParams === "function" ? skParams(now) : null, gs = typeof gearSk === "function" ? gearSk() : null, sk = fightSk(skO, gs), skB = typeof rivalSk === "function" ? rivalSk(B, d.L, r[0]) : null, p = duelChance(A, B, seed, DUEL_P.n, sk || undefined, undefined, skB), p0 = skO ? duelChance(A, B, seed, DUEL_P.n, gs || undefined, undefined, skB) : p;   // skB: Rivalen-Fähigkeiten (3.55)   // Fähigkeiten (3.23), Rüstung/Stiefel (3.40)
+  const A0 = duelVec(d, "me"), B = duelVec(d, "rv"), seed = Math.floor(hashStr(r[0] + ":" + toDateInput(now)) * 4294967296), skO = typeof skParams === "function" ? skParams(now) : null, gs = typeof gearSk === "function" ? gearSk() : null, sk = fightSk(skO, gs), skB = typeof rivalSk === "function" ? rivalSk(B, d.L, r[0]) : null;
+  let W = 0.5; try { if (S.tour && typeof tourWAt === "function") W = tourWAt(now).W; } catch (e) {}
+  const tour = typeof tourTp === "function" && typeof tourShift === "function", To = d.L, n = DUEL_P.n;
+  const calc = Av => { const KW = duelF(Av), Tp = tour ? tourTp(KW, tourWb(W, 0), 0) : KW, A = tour ? tourShift(Av, Tp) : Av;
+    const pR = duelChance(A, B, seed, n, undefined, undefined, skB), pF = tour ? tourPhi((Tp - To) / TOUR.npcSd) : pR;
+    const pG = gs ? duelChance(A, B, seed, n, gs, undefined, skB) : pR, pRs = skO ? duelChance(A, B, seed, n, sk, undefined, skB) : pG, mix = tour ? TOUR.mix : 0;
+    const base = (1 - mix) * pR + mix * pF + (pG - pR);
+    return { p: clamp(base + (pRs - pG), 0, 1), p0: clamp(base, 0, 1), A, KW, Tp }; };
+  const c = calc(A0), p = c.p, p0 = skO ? c.p0 : p, A = c.A;
   // bester Hebel: welches eigene Attribut +5 bringt am meisten (gleicher Zufall → fairer Vergleich)
   let lever = null;
-  DUEL_ORDER.forEach((ab, i) => { if (!d.rows.some(y => y.ab === ab) || A[i] >= 100) return; const a2 = A.slice(); a2[i] = Math.min(100, a2[i] + 5); const q = duelChance(a2, B, seed, DUEL_P.n, sk, undefined, skB); if (!lever || q > lever.q) lever = { ab, i, q }; });
+  DUEL_ORDER.forEach((ab, i) => { if (!d.rows.some(y => y.ab === ab) || A0[i] >= 100) return; const a2 = A0.slice(); a2[i] = Math.min(100, a2[i] + 5); const q = calc(a2).p; if (!lever || q > lever.q) lever = { ab, i, q }; });
   if (lever && lever.q - p < 0.005) lever = null;
   // Kampfbericht: ein Kampf mit dem wahrscheinlicheren Ausgang
   const want = p >= 0.5, rnd = duelRng(seed ^ 0x5bd1e995); let log = [];
   for (let k = 0; k < 40; k++) { const l = []; if (duelFight(A, B, rnd, l, sk, undefined, skB) === want) { log = l; break; } if (!k) log = l; }
-  return { p, p0, sk, skB, A, B, K: duelF(A), lever, log };
+  return { p, p0, sk, skB, A, B, K: c.Tp, KW: c.KW, W, lever, log };
 }
 const DUEL_HOW = ["mit voller Wucht", "mit Tempo", "mit Dauerdruck", "mit einem taktischen Zug", "aus dem Instinkt"];
 function duelReport(log, rows, rname) {
@@ -1135,7 +1145,7 @@ function openDuel(id) {
       <span class="duelbars"><i class="l"><b style="width:${Math.min(100, x.me).toFixed(1)}%;background:${mc}"></b></i><i><b style="width:${Math.min(100, x.rv).toFixed(1)}%;background:${rc}"></b></i></span><span class="num r" style="color:${x.rv > x.me ? tr[1] : "inherit"}">${Math.floor(x.rv)}</span></div>`; };
   openSheet(`${sheetHead("Duell", `${tr[0]}${w.w || r[9] ? " · " + (w.w || r[9]) : ""}`)}
     <div class="duel">
-      <div class="duelhead"><div><span class="ravatar" style="width:64px;height:64px">${avatarHtml()}</span><b style="display:block;margin-top:6px">Du</b><span class="num" style="font-size:22px;font-weight:800">${fmt1(L)}</span><span class="small muted" style="display:block">Kampfwert ${fmt1(sim.K)}</span></div>
+      <div class="duelhead"><div><span class="ravatar" style="width:64px;height:64px">${avatarHtml()}</span><b style="display:block;margin-top:6px">Du</b><span class="num" style="font-size:22px;font-weight:800">${fmt1(L)}</span><span class="small muted" style="display:block">⚔ ${fmt1(sim.K)} mit Form</span><span class="small muted num" style="display:block">(${fmt1(sim.KW)} ${sim.K >= sim.KW ? "+" : "−"} ${fmt1(Math.abs(sim.K - sim.KW))} · Form ${fmt(sim.W * 100)} %)</span></div>
         <div class="duelchance"><span class="num" style="color:${pCol}">${pTxt}<small>%</small></span><span class="small muted">Siegchance</span>${sim.sk && Math.round((sim.p - sim.p0) * 100) ? `<span class="small" style="color:var(--ok)">Fähigkeiten ${sim.p >= sim.p0 ? "+" : "−"}${Math.abs(Math.round((sim.p - sim.p0) * 100))}</span>` : ""}</div>
         <div><span class="ravatar" style="width:64px;height:64px;--tc:${tr[1]}">${img ? `<img src="${img}" alt="">` : rivalSvg(id, tr[1])}</span><b style="display:block;margin-top:6px;overflow-wrap:anywhere">${esc(rn)}</b><span class="num" style="font-size:22px;font-weight:800;color:${tr[1]}">${fmt1(d.L)}</span><span class="small muted" style="display:block">Kampfwert ${fmt1(duelVer() === 2 && d.prof ? d.L : duelF(sim.B))}</span></div></div>
       <div class="small muted" style="text-align:center">${esc(rivalNick(r))}</div>
