@@ -362,6 +362,12 @@ function migrate() {
     for (const mk in LOGS) { let ch = false; for (const e of LOGS[mk]) if (e.k === "perk" && (e.perk === "erfahrung" || e.perk === "nerven")) { const p = perkDef(e.perk), c = p && p.tiers[e.lv - 1] ? p.tiers[e.lv - 1][1] : null; if (c != null && -e.g > c) { if (e.g0 == null) e.g0 = e.g; e.g = -c; ch = true; } } if (ch) saveLog(mk); }
     S.rulesV = 81; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
+  if ((S.rulesV || 0) < 82) {   // 3.143: Hanatarō ersetzt Jinah (eigenes Bild gesichert und entfernt), im laufenden Turnier ab morgen mit neuem Level
+    try { const E = rivalEditLoad(); if (E && E.rv98) { store.set("grind.rivals.v1.vor3143", JSON.stringify({ rv98: E.rv98 })); delete E.rv98; rivalEditSave(); } } catch (e) {}
+    const T = S.tour; if (T && T.lv && T.lv.rv98 != null && typeof tourDayOf === "function") { T.lvNew = T.lvNew || {}; if (T.lvNew.rv98 == null) T.lvNew.rv98 = tourDayOf(T, Date.now()) + 1; }
+    S.rulesV = 82; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
+  }
+
 
 
 
@@ -679,6 +685,6 @@ function restoreBackup(obj) {
   const rv0 = st.rulesV || 0; S = st; LOGS = logs; migrate(); AVATAR = av;   // 2.60: Einträge vor der Migration, damit Migrationen mit Einträgen (z. B. rulesV 49) die richtigen sehen
   if (!S.decayAt || obj.format === "grind-1") S.decayAt = Date.now();
   saveState(); for (const mk in LOGS) saveLog(mk); saveAvatar();
-  if (obj && obj.rivals && typeof obj.rivals === "object") { rivalEditSave(obj.rivals); if (rv0 < 73) dropRv41Edit(); if (rv0 < 79) { const E = rivalEditLoad(); if (E && E.rv96) { delete E.rv96; rivalEditSave(); } } if (rv0 < 75) { const E = rivalEditLoad(); if (E && (E.rv81 || E.rv86)) { delete E.rv81; delete E.rv86; rivalEditSave(); } } }   // 3.104   // 1.92; 3.54 Zushi-Bild nicht auf Deku
+  if (obj && obj.rivals && typeof obj.rivals === "object") { rivalEditSave(obj.rivals); if (rv0 < 73) dropRv41Edit(); if (rv0 < 79) { const E = rivalEditLoad(); if (E && E.rv96) { delete E.rv96; rivalEditSave(); } } if (rv0 < 82) { const E = rivalEditLoad(); if (E && E.rv98) { delete E.rv98; rivalEditSave(); } } if (rv0 < 75) { const E = rivalEditLoad(); if (E && (E.rv81 || E.rv86)) { delete E.rv81; delete E.rv86; rivalEditSave(); } } }   // 3.104   // 1.92; 3.54 Zushi-Bild nicht auf Deku
 }
 

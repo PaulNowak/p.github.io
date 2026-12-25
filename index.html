@@ -487,7 +487,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.142";
+const APP_VERSION = "3.143";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -1198,6 +1198,12 @@ function migrate() {
     for (const mk in LOGS) { let ch = false; for (const e of LOGS[mk]) if (e.k === "perk" && (e.perk === "erfahrung" || e.perk === "nerven")) { const p = perkDef(e.perk), c = p && p.tiers[e.lv - 1] ? p.tiers[e.lv - 1][1] : null; if (c != null && -e.g > c) { if (e.g0 == null) e.g0 = e.g; e.g = -c; ch = true; } } if (ch) saveLog(mk); }
     S.rulesV = 81; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
+  if ((S.rulesV || 0) < 82) {   // 3.143: Hanatarō ersetzt Jinah (eigenes Bild gesichert und entfernt), im laufenden Turnier ab morgen mit neuem Level
+    try { const E = rivalEditLoad(); if (E && E.rv98) { store.set("grind.rivals.v1.vor3143", JSON.stringify({ rv98: E.rv98 })); delete E.rv98; rivalEditSave(); } } catch (e) {}
+    const T = S.tour; if (T && T.lv && T.lv.rv98 != null && typeof tourDayOf === "function") { T.lvNew = T.lvNew || {}; if (T.lvNew.rv98 == null) T.lvNew.rv98 = tourDayOf(T, Date.now()) + 1; }
+    S.rulesV = 82; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
+  }
+
 
 
 
@@ -1515,7 +1521,7 @@ function restoreBackup(obj) {
   const rv0 = st.rulesV || 0; S = st; LOGS = logs; migrate(); AVATAR = av;   // 2.60: Einträge vor der Migration, damit Migrationen mit Einträgen (z. B. rulesV 49) die richtigen sehen
   if (!S.decayAt || obj.format === "grind-1") S.decayAt = Date.now();
   saveState(); for (const mk in LOGS) saveLog(mk); saveAvatar();
-  if (obj && obj.rivals && typeof obj.rivals === "object") { rivalEditSave(obj.rivals); if (rv0 < 73) dropRv41Edit(); if (rv0 < 79) { const E = rivalEditLoad(); if (E && E.rv96) { delete E.rv96; rivalEditSave(); } } if (rv0 < 75) { const E = rivalEditLoad(); if (E && (E.rv81 || E.rv86)) { delete E.rv81; delete E.rv86; rivalEditSave(); } } }   // 3.104   // 1.92; 3.54 Zushi-Bild nicht auf Deku
+  if (obj && obj.rivals && typeof obj.rivals === "object") { rivalEditSave(obj.rivals); if (rv0 < 73) dropRv41Edit(); if (rv0 < 79) { const E = rivalEditLoad(); if (E && E.rv96) { delete E.rv96; rivalEditSave(); } } if (rv0 < 82) { const E = rivalEditLoad(); if (E && E.rv98) { delete E.rv98; rivalEditSave(); } } if (rv0 < 75) { const E = rivalEditLoad(); if (E && (E.rv81 || E.rv86)) { delete E.rv81; delete E.rv86; rivalEditSave(); } } }   // 3.104   // 1.92; 3.54 Zushi-Bild nicht auf Deku
 }
 
 
@@ -4717,7 +4723,7 @@ const RIVAL_NAMES_232 = {
   rv96: ["Gon Freecss", "Der Junge von Whale Island", "K", "Hunter x Hunter"],   // 3.131: ersetzt Goreinu (Pauls Wunsch)
   rv47: ["Toru Hagakure", "Invisible Girl", "P", "My Hero Academia"],
   rv22: ["Park Heejin", "Magierin der Weißen Tiger", "I", "Solo Leveling"],
-  rv98: ["Sung Jinah", "Jinwoos Schwester", "I", "Solo Leveling"]
+  rv98: ["Hanatarō Yamada", "Der Heiler der 4. Division", "I", "Bleach"]   // 3.143: ersetzt Sung Jinah (keine Kämpferin, Pauls Wunsch)
 };
 const RIVAL_KEEP_237 = ["rv52", "rv01", "rv53", "rv02", "rv57", "rv59", "rv60", "rv61", "rv62", "rv51", "rv63", "rv64", "rv65", "rv67", "rv68", "rv71", "rv70", "rv75", "rv05", "rv72", "rv79", "rv73", "rv76", "rv06", "rv77", "rv48", "rv07", "rv80", "rv25", "rv81", "rv10", "rv49", "rv26", "rv84", "rv13"];   // Pauls eigene Plätze (Bilder aus seiner Sicherung)
 for (const r of RIVALS) { const x = RIVAL_NAMES_232[r[0]]; if (x) { r[1] = x[0]; r[2] = x[1]; r[8] = x[2]; r[9] = x[3]; } }
@@ -4742,6 +4748,8 @@ const RIVAL_BASE_243 = {
   rv03: 53, rv16: 53, rv15: 53, rv33: 53, rv22: 53, rv91: 52.5, rv89: 52.5, rv19: 52, rv20: 52, rv18: 52, rv40: 52, rv39: 52, rv26: 52, rv94: 52,
   rv38: 48.5, rv42: 48, rv46: 47.5, rv69: 46.5, rv41: 46, rv21: 45, rv45: 44, rv47: 43, rv96: 42.5, rv43: 42, rv92: 40, rv44: 38, rv95: 36 };   // unter Paul
 for (const r of RIVALS) if (RIVAL_BASE_243[r[0]] != null) r[3] = RIVAL_BASE_243[r[0]];
+/* 3.143: Hanatarō Yamada ersetzt Sung Jinah – schwacher Shinigami mit Kräften (7. Offizier der Heiler-Division), nach der Regel aus 2.43 unter Paul */
+for (const r of RIVALS) if (r[0] === "rv98") r[3] = 43.5;
 
 /* ---------- Trends ausgleichen (ab 1.96, Pauls Wunsch) ----------
    Wer sich nicht verbessert, soll im Rang kaum fallen: Trends zufällig nach oben oder unten (fest je ID),
@@ -5385,7 +5393,7 @@ document.addEventListener("change", ev => {
    (Profil × 10 + Abstand, 1–100), dass diese Formel genau das Level des Rivalen ergibt. Ohne Profil: alte Regel (feste Abweichung + Typ). */
 const DUEL_TYPE = { K: "STR", A: "AGI", V: "VIT", I: "INT", P: "PER" };
 const DUEL_ORDER = ["STR", "AGI", "VIT", "INT", "PER"], DUEL_W = [0.35, 0.25, 0.18, 0.12, 0.10];
-const RIVAL_PROFILE = { rv52: [8,9,8,9,10], rv01: [8,8,8,10,10], rv53: [10,9,10,6,9], rv02: [6,7,7,10,9], rv57: [10,9,9,10,8], rv59: [10,9,7,6,7], rv60: [8,10,7,8,9], rv61: [10,6,10,6,7], rv62: [8,8,9,7,7], rv51: [9,9,8,8,6], rv63: [8,10,7,7,9], rv64: [10,8,10,2,6], rv66: [8,10,7,6,9], rv65: [6,7,6,10,9], rv67: [9,10,9,6,8], rv68: [6,10,6,7,9], rv50: [10,6,7,7,6], rv71: [9,5,10,5,5], rv70: [9,8,8,6,6], rv75: [7,10,6,6,8], rv05: [9,7,9,2,6], rv72: [6,8,8,9,9], rv79: [9,6,7,5,6], rv73: [6,9,6,8,8], rv74: [8,10,6,5,7], rv76: [7,6,7,9,7], rv06: [8,5,8,8,6], rv77: [10,4,9,5,4], rv48: [6,9,5,6,8], rv78: [9,8,9,7,8], rv07: [5,5,5,9,7], rv80: [6,5,6,8,7], rv25: [8,7,8,4,7], rv81: [6,10,5,8,10], rv23: [8,7,10,5,6], rv10: [9,6,7,3,5], rv82: [6,8,6,8,8], rv24: [9,10,7,3,8], rv49: [9,5,9,4,6], rv08: [6,7,5,9,8], rv83: [6,10,6,8,8], rv54: [8,6,6,7,6], rv26: [6,4,8,4,5], rv27: [6,6,9,6,7], rv09: [7,9,7,6,9], rv84: [7,5,8,3,5], rv55: [5,6,8,8,6], rv28: [5,6,5,8,8], rv85: [4,7,5,8,9], rv29: [6,7,6,7,8], rv86: [10,7,9,7,7], rv11: [6,9,5,6,7], rv30: [5,6,5,9,8], rv12: [5,6,5,8,8], rv56: [7,5,8,4,6], rv31: [6,5,8,4,6], rv87: [4,8,3,5,7], rv13: [6,10,5,6,8], rv32: [3,5,4,6,8], rv14: [4,6,5,8,7], rv33: [5,6,6,6,7], rv34: [5,6,5,6,8], rv15: [4,5,4,10,6], rv88: [7,5,9,3,4], rv35: [8,5,8,4,5], rv58: [4,8,4,6,7], rv36: [5,6,5,6,8], rv16: [5,9,5,6,5], rv37: [6,6,6,7,7], rv38: [4,5,4,8,6], rv03: [4,5,5,6,6], rv89: [3,8,3,6,7], rv17: [5,6,4,5,9], rv39: [5,4,5,7,5], rv40: [4,7,4,4,6], rv90: [5,4,5,6,8], rv18: [3,5,3,5,7], rv41: [9,9,7,9,7], rv19: [6,7,4,2,5], rv42: [4,5,4,6,9], rv43: [3,5,3,7,6], rv44: [2,3,3,5,5], rv91: [2,3,4,6,6], rv04: [3,4,5,6,5], rv92: [2,3,4,6,4], rv45: [2,4,3,4,5], rv93: [1,2,2,6,4], rv20: [5,7,5,3,5], rv94: [5,3,4,7,6], rv46: [4,6,4,5,5], rv69: [6,5,5,4,4], rv95: [3,3,4,5,4], rv21: [4,4,3,4,5], rv96: [9,8,9,4,9], rv47: [2,5,3,4,6], rv22: [3,6,4,8,6], rv98: [1,3,2,6,4], rvA1: [8,9,7,7,7], rvA2: [9,9,8,7,9] };
+const RIVAL_PROFILE = { rv52: [8,9,8,9,10], rv01: [8,8,8,10,10], rv53: [10,9,10,6,9], rv02: [6,7,7,10,9], rv57: [10,9,9,10,8], rv59: [10,9,7,6,7], rv60: [8,10,7,8,9], rv61: [10,6,10,6,7], rv62: [8,8,9,7,7], rv51: [9,9,8,8,6], rv63: [8,10,7,7,9], rv64: [10,8,10,2,6], rv66: [8,10,7,6,9], rv65: [6,7,6,10,9], rv67: [9,10,9,6,8], rv68: [6,10,6,7,9], rv50: [10,6,7,7,6], rv71: [9,5,10,5,5], rv70: [9,8,8,6,6], rv75: [7,10,6,6,8], rv05: [9,7,9,2,6], rv72: [6,8,8,9,9], rv79: [9,6,7,5,6], rv73: [6,9,6,8,8], rv74: [8,10,6,5,7], rv76: [7,6,7,9,7], rv06: [8,5,8,8,6], rv77: [10,4,9,5,4], rv48: [6,9,5,6,8], rv78: [9,8,9,7,8], rv07: [5,5,5,9,7], rv80: [6,5,6,8,7], rv25: [8,7,8,4,7], rv81: [6,10,5,8,10], rv23: [8,7,10,5,6], rv10: [9,6,7,3,5], rv82: [6,8,6,8,8], rv24: [9,10,7,3,8], rv49: [9,5,9,4,6], rv08: [6,7,5,9,8], rv83: [6,10,6,8,8], rv54: [8,6,6,7,6], rv26: [6,4,8,4,5], rv27: [6,6,9,6,7], rv09: [7,9,7,6,9], rv84: [7,5,8,3,5], rv55: [5,6,8,8,6], rv28: [5,6,5,8,8], rv85: [4,7,5,8,9], rv29: [6,7,6,7,8], rv86: [10,7,9,7,7], rv11: [6,9,5,6,7], rv30: [5,6,5,9,8], rv12: [5,6,5,8,8], rv56: [7,5,8,4,6], rv31: [6,5,8,4,6], rv87: [4,8,3,5,7], rv13: [6,10,5,6,8], rv32: [3,5,4,6,8], rv14: [4,6,5,8,7], rv33: [5,6,6,6,7], rv34: [5,6,5,6,8], rv15: [4,5,4,10,6], rv88: [7,5,9,3,4], rv35: [8,5,8,4,5], rv58: [4,8,4,6,7], rv36: [5,6,5,6,8], rv16: [5,9,5,6,5], rv37: [6,6,6,7,7], rv38: [4,5,4,8,6], rv03: [4,5,5,6,6], rv89: [3,8,3,6,7], rv17: [5,6,4,5,9], rv39: [5,4,5,7,5], rv40: [4,7,4,4,6], rv90: [5,4,5,6,8], rv18: [3,5,3,5,7], rv41: [9,9,7,9,7], rv19: [6,7,4,2,5], rv42: [4,5,4,6,9], rv43: [3,5,3,7,6], rv44: [2,3,3,5,5], rv91: [2,3,4,6,6], rv04: [3,4,5,6,5], rv92: [2,3,4,6,4], rv45: [2,4,3,4,5], rv93: [1,2,2,6,4], rv20: [5,7,5,3,5], rv94: [5,3,4,7,6], rv46: [4,6,4,5,5], rv69: [6,5,5,4,4], rv95: [3,3,4,5,4], rv21: [4,4,3,4,5], rv96: [9,8,9,4,9], rv47: [2,5,3,4,6], rv22: [3,6,4,8,6], rv98: [2,5,5,7,5], rvA1: [8,9,7,7,7], rvA2: [9,9,8,7,9] };
 /* 3.55: Verschiebung (Level) je Profil, damit die Kampfstärke in Duell 2.0 dem Level entspricht – gemessen gegen das Referenzfeld, Stand 20.12.2026 (Rivalen ab Level 72) */
 const RIVAL_FIT2 = {rv01: 3.3, rv02: 4.9, rv05: 10.7, rv06: 4.6, rv07: 4.4, rv51: 5.1, rv50: 4.5, rv48: 6.3, rv23: 6.3, rv52: 3.5, rv53: 7.5, rv57: 2.7, rv59: 6.1, rv60: 4.6, rv61: 6.6, rv62: 3.2, rv63: 5.6, rv64: 13.3, rv65: 5.6, rv66: 7.1, rv67: 6.4, rv68: 7.1, rv70: 5.3, rv71: 7.3, rv72: 4, rv73: 4.9, rv74: 7.1, rv75: 6.1, rv78: 3.2, rv79: 4.9};
 const duelF = v => [...v].sort((a, b) => b - a).reduce((a, x, i) => a + x * DUEL_W[i], 0);
