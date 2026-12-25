@@ -402,7 +402,11 @@ RIVALS.push(["rvA1", "Raiden Akagami", "Der Klassenrivale", 0, 0, 0, "arch"], ["
    Dekus neuen Höchstständen; überholt Deku ihn, holt er so schnell auf, wie Deku gerade wächst (mindestens 0,2 Level pro Woche). */
 const DEKU = { start: 46.4, mult: 0.5, goals: ARCH.goals, slowGoals: [[new Date(2029, 11, 31, 23, 59).getTime(), 91], [new Date(2030, 11, 31, 23, 59).getTime(), 95], [new Date(2032, 11, 31, 23, 59).getTime(), 97]] };   // 3.114
 { const z = RIVALS.find(r => r[0] === "rv41"); if (z) z[6] = "arch"; }
-const BK_LEAD = 85;   // 3.115: ab hier führt Deku endgültig vor Bakugo
+const BK_LEAD = 85;   // 3.115: One For All 100 % (seit 3.155 kein endgültiger Wechsel mehr, siehe bkOff)
+const BK_M = [[55, 1.2], [65, 0.6], [75, -0.2], [85, -1.1], [95, -1.2]], BK_A = 1.5;
+const bkMean = D => { if (D <= BK_M[0][0]) return BK_M[0][1]; for (let i = 1; i < BK_M.length; i++) if (D <= BK_M[i][0]) { const [a, x] = BK_M[i - 1], [b, y] = BK_M[i]; return x + (y - x) * (D - a) / (b - a); } return BK_M[BK_M.length - 1][1]; };
+const bkWave = t => { const d = t / DAY; return 0.6 * Math.sin(2 * Math.PI * d / 45 + 1.3) + 0.4 * Math.sin(2 * Math.PI * d / 110 + 4.1); };
+const bkOff = (D, t) => bkMean(D) + BK_A * bkWave(t);
 const DEKU_STAGES = [[0, "Deku"], [55, "Full Cowling"], [65, "Shoot Style"], [75, "Blackwhip"], [85, "One For All 100 %"], [92, "Symbol of Peace"]];
 const dekuStage = L => DEKU_STAGES.filter(s => L >= s[0]).pop()[1];
 function archDkCap(dk, now, w = 1) { return mixCap(dk, now, DEKU, w); }
@@ -438,12 +442,12 @@ function archStep(A, P, now, r4) {
   /* Bakugo folgt Deku (3.54; bis 3.53 folgte er Paul) */
   /* 3.115 (Pauls Wunsch): Ab One For All 100 % (Deku Level 85) führt Deku endgültig. Bakugo wächst nicht mehr über ihn hinaus, sondern folgt
      1,5 Level dahinter: Er steht still, bis Deku vorbei ist, und holt dann so schnell auf, wie Deku wächst (mindestens 0,2 Level pro Woche). */
-  if (!A.dkLead && D >= BK_LEAD) A.dkLead = now;
-  if (A.dkLead) { const tg = D - ARCH.gap; A.chase = false; if (A.bk < tg) A.bk += Math.min(Math.max(0.2, rD) * dw, tg - A.bk); }
-  else if (A.bk <= D) A.chase = true;                                      // Deku ist vorbei: Bakugo jagt ihn
-  if (A.dkLead) {}
-  else if (A.chase) { A.bk += Math.min(Math.max(0.2, rD) * dw, Math.max(0, D + ARCH.gap - A.bk)); if (A.bk >= D + ARCH.gap - 0.01) A.chase = false; }
-  else A.bk += ARCH.slow * dMd;                                            // vorn: wächst mit der Hälfte von Dekus neuen Höchstständen
+  /* 3.155 (Pauls Wunsch): Kein harter Wechsel mehr bei 85. Bakugo läuft Deku in einem Abstand nach, der langsam schwankt (bkOff):
+     im Mittel +1,2 bis Deku 55, +0,6 bei 65, −0,2 bei 75, −1,1 bei 85, −1,2 ab 95 (Simulation: Deku vorn bei 60–65 ≈ 5–20 %, bei 75 ≈ 50–90 %, ab 85 ≈ 70–85 %), dazu eine Welle von ±1,5 (45 und 110 Tage). So überholt Deku schon
+     vor 85 ab und zu, Bakugo holt sich die Führung zurück, je näher 85, desto öfter liegt Deku vorn – und auch danach ist Bakugo mal vorn.
+     Liegt Bakugo über seinem Ziel, steht er still (Level sinken nie); darunter holt er auf (mindestens 1 Level/Woche, 2 × Dekus Tempo). */
+  if (!A.dkLead && D >= BK_LEAD) A.dkLead = now;   // nur noch für die Saga-Meldung „One For All 100 %“
+  const tg = D + bkOff(D, now); if (A.bk < tg) A.bk += Math.min(Math.max(1, 2 * rD) * dw, tg - A.bk);
   A.jw = archAdvance(A.jw, Math.min(archEff(A.jw, P, r4, "jw") * stagK(A.jw, sw), archJwCap(A.jw, now, sw)) * dw);   // 3.147
   A.bk = clamp(A.bk, 1, 99.5); A.jw = clamp(A.jw, 1, 99.5); A.dkM = Math.max(A.dkM || D, D); A.M = Math.max(A.M, P); A.P = P; A.t = now;
   return A;
@@ -841,9 +845,9 @@ function archSaga(prev, A, L, now) {
   const pD = sagaNew(A.dkPass, sagaPassable("rv41"), dk, now);
   if (pD.length) { const top = pD[pD.length - 1]; ev.push({ w: "dk", tx: `${nD} ist an ${sagaNames(pD)} vorbei${pD.length === 1 ? ` (Level ${fmt1(top.L)})` : ""} – ${top.L > L ? `${pD.length === 1 ? "" : `${esc(rivalName(top.r))} ist `}${fmt1(top.L - L)} Level vor dir. Zieh nach!` : pD.length === 1 ? "den hast du schon hinter dir." : "die hast du schon hinter dir."}` }); }
   const bkWas = prev.bk > prev.dk, bkNow = A.bk > dk;
-  if (A.dkLead && !bkNow && !A.dkLeadEv) { A.dkLeadEv = now; ev.push({ w: "dk", tx: `${nD} hat <b>${nB}</b> endgültig hinter sich gelassen – mit One For All 100 % führt er jetzt. Bakugo bleibt ihm dicht auf den Fersen. ${nD} ist ${sagaGap(dk, L)}.` }); }
-  else if (bkWas && !bkNow && !A.dkLead) ev.push({ w: "dk", tx: `${nD} hat <b>${nB}</b> überholt! Bakugo wird zurückschlagen – ${nD} ist ${sagaGap(dk, L)}.` });
-  if (!bkWas && bkNow && !A.dkLead) ev.push({ w: "bk", tx: `${nB} hat sich <b>${nD}</b> zurückgeholt – ${sagaGap(A.bk, L)}.` });
+  if (A.dkLead && !A.dkLeadEv) { A.dkLeadEv = now; ev.push({ w: "dk", tx: `${nD} erreicht <b>One For All 100 %</b> – ab jetzt liegt er meist vor ${nB}, aber Bakugo kann sich die Führung zwischendurch zurückholen. ${nD} ist ${sagaGap(dk, L)}.` }); }
+  if (bkWas && !bkNow) ev.push({ w: "dk", tx: `${nD} hat <b>${nB}</b> überholt!${dk < BK_LEAD ? " Bakugo wird zurückschlagen" : ""} – ${nD} ist ${sagaGap(dk, L)}.` });   // 3.155
+  if (!bkWas && bkNow) ev.push({ w: "bk", tx: `${nB} hat sich <b>${nD}</b> zurückgeholt – ${sagaGap(A.bk, L)}.` });
   /* Jinwoo */
   const tW = tierOf(prev.jw)[0], tN = tierOf(A.jw)[0];
   if (tW !== tN) ev.push({ w: "jw", tx: `${nJ} steigt auf: <b>${esc(tN)}</b>-Jäger (Level ${fmt1(A.jw)}) – ${sagaGap(A.jw, L)}.` });
@@ -865,7 +869,7 @@ function sagaNext(A) {
   const ds = DEKU_STAGES.find(x => x[0] > dk); if (ds) out.push(`🟢 ${nm("rv41")}: ${esc(ds[1])} bei ${ds[0]}`);
   const pr = sagaPassable("rv41").filter(r => !(A.dkPass || []).includes(r[0])).map(r => [r, rivalLevel(r, now)]).filter(x => x[1] > dk).sort((a, b) => a[1] - b[1])[0];
   if (pr) out.push(`🟢 überholt ${esc(rivalName(pr[0]))} in ${fmt1(pr[1] - dk)}`);
-  if (!A.dkLead) out.push(`💥 ${nm("rv41")} führt endgültig vor ${nm("rvA1")} ab Level ${BK_LEAD}`);   // 3.115
+  if (!A.dkLead) out.push(`💥 ${nm("rv41")} liegt ab Level ${BK_LEAD} meist vor ${nm("rvA1")}`);   // 3.115/3.155
   const jw = A.jw || 0, sh = typeof JW_SHADOWS !== "undefined" ? JW_SHADOWS.find(x => !(A.jwSh || []).includes(x[1])) : null, js = ARCH_STAGES.find(x => x[0] > jw), jk = typeof JW_SK !== "undefined" ? JW_SK.find(x => x[0] > jw) : null;
   const cand = [js && [js[0], `${esc(js[1])}`], sh && [sh[0], sh[4] ? `Sieg über ${esc(sh[2])}` : `Schatten ${esc(sh[1])}`], jk && [jk[0], `${jk[3]} ${esc(jk[1])}`]].filter(Boolean).sort((a, b) => a[0] - b[0])[0];
   if (cand) out.push(`🔷 ${nm("rvA2")}: ${cand[1]} bei ${fmt1(cand[0])} (jetzt ${fmt1(jw)})`);
@@ -888,7 +892,7 @@ function archInfo(L) {
 function archCardHtml(list, L) {
   const k = archInfo(L); if (!k) return "";
   const row = (r, d, txt) => { const x = list.find(y => y.id === r[0]); return rrowHtml(x, `<span class="rlv"><b class="num">${fmt1(x.L)}</b><span class="small num" style="color:${d > 0 ? "var(--warn)" : "var(--ok)"}">${d > 0 ? "+" : "−"}${fmt1(Math.abs(d))}</span></span>`, Date.now()) + `<div class="small muted" style="margin:-2px 0 8px 4px">${txt}</div>`; };
-  const bd = k.A.bk - k.dk, t1 = `ist Dekus Rivale und folgt ihm: ${k.A.dkLead ? `Deku führt endgültig (One For All 100 %) – Bakugo folgt ${bd < 0 ? `${fmt1(-bd)} Level dahinter und holt auf, so schnell Deku wächst` : "und wartet, bis Deku vorbei ist"}.` : bd > 0.05 ? `${fmt1(bd)} Level vor Deku – er wächst mit der Hälfte von Dekus neuen Höchstständen.` : `Deku ist vorbei – er holt auf, so schnell Deku wächst.`}`;
+  const bd = k.A.bk - k.dk, t1 = `ist Dekus Rivale und läuft mit ihm um die Wette: ${bd > 0.05 ? `${fmt1(bd)} Level vor Deku` : bd < -0.05 ? `${fmt1(-bd)} Level hinter Deku` : "gleichauf mit Deku"}. Die Führung wechselt immer wieder – je näher Deku an Level ${BK_LEAD} (One For All 100 %) kommt, desto öfter liegt er vorn, aber auch danach kann Bakugo zurückschlagen.`;   // 3.155
   /* 3.147: Tempo im Verhältnis zu dir (archRate) */
   const sw = stagW(k.R4), now = Date.now(), rt = (x, cap, who) => { const full = archEff(x, L, k.R4, who) * stagK(x, sw), e = Math.min(full, cap); return { r: e * archF(x), br: e < full - 0.02, kk: archK(x, L), b: archBase(x, L, who) }; };
   const J = rt(k.A.jw, archJwCap(k.A.jw, now, sw), "jw"), Dk = rt(k.dk, archDkCap(k.dk, now, sw), "dk");
