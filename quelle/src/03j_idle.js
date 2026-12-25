@@ -46,18 +46,18 @@ const PERKS = [
     what: "Die Prämie für deinen Endplatz steigt – zusätzlich zum Zuschlag deiner Turnierklasse. Je weiter du kommst, desto mehr lohnt es sich: Platz 40 bekommt 2.000, das Gold-K.-o. 6.500, der Sieg 40.000 (ohne Klassenzuschlag).",
     eff: v => `+${v} % Preisgeld für den Endplatz`, gain: (v, x) => ({ g: v / 100 * x.prize, per: "Turnier", note: x.prizeNote }) },
   { id: "alchemie", ast: "Turnier", name: "Alchemist", s: v => `−${v} %`, tiers: [[20, 1000], [35, 2500]],
-    what: "Tränke in der Waffenkammer werden günstiger (Kampfelixier, Konzentrationstrank, Heldentrank).",
+    what: "Tränke in der Waffenkammer werden günstiger (Kampfelixier, Konzentrationstrank, Heldentrank, Trank der Meisterschaft).",
     eff: v => `Tränke ${v} % günstiger` },
   { id: "schmied", ast: "Turnier", name: "Schmied", s: v => `${v} %`, tiers: [[60, 1500], [70, 4000], [80, 9000]],
     what: "Beim Aufrüsten bringt das alte Ausrüstungsteil mehr Gold zurück. Ein Mythisch-Teil kostet so bis zu 6.000 weniger.",
     eff: v => `altes Teil bringt ${v} % statt 50 % zurück` },
   /* Kampf (bis 2.52 „Dauerhafte Stärkung“ in der Waffenkammer, S.boosts): ohne Reihenfolge, frei wählbar. */
-  { id: "erfahrung", ast: "Kampf", fight: true, name: "Kampferfahrung", w: "im Turnier und in Rivalen-Duellen", s: v => `+${fmtAmt(v)}`, tiers: [[0.5, 8000], [1, 20000], [2, 45000], [3, 100000]],
+  { id: "erfahrung", ast: "Kampf", fight: true, name: "Kampferfahrung", w: "im Turnier und in Rivalen-Duellen", s: v => `+${fmtAmt(v)}`, tiers: [[0.5, 6000], [1, 20000], [2, 45000], [3, 100000]],
     what: "Alle fünf Attribute zählen im Kampf höher. Gilt im Turnier und in Rivalen-Duellen.", eff: v => `+${fmtAmt(v)} Kampfwert` },
   { id: "routine", ast: "Kampf", fight: true, name: "Turnierroutine", w: "in jedem Turnierkampf", s: v => `${v}\u00a0%`, tiers: [[5, 10000], [10, 25000], [15, 60000]],
     what: "Deine Form zählt im Turnier näher an der Bestform: Jede Stufe holt einen Teil des Abstands zu 100\u00a0% auf (Stufe 1: 5\u00a0%, also 70\u00a0% → 71,5\u00a0% und 90\u00a0% → 90,5\u00a0%). Weil oben jeder Prozentpunkt mehr zählt, bringt das bei jeder Form etwa gleich viel.",
     eff: v => `${v}\u00a0% des Abstands zur Bestform` },
-  { id: "nerven", ast: "Kampf", fight: true, needTour: 32, needTxt: "frei nach einmal Gold-K.-o.", name: "Nervenstärke", w: "in jedem K.-o.-Kampf des Turniers", s: v => `+${v}`, tiers: [[1, 12000], [2, 35000]],
+  { id: "nerven", ast: "Kampf", fight: true, needTour: 32, needTxt: "frei nach einmal Gold-K.-o.", name: "Nervenstärke", w: "in jedem K.-o.-Kampf des Turniers", s: v => `+${v}`, tiers: [[1, 8000], [2, 24000]],   /* 3.141: 12.000/35.000 → 8.000/24.000 – wirkt nur in wenigen K.-o.-Kämpfen je Turnier */
     what: "Extra-Kampfwert in jedem K.-o.-Kampf des Turniers (Gold- und Silber-K.-o.), nicht in der Gruppenphase.", eff: v => `+${v} Kampfwert` },
   /* 2.92 (Pauls Wunsch, Late Game): die stärksten Rivalen suchen mit Taktik gezielt die größte Lücke – Lückenschluss hebt das schwächste Kampf-Attribut */
   { id: "luecke", ast: "Kampf", fight: true, name: "Lückenschluss", w: "im Turnier und in Rivalen-Duellen", s: v => `+${v}`, tiers: [[3, 5000], [6, 12000], [10, 25000]],

@@ -358,6 +358,10 @@ function migrate() {
     if (S.nodes && S.nodes.ghEiweis && typeof healthItem === "function") { S.nodes.ghEiweis.goal = healthItem("ghEiweis").goal; S.nodes.ghEiweis.ref = healthItem("ghEiweis").ref; }
     S.rulesV = 80; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
+  if ((S.rulesV || 0) < 81) {   // 3.141: Kampferfahrung 1 und Nervenstärke günstiger – schon gekaufte Stufen auf den neuen Preis, Differenz zurück
+    for (const mk in LOGS) { let ch = false; for (const e of LOGS[mk]) if (e.k === "perk" && (e.perk === "erfahrung" || e.perk === "nerven")) { const p = perkDef(e.perk), c = p && p.tiers[e.lv - 1] ? p.tiers[e.lv - 1][1] : null; if (c != null && -e.g > c) { if (e.g0 == null) e.g0 = e.g; e.g = -c; ch = true; } } if (ch) saveLog(mk); }
+    S.rulesV = 81; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
+  }
 
 
 

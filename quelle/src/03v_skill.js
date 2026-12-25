@@ -289,10 +289,10 @@ function skCharge(ab, t = Date.now()) {
   return (skChMem.v[ab] = clamp(x, 0.3, 1));
 }
 /* Kampf-Parameter für Paul (Seite 0): aktive Plätze × Rang × Ladung; null ohne aktive Fähigkeit */
-function skParams(t = Date.now()) {
+function skParams(t = Date.now(), tour = false, pmO = 0) {   // tour: Turnierkampf – nur dort wirkt der Trank der Meisterschaft (3.141)
   if (!S || !S.sk) return null; const sk = S.sk, out = {}; let any = false;
   (sk.act || []).forEach((id, i) => { const d = id && skDef(id), r = d ? skRank(id) : 0, f = skSlotPct(i); if (!d || !r || !f) return;
-    const q = f * skCharge(d.ab, t), p = skP(d, r); for (const k in p) out[k] = (out[k] || 0) + (k === "lastHp" ? p[k] : p[k] * q); any = true; });
+    const pm = pmO || (tour && typeof potionSkToday === "function" ? potionSkToday(t) : 0), q = f * (pm ? pm : skCharge(d.ab, t)), p = skP(d, r); /* 3.141: Trank der Meisterschaft – voll geladen × 1,5 */ for (const k in p) out[k] = (out[k] || 0) + (k === "lastHp" ? p[k] : p[k] * q); any = true; });
   if (!any) return null;
   if (out.ini) out.ini = Math.min(1, out.ini); if (out.extra) out.extra = Math.min(0.9, out.extra); if (out.counter) out.counter = Math.min(0.9, out.counter); if (out.last) out.last = Math.min(1, out.last);
   if (out.decoy) out.decoy = Math.min(0.75, out.decoy); if (out.dfb) out.dfb = Math.min(0.75, out.dfb); if (out.tac) out.tac = Math.min(0.75, out.tac); if (out.haut) out.haut = Math.min(0.75, out.haut); if (out.ko) out.ko = Math.min(0.75, out.ko);
@@ -315,6 +315,13 @@ const SK_GAPS = [0, 5];
 const skRefProfs = () => Object.values(RIVAL_PROFILE).filter((_, i) => i % 4 === 0);
 function skRefChance(A, gap, sp, K0) { const K = K0 != null ? K0 : duelF(A); let w = 0, n = 0; skRefProfs().forEach((pr, j) => { const B = duelFit(pr, K + gap, 200), rnd = duelRng(7919 * (j + 1) + gap); for (let k = 0; k < 80; k++) { if (duelFight(A, B, rnd, null, sp)) w++; n++; } }); return w / n; }
 let skGainMem = { k: "", v: {} };
+/* 3.141: Was bringt der Trank der Meisterschaft? Enger Kampf mit deinem Profil: ohne Fähigkeiten · heute (Ladung) · mit Trank */
+let skPotMem = { k: "", v: null };
+function skPotionOdds() {
+  const sp = skParams(), m = (POTIONS.find(x => x.id === "meister") || {}).sk || 1.5, k = `${ver}|${duelVer()}|${JSON.stringify(sp)}`; if (skPotMem.k === k) return skPotMem.v;
+  let v = null; if (sp && typeof tourMyVec === "function") { const A = tourMyVec(); v = { p0: skRefChance(A, 0, null), p1: skRefChance(A, 0, sp), p2: skRefChance(A, 0, skParams(Date.now(), false, m)) }; }
+  skPotMem = { k, v }; return v;
+}
 /* 3.129 (Pauls Wunsch): Prognose in drei (vier) Fällen – jetzt, ohne Ordnungs-Malus (Status mit vollem Lebensstandard und ohne Malus),
    Gesundheits-Boni voll (Fasten und Sauna/Bad auf Maximum) und beides. Die Gegner bleiben so stark wie jetzt (dein heutiger Kampfwert),
    damit man sieht, was der stärkere Status bzw. die bessere Gesundheit selbst bringt. */

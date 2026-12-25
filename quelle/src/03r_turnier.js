@@ -240,7 +240,7 @@ function tourChance(T, key, opp, day, W, t, dL) {
   const seed = Math.floor(tourHash(T.seed, key) * 4294967296), pR = duelChance(A, B, seed, TOUR.nPaul, undefined, undefined, skB), pF = tourPhi((Tp - To) / TOUR.npcSd);
   /* 3.23 Spezialfähigkeiten (Pauls Wunsch „nicht nur zu ⅔“): Unterschied im Rundenkampf mit/ohne Fähigkeiten kommt voll auf die Siegchance */
   /* 3.40: Rüstung (Lebenspunkte) und Stiefel (Tempo) wirken nicht auf den Kampfwert, sondern im Rundenkampf – ihr Unterschied zählt wie die Fähigkeiten voll (gD) */
-  const skO = typeof skParams === "function" ? skParams(t || Date.now()) : null, gs = typeof gearSk === "function" ? gearSk() : null, sk = fightSk(skO, gs);
+  const skO = typeof skParams === "function" ? skParams(t || Date.now(), true) : null, gs = typeof gearSk === "function" ? gearSk() : null, sk = fightSk(skO, gs);
   const pG = gs ? duelChance(A, B, seed, TOUR.nPaul, gs, undefined, skB) : pR, pRs = skO ? duelChance(A, B, seed, TOUR.nPaul, sk, undefined, skB) : pG, gD = pG - pR, skD = pRs - pG;
   return { p: clamp((1 - TOUR.mix) * pR + TOUR.mix * pF + gD + skD, 0, 1), pR, pF, skD, gD, sk: skO ? sk : gs, skB, A, B, Tp, To, KW, bo };
 }
