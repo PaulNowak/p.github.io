@@ -190,15 +190,18 @@ function viewArmory() {
     for (let t = c + 1; t < GEAR_TIERS.length; t++) { if (!tierOpen(GEAR_TIERS[t].need)) continue; const cost = GEAR_TIERS[t].price - gearRefund(c), g = o[t] || 0; if (g > 0 && (!best || g / cost > best.r)) best = { r: g / cost, g, cost, txt: `${s.name} ${GEAR_TIERS[t].name}` }; }
     if (c === GEAR_MAX && o.plus > 0) { const cost = plusCost(gearPlus(s.id) + 1); if (!best || o.plus / cost > best.r) best = { r: o.plus / cost, g: o.plus, cost, txt: `${s.name} veredeln` }; } }
   h += `<section><div class="sechead"><h3>Ausrüstung</h3><span class="small muted">je Platz ein Teil · altes Teil bringt ${fmt(gearRefundRate() * 100)} % zurück</span></div>
-    <div class="small muted" style="margin:-2px 0 8px">„Sieg“ = Siegchance gegen gleich starke Gegner · rechts oben: was dein Teil jetzt bringt · Karten: was ein Wechsel dazu bringt.${best ? ` Am meisten je Gold: <b style="color:var(--ink)">${esc(best.txt)}</b> (${oddsTxt(best.g)} für ${fmt(best.cost)}).` : ""}</div><div class="list">`;
+    <div class="small muted" style="margin:-2px 0 8px">„Sieg“ = Siegchance gegen gleich starke Gegner · rechts oben und ✓: was dein Teil jetzt bringt · übrige Karten: was ein Wechsel dazu bringt.${best ? ` Am meisten je Gold: <b style="color:var(--ink)">${esc(best.txt)}</b> (${oddsTxt(best.g)} für ${fmt(best.cost)}).` : ""}</div><div class="list">`;
   for (const s of GEAR_SLOTS) {
     const cur = gearTier(s.id), row = st.find(y => y.ab === s.ab);
     const od = gearOdds()[s.id] || {}, fx = gearFx(s.id);
-    const btns = GEAR_TIERS.map((d, t) => { if (t <= cur) return ""; const open = tierOpen(d.need), refund = gearRefund(cur), cost = d.price - refund, can = open && bal >= cost, kg = gearKwGain(s.id, t);
+    /* 3.139 (Pauls Wunsch): feste Reihenfolge – alle Seltenheiten im Raster, das ausgerüstete Teil ist dort markiert statt rechts oben */
+    const ownTile = t => { const d = GEAR_TIERS[t]; return `<div class="gearbuy gearown" style="--gc:${d.color}" aria-label="Ausgerüstet: ${esc(gearNameCur(s.id))}"><b>${esc(d.name)}${fx ? "" : ` +${gearBCur(s.id)}`}</b>${fx ? `<span class="small num">${gearFxTxt(s.id, gearBCur(s.id), true)}</span>` : ""}<span class="small num" style="color:var(--ok)">${oddsTxt(od.cur || 0)}</span><span class="small" style="color:${d.color};font-weight:600">✓ ausgerüstet</span></div>`; };
+    const pastTile = t => { const d = GEAR_TIERS[t]; return `<div class="gearbuy gearpast" style="--gc:${d.color}" aria-hidden="true"><b>${esc(d.name)}${fx ? "" : ` +${d.b}`}</b><span class="small muted">übertroffen</span></div>`; };
+    const btns = GEAR_TIERS.map((d, t) => { if (t === cur) return ownTile(t); if (t < cur) return pastTile(t); const open = tierOpen(d.need), refund = gearRefund(cur), cost = d.price - refund, can = open && bal >= cost, kg = gearKwGain(s.id, t);
       return `<button class="gearbuy" style="--gc:${d.color}" data-act="gearbuy" data-id="${s.id}:${t}" ${can ? "" : "disabled"} aria-label="${esc(gearName(s.id, t))} kaufen für ${fmt(cost)} Gold, ${fx ? gearFxTxt(s.id, d.b) : `Kampfwert plus ${fmt1(kg)}`}, ${oddsTxt(od[t] || 0)}"><b>${esc(d.name)}${fx ? "" : ` +${d.b}`}</b><span class="small num">${fx ? gearFxTxt(s.id, d.b, true) : `≈ +${fmt1(kg)} Kampfwert`}</span><span class="small num" style="color:var(--ok)">${oddsTxt(od[t] || 0)}</span><span class="num">${fmt(cost)}</span><span class="small">${open ? (can ? "kaufen" : days(cost)) : "🔒 " + esc(d.needTxt)}</span></button>`; }).join("");
     h += `<div class="sheetcard gearcard" style="gap:8px"><div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline"><b>${esc(s.name)} <span class="small muted">${gearFx(s.id) ? GEAR_FX[s.id].h : `${esc(s.ab)} · ${esc(duelRole(s.ab))}`}</span></b>
-      <span class="small" style="text-align:right;min-width:0">${cur >= 0 ? `<b style="color:${GEAR_TIERS[cur].color}">${esc(gearNameCur(s.id))}</b> ${fx ? gearFxTxt(s.id, gearBCur(s.id), true) : "+" + gearBCur(s.id)}<br><span class="num" style="color:var(--ok)">${oddsTxt(od.cur || 0)}</span>` : `<span class="muted">leer</span>`}</span></div>
-      ${btns ? `<div class="gearrow">${btns}</div>` : plusRowHtml(s, bal, days)}</div>`;
+      <span class="small muted" style="text-align:right;min-width:0">${cur >= 0 ? `${esc(gearNameCur(s.id))} · <span class="num" style="color:var(--ok)">${oddsTxt(od.cur || 0)}</span>` : "leer"}</span></div>
+      <div class="gearrow">${btns}</div>${cur === GEAR_MAX ? plusRowHtml(s, bal, days) : ""}</div>`;
   }
   h += `</div></section>`;
   /* Tränke */

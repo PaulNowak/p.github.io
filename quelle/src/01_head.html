@@ -39,6 +39,8 @@ html,body{height:100%;overflow:hidden}
 .gearrow{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:6px}
 .gearbuy{display:grid;gap:2px;text-align:left;padding:8px;border-radius:10px;border:1px solid var(--line);border-top:3px solid var(--gc);background:var(--raised);color:inherit;font:inherit;font-size:13px;min-width:0}
 .gearbuy:disabled{opacity:.55}
+.gearown{border:2px solid var(--gc);border-top-width:3px;background:color-mix(in srgb,var(--gc) 12%,var(--raised))}
+.gearpast{opacity:.4;align-content:start}
 .lockbox{display:grid;gap:2px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--gold-soft)}
 [data-panel="game"] :disabled{cursor:default}
 [data-panel="game"] .seg button:disabled{opacity:.45}[data-panel="game"] .seg button:disabled[aria-pressed="true"]{opacity:1}
