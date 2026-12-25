@@ -70,8 +70,8 @@ function baBonus(now = Date.now()) {
   return baW() * Math.min(baLevel(), baCap());
 }
 /* Aus model(): Bonus aufs stärkste zählende Attribut, was über 100 ginge, ins nächste. Gibt den Zuwachs fürs Charakter-Level zurück. */
-function baApply(roots, info) {
-  let B = 0; try { B = baBonus(); } catch (e) { B = 0; }
+function baApply(roots, info, B0) {   // B0: fester Bonus für die Simulation (3.151)
+  let B = 0; try { B = B0 != null ? B0 : baBonus(); } catch (e) { B = 0; }
   if (!(B > 0)) return 0;
   const rs = roots.filter(r => (info[r.id].share || 0) > 0).sort((a, b) => info[b.id].level - info[a.id].level);
   let add = 0;

@@ -290,10 +290,15 @@ function skCharge(ab, t = Date.now()) {
 }
 /* Kampf-Parameter für Paul (Seite 0): aktive Plätze × Rang × Ladung; null ohne aktive Fähigkeit */
 function skParams(t = Date.now(), tour = false, pmO = null) {   // tour: Turnierkampf – nur dort wirkt der Trank der Meisterschaft (3.141)
-  if (!S || !S.sk) return null; const sk = S.sk, out = {}; let any = false;
+  if (!S || !S.sk) return null; const sk = S.sk, L = [];
   (sk.act || []).forEach((id, i) => { const d = id && skDef(id), r = d ? skRank(id) : 0, f = skSlotPct(i); if (!d || !r || !f) return;
-    const pm = pmO || (tour && typeof potionSkToday === "function" ? potionSkToday(t) : null), c = skCharge(d.ab, t), q = f * (pm ? Math.max(c, Math.min(pm.skMax, c * pm.sk)) : c), p = skP(d, r); /* 3.142: Trank der Meisterschaft – Ladung ×2, höchstens 125 % */ for (const k in p) out[k] = (out[k] || 0) + (k === "lastHp" ? p[k] : p[k] * q); any = true; });
-  if (!any) return null;
+    const pm = pmO || (tour && typeof potionSkToday === "function" ? potionSkToday(t) : null), c = skCharge(d.ab, t), q = f * (pm ? Math.max(c, Math.min(pm.skMax, c * pm.sk)) : c); /* 3.142: Trank der Meisterschaft – Ladung ×2, höchstens 125 % */ L.push([d, r, q]); });
+  return skMix(L);
+}
+/* Aktive Fähigkeiten [Definition, Rang, Platz × Ladung] zu Kampf-Parametern zusammenfassen; A = eigenes Profil (Simulation, 3.151), sonst das jetzige */
+function skMix(L, A) {
+  const out = {}; if (!L.length) return null;
+  for (const [d, r, q] of L) { const p = skP(d, r, A); for (const k in p) out[k] = (out[k] || 0) + (k === "lastHp" ? p[k] : p[k] * q); }
   if (out.ini) out.ini = Math.min(1, out.ini); if (out.extra) out.extra = Math.min(0.9, out.extra); if (out.counter) out.counter = Math.min(0.9, out.counter); if (out.last) out.last = Math.min(1, out.last);
   if (out.decoy) out.decoy = Math.min(0.75, out.decoy); if (out.dfb) out.dfb = Math.min(0.75, out.dfb); if (out.tac) out.tac = Math.min(0.75, out.tac); if (out.haut) out.haut = Math.min(0.75, out.haut); if (out.ko) out.ko = Math.min(0.75, out.ko);
   for (const k in out) out[k] = Math.round(out[k] * 1000) / 1000;
