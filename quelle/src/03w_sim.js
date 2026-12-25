@@ -126,7 +126,7 @@ function simArch(t, P1) {
 function simRivalL(r, t, P1) {
   if (simToday(t) || t < Date.now()) return rivalLv(r, simToday(t) ? Date.now() : t);
   if (isArch(r) && S.rivals && S.rivals.arch) { const A = simArch(t, P1); return r[0] === "rvA1" ? A.bk : r[0] === "rvA2" ? A.jw : A.dk ?? DEKU.start; }
-  return rivalLevel(r, t, true);
+  return rivalLevel(r, t, true, S.rivals && S.rivals.arch ? (simArch(t, P1).dk ?? DEKU.start) : undefined);   // 3.156: Dekus Zug in der Simulation
 }
 const simNick = (r, L) => (rivalEditLoad()[r[0]] || {}).nick || (r[0] === "rvA2" ? archStage(L) : r[0] === "rv41" ? dekuStage(L) : r[2]);
 function simOdds(E, r) {
