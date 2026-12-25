@@ -488,7 +488,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.144";
+const APP_VERSION = "3.145";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -4813,7 +4813,9 @@ for (const r of RIVALS) if (r[0] === "rv81") r[3] = 70; else if (r[0] === "rv86"
 /* 3.106–3.113 (Pauls Wunsch): Mirio und Shoto wachsen in ihrer Rolle weiter (Stützpunkte, dazwischen linear, danach fest):
    Mirio (Potenzial zur Nummer 1, All Mights Nachfolger): 57 heute → 75 Ende 2028 → 85 Ende 2030 → 89 Ende 2032.
    Shoto (übertrifft seinen Vater): 55,5 → 74 Ende 2028 → 80 Ende 2030 (vor Endeavor 78) → 84 Ende 2032. Unabhängig von deinem Tempo. */
-const RIVAL_PATH = { rv09: [["2026-12-22", 57], ["2028-12-31", 75], ["2030-12-31", 85], ["2032-12-31", 89]], rv54: [["2026-12-22", 55.5], ["2028-12-31", 74], ["2030-12-31", 80], ["2032-12-31", 84]],
+/* 3.145 (Pauls Hinweis „Mirio hat Klasse 1-A allein besiegt“): Start 63 statt 57 – zwischen Best Jeanist (60,7) und Mirko (64,8),
+   klar vor Overhaul, Aizawa und Tamaki; gegen den Kern von 1-A ≈ 89–94 %. Ziele danach unverändert. Rückwirkend ab 22.12. (kein Sprung). */
+const RIVAL_PATH = { rv09: [["2026-12-22", 63], ["2028-12-31", 75], ["2030-12-31", 85], ["2032-12-31", 89]], rv54: [["2026-12-22", 55.5], ["2028-12-31", 74], ["2030-12-31", 80], ["2032-12-31", 84]],
   /* 3.131 (Pauls Wunsch): Gon und Killua wachsen als Hauptfiguren unabhängig von dir – beide um 2030/31 an Silva, Chrollo und Neferpitou vorbei,
      Gon 2032 knapp unter Netero (87), Killua dicht dahinter; Meruem (93) bleibt der Stärkste in Hunter x Hunter. */
   rv96: [["2026-12-24", 62], ["2028-12-31", 72], ["2030-12-31", 82], ["2032-12-31", 88]], rv83: [["2026-12-24", 64], ["2028-12-31", 73], ["2030-12-31", 81], ["2032-12-31", 86]] };
