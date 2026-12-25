@@ -318,7 +318,8 @@ const SK_GAPS = [0, 5];
 /* 3.26: Vergleich gegen echte Rivalen-Profile (jedes 4. aus RIVAL_PROFILE, ≈ 25) statt gegen einen künstlich ausgeglichenen Gegner –
    der hatte keine „stärkste Waffe“ und benachteiligte z. B. Analyse (Pauls Einwand). Je Profil 80 Kämpfe, gleicher Zufall mit/ohne. */
 const skRefProfs = () => Object.values(RIVAL_PROFILE).filter((_, i) => i % 4 === 0);
-function skRefChance(A, gap, sp, K0) { const K = K0 != null ? K0 : duelF(A); let w = 0, n = 0; skRefProfs().forEach((pr, j) => { const B = duelFit(pr, K + gap, 200), rnd = duelRng(7919 * (j + 1) + gap); for (let k = 0; k < 80; k++) { if (duelFight(A, B, rnd, null, sp)) w++; n++; } }); return w / n; }
+function skRefChance(A, gap, sp, K0) { const K = K0 != null ? K0 : duelF(A); const run = s => { let w = 0, n = 0; skRefProfs().forEach((pr, j) => { const B = duelFit(pr, K + gap, 200), rnd = duelRng(7919 * (j + 1) + gap); for (let k = 0; k < 80; k++) { if (duelFight(A, B, rnd, null, s)) w++; n++; } }); return w / n; };
+  const p0 = run(null); return sp ? p0 + (typeof SK_W !== "undefined" ? SK_W : 1) * (run(sp) - p0) : p0; }   // 3.152: Fähigkeiten zählen zu SK_W wie im Kampf
 let skGainMem = { k: "", v: {} };
 /* 3.141: Was bringt der Trank der Meisterschaft? Enger Kampf mit deinem Profil: ohne Fähigkeiten · heute (Ladung) · mit Trank */
 let skPotMem = { k: "", v: null };

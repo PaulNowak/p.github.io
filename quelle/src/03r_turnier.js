@@ -61,7 +61,7 @@ const tourFirst = () => new Date(2026, 11, 14).getTime();
 /* 2.99 (Pauls Wunsch „damit das eigentliche Level noch etwas wichtiger ist“): Der positive Teil der Formkurve wirkt 20 % schwächer
    (100 % → 40 % statt 50 % des Abstands; der Abzug unter 50 % bleibt). Auf Pauls Wunsch sofort, auch im laufenden Turnier T1;
    schon ausgetragene Kämpfe (T.res) bleiben. Betrifft nur Pauls Form, nicht die Rivalen. */
-const TOUR_GF = 0.8;   // 2.99: 0,85 → 3.00: 0,8 (Pauls Wunsch „−20 % statt −15 %“)
+const TOUR_GF = 0.4;   // 3.152 (Pauls Hinweis: Level ähnlich, Duelle eindeutig): 0,8 → 0,4 – Form 90 % bringt +15 % des Abstands zu 100 statt +30 %   // 2.99: 0,85 → 3.00: 0,8 (Pauls Wunsch „−20 % statt −15 %“)
 const tourGf = () => TOUR_GF;
 const tourG = W => { const v = curveAt(TOUR.gm, W); return v > 0 ? v * tourGf() : v; };
 /* Tageswertung aus den Teilen (2.85): an Arbeitstagen 25 % Softwareanalyse, Rest × 0,75; Samstag nur, wenn es hilft */
@@ -237,12 +237,13 @@ function tourChance(T, key, opp, day, W, t, dL) {
   /* 3.20 (Pauls Entscheidung nach Simulation): Pauls Siegchance = ⅔ Rundenkampf + ⅓ Rivalen-Formel Φ(Abstand/7,5). Der Rundenkampf war steiler
      als die Kämpfe der Rivalen untereinander (−5 Level: 12 % statt 25 %). Mit ⅓: −10 → 4 %, −5 → 16 %, gleich → 47 %, +5 → 80 %, +10 → 95 %.
      Turnierplätze im Schnitt unverändert, Einzelkämpfe etwas offener; Profil und Lücken zählen weiter zu zwei Dritteln. */
-  const seed = Math.floor(tourHash(T.seed, key) * 4294967296), pR = duelChance(A, B, seed, TOUR.nPaul, undefined, undefined, skB), pF = tourPhi((Tp - To) / TOUR.npcSd);
+  const seed = Math.floor(tourHash(T.seed, key) * 4294967296), pF = tourPhi((Tp - To) / TOUR.npcSd);
   /* 3.23 Spezialfähigkeiten (Pauls Wunsch „nicht nur zu ⅔“): Unterschied im Rundenkampf mit/ohne Fähigkeiten kommt voll auf die Siegchance */
   /* 3.40: Rüstung (Lebenspunkte) und Stiefel (Tempo) wirken nicht auf den Kampfwert, sondern im Rundenkampf – ihr Unterschied zählt wie die Fähigkeiten voll (gD) */
   const skO = typeof skParams === "function" ? skParams(t || Date.now(), true) : null, gs = typeof gearSk === "function" ? gearSk() : null, sk = fightSk(skO, gs);
-  const pG = gs ? duelChance(A, B, seed, TOUR.nPaul, gs, undefined, skB) : pR, pRs = skO ? duelChance(A, B, seed, TOUR.nPaul, sk, undefined, skB) : pG, gD = pG - pR, skD = pRs - pG;
-  return { p: clamp((1 - TOUR.mix) * pR + TOUR.mix * pF + gD + skD, 0, 1), pR, pF, skD, gD, sk: skO ? sk : gs, skB, A, B, Tp, To, KW, bo };
+  /* 3.152: wie duelOdds – Fähigkeiten beider Seiten zu SK_W, Rüstung/Waffe voll */
+  const q = duelParts(A, B, seed, TOUR.nPaul, skO, gs, skB), gD = q.gD, skD = q.skD;
+  return { p: clamp((1 - TOUR.mix) * q.pR0 + TOUR.mix * pF + gD + q.bD + skD, 0, 1), pR: q.pR0, pF, skD, gD, sk: skO ? sk : gs, skB, A, B, Tp, To, KW, bo };
 }
 const r1 = x => Math.round(x * 10) / 10, r3 = x => Math.round(x * 1000) / 1000;
 function tourResolve(T, key, opp, t, day, kind) {

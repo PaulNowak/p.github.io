@@ -1109,12 +1109,20 @@ function rivalFitVec(id, prof, L) { if (duelVer() !== 2) return duelFit(prof, L)
 /* 3.140 (Pauls Wunsch): Eine Siegchance überall – das Liga-Duell rechnet wie das Turnier: Kampfwert mit deiner Turnierform von heute,
    ⅔ Rundenkampf + ⅓ Rivalen-Formel, Ausrüstung und Fähigkeiten voll. Gegner mit seinem Level von heute (im Turnier: Level bei der Auslosung). */
 const duelSeed = (r, now = Date.now()) => Math.floor(hashStr(r[0] + ":" + toDateInput(now)) * 4294967296);
+/* 3.152 (Pauls Hinweis: gleiches Level, aber eindeutige Duelle): Fähigkeiten beider Seiten zählen zu SK_W (vorher deine voll, die des Gegners zu ⅔
+   im Rundenkampf). Zusammen mit der halben Form-Wirkung (TOUR_GF 0,4) hat ein gleich starker Erzrivale wieder etwa 20–45 %.
+   Teile: ohne alles (pR0) · mit Ausrüstung (pG0) · + Fähigkeiten des Gegners (pGB) · + deine (pAll). */
+const SK_W = 0.6;
+function duelParts(A, B, seed, n, skO, gs, skB) {
+  const pR0 = duelChance(A, B, seed, n), pG0 = gs ? duelChance(A, B, seed, n, gs) : pR0, pGB = skB ? duelChance(A, B, seed, n, gs || undefined, undefined, skB) : pG0;
+  const pAll = skO ? duelChance(A, B, seed, n, fightSk(skO, gs), undefined, skB) : pGB;
+  return { pR0, gD: pG0 - pR0, bD: SK_W * (pGB - pG0), skD: SK_W * (pAll - pGB) };
+}
 function duelOdds(Av, B, To, seed, o, n = DUEL_P.n) {   // o: {W Form, skO Fähigkeiten, gs Rüstung/Waffe, skB Fähigkeiten des Gegners}
   const tour = typeof tourTp === "function" && typeof tourShift === "function", KW = duelF(Av), Tp = tour ? tourTp(KW, tourWb(o.W, 0), 0) : KW, A = tour ? tourShift(Av, Tp) : Av;
-  const pR = duelChance(A, B, seed, n, undefined, undefined, o.skB), pF = tour ? tourPhi((Tp - To) / TOUR.npcSd) : pR;
-  const pG = o.gs ? duelChance(A, B, seed, n, o.gs, undefined, o.skB) : pR, pRs = o.skO ? duelChance(A, B, seed, n, fightSk(o.skO, o.gs), undefined, o.skB) : pG, mix = tour ? TOUR.mix : 0;
-  const base = (1 - mix) * pR + mix * pF + (pG - pR);
-  return { p: clamp(base + (pRs - pG), 0, 1), p0: clamp(base, 0, 1), A, KW, Tp };
+  const q = duelParts(A, B, seed, n, o.skO, o.gs, o.skB), mix = tour ? TOUR.mix : 0, pF = tour ? tourPhi((Tp - To) / TOUR.npcSd) : q.pR0;
+  const base = (1 - mix) * q.pR0 + mix * pF + q.gD + q.bD;
+  return { p: clamp(base + q.skD, 0, 1), p0: clamp(base, 0, 1), A, KW, Tp };
 }
 function duelSim(r, d, now = Date.now(), sc = null) {
   const A0 = duelVec(d, "me"), B = duelVec(d, "rv"), seed = duelSeed(r, now), skO = sc ? sc.skO : typeof skParams === "function" ? skParams(now) : null, gs = sc ? sc.gs : typeof gearSk === "function" ? gearSk() : null, sk = fightSk(skO, gs), skB = typeof rivalSk === "function" ? rivalSk(B, d.L, r[0]) : null;

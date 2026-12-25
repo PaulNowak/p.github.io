@@ -494,7 +494,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.152";
+const APP_VERSION = "3.153";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -5608,12 +5608,20 @@ function rivalFitVec(id, prof, L) { if (duelVer() !== 2) return duelFit(prof, L)
 /* 3.140 (Pauls Wunsch): Eine Siegchance überall – das Liga-Duell rechnet wie das Turnier: Kampfwert mit deiner Turnierform von heute,
    ⅔ Rundenkampf + ⅓ Rivalen-Formel, Ausrüstung und Fähigkeiten voll. Gegner mit seinem Level von heute (im Turnier: Level bei der Auslosung). */
 const duelSeed = (r, now = Date.now()) => Math.floor(hashStr(r[0] + ":" + toDateInput(now)) * 4294967296);
+/* 3.152 (Pauls Hinweis: gleiches Level, aber eindeutige Duelle): Fähigkeiten beider Seiten zählen zu SK_W (vorher deine voll, die des Gegners zu ⅔
+   im Rundenkampf). Zusammen mit der halben Form-Wirkung (TOUR_GF 0,4) hat ein gleich starker Erzrivale wieder etwa 20–45 %.
+   Teile: ohne alles (pR0) · mit Ausrüstung (pG0) · + Fähigkeiten des Gegners (pGB) · + deine (pAll). */
+const SK_W = 0.6;
+function duelParts(A, B, seed, n, skO, gs, skB) {
+  const pR0 = duelChance(A, B, seed, n), pG0 = gs ? duelChance(A, B, seed, n, gs) : pR0, pGB = skB ? duelChance(A, B, seed, n, gs || undefined, undefined, skB) : pG0;
+  const pAll = skO ? duelChance(A, B, seed, n, fightSk(skO, gs), undefined, skB) : pGB;
+  return { pR0, gD: pG0 - pR0, bD: SK_W * (pGB - pG0), skD: SK_W * (pAll - pGB) };
+}
 function duelOdds(Av, B, To, seed, o, n = DUEL_P.n) {   // o: {W Form, skO Fähigkeiten, gs Rüstung/Waffe, skB Fähigkeiten des Gegners}
   const tour = typeof tourTp === "function" && typeof tourShift === "function", KW = duelF(Av), Tp = tour ? tourTp(KW, tourWb(o.W, 0), 0) : KW, A = tour ? tourShift(Av, Tp) : Av;
-  const pR = duelChance(A, B, seed, n, undefined, undefined, o.skB), pF = tour ? tourPhi((Tp - To) / TOUR.npcSd) : pR;
-  const pG = o.gs ? duelChance(A, B, seed, n, o.gs, undefined, o.skB) : pR, pRs = o.skO ? duelChance(A, B, seed, n, fightSk(o.skO, o.gs), undefined, o.skB) : pG, mix = tour ? TOUR.mix : 0;
-  const base = (1 - mix) * pR + mix * pF + (pG - pR);
-  return { p: clamp(base + (pRs - pG), 0, 1), p0: clamp(base, 0, 1), A, KW, Tp };
+  const q = duelParts(A, B, seed, n, o.skO, o.gs, o.skB), mix = tour ? TOUR.mix : 0, pF = tour ? tourPhi((Tp - To) / TOUR.npcSd) : q.pR0;
+  const base = (1 - mix) * q.pR0 + mix * pF + q.gD + q.bD;
+  return { p: clamp(base + q.skD, 0, 1), p0: clamp(base, 0, 1), A, KW, Tp };
 }
 function duelSim(r, d, now = Date.now(), sc = null) {
   const A0 = duelVec(d, "me"), B = duelVec(d, "rv"), seed = duelSeed(r, now), skO = sc ? sc.skO : typeof skParams === "function" ? skParams(now) : null, gs = sc ? sc.gs : typeof gearSk === "function" ? gearSk() : null, sk = fightSk(skO, gs), skB = typeof rivalSk === "function" ? rivalSk(B, d.L, r[0]) : null;
@@ -7111,7 +7119,7 @@ const tourFirst = () => new Date(2026, 11, 14).getTime();
 /* 2.99 (Pauls Wunsch „damit das eigentliche Level noch etwas wichtiger ist“): Der positive Teil der Formkurve wirkt 20 % schwächer
    (100 % → 40 % statt 50 % des Abstands; der Abzug unter 50 % bleibt). Auf Pauls Wunsch sofort, auch im laufenden Turnier T1;
    schon ausgetragene Kämpfe (T.res) bleiben. Betrifft nur Pauls Form, nicht die Rivalen. */
-const TOUR_GF = 0.8;   // 2.99: 0,85 → 3.00: 0,8 (Pauls Wunsch „−20 % statt −15 %“)
+const TOUR_GF = 0.4;   // 3.152 (Pauls Hinweis: Level ähnlich, Duelle eindeutig): 0,8 → 0,4 – Form 90 % bringt +15 % des Abstands zu 100 statt +30 %   // 2.99: 0,85 → 3.00: 0,8 (Pauls Wunsch „−20 % statt −15 %“)
 const tourGf = () => TOUR_GF;
 const tourG = W => { const v = curveAt(TOUR.gm, W); return v > 0 ? v * tourGf() : v; };
 /* Tageswertung aus den Teilen (2.85): an Arbeitstagen 25 % Softwareanalyse, Rest × 0,75; Samstag nur, wenn es hilft */
@@ -7287,12 +7295,13 @@ function tourChance(T, key, opp, day, W, t, dL) {
   /* 3.20 (Pauls Entscheidung nach Simulation): Pauls Siegchance = ⅔ Rundenkampf + ⅓ Rivalen-Formel Φ(Abstand/7,5). Der Rundenkampf war steiler
      als die Kämpfe der Rivalen untereinander (−5 Level: 12 % statt 25 %). Mit ⅓: −10 → 4 %, −5 → 16 %, gleich → 47 %, +5 → 80 %, +10 → 95 %.
      Turnierplätze im Schnitt unverändert, Einzelkämpfe etwas offener; Profil und Lücken zählen weiter zu zwei Dritteln. */
-  const seed = Math.floor(tourHash(T.seed, key) * 4294967296), pR = duelChance(A, B, seed, TOUR.nPaul, undefined, undefined, skB), pF = tourPhi((Tp - To) / TOUR.npcSd);
+  const seed = Math.floor(tourHash(T.seed, key) * 4294967296), pF = tourPhi((Tp - To) / TOUR.npcSd);
   /* 3.23 Spezialfähigkeiten (Pauls Wunsch „nicht nur zu ⅔“): Unterschied im Rundenkampf mit/ohne Fähigkeiten kommt voll auf die Siegchance */
   /* 3.40: Rüstung (Lebenspunkte) und Stiefel (Tempo) wirken nicht auf den Kampfwert, sondern im Rundenkampf – ihr Unterschied zählt wie die Fähigkeiten voll (gD) */
   const skO = typeof skParams === "function" ? skParams(t || Date.now(), true) : null, gs = typeof gearSk === "function" ? gearSk() : null, sk = fightSk(skO, gs);
-  const pG = gs ? duelChance(A, B, seed, TOUR.nPaul, gs, undefined, skB) : pR, pRs = skO ? duelChance(A, B, seed, TOUR.nPaul, sk, undefined, skB) : pG, gD = pG - pR, skD = pRs - pG;
-  return { p: clamp((1 - TOUR.mix) * pR + TOUR.mix * pF + gD + skD, 0, 1), pR, pF, skD, gD, sk: skO ? sk : gs, skB, A, B, Tp, To, KW, bo };
+  /* 3.152: wie duelOdds – Fähigkeiten beider Seiten zu SK_W, Rüstung/Waffe voll */
+  const q = duelParts(A, B, seed, TOUR.nPaul, skO, gs, skB), gD = q.gD, skD = q.skD;
+  return { p: clamp((1 - TOUR.mix) * q.pR0 + TOUR.mix * pF + gD + q.bD + skD, 0, 1), pR: q.pR0, pF, skD, gD, sk: skO ? sk : gs, skB, A, B, Tp, To, KW, bo };
 }
 const r1 = x => Math.round(x * 10) / 10, r3 = x => Math.round(x * 1000) / 1000;
 function tourResolve(T, key, opp, t, day, kind) {
@@ -9045,7 +9054,8 @@ const SK_GAPS = [0, 5];
 /* 3.26: Vergleich gegen echte Rivalen-Profile (jedes 4. aus RIVAL_PROFILE, ≈ 25) statt gegen einen künstlich ausgeglichenen Gegner –
    der hatte keine „stärkste Waffe“ und benachteiligte z. B. Analyse (Pauls Einwand). Je Profil 80 Kämpfe, gleicher Zufall mit/ohne. */
 const skRefProfs = () => Object.values(RIVAL_PROFILE).filter((_, i) => i % 4 === 0);
-function skRefChance(A, gap, sp, K0) { const K = K0 != null ? K0 : duelF(A); let w = 0, n = 0; skRefProfs().forEach((pr, j) => { const B = duelFit(pr, K + gap, 200), rnd = duelRng(7919 * (j + 1) + gap); for (let k = 0; k < 80; k++) { if (duelFight(A, B, rnd, null, sp)) w++; n++; } }); return w / n; }
+function skRefChance(A, gap, sp, K0) { const K = K0 != null ? K0 : duelF(A); const run = s => { let w = 0, n = 0; skRefProfs().forEach((pr, j) => { const B = duelFit(pr, K + gap, 200), rnd = duelRng(7919 * (j + 1) + gap); for (let k = 0; k < 80; k++) { if (duelFight(A, B, rnd, null, s)) w++; n++; } }); return w / n; };
+  const p0 = run(null); return sp ? p0 + (typeof SK_W !== "undefined" ? SK_W : 1) * (run(sp) - p0) : p0; }   // 3.152: Fähigkeiten zählen zu SK_W wie im Kampf
 let skGainMem = { k: "", v: {} };
 /* 3.141: Was bringt der Trank der Meisterschaft? Enger Kampf mit deinem Profil: ohne Fähigkeiten · heute (Ladung) · mit Trank */
 let skPotMem = { k: "", v: null };
