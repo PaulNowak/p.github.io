@@ -201,18 +201,32 @@ function viewHistAttr(id) {
   return h;
 }
 
-/* Du und deine Erzrivalen (2.04, Pauls Wunsch): Tagesstände aus S.rivals.arch.h (seit 2.02) neben deiner Kurve */
+/* Du und deine Erzrivalen (2.04, Pauls Wunsch): Tagesstände aus S.rivals.arch.h (seit 2.02) neben deiner Kurve.
+   3.144 (Pauls Wunsch): dazu die wachsenden Hauptfiguren mit festem Pfad (Mirio, Shoto, Gon, Killua) – ihre Werte kommen aus dem Pfad
+   (rivalLevel für jeden Tag, ab Pfadbeginn). Chips wählen, wer in der Grafik steht (S.settings.growSel, Standard: die drei Erzrivalen). */
+const GROW_CHARS = [["rvA1", "#E8743B", "Bakugo"], ["rvA2", "#8E7CFF", "Jinwoo"], ["rv41", "#2FA36B", "Deku"], ["rv09", "#F2C94C", "Mirio"], ["rv54", "#E0607E", "Shoto"], ["rv96", "#9BD34A", "Gon"], ["rv83", "#56CCF2", "Killua"]];
+const GROW_DEF = ["rvA1", "rvA2", "rv41"];
+const growSel = () => { const g = S.settings && S.settings.growSel; return Array.isArray(g) ? g : GROW_DEF; };
 function archHistHtml(list, L) {
   const A = S.rivals && S.rivals.arch; if (!A || !A.h) return "";
-  const r1 = RIVALS.find(x => x[0] === "rvA1"), r2 = RIVALS.find(x => x[0] === "rvA2"), r3 = RIVALS.find(x => x[0] === "rv41"), C1 = "#E8743B", C2 = "#8E7CFF", C3 = "#2FA36B";
-  const val = (p, i) => (A.h[dayKey(p.t)] || [])[i] ?? null, v1 = list.map(p => val(p, 0)), v2 = list.map(p => val(p, 1)), v3 = list.map(p => val(p, 2)), dk = A.dk ?? DEKU.start;
-  v1[v1.length - 1] = A.bk; v2[v2.length - 1] = A.jw; v3[v3.length - 1] = dk;
-  const keys = Object.keys(A.h).sort(), n1 = rivalName(r1), n2 = rivalName(r2), n3 = rivalName(r3), since = keys.length ? new Date(keys[0] + "T12:00").getTime() : Date.now();
-  const first = v => v.find(x => x != null), d1 = A.bk - first(v1), d2 = A.jw - first(v2), d3 = dk - first(v3);
-  const leg = (c, n, v, d) => `<span style="display:inline-flex;align-items:center;gap:6px"><span style="width:12px;height:3px;border-radius:2px;background:${c}"></span><b>${esc(n)}</b> <span class="num">${fmt1(v)}</span> <span class="num" style="color:${d > 0.05 ? "var(--ok)" : d < -0.05 ? "var(--warn)" : "var(--muted)"}">${signed(d)}</span></span>`;
-  return `<section><div class="sechead"><h3>⚔ Erzrivalen</h3><span class="small muted">aufgezeichnet seit ${esc(fmtShort(since))}</span></div><div class="sheetcard" style="gap:10px">
-    <div class="small" style="display:flex;flex-wrap:wrap;gap:6px 16px">${leg("var(--gold)", "Du", L, L - list[0].c)}${leg(C1, n1, A.bk, d1)}${leg(C2, n2, A.jw, d2)}${leg(C3, n3, dk, d3)}</div>
-    <div class="htip small muted num" aria-live="polite">Antippen zeigt die Stände eines Tages.</div>
-    ${lineChart(list.map(p => ({ t: p.t, v: p.c, rec: p.rec })), { label: "Dein Level und das deiner Erzrivalen", color: "var(--gold)", ext: [{ name: n1, color: C1, vals: v1 }, { name: n2, color: C2, vals: v2 }, { name: n3, color: C3, vals: v3 }], h: 170, minSpan: 6 })}
-    <div class="small muted">Ihre Tagesstände werden seit Version 2.02 aufgezeichnet, davor gibt es keine Linie. Die Veränderung bezieht sich auf den gewählten Zeitraum.</div></div></section>`;
+  const dk = A.dk ?? DEKU.start, arch = { rvA1: [0, A.bk], rvA2: [1, A.jw], rv41: [2, dk] }, sel = growSel();
+  const keys = Object.keys(A.h).sort(), since = keys.length ? new Date(keys[0] + "T12:00").getTime() : Date.now();
+  const rows = GROW_CHARS.map(([id, color, short]) => { const r = RIVALS.find(x => x[0] === id); if (!r) return null; let vals;
+    if (arch[id]) { const [k, now] = arch[id]; vals = list.map(p => (A.h[dayKey(p.t)] || [])[k] ?? null); vals[vals.length - 1] = now; }
+    else { const P = typeof RIVAL_PATH !== "undefined" && RIVAL_PATH[id], t0 = P ? rpT(P[0][0]) - DAY / 2 : 0; vals = list.map(p => p.t + DAY / 2 >= t0 ? rivalLevel(r, Math.min(Date.now(), p.t + DAY / 2)) : null); vals[vals.length - 1] = rivalLv(r); }
+    const f = vals.find(x => x != null), now = vals[vals.length - 1]; const nm = rivalName(r), sn = nm.includes(short) || (id === "rv41" && /Midoriya|Izuku/.test(nm)) ? short : nm;   // kurz für die Chips, eigene Namen bleiben
+    return { id, color, name: nm, short: sn, vals, now, d: f != null && now != null ? now - f : 0, on: sel.includes(id) }; }).filter(Boolean);
+  const dc = d => d > 0.05 ? "var(--ok)" : d < -0.05 ? "var(--warn)" : "var(--muted)";
+  const chip = (c, n, v, d, id, on) => `<button type="button" class="gchip"${id ? ` data-act="growsel" data-id="${id}" aria-pressed="${on}"` : ` aria-pressed="true" disabled`} style="--gc:${c}"><span class="gdash"></span><b>${esc(n)}</b> <span class="num">${fmt1(v)}</span> <span class="num" style="color:${dc(d)}">${signed(d)}</span></button>`;
+  const on = rows.filter(x => x.on);
+  return `<section><div class="sechead"><h3>⚔ Wachstum</h3><span class="small muted">Erzrivalen seit ${esc(fmtShort(since))}</span></div><div class="sheetcard" style="gap:10px">
+    <div class="gchips" role="group" aria-label="Figuren in der Grafik">${chip("var(--gold)", "Du", L, L - list[0].c, null, true)}${rows.map(x => chip(x.color, x.short, x.now, x.d, x.id, x.on)).join("")}</div>
+    <div class="htip small muted num" aria-live="polite">Antippen zeigt die Stände eines Tages · Namen antippen blendet sie ein oder aus.</div>
+    ${lineChart(list.map(p => ({ t: p.t, v: p.c, rec: p.rec })), { label: `Dein Level${on.length ? " und das von " + on.map(x => x.name).join(", ") : ""}`, color: "var(--gold)", ext: on.map(x => ({ name: x.name, color: x.color, vals: x.vals })), h: 170, minSpan: 6 })}
+    <div class="small muted">Erzrivalen: Tagesstände seit Version 2.02 aufgezeichnet. Mirio, Shoto, Gon und Killua wachsen auf ihrem festen Pfad unabhängig von dir; ihre Linie beginnt mit dem Pfad (22. bzw. 24. Dez.). Die Veränderung bezieht sich auf den gewählten Zeitraum.</div></div></section>`;
 }
+document.addEventListener("click", ev => {
+  const b = ev.target.closest('[data-act="growsel"]'); if (!b || !S) return;
+  const id = b.dataset.id, cur = growSel().slice(), i = cur.indexOf(id); if (i >= 0) cur.splice(i, 1); else cur.push(id);
+  S.settings = S.settings || {}; S.settings.growSel = GROW_CHARS.map(x => x[0]).filter(x => cur.includes(x)); saveState(); render();
+});
