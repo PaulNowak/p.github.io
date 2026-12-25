@@ -2,8 +2,8 @@
    Pauls Idee (17.12.2026): Ein eigenes Attribut für ein persönliches Ziel. Es wird über genau eine Aufgabe gefüllt (freie Einheit, z. B. Minuten),
    beginnt immer bei Level 0 und zählt als echter Bonus auf das stärkste Attribut – aber nur so viel, wie man sich mit Gold erarbeitet hat:
    Bonus = Wertung % × min(Level, Reife-Grenze). Konzept: claude/grind-konzept-bonus-attribut.md.
-   - Freischalten 20.000 Gold (Wertung 1 %, Reife bis Level 10, Ruhegrenze 30 Tage inklusive).
-   - Reife: nächste Stufe erst kaufbar, wenn das Level die Grenze erreicht hat („Durchbruch“). Wertung und Ruhegrenze jederzeit.
+   - Freischalten 20.000 Gold (Reife bis Level 10, Ruhegrenze 30 Tage inklusive). Wertung fest 20 % (3.154).
+   - Reife: nächste Stufe erst kaufbar, wenn das Level die Grenze erreicht hat („Durchbruch“). Ruhegrenze jederzeit.
    - Ruhen statt Verfall: ohne Eintrag länger als die Ruhegrenze zählt der Bonus 0, das Level bleibt.
    - Nachlass: jeder Tag mit Turnierform ≥ 80 % (um Mitternacht abgerechnet) ist ein „starker Tag“. Tag 1–100: 50 % × (1 − e^(−n/50)),
      danach je starker Tag ein fester kleiner Betrag (0,038 % des Listenpreises), kostenlos erst nach 1.600 starken Tagen.
@@ -12,7 +12,9 @@
 const BA = {
   unlock: 20000,
   R: [10, 20, 30, 40, 50, 60, 70, 80, 90, 100], RP: [0, 4000, 8000, 14000, 22000, 35000, 50000, 70000, 95000, 125000],
-  W: [1, 2, 3, 5, 7, 10, 13, 16, 20], WP: [0, 5000, 10000, 20000, 35000, 55000, 80000, 110000, 150000],
+  /* 3.154 (Pauls Hinweis „doppelter Debuff“): Wertung fest 20 % – kein Ausbau mehr. Vorher 1 % → 20 % für 465.000 Gold; mit kleinem Level
+     und kleinem Anteil kam am Anfang fast nichts an. Jetzt bringt jedes geübte Level sofort 0,2 Bonus-Level; Gold geht in Reife und Ruhegrenze. */
+  W: [20], WP: [0],
   Z: [30, 45, 60, 90, 120, 180], ZP: [0, 2000, 4000, 8000, 15000, 25000],
   strongW: 0.8,
   MS: [[10, "Lehrling", 2, 1], [25, "Geselle", 3, 1], [50, "Adept", 4, 1], [75, "Meister", 5, 1], [100, "Großmeister", 5, 3]],
@@ -55,7 +57,7 @@ function baPrepare(cfg) {   // 3.138: kostenlos einrichten, zählt erst nach dem
   touch(); saveState();
 }
 const baCap = () => BA.R[(S.ba && S.ba.r) || 0];
-const baW = () => BA.W[(S.ba && S.ba.w) || 0] / 100;
+const baW = () => BA.W[0] / 100;   // 3.154: fest
 const baRestDays = () => BA.Z[(S.ba && S.ba.z) || 0];
 /* Ruht der Bonus? (Tage seit dem letzten Eintrag, bzw. seit dem Start, wenn noch nichts eingetragen ist) */
 function baRest(now = Date.now()) {
@@ -210,7 +212,7 @@ function viewBonusAttr() {
     h += `<section class="sheetcard" style="gap:8px"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><div><div class="eyebrow">★ Bonus-Attribut · vorbereitet</div><h3 style="margin:0">${esc(S.ba.name)} <span class="muted small">${esc(S.ba.ab)}</span></h3></div><b class="num" style="font-size:28px;color:var(--muted)">${Lf}</b></div>
       ${baBarHtml(L, BA.R[0])}
       <div class="small muted" style="margin-top:4px">${Lf < 100 ? `noch ${fmt(toNext)} XP bis Level ${Lf + 1} · ≈ ${fmtAmt(Math.ceil(toNext / per * 10) / 10)} ${esc(tk ? tk.unit : "")}` : "Meisterschaft erreicht"} · insgesamt ${fmtAmt(st.amt)} ${esc(tk ? tk.unit : "")}</div>
-      <div class="small">Dein Fortschritt wird <b>vorgemerkt</b>: Das Level wächst schon mit, zählt aber erst, wenn du freischaltest. Dann zählt Level ${fmt1(L)} sofort, mit Wertung 1 % bis zur Reife-Grenze ${BA.R[0]}, und die Fähigkeitspunkte kommen in den freien Topf (jetzt ${fmt(typeof baSkAt === "function" ? baSkAt(L) : 0)}).</div>
+      <div class="small">Dein Fortschritt wird <b>vorgemerkt</b>: Das Level wächst schon mit, zählt aber erst, wenn du freischaltest. Dann zählt Level ${fmt1(L)} sofort, mit Wertung 20 % bis zur Reife-Grenze ${BA.R[0]}, und die Fähigkeitspunkte kommen in den freien Topf (jetzt ${fmt(typeof baSkAt === "function" ? baSkAt(L) : 0)}).</div>
       <div class="btnrow">${tk ? `<button class="btn" data-act="logsheet" data-id="${esc(tk.id)}" style="flex:1">Eintragen</button>` : ""}<button class="btn" data-act="basetup">Bearbeiten</button></div>
       ${baDiscHtml()}
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span class="num">${baPriceTxt(BA.unlock, p)}</span><button class="btn primary" data-act="baunlockpre"${can ? "" : " disabled"}>${can ? "Freischalten" : `noch ${fmt(Math.max(0, p - goldBalance()))} Gold`}</button></div></section>`;
@@ -221,7 +223,7 @@ function viewBonusAttr() {
     h += `<section class="sheetcard" style="gap:10px"><div class="eyebrow">★ Bonus-Attribut</div><h3 style="margin:0">Dein persönliches Ziel als echter Bonus</h3>
       <div class="small muted">Ein eigenes Attribut für etwas, das dir wichtig ist – ein Instrument, eine Sprache, ein Projekt. Du füllst es mit genau einer Aufgabe, es beginnt bei Level 0 und zählt auf dein stärkstes Attribut. Wie viel davon zählt, schaltest du mit Gold frei:</div>
       <div class="small"><b>Bonus = Wertung % × Level (höchstens bis zur Reife-Grenze)</b></div>
-      <div class="small muted">Start: Wertung 1 %, Reife bis Level 10, Ruhegrenze 30 Tage. Ohne Übung bleibt der Bonus 0 – Gold allein bringt nie Level.</div>
+      <div class="small muted">Wertung fest 20 % – jedes Level bringt 0,2 Bonus-Level. Start: Reife bis Level 10, Ruhegrenze 30 Tage. Ohne Übung bleibt der Bonus 0 – Gold allein bringt nie Level.</div>
       <div class="small">✨ Dazu <b>bis 220 Fähigkeitspunkte</b> (je Level ≈ 2) in den freien Topf – frei auf jede Fähigkeit verteilbar.</div>
       ${baDiscHtml()}
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span class="num">${baPriceTxt(BA.unlock, p)}</span><button class="btn primary" data-act="basetup">${can ? "Einrichten & freischalten" : "Schon einrichten"}</button></div>
@@ -247,11 +249,10 @@ function viewBonusAttr() {
   const gold = goldBalance();
   h += `<div style="display:grid;gap:10px;margin-top:12px">`;
   h += row("r", "Reife · Grenze", `bis Level ${c}`, nx.r && Object.assign({ label: `bis Level ${nx.r.to}` }, nx.r), nx.r ? (nx.r.ok ? `Durchbruch möglich: +${baF(nx.r.gain)} Bonus` : `Erst kaufbar, wenn ${esc(S.ba.name)} Level ${c} erreicht (jetzt ${fmt1(L)})`) : "Alles zählt bis Level 100.", nx.r && (!nx.r.ok || gold < nx.r.price), nx.r && !nx.r.ok ? `ab Level ${c}` : nx.r && gold < nx.r.price ? "zu wenig Gold" : "");
-  h += row("w", "Wertung · Anteil", `${fmt(BA.W[S.ba.w])} %`, nx.w && Object.assign({ label: `${nx.w.to} %` }, nx.w), nx.w ? `+${baF(nx.w.gain)} Bonus bei Level ${fmt1(Math.min(L, c))}` : "Höchste Wertung.", nx.w && gold < nx.w.price, nx.w && gold < nx.w.price ? "zu wenig Gold" : "");
   h += row("z", "Ruhegrenze", `${fmt(rs.lim)} Tage`, nx.z && Object.assign({ label: `${nx.z.to} Tage` }, nx.z), "So lange darf eine Pause dauern, bevor der Bonus ruht.", nx.z && gold < nx.z.price, nx.z && gold < nx.z.price ? "zu wenig Gold" : "");
   h += `</div>`;
   h += `<section class="sheetcard" style="gap:6px;margin-top:12px"><b class="small">Meilensteine</b><div class="small muted">${BA.MS.map(([lv, name]) => `${L >= lv ? "✓ " : ""}${lv} ${esc(name)}`).join(" · ")} · jedes neue Level eine Truhe</div>
-    <div class="small muted">Wertung ${BA.W.map(x => x + " %").join(" → ")} · Reife bis ${BA.R.join(" → ")} · Ruhegrenze ${BA.Z.join(" → ")} Tage</div></section>`;
+    <div class="small muted">Wertung fest ${BA.W[0]} % · Reife bis ${BA.R.join(" → ")} · Ruhegrenze ${BA.Z.join(" → ")} Tage</div></section>`;
   return h;
 }
 /* Einrichten / Bearbeiten / Neu ausrichten */
