@@ -488,7 +488,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.149";
+const APP_VERSION = "3.150";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -4874,12 +4874,15 @@ const archF = L => ARCH_F.filter(x => L >= x[0]).pop()[1];
    Bei Rückschritten oder Stillstand (r4 ≈ 0) wachsen sie nur noch minimal (base), schrumpfen aber nicht. */
 /* 3.148 (Pauls Wunsch „ich soll ihnen eher nachrennen“): dazu ein kleines, von dir unabhängiges Wachstum (ind, Level/Woche; Jinwoo am meisten)
    und ein unabhängiges Aufholen (d × Rückstand je Woche) – liegen sie hinter dir, holen sie auch ohne deine Bestwoche auf. */
-const ARCH_K = { k0: 0.6, c: 0.06, kmin: 0.5, kmax: 2.5, ind: { jw: 0.14, dk: 0.08 }, d: 0.05, hb0: 80, hbS: 0.1, hbMin: 0.35 };
+const ARCH_K = { k0: 0.6, c: 0.06, kmin: 0.5, kmax: 2.5, ind: { jw: 0.14, dk: 0.08 }, d: 0.05, hb0: 80, hbS: 0.1, hbMin: 0.35, hbGap: 3 };
 const archK = (L, P) => clamp(ARCH_K.k0 + ARCH_K.c * (P - L), ARCH_K.kmin, ARCH_K.kmax);   // k0 < 1: die beste Woche liegt über deinem Schnitt, dazu kommt das eigene Wachstum
 /* 3.149 (Pauls Wunsch, Fall C: du bei 88 Ende 2028 – dann kein Vorsprung mehr): über Level 80 wird es auch für sie zäher (je Level −10 % Tempo, mindestens 35 % bleiben) */
 const archHB = L => L < ARCH_K.hb0 ? 1 : Math.max(ARCH_K.hbMin, 1 - (L - ARCH_K.hb0) * ARCH_K.hbS);
-const archRate = (L, P, r4, who) => archHB(L) * ((ARCH_K.ind[who] || 0) + ARCH_K.d * Math.max(0, P - L) + (r4 || 0) * archK(L, P));   // Level pro Woche
-const archBase = (L, P, who) => archHB(L) * ((ARCH_K.ind[who] || 0) + ARCH_K.d * Math.max(0, P - L));   // unabhängiger Teil
+/* 3.150 (Pauls Wunsch, Fall D: du überraschend 82 → 95): Liegen sie hinter dir, lässt die Bremse nach – ab hbGap Level Rückstand ganz.
+   So bleiben sie auch bei einem Höhenflug dran (im Rahmen der Zeit-Schranken), bei 88 (Fall C) bleibt es wie in 3.149. */
+const archHBg = (L, P) => { const h = archHB(L), g = clamp((P - L) / ARCH_K.hbGap, 0, 1); return h + (1 - h) * g; };
+const archRate = (L, P, r4, who) => archHBg(L, P) * ((ARCH_K.ind[who] || 0) + ARCH_K.d * Math.max(0, P - L) + (r4 || 0) * archK(L, P));   // Level pro Woche
+const archBase = (L, P, who) => archHBg(L, P) * ((ARCH_K.ind[who] || 0) + ARCH_K.d * Math.max(0, P - L));   // unabhängiger Teil
 const archEff = (L, P, r4, who) => archRate(L, P, r4, who) / archF(L);   // in Aufwand (für Bremse und Grenznutzen)
 function archEffort(a, b) { let e = 0, L = a; while (L < b - 1e-9) { const nb = Math.min(b, (ARCH_F.find(x => x[0] > L) || [100])[0]); e += (nb - L) / archF(L); L = nb; } return e; }
 function archAdvance(L, e) { while (e > 1e-12 && L < 99.5) { const f = archF(L), nb = Math.min(99.5, (ARCH_F.find(x => x[0] > L) || [100])[0]), need = (nb - L) / f; if (e <= need) return L + e * f; e -= need; L = nb; } return Math.min(L, 99.5); }
