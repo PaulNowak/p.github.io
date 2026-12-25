@@ -207,8 +207,8 @@ function viewArmory() {
       const why = !run ? "nur während eines Turniers" : pt ? `heute schon: ${esc(POTIONS.find(x => x.id === pt.id).name)}` : d.ko && ho ? "wartet schon auf den nächsten K.-o.-Kampf" : bal < pr ? days(pr) : "";
       return `<div class="task reward"><div class="main"><div class="title">${esc(d.name)}</div><div class="sub">${esc(d.eff)} · ${goldTxt(pr)}${pr < d.price ? ` <s class="muted num">${fmt(d.price)}</s>` : ""}${why ? ` · <span class="muted">${why}</span>` : ""}</div></div><button class="btn${can ? " gold" : ""}" data-act="potionbuy" data-id="${d.id}" ${can ? "" : "disabled"}>Trinken</button></div>`; }).join("")}</div></section>`;
   /* Dauerhafte Fähigkeiten: seit 2.53 im Talentbaum */
-  h += `<section><div class="sechead"><h3>Fähigkeiten</h3><span class="small muted">dauerhaft · jetzt im Talentbaum</span></div>
-    <button class="sheetcard" style="text-align:left;width:100%;gap:4px" data-act="loottab" data-id="talente"><b>Kampferfahrung, Turnierroutine, Nervenstärke ›</b><span class="small muted">Im Talentbaum, Ast „Kampf“ – dort auch die neuen Turnier-Talente (Siegprämie, Preisgeld, Alchemist, Schmied).</span></button></section>`;
+  h += `<section><div class="sechead"><h3>Fähigkeiten</h3><span class="small muted">dauerhaft · bei den Vorteilen</span></div>
+    <button class="sheetcard" style="text-align:left;width:100%;gap:4px" data-act="loottab" data-id="talente"><b>Kampferfahrung, Turnierroutine, Nervenstärke ›</b><span class="small muted">Bei den Vorteilen, Ast „Kampf“ – dort auch Siegprämie, Preisgeld, Alchemist und Schmied.</span></button></section>`;
   return h;
 }
 /* Veredeln-Zeile für Mythisch (2.92) */

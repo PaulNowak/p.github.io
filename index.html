@@ -485,7 +485,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.136";
+const APP_VERSION = "3.137";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -2189,7 +2189,8 @@ function checkBadges() {
 function viewLoot() {
   let h = topbar(`<h2>Schatz</h2>`);
   const g = goldCfg(), lc = luckCfg();
-  if (g.on) { h += lootTabs(); if (UI.lootTab === "talente") return h + viewPerks(); if (UI.lootTab === "skills" && typeof viewSkills === "function") return h + viewSkills(); if (UI.lootTab === "waffen") return h + viewArmory(); if (UI.lootTab === "sammlung") return h + viewArts(); if (UI.lootTab === "bonus") return h + viewBonusAttr(); }   // 1.83
+  if (UI.lootTab === "skills" || UI.lootTab === "bonus") UI.lootTab = "schatz";   // 3.137: Fähigkeiten und Bonus liegen jetzt beim Helden
+  if (g.on) { h += lootTabs(); if (UI.lootTab === "talente") return h + viewPerks(); if (UI.lootTab === "waffen") return h + viewArmory(); if (UI.lootTab === "sammlung") return h + viewArts(); }   // 1.83
   if (!g.on) return h + `<div class="empty">Gold, Truhen und Belohnungen sind ausgeschaltet.<br><br><button class="btn" data-act="settings" data-panel="game">Einstellungen öffnen</button></div>`;
   const st = rewardStats();
   h += `<div class="sheetcard goldcard"><div class="goldhead"><div><div class="eyebrow">Dein Gold</div><div class="goldbig num">${coin}${st.bal < 0 ? "−" : ""}${fmt(Math.abs(st.bal))}</div></div>
@@ -4361,7 +4362,7 @@ function awayCardHtml() {
 /* ---------- Ansicht im Schatz-Tab: Talente und Sammlung ---------- */
 function lootTabs() {
   const t = UI.lootTab || "schatz";
-  return `<div class="chiprow" role="group" aria-label="Bereich" style="margin-bottom:14px">${[["schatz", "Schatz"], ["skills", "Fähigkeiten"], ["waffen", "Waffenkammer"], ["talente", "Talente"], ["bonus", "★ Bonus"], ["sammlung", "Sammlung"]].map(([k, l]) => `<button data-act="loottab" data-id="${k}" aria-pressed="${k === t}">${l}${k === "sammlung" ? ` <span class="muted num">${ARTS.filter(a => artL(a.id)).length}/${ARTS.length}</span>` : ""}</button>`).join("")}</div>`;
+  return `<div class="chiprow" role="group" aria-label="Bereich" style="margin-bottom:14px">${[["schatz", "Schatz"], ["waffen", "Waffenkammer"], ["talente", "Vorteile"], ["sammlung", "Sammlung"]].map(([k, l]) => `<button data-act="loottab" data-id="${k}" aria-pressed="${k === t}">${l}${k === "sammlung" ? ` <span class="muted num">${ARTS.filter(a => artL(a.id)).length}/${ARTS.length}</span>` : ""}</button>`).join("")}</div>`;
 }
 /* Echte Zahlen für den Ertrag der Gold-Talente (2.53): Rekorde, Bestätigungen, Fasten, Turnier. Fehlt etwas, wird mit einer
    genannten Annahme gerechnet, damit man trotzdem vergleichen kann. */
@@ -4420,7 +4421,7 @@ function perkCardHtml(p, bal, days, x) {
 function viewPerks() {
   const bal = goldBalance(), D = dayGold(), x = perkStats();
   const days = c => { const d = Math.max(0, c - bal) / D; return d < 1 ? "jetzt" : d < 60 ? `≈ ${Math.ceil(d)} Tage Gold` : `≈ ${fmt1(d / 30.4)} Monate Gold`; };
-  let h = `<div class="small muted" style="margin-bottom:12px">Talente wirken dauerhaft, nie auf Level oder XP: auf Gold, Truhen, Komfort und im Kampf. Jede Stufe ersetzt die vorige. Alle Talente sind frei wählbar, in jeder Reihenfolge. Bei Gold-Talenten steht, was sie mit deinen echten Zahlen bringen und wann sie sich bezahlt haben. Gerechnet mit ${fmt(D)} Gold pro Tag (Tagesgold).</div>`;
+  let h = `<div class="small muted" style="margin-bottom:12px">Vorteile kaufst du mit Gold. Sie wirken dauerhaft, nie auf Level oder XP: auf Gold, Truhen, Komfort und im Kampf. Jede Stufe ersetzt die vorige. Alle Vorteile sind frei wählbar, in jeder Reihenfolge. Bei Gold-Vorteilen steht, was sie mit deinen echten Zahlen bringen und wann sie sich bezahlt haben. Gerechnet mit ${fmt(D)} Gold pro Tag (Tagesgold).</div>`;
   for (const [ast, sub] of PERK_ASTE) {
     const free = true;   // 2.60: keine Abhängigkeiten mehr
     h += `<section><div class="sechead"><h3>${esc(ast)}</h3><span class="small muted">${esc(sub)}</span></div><div class="perktree${free ? " free" : ""}">`;
@@ -4456,7 +4457,7 @@ document.addEventListener("click", ev => {
   const b = ev.target.closest("[data-act]"); if (!b || !S) return;
   const a = b.dataset.act, id = b.dataset.id;
   if (a === "loottab") { UI.lootTab = id; render(); }
-  else if (a === "awayskills") { UI.tab = "loot"; UI.lootTab = "skills"; render(); scrollTop0(); }
+  else if (a === "awayskills") { UI.tab = "skills"; render(); scrollTop0(); }   // 3.137: Fähigkeiten beim Helden
   else if (a === "awayclose") { delete S.away; saveState(); render(); }
   else if (a === "perklearn") { const p = perkDef(id); if (!p) return; if (!armed(b, `${p.name} für ${fmt(perkCost(p))}?`)) return;
     const e = learnPerk(id); if (!e) { toast("Nicht genug Gold."); return; } const nb = checkBadges(); render();
@@ -5330,7 +5331,7 @@ function archCardHtml(list, L) {
   const want = ARCH.mult * k.R4, sw = stagW(k.R4), full = Math.max(ARCH.base, want), eff = Math.min(full * stagK(k.A.jw, sw), archJwCap(k.A.jw, Date.now(), sw)), jr = eff * archF(k.A.jw);
   const t2 = `wächst ${fmt1(jr)} Level pro Woche (${want < ARCH.base ? `Grundtempo; deine beste Woche der letzten 4 Wochen: ${fmt1(k.R4)}` : `deine beste Woche der letzten 4 Wochen: ${fmt1(k.R4)}`}${eff < full - 0.05 ? `; gebremst: ${goalTxt(k.A.jw, ARCH.goals, sw)}` : ""}). Je höher sein Rang, desto langsamer steigt er.${k.d2 > 0 ? " Einholen kannst du ihn nur mit einer neuen Bestwoche." : ""}`;
   const eD0 = DEKU.mult * Math.max(ARCH.base, want), eD = Math.min(eD0 * stagK(k.dk, sw), archDkCap(k.dk, Date.now(), sw)), t3 = `wächst ${fmt1(eD * archF(k.dk))} Level pro Woche – halb so schnell wie Jinwoo, aber mit höherem Start. Wie weit er kommt, hängt an deinem Tempo – bis über All Might hinaus${eD < eD0 - 0.02 ? ` (gebremst: ${goalTxt(k.dk, DEKU.goals, sw)})` : ""}.${sw < 1 && (k.A.jw >= STAG.from || k.dk >= STAG.from) ? " Stagnierst du, wachsen Jinwoo und Deku ab Level 80 langsamer – mit einer starken Woche (ab 1,2 Level) ziehen sie wieder an." : ""}`;
-  return `<section><div class="sechead"><h3>⚔ Erzrivalen</h3><span class="small muted">wachsen mit dir</span></div><div class="rlist">${row(k.r2, k.d2, `${esc(k.n2)} ${t2}`)}${jwSkillHtml(k.A)}${jwShadowHtml(k.A)}${row(k.r3, k.d3, `${esc(k.n3)} ${t3}`)}${row(k.r1, k.d1, `${esc(k.n1)} ${t1}`)}</div>${sagaHtml(k.A)}</section>`;
+  return `<section><div class="sechead"><h3>⚔ Erzrivalen</h3><span class="small muted">wachsen mit dir</span></div><div class="rlist">${row(k.r2, k.d2, `${esc(k.n2)} ${t2}`)}${jwSkillHtml(k.A)}${jwShadowHtml(k.A)}${row(k.r3, k.d3, `${esc(k.n3)} ${t3}`)}${row(k.r1, k.d1, `${esc(k.n1)} ${t1}`)}</div>${`<button class="sheetcard" style="text-align:left;width:100%;gap:4px;margin-top:4px" data-act="tab" data-tab="saga"><b>📖 Saga ›</b><span class="small muted">${(() => { const e = (k.A.ev || []).slice(-1)[0]; return e ? `Zuletzt: ${e.tx.replace(/<[^>]+>/g, "").slice(0, 90)}${e.tx.replace(/<[^>]+>/g, "").length > 90 ? " …" : ""}` : "Meilensteine deiner Erzrivalen und der Hauptfiguren"; })()}</span></button>`}</section>`;
 }
 function archLineHtml(L) {
   const k = archInfo(L); if (!k) return "";
@@ -8232,8 +8233,8 @@ function viewArmory() {
       const why = !run ? "nur während eines Turniers" : pt ? `heute schon: ${esc(POTIONS.find(x => x.id === pt.id).name)}` : d.ko && ho ? "wartet schon auf den nächsten K.-o.-Kampf" : bal < pr ? days(pr) : "";
       return `<div class="task reward"><div class="main"><div class="title">${esc(d.name)}</div><div class="sub">${esc(d.eff)} · ${goldTxt(pr)}${pr < d.price ? ` <s class="muted num">${fmt(d.price)}</s>` : ""}${why ? ` · <span class="muted">${why}</span>` : ""}</div></div><button class="btn${can ? " gold" : ""}" data-act="potionbuy" data-id="${d.id}" ${can ? "" : "disabled"}>Trinken</button></div>`; }).join("")}</div></section>`;
   /* Dauerhafte Fähigkeiten: seit 2.53 im Talentbaum */
-  h += `<section><div class="sechead"><h3>Fähigkeiten</h3><span class="small muted">dauerhaft · jetzt im Talentbaum</span></div>
-    <button class="sheetcard" style="text-align:left;width:100%;gap:4px" data-act="loottab" data-id="talente"><b>Kampferfahrung, Turnierroutine, Nervenstärke ›</b><span class="small muted">Im Talentbaum, Ast „Kampf“ – dort auch die neuen Turnier-Talente (Siegprämie, Preisgeld, Alchemist, Schmied).</span></button></section>`;
+  h += `<section><div class="sechead"><h3>Fähigkeiten</h3><span class="small muted">dauerhaft · bei den Vorteilen</span></div>
+    <button class="sheetcard" style="text-align:left;width:100%;gap:4px" data-act="loottab" data-id="talente"><b>Kampferfahrung, Turnierroutine, Nervenstärke ›</b><span class="small muted">Bei den Vorteilen, Ast „Kampf“ – dort auch Siegprämie, Preisgeld, Alchemist und Schmied.</span></button></section>`;
   return h;
 }
 /* Veredeln-Zeile für Mythisch (2.92) */
@@ -8558,7 +8559,7 @@ BADGES.push(
 document.addEventListener("click", ev => {
   const b = ev.target.closest("[data-act]"); if (!b || !S) return;
   const a = b.dataset.act, id = b.dataset.id;
-  if (a === "baopen") { closeSheet(); UI.tab = "loot"; UI.lootTab = "bonus"; render(); window.scrollTo(0, 0); }
+  if (a === "baopen") { closeSheet(); UI.tab = "bonus"; render(); window.scrollTo(0, 0); }   // 3.137
   else if (a === "basetup") openBaSetup();
   else if (a === "babuy") {
     const nx = baNext(), n = nx[id]; if (!n) return;
@@ -9118,6 +9119,8 @@ const ICON = {
   rank: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3"/></svg>',
   hist: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V4M4 20h16"/><path d="M7 15l4-4 3 3 5-6"/></svg>',
   haus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg>',
+  skills: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/></svg>',
+  saga: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5a2 2 0 012-2h13v16H6a2 2 0 00-2 2z"/><path d="M4 21V5M8 7h7M8 11h5"/></svg>',
   log: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>',
   gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 01-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 010-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 014 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 010 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg>',
   back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>',
@@ -9160,9 +9163,12 @@ function render() {
   else if (UI.tab === "rank") html = viewRank();   // Rangliste (1.91)   // Entwicklung (1.82)   // eigener Tab ab 1.77
   else if (UI.tab === "goals") { UI.tab = "tasks"; html = viewTasks(); }   // Ziele-Tab entfernt (1.40)
   else if (UI.tab === "loot") html = viewLoot();
+  else if (UI.tab === "skills") html = viewHeldSub("Fähigkeiten", () => viewSkills());   // 3.137: Fähigkeiten, Saga und Bonus-Attribut gehören zum Helden
+  else if (UI.tab === "saga") html = viewHeldSub("Saga", () => viewSaga());
+  else if (UI.tab === "bonus") html = viewHeldSub("★ Bonus-Attribut", () => viewBonusAttr());
   else html = viewLog();
   v.innerHTML = html;
-  const curTab = UI.tab === "hist" || UI.tab === "log" || UI.tab === "rank" || UI.tab === "tour" ? "held" : UI.tab;   // Historie und Verlauf liegen ab 1.90 unter „Held“
+  const curTab = ["hist", "log", "rank", "tour", "skills", "saga", "bonus"].includes(UI.tab) ? "held" : UI.tab;   // Historie und Verlauf liegen ab 1.90 unter „Held“
   document.querySelectorAll("#tabs button").forEach(b => b.setAttribute("aria-current", b.dataset.tab === curTab ? "page" : "false"));
   const lb = document.querySelector('#tabs [data-tab="loot"]'), nc = goldCfg().on ? rewardStats().closed.length : 0;   // ungeöffnete Truhen als Zähler am Tab
   if (lb) { if (nc) lb.dataset.count = nc > 9 ? "9+" : nc; else delete lb.dataset.count; }
@@ -9194,7 +9200,7 @@ function viewHome() {
     </div>
     ${leagueHeroHtml()}
   </div>
-  <div class="subnav">${(() => { const b = rankBoard(), me = b.find(x => x.me); const lg = leagueOf(me.L), mates = b.filter(x => leagueIdx(x.L) === leagueIdx(me.L)); return `<button data-act="tab" data-tab="rank"><span class="ti" aria-hidden="true">${ICON.rank}</span><b>Rangliste</b><span class="small muted">Ligen</span></button>`; })()}${typeof tourTileTxt === "function" && tourTileTxt() ? `<button data-act="touropen"><span class="ti" aria-hidden="true">${ICON.tour}</span><b>Turnier</b><span class="small muted">${esc(tourTileTxt())}</span></button>` : ""}<button data-act="tab" data-tab="hist"><span class="ti" aria-hidden="true">${ICON.hist}</span><b>Historie</b><span class="small muted">Entwicklung</span></button><button data-act="tab" data-tab="log"><span class="ti" aria-hidden="true">${ICON.log}</span><b>Verlauf</b><span class="small muted">Einträge</span></button></div>`;
+  <div class="subnav">${(() => { const b = rankBoard(), me = b.find(x => x.me); const lg = leagueOf(me.L), mates = b.filter(x => leagueIdx(x.L) === leagueIdx(me.L)); return `<button data-act="tab" data-tab="rank"><span class="ti" aria-hidden="true">${ICON.rank}</span><b>Rangliste</b><span class="small muted">Ligen</span></button>`; })()}${typeof tourTileTxt === "function" && tourTileTxt() ? `<button data-act="touropen"><span class="ti" aria-hidden="true">${ICON.tour}</span><b>Turnier</b><span class="small muted">${esc(tourTileTxt())}</span></button>` : ""}${typeof viewSkills === "function" && goldCfg().on ? `<button data-act="tab" data-tab="skills"><span class="ti" aria-hidden="true">${ICON.skills}</span><b>Fähigkeiten</b><span class="small muted">${esc(heldSkTxt())}</span></button>` : ""}<button data-act="tab" data-tab="saga"><span class="ti" aria-hidden="true">${ICON.saga}</span><b>Saga</b><span class="small muted">${esc(heldSagaTxt())}</span></button><button data-act="tab" data-tab="hist"><span class="ti" aria-hidden="true">${ICON.hist}</span><b>Historie</b><span class="small muted">Entwicklung</span></button><button data-act="tab" data-tab="log"><span class="ti" aria-hidden="true">${ICON.log}</span><b>Verlauf</b><span class="small muted">Einträge</span></button></div>`;
   const roots = m.roots, radarRoots = roots.filter(r => (m.info[r.id].share || 0) > 0);
   if (radarRoots.length >= 3) h += `<section><div class="sechead"><h2>Profil</h2><span class="small muted">${nextRank(L) && nextRank(L)[0] <= 100 ? `Gestrichelt: Rang ${esc(nextRank(L)[1])} (Level ${nextRank(L)[0]})` : "Verhältnis deiner Attribute"}</span></div><div class="sheetcard radarcard" data-act="toggleprofile" role="button" tabindex="0" aria-expanded="${UI.profileOpen}">${radar(radarRoots, UI.profileOpen)}<div class="radar-more">${UI.profileOpen ? "Weniger anzeigen ▴" : "Tippen für Details ▾"}</div></div>${UI.profileOpen ? insights(radarRoots) + pillarBox() : ""}</section>`;
   h += `<section><div class="sechead"><h2>Attribute</h2><button class="link" data-act="addnode" data-parent="">+ Attribut</button></div><div class="list">`;
@@ -9203,6 +9209,11 @@ function viewHome() {
   return h + (typeof baHomeHtml === "function" ? baHomeHtml() : "");   // ★ Bonus-Attribut (3.15)
 }
 
+/* 3.137 (Pauls Wunsch, Layout überdacht): Unterseiten des Helden mit Zurück-Knopf */
+function viewHeldSub(title, body) { return topbar(`<div style="display:flex;align-items:center;gap:10px;min-width:0"><button class="iconbtn" data-act="tab" data-tab="held" aria-label="Zurück zu Held">${ICON.back}</button><h2 style="margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis">${title}</h2></div>`) + body(); }
+function heldSkTxt() { try { const P = skPoints(); return `${fmt(P.total)} Punkte verdient`; } catch (e) { return "Plätze & Ränge"; } }
+function heldSagaTxt() { const A = S.rivals && S.rivals.arch, n = (A && A.ev || []).length; return n ? `${n} ${n === 1 ? "Ereignis" : "Ereignisse"}` : "Meilensteine"; }
+function viewSaga() { const A = S.rivals && S.rivals.arch; return `<div class="small muted" style="margin-bottom:10px">Die Meilensteine deiner Erzrivalen und der wachsenden Hauptfiguren: Deku, Bakugo, Jinwoo, Mirio, Shoto, Gon und Killua – neueste zuerst.</div>` + sagaHtml(A, 200) + (typeof archHtml === "function" ? "" : ""); }
 const emblem = (id, cls = "") => `<span class="emblem ${cls}" style="--pc:${colorOf(id)}" aria-hidden="true">${esc((S.nodes[id].name || "?").trim().charAt(0).toUpperCase())}</span>`;
 
 function radar(sorted, links) {
@@ -9448,8 +9459,8 @@ function viewLog() {
     if (e.k === "skslot") { h += logRow(e, "buy", `✦ ${esc(e.name)}`, `Fähigkeiten · ${goldTxt(e.g, true)}`, ["undo"], ""); continue; }   // 3.23
     if (e.k === "ba") { h += logRow(e, "buy", `${esc(e.name)}`, `Bonus-Attribut · ${goldTxt(e.g, true)}`, typeof baUndoOk === "function" && baUndoOk(e) ? ["undo"] : [], ""); continue; }   // ★ Bonus-Attribut (3.15)
     if (e.k === "bet") { const b = ((S.bets) || []).find(x => x.id === e.bet), st = !b ? "" : b.done ? (b.win ? " · gewonnen" : " · verloren") : " · läuft"; h += logRow(e, "buy", `💰 ${esc(e.name)}`, `Einsatz · ${goldTxt(e.g, true)}${st}`, typeof betUndoOk === "function" && betUndoOk(e) ? ["undo"] : [], ""); continue; }   // Einsatz (2.92)
-    if (e.k === "perk" && e.back) { h += logRow(e, "buy", `✚ Talent: ${esc(e.name)}`, `Testphase, zurückgenommen · ${goldTxt(e.g, true)} · nicht erstattet`, [], ""); continue; }
-    if (e.k === "perk" || e.k === "zins") { h += logRow(e, "buy", `${e.k === "perk" ? "✚ Talent: " : "◉ "}${esc(e.name)}`, `${e.k === "perk" ? "Talentbaum" : `Zinsen${e.days > 1 ? ` für ${e.days} Tage` : ""}`} · ${goldTxt(e.g, true)}${e.g0 ? ` · Preis gesenkt, vorher ${fmt(-e.g0)}` : ""}`, e.k === "perk" ? ["undo"] : [], e.k === "perk" ? "" : "automatisch"); continue; }
+    if (e.k === "perk" && e.back) { h += logRow(e, "buy", `✚ Vorteil: ${esc(e.name)}`, `Testphase, zurückgenommen · ${goldTxt(e.g, true)} · nicht erstattet`, [], ""); continue; }
+    if (e.k === "perk" || e.k === "zins") { h += logRow(e, "buy", `${e.k === "perk" ? "✚ Vorteil: " : "◉ "}${esc(e.name)}`, `${e.k === "perk" ? "Vorteile" : `Zinsen${e.days > 1 ? ` für ${e.days} Tage` : ""}`} · ${goldTxt(e.g, true)}${e.g0 ? ` · Preis gesenkt, vorher ${fmt(-e.g0)}` : ""}`, e.k === "perk" ? ["undo"] : [], e.k === "perk" ? "" : "automatisch"); continue; }
     if (e.k === "buy") { h += logRow(e, "buy", `♥ ${esc(e.name)}`, `Belohnung · ${e.v ? "Gutschein eingelöst" : goldTxt(e.g)}`, ["undo"]); continue; }
     if (e.k === "mark") { const p = typeof markPts === "function" ? markPts(e) : null, d = typeof markDef === "function" ? markDef(e.m) : null; h += logRow(e, "", `🩺 ${esc(e.name)}`, `${typeof markFmt === "function" ? markFmt(e) : ""}${d && d.every ? (p != null ? ` · ${Math.round(p)} Punkte` : " · zählt nicht") : " · nur Verlauf"}${xpc}`, ["undo"]); continue; }   // Körperwerte (2.65)
     if (e.k === "wert" && e.tilg) { h += logRow(e, "bonus", `🏠 ${esc(e.name)}`, `Tilgung <b>${fmtAmt(e.tilg.t)} €</b> · Zinsen ${fmtAmt(e.tilg.z)} € · Restschuld gesamt ${fmtAmt(e.tilg.s ?? e.to)} €${xpc}`, [], "automatisch"); continue; }   // Hauskredite (2.26)

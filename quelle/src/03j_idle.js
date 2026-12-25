@@ -265,7 +265,7 @@ function awayCardHtml() {
 /* ---------- Ansicht im Schatz-Tab: Talente und Sammlung ---------- */
 function lootTabs() {
   const t = UI.lootTab || "schatz";
-  return `<div class="chiprow" role="group" aria-label="Bereich" style="margin-bottom:14px">${[["schatz", "Schatz"], ["skills", "Fähigkeiten"], ["waffen", "Waffenkammer"], ["talente", "Talente"], ["bonus", "★ Bonus"], ["sammlung", "Sammlung"]].map(([k, l]) => `<button data-act="loottab" data-id="${k}" aria-pressed="${k === t}">${l}${k === "sammlung" ? ` <span class="muted num">${ARTS.filter(a => artL(a.id)).length}/${ARTS.length}</span>` : ""}</button>`).join("")}</div>`;
+  return `<div class="chiprow" role="group" aria-label="Bereich" style="margin-bottom:14px">${[["schatz", "Schatz"], ["waffen", "Waffenkammer"], ["talente", "Vorteile"], ["sammlung", "Sammlung"]].map(([k, l]) => `<button data-act="loottab" data-id="${k}" aria-pressed="${k === t}">${l}${k === "sammlung" ? ` <span class="muted num">${ARTS.filter(a => artL(a.id)).length}/${ARTS.length}</span>` : ""}</button>`).join("")}</div>`;
 }
 /* Echte Zahlen für den Ertrag der Gold-Talente (2.53): Rekorde, Bestätigungen, Fasten, Turnier. Fehlt etwas, wird mit einer
    genannten Annahme gerechnet, damit man trotzdem vergleichen kann. */
@@ -324,7 +324,7 @@ function perkCardHtml(p, bal, days, x) {
 function viewPerks() {
   const bal = goldBalance(), D = dayGold(), x = perkStats();
   const days = c => { const d = Math.max(0, c - bal) / D; return d < 1 ? "jetzt" : d < 60 ? `≈ ${Math.ceil(d)} Tage Gold` : `≈ ${fmt1(d / 30.4)} Monate Gold`; };
-  let h = `<div class="small muted" style="margin-bottom:12px">Talente wirken dauerhaft, nie auf Level oder XP: auf Gold, Truhen, Komfort und im Kampf. Jede Stufe ersetzt die vorige. Alle Talente sind frei wählbar, in jeder Reihenfolge. Bei Gold-Talenten steht, was sie mit deinen echten Zahlen bringen und wann sie sich bezahlt haben. Gerechnet mit ${fmt(D)} Gold pro Tag (Tagesgold).</div>`;
+  let h = `<div class="small muted" style="margin-bottom:12px">Vorteile kaufst du mit Gold. Sie wirken dauerhaft, nie auf Level oder XP: auf Gold, Truhen, Komfort und im Kampf. Jede Stufe ersetzt die vorige. Alle Vorteile sind frei wählbar, in jeder Reihenfolge. Bei Gold-Vorteilen steht, was sie mit deinen echten Zahlen bringen und wann sie sich bezahlt haben. Gerechnet mit ${fmt(D)} Gold pro Tag (Tagesgold).</div>`;
   for (const [ast, sub] of PERK_ASTE) {
     const free = true;   // 2.60: keine Abhängigkeiten mehr
     h += `<section><div class="sechead"><h3>${esc(ast)}</h3><span class="small muted">${esc(sub)}</span></div><div class="perktree${free ? " free" : ""}">`;
@@ -360,7 +360,7 @@ document.addEventListener("click", ev => {
   const b = ev.target.closest("[data-act]"); if (!b || !S) return;
   const a = b.dataset.act, id = b.dataset.id;
   if (a === "loottab") { UI.lootTab = id; render(); }
-  else if (a === "awayskills") { UI.tab = "loot"; UI.lootTab = "skills"; render(); scrollTop0(); }
+  else if (a === "awayskills") { UI.tab = "skills"; render(); scrollTop0(); }   // 3.137: Fähigkeiten beim Helden
   else if (a === "awayclose") { delete S.away; saveState(); render(); }
   else if (a === "perklearn") { const p = perkDef(id); if (!p) return; if (!armed(b, `${p.name} für ${fmt(perkCost(p))}?`)) return;
     const e = learnPerk(id); if (!e) { toast("Nicht genug Gold."); return; } const nb = checkBadges(); render();

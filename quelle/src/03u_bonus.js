@@ -280,7 +280,7 @@ BADGES.push(
 document.addEventListener("click", ev => {
   const b = ev.target.closest("[data-act]"); if (!b || !S) return;
   const a = b.dataset.act, id = b.dataset.id;
-  if (a === "baopen") { closeSheet(); UI.tab = "loot"; UI.lootTab = "bonus"; render(); window.scrollTo(0, 0); }
+  if (a === "baopen") { closeSheet(); UI.tab = "bonus"; render(); window.scrollTo(0, 0); }   // 3.137
   else if (a === "basetup") openBaSetup();
   else if (a === "babuy") {
     const nx = baNext(), n = nx[id]; if (!n) return;
