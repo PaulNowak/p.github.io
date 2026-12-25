@@ -1048,7 +1048,7 @@ function duelFight2(A, B, rnd, log, sk, skB) {
       if (hp[o] <= 0) { if (log) log.push({ k: "ko", t, r }); return t === 0; }
       if (a.extra && rnd() < a.extra) { mark("extra", r, t); nx[t] = now; }   // Blitzstart: nachsetzen
       if (d.counter && rnd() < d.counter) { mark("counter", r, o); nx[o] = Math.min(nx[o], now); }   // Sechster Sinn: Konter
-    }
+    } else if (log) log.push({ k: "miss", t, i, r });   // 3.146: Fehlschläge für den Kampfbericht (wer wirklich zuerst angegriffen hat)
   }
   const w = hp[0] / H[0] > hp[1] / H[1]; if (log) log.push({ k: "time", t: w ? 0 : 1 }); return w;
 }
@@ -1114,6 +1114,10 @@ function duelReport(log, rows, rname) {
   const best = t => log.filter(e => e.k === "hit" && e.t === t).sort((a, b) => b.p - a.p)[0];
   const pos = e => e.r + (log.indexOf(e) + 1) / 1e5;   // 3.94: innerhalb eines Zugs in der echten Reihenfolge
   for (const t of [1 - winner, winner]) { const e = best(t); if (e) out.push([pos(e), line(e)]); }
+  /* 3.146 (Pauls Hinweis): Der erste Angriff steht immer im Bericht – auch wenn er danebengeht oder nicht der stärkste Treffer war.
+     Sonst wirkte es so, als hätte der Langsamere zuerst angegriffen. „Zug“ ist ein Zeitabschnitt, in dem beide handeln können. */
+  const fa = log.find(e => e.k === "hit" || e.k === "miss");
+  if (fa && !(fa.k === "hit" && [best(0), best(1)].includes(fa))) out.push([pos(fa), fa.k === "hit" ? line(fa) : fa.t === 0 ? `Zug ${fa.r}: Du greifst mit ${DUEL_ROLE[fa.i]} an, aber ${R} weicht aus.` : `Zug ${fa.r}: ${R} greift ${DUEL_HOW[fa.i]} an, du weichst aus.`]);
   const SKL = { ko: "💥 Vernichtungsschlag – ein Treffer, sofort K.o.", decoy: `🎩 Vorbereitet – der Treffer von ${R} geht ins Leere.`, last: "🛡 Unverwüstlich – du gehst zu Boden und stehst wieder auf.", extra: "⚡ Blitzstart – du setzt sofort nach.", counter: "👁 Sechster Sinn – du spürst den Angriff und konterst sofort.", ana: `🧠 Analyse – du hast ${R} durchschaut.`, dfb: `🧠 Analyse – du fängst den Angriff von ${R} dort ab, wo du am stärksten bist.`, bers: "🔥 Berserker – angeschlagen schlägst du umso härter zu.", zerm: `🌀 Zermürben – die Abwehr von ${R} bröckelt.`, weak: "🎯 Schwachstelle – dein Volltreffer sitzt genau." };
   const SKO = { ko: "vern", bers: "bers", extra: "blitz", zerm: "zerm", decoy: "vorb", dfb: "ana", last: "unv", counter: "sinn", weak: "schw" };   // 3.55: Fähigkeiten des Gegners
   /* 3.94 (Pauls Hinweis): Fähigkeiten, die einen Treffer verstärken oder auslösen (Schwachstelle, Berserker, Vernichtungsschlag, Analyse,
