@@ -494,7 +494,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.158";
+const APP_VERSION = "3.159";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -5466,7 +5466,7 @@ function duelFit(prof, L, cap = 100) { const raw = prof.map(x => x * 10); let sh
   return raw.map(x => clamp(x + sh, 1, cap)); }
 function rivalLv(r, t = Date.now()) { return isArch(r) ? archLevel(r[0], t) : rivalLevel(r, t); }
 function duelStats(r, now = Date.now(), sc = null) {   // sc: Simulation (3.151) – eigenes Kampfprofil und Level des Rivalen am gewählten Tag
-  const m = model(), me = sysStats(now), L = sc ? sc.rivalL(r) : rivalLv(r, now), prof = RIVAL_PROFILE[r[0]];
+  const m = model(), me = sysStats(now), L = (sc ? sc.rivalL(r) + (sc.tcT || 0) : rivalLv(r, now)), prof = RIVAL_PROFILE[r[0]];   // 3.159: Simulation mit Turnierklasse (Gegner +T)
   const cl = s => sc ? sc.vec[Math.max(0, DUEL_ORDER.indexOf(s.ab))] : typeof combatL === "function" ? combatL(s.ab, s.L) : s.L;   // Ausrüstung und Kampferfahrung (2.48)
   if (prof) { const v = rivalFitVec(r[0], prof, L); return { L, prof: true, rows: me.map(s => ({ ab: s.ab, name: s.name, me: cl(s), rv: v[Math.max(0, DUEL_ORDER.indexOf(s.ab))] })) }; }
   const typ = DUEL_TYPE[(rivalEditLoad()[r[0]] || {}).t || r[8]] || null;
@@ -9339,7 +9339,7 @@ function simLive() {
   const now = Date.now(), k = `${ver}|${Math.floor(now / 600e3)}`; if (simLiveMem.k === k && simLiveMem.S === S) return simLiveMem.v;
   const v = {}, m = model();
   for (const ab of SK_AB) for (const x of simMeasures(ab, now)) v["m:" + x.id] = simLs(x.n) && simHasVal(x.n, ab) ? simLsFull() : simHasVal(x.n, ab) ? +x.n.cur : m.info[x.id].level || 0;
-  v.w = duelW(now); if (S.ord) v.z = ordHouseZAvg(now) ?? 1;
+  v.tc = simTcNow(); v.w = duelW(now); if (S.ord) v.z = ordHouseZAvg(now) ?? 1;
   const hb = levelBoni(HEALTH_ATTR); for (const b of hb) v[b.k] = b.v;
   const st0 = baStats(), Z = S.ba || {}; v["ba:on"] = baOn() && baTask() ? 1 : 0; v["ba:L"] = st0.L; v["ba:r"] = Z.r || 0; v["ba:w"] = Z.w || 0; v["ba:z"] = Z.z || 0;
   v["ba:p"] = st0.last != null ? Math.max(0, (now - st0.last) / DAY) : 0; v["ba:sd"] = baStrongN();
@@ -9350,6 +9350,13 @@ function simLive() {
   v["perk:erfahrung"] = perkL("erfahrung"); v["perk:luecke"] = perkL("luecke");
   simLiveMem = { k, S, v }; return v;
 }
+/* 3.159 (Pauls Wunsch): Turnierklassen – im Turnier sind die Gegner je Klasse stärker (Herausforderer +2, Elite +4, Meister +6, je Meister-Stern +1).
+   „tc“: −1 = Liga-Duell ohne Zuschlag, 0–3 = Klasse, ab 4 = Meister mit (tc − 3) Sternen. Standard: deine Klasse fürs nächste Turnier. */
+const simTcNow = () => { const k = tourClassOf(S.tourBest); return k === 3 ? 3 + tourStarsOf(tourWinsNow()) : k; };
+const simTcT = k => k < 0 ? 0 : k <= 3 ? TOUR_CLS[k].T : TOUR_CLS[3].T + (k - 3) * TOUR_STAR.T;
+const simTcName = k => k < 0 ? "Liga-Duell" : k <= 3 ? TOUR_CLS[k].name : `Meister ★${k - 3}`;
+const simTcOpts = () => { const o = [[-1, "Liga-Duell (ohne Zuschlag)"]]; for (let k = 0; k <= 13; k++) o.push([k, `${simTcName(k)}${simTcT(k) ? ` (Gegner +${simTcT(k)})` : ""}`]); return o; };
+const simTcTxt = D => { const k = Math.round(+simGet(D, "tc")), T = simTcT(k); return k < 0 ? "Wie im Liga-Duell: Gegner mit ihrem Level." : `Wie im Turnier: Gegner ${T ? `+${T} Kampfwert` : "ohne Zuschlag"}${k === simTcNow() ? " – deine Klasse fürs nächste Turnier" : ""}. Die Form der Gegner zählt im Schnitt (±0).`; };
 const simGet = (D, k) => D.ov[k] !== undefined ? D.ov[k] : D.fix && D.fix[k] !== undefined ? D.fix[k] : simLive()[k];
 const simBase = (D, k) => D.fix && D.fix[k] !== undefined ? D.fix[k] : simLive()[k];
 
@@ -9400,7 +9407,8 @@ function simEval(D, noBa = false) {   // noBa: ohne ★ Bonus, zum Vergleich
   E.skO = skMix(act, E.vec);
   E.KW = duelF(E.vec); E.Tp = tourTp(E.KW, tourWb(E.W, 0), 0);
   E.rivalL = r => simRivalL(r, E.t, E.L);
-  E.key = JSON.stringify([E.today ? toDateInput(E.t) : D.date, Math.round(E.L * 1e4), E.vec.map(x => Math.round(x * 1e6)), Math.round(E.W * 1e6), E.gs, E.skO]);
+  E.tc = Math.round(+simGet(D, "tc")); if (!(E.tc >= -1)) E.tc = 0; E.tcT = simTcT(E.tc);   // 3.159: Turnierklasse
+  E.key = JSON.stringify([E.today ? toDateInput(E.t) : D.date, Math.round(E.L * 1e4), E.vec.map(x => Math.round(x * 1e6)), Math.round(E.W * 1e6), E.gs, E.skO, E.tcT]);
   return E;
 }
 
@@ -9423,7 +9431,7 @@ function simRivalL(r, t, P1) {
 const simNick = (r, L) => (rivalEditLoad()[r[0]] || {}).nick || (r[0] === "rvA2" ? archStage(L) : r[0] === "rv41" ? dekuStage(L) : r[2]);
 function simOdds(E, r) {
   const L = E.rivalL(r), d = duelStats(r, Date.now(), Object.assign({}, E, { rivalL: () => L })), B = duelVec(d, "rv");
-  return duelOdds(duelVec(d, "me"), B, L, duelSeed(r), { W: E.W, skO: E.skO, gs: E.gs, skB: rivalSk(B, L, r[0]) }).p;
+  return duelOdds(duelVec(d, "me"), B, d.L, duelSeed(r), { W: E.W, skO: E.skO, gs: E.gs, skB: rivalSk(B, d.L, r[0]) }).p;   // 3.159: d.L mit Klassen-Zuschlag
 }
 const simPct = p => { const c = Math.round(p * 100); return c < 1 && p > 0 ? "<1" : c > 99 && p < 1 ? ">99" : String(c); };
 const simCol = p => p >= 0.5 ? "var(--ok)" : p >= 0.2 ? "var(--gold)" : "var(--muted)";
@@ -9552,7 +9560,7 @@ function simInputs(D, E, N) {
     return `<div class="simattr">${R("a:" + ab, ab, esc(a.name))}<details data-ui="${ui}"${UI[ui] ? " open" : ""}><summary class="small muted">Einzelne Werte (${a.ms.length})</summary><div class="simsub">${a.ms.slice().sort((x, y) => y.sh - x.sh).map(x => R("m:" + x.id, esc(x.n.name), x.id === "stLebSum" && S.ord ? "ohne Unordnung" : "")).join("")}</div></details></div>`; }).join("")
     + `<div class="small muted">Änderst du ein Attribut, verschieben sich seine einzelnen Werte gleichmäßig mit. Daraus ergeben sich auch deine Fähigkeitspunkte.</div>`);
   const live = simLive();
-  h += sec("Form und Zustand", "", R("w", "Form", "Turnierform") + (live.z != null ? R("z", "Ordnung", "Schnitt 7 Tage") : "") + (live.fast != null ? R("fast", "Fasten", "Bonus auf VIT") : "") + (live.heat != null ? R("heat", "Sauna / Bad", "Bonus auf VIT") : ""));
+  h += sec("Form und Zustand", "", simSel(D, "tc", "Turnierklasse", simTcOpts()) + `<span class="small muted" id="so-tc">${simTcTxt(D)}</span>` + R("w", "Form", "Turnierform") + (live.z != null ? R("z", "Ordnung", "Schnitt 7 Tage") : "") + (live.fast != null ? R("fast", "Fasten", "Bonus auf VIT") : "") + (live.heat != null ? R("heat", "Sauna / Bad", "Bonus auf VIT") : ""));
   /* ★ Bonus-Attribut */
   h += sec(`★ ${esc((S.ba && S.ba.name) || "Bonus-Attribut")}`, "", simSel(D, "ba:on", "Status", [[0, "gesperrt"], [1, "freigeschaltet"]]) + (+simGet(D, "ba:on") ? R("ba:L", "Level", "durch Übung") + simSel(D, "ba:r", "Reife", BA.R.map((x, i) => [i, `bis Level ${x}`])) + simSel(D, "ba:z", "Ruhegrenze", BA.Z.map((x, i) => [i, `${x} Tage`])) + R("ba:p", "Pause", "seit dem letzten Eintrag") + R("ba:sd", "Starke Tage", "Form ab 80 %, für den Nachlass") : "") + `<div id="so-ba">${simBaHtml(D, E)}</div>`);
   /* Fähigkeiten */
@@ -9681,7 +9689,7 @@ function simRefresh() {
 }
 function simDuelTxt(r, sc, sim, d) {
   const now = Date.now(), p0 = duelSim(r, duelStats(r, now), now).p, df = Math.round((sim.p - p0) * 100), L0 = rivalLv(r, now);
-  return `Heute hättest du gegen ${esc(rivalName(r))} <b class="num">${simPct(p0)} %</b>${df ? `, in der Simulation sind es ${Math.abs(df)} Prozentpunkte ${df > 0 ? "mehr" : "weniger"}` : ""}.${Math.abs(d.L - L0) >= 0.05 ? ` Sein Level: heute ${fmt1(L0)}, am ${esc(simDateTxt(sc.t))} ${fmt1(d.L)}.` : ""}`;
+  return `Heute hättest du gegen ${esc(rivalName(r))} <b class="num">${simPct(p0)} %</b>${df ? `, in der Simulation sind es ${Math.abs(df)} Prozentpunkte ${df > 0 ? "mehr" : "weniger"}` : ""}.${Math.abs(d.L - (sc.tcT || 0) - L0) >= 0.05 ? ` Sein Level: heute ${fmt1(L0)}, am ${esc(simDateTxt(sc.t))} ${fmt1(d.L - (sc.tcT || 0))}.` : ""}${sc.tc >= 0 ? ` Gerechnet wie im Turnier der Klasse ${esc(simTcName(sc.tc))}${sc.tcT ? ` (Gegner +${sc.tcT} Kampfwert, also ${fmt1(d.L)})` : ""}; „heute“ ist das Liga-Duell.` : ""}`;   // 3.159
 }
 /* ---------- Speichern und Laden ---------- */
 function openSimSave(copy) {

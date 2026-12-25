@@ -961,7 +961,7 @@ function duelFit(prof, L, cap = 100) { const raw = prof.map(x => x * 10); let sh
   return raw.map(x => clamp(x + sh, 1, cap)); }
 function rivalLv(r, t = Date.now()) { return isArch(r) ? archLevel(r[0], t) : rivalLevel(r, t); }
 function duelStats(r, now = Date.now(), sc = null) {   // sc: Simulation (3.151) – eigenes Kampfprofil und Level des Rivalen am gewählten Tag
-  const m = model(), me = sysStats(now), L = sc ? sc.rivalL(r) : rivalLv(r, now), prof = RIVAL_PROFILE[r[0]];
+  const m = model(), me = sysStats(now), L = (sc ? sc.rivalL(r) + (sc.tcT || 0) : rivalLv(r, now)), prof = RIVAL_PROFILE[r[0]];   // 3.159: Simulation mit Turnierklasse (Gegner +T)
   const cl = s => sc ? sc.vec[Math.max(0, DUEL_ORDER.indexOf(s.ab))] : typeof combatL === "function" ? combatL(s.ab, s.L) : s.L;   // Ausrüstung und Kampferfahrung (2.48)
   if (prof) { const v = rivalFitVec(r[0], prof, L); return { L, prof: true, rows: me.map(s => ({ ab: s.ab, name: s.name, me: cl(s), rv: v[Math.max(0, DUEL_ORDER.indexOf(s.ab))] })) }; }
   const typ = DUEL_TYPE[(rivalEditLoad()[r[0]] || {}).t || r[8]] || null;
