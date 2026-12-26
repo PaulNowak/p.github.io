@@ -641,7 +641,7 @@ function rankTickToast() { try { const o = rankTick(); if (o) setTimeout(() => t
 function rrowHtml(x, extra, now) {
   const tr = tierOf(x.tcL != null ? x.tcL : x.L != null ? x.L : model().level), img = x.me ? null : rivalImg(x.r), tag = x.me ? "div" : "button";
   return `<${tag} class="rrow${x.me ? " me" : ""}"${x.me ? "" : ` data-act="duel" data-id="${x.id}" aria-label="Duell gegen ${esc(x.name)}"`} style="--tc:${tr[1]}"><span class="rpos num">${x.pos}</span><span class="ravatar" aria-hidden="true">${x.me ? avatarHtml() : img ? `<img src="${img}" alt="">` : rivalSvg(x.id, tr[1])}</span>
-    <span class="rmain"><b>${esc(x.name)}${x.me ? " (Du)" : ""}</b><span class="small muted">${!x.me && isArch(x.r) ? `<span class="rarch">⚔ Erzrivale</span> · ` : ""}${esc(x.nick)}${x.L != null ? ` · <span style="color:${tr[1]}">${tr[0]}</span>${x.me && x.tcL != null ? ` <span class="num">(Duelllevel ${fmt1(x.tcL)})</span>` : ""}` : ""}</span></span>${extra}</${tag}>`;
+    <span class="rmain"><b>${esc(x.name)}${x.me ? " (Du)" : ""}</b><span class="small muted">${!x.me && isArch(x.r) ? `<span class="rarch">⚔ Erzrivale</span> · ` : ""}${esc(x.nick)}${x.L != null ? ` · <span style="color:${tr[1]}">${tr[0]}</span>${x.me && x.tcL != null && !x.sim ? ` <span class="num">(Duelllevel ${fmt1(x.tcL)})</span>` : ""}` : ""}</span></span>${extra}</${tag}>`;
 }
 function lvExtra(x, now, L7) {
   const d7 = x.me ? (L7 == null ? null : x.L - L7) : x.L - rivalLevel(x.r, now - 7 * DAY);
@@ -1162,7 +1162,7 @@ function duelRate(A, Tp, skO, gs) {
   const z = X => { let s = 0; refs.forEach((id, j) => { const B = rivalFitVec(id, RIVAL_PROFILE[id], X); s += duelOddsT(A, Tp, B, X, 7919 * (j + 1), { skO, gs, skB: typeof rivalSk === "function" ? rivalSk(B, X, id) : null }, DL_N).p; }); return phiInv(s / refs.length); };
   let x0 = clamp(Tp, 3, 190), z0 = z(x0), sl = -0.14, x1 = clamp(x0 + z0 * 7, 3, 190);
   for (let i = 0; i < 4 && Math.abs(x1 - x0) > 0.08; i++) { const z1 = z(x1), q = (z1 - z0) / (x1 - x0); if (q < -0.05 && q > -0.4) sl = q; x0 = x1; z0 = z1; x1 = clamp(x1 - z1 / sl, 3, 190); }
-  const v = { L: Math.round(x1 * 10) / 10, s: clamp(-1 / sl, 4, 12) }; dlMem.set(key, v); while (dlMem.size > 160) dlMem.delete(dlMem.keys().next().value); return v;
+  const v = { L: Math.round(x1 * 10) / 10, s: clamp(-1 / sl, 4, 12) }; dlMem.set(key, v); while (dlMem.size > 700) dlMem.delete(dlMem.keys().next().value); return v;
 }
 const dlSign = d => `${d < 0 ? "−" : "+"}${fmt1(Math.abs(d))}`;
 /* Zeilen unter dem Duelllevel: woraus es besteht */
@@ -1224,7 +1224,7 @@ function duelTrend(r, now = Date.now()) {
 }
 function openDuel(id, sc = null) {   // sc: Simulation (3.151)
   const r = RIVALS.find(x => x[0] === id); if (!r) return;
-  const now = Date.now(), m = model(), L = sc ? sc.L : m.level, d = duelStats(r, now, sc), tr = tierOf(d.L), img = rivalImg(r), w = rivalEditLoad()[id] || {};
+  const now = Date.now(), m = model(), L = sc ? sc.L : m.level, d = duelStats(r, now, sc), tr = tierOf(sc ? simRvRate(sc, r) : d.L), img = rivalImg(r), w = rivalEditLoad()[id] || {};
   const gap = d.L - L, t = duelTrend(r, now), sim = duelSim(r, d, now, sc), pc = Math.round(sim.p * 100), rn = rivalName(r);
   const pTxt = pc < 1 && sim.p > 0 ? "<1" : pc > 99 && sim.p < 1 ? ">99" : String(pc), pCol = sim.p >= 0.5 ? "var(--ok)" : tr[1];
   let fc = "";
@@ -1243,7 +1243,7 @@ function openDuel(id, sc = null) {   // sc: Simulation (3.151)
     <div class="duel">
       <div class="duelhead"><div><span class="ravatar" style="width:64px;height:64px">${avatarHtml()}</span><b style="display:block;margin-top:6px">Du</b><span class="num" style="font-size:22px;font-weight:800">${fmt1(dMe.L)}</span>${dlLines([`Level ${fmt1(L)}`, `Kampfwert ${fmt1(sim.KW)}`, `Form ${dlSign(sim.K - sim.KW)} (${fmt(sim.W * 100)}\u00a0%)`, `Fähigkeiten & Stil\u00a0${dlSign(dMe.L - Math.round(sim.K * 10) / 10)}`])}</div>
         <div class="duelchance"><span class="num" style="color:${pCol}">${pTxt}<small>%</small></span><span class="small muted">Siegchance</span>${sim.sk && Math.round((sim.p - sim.p0) * 100) ? `<span class="small" style="color:var(--ok)">Fähigkeiten ${sim.p >= sim.p0 ? "+" : "−"}${Math.abs(Math.round((sim.p - sim.p0) * 100))}</span>` : ""}</div>
-        <div><span class="ravatar" style="width:64px;height:64px;--tc:${tr[1]}">${img ? `<img src="${img}" alt="">` : rivalSvg(id, tr[1])}</span><b style="display:block;margin-top:6px;overflow-wrap:anywhere">${esc(rn)}</b><span class="num" style="font-size:22px;font-weight:800;color:${tr[1]}">${fmt1(dRv.L)}</span>${dlLines([`Level ${fmt1(d.L - ((sc && sc.tcT) || 0))}`, sc && sc.tcT ? `Klasse +${fmt1(sc.tcT)}` : "", `Fähigkeiten & Stil\u00a0${dlSign(dRv.L - d.L)}`])}</div></div>
+        <div><span class="ravatar" style="width:64px;height:64px;--tc:${tr[1]}">${img ? `<img src="${img}" alt="">` : rivalSvg(id, tr[1])}</span><b style="display:block;margin-top:6px;overflow-wrap:anywhere">${esc(rn)}</b><span class="num" style="font-size:22px;font-weight:800;color:${tr[1]}">${fmt1(dRv.L)}</span>${dlLines([`Level ${fmt1(d.L - ((sc && sc.tcT) || 0))}`, sc && Math.abs(sc.tcT || 0) >= 0.05 ? `Klasse ${dlSign(sc.tcT)}` : "", `Fähigkeiten & Stil\u00a0${dlSign(dRv.L - d.L)}`])}</div></div>
       <div class="small muted" style="text-align:center">${esc(sc ? simNick(r, d.L) : rivalNick(r))}</div>
       ${sim.skB ? `<div class="small muted" style="text-align:center">${esc(rivalName(r))} kämpft mit ${rivalSkTxt(sim.B, d.L, r[0])}</div>` : ""}
       ${rep.length ? `<div class="sheetcard duelrep" style="gap:6px"><b class="small" style="color:var(--ink)">Kampfbericht</b>${rep.map(x => `<span class="small">${x}</span>`).join("")}</div>` : ""}

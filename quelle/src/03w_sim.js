@@ -148,6 +148,14 @@ function simOdds(E, r) {
 const simPct = p => { const c = Math.round(p * 100); return c < 1 && p > 0 ? "<1" : c > 99 && p < 1 ? ">99" : String(c); };
 const simCol = p => p >= 0.5 ? "var(--ok)" : p >= 0.2 ? "var(--gold)" : "var(--muted)";
 
+/* 3.170 (Pauls Hinweis): Die Rivalen-Liste der Simulation ordnet nach Duelllevel, für dich und die Gegner gleich gemessen wie im Duell-Blatt.
+   Das Duelllevel eines Rivalen hängt nur an seinem Level (mit Klassen-Zuschlag), darum rechnet die App es je Datum nur einmal. */
+function simRvIn(E, r) { const L = E.rivalL(r) + (E.tcT || 0), hi = duelVer() === 2 ? 200 : 100, B = rivalFitVec(r[0], RIVAL_PROFILE[r[0]] || [6, 6, 6, 6, 6], L).map(x => clamp(x, 1, hi)); return [B, L, rivalSk(B, L, r[0]), null]; }
+const simRvDl = (E, r) => { const x = dlMem.get(dlKey(...simRvIn(E, r))); return x ? x.L : null; };   // nur aus dem Speicher
+const simRvRate = (E, r) => duelRate(...simRvIn(E, r)).L;
+const SIM_NEAR = 14;   // Das Duelllevel weicht höchstens etwa 7 vom Level ab: Weiter entfernte Rivalen können dich in der Reihenfolge nicht mehr überholen
+/* Zuerst gebraucht: alle, die an dir vorbei könnten, und die 30 nächsten (mehr zeigt „In deiner Nähe“ nicht) */
+function simNearSet(E) { const m = E.dl() ?? E.L; return new Set(RIVALS.map(r => [Math.abs(E.rivalL(r) + (E.tcT || 0) - m), r[0]]).sort((a, b) => a[0] - b[0]).filter((x, i) => i < 30 || x[0] <= SIM_NEAR).map(x => x[1])); }
 /* Alle Siegchancen in kleinen Häppchen im Hintergrund, damit die Eingabe flüssig bleibt. Zwischengespeichert je Kampfprofil (auch „heute“). */
 const simMemP = new Map(); let simJob = 0;
 function simPs(key) { let x = simMemP.get(key); if (!x) { x = {}; simMemP.set(key, x); while (simMemP.size > 12) { const k = simMemP.keys().next().value; if (k === key) break; simMemP.delete(k); } } return x; }
@@ -158,15 +166,19 @@ function simRun() {
   simJob = setTimeout(() => {
     if (!S || UI.tab !== "sim") return;
     const E = simEval(simD()), N = simNowE(), pe = simPs(E.key), pn = simPs(N.key), q = [];
-    const near = F => RIVALS.map(r => [Math.abs(F.rivalL(r) - F.L), r]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+    if (E.dl() == null) E.rate(); if (N.dl() == null) N.rate(); simKw(E, N);
+    const near = F => RIVALS.map(r => [Math.abs(F.rivalL(r) + (F.tcT || 0) - F.dl()), r]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+    const list = () => { const rl = document.getElementById("so-rl"); if (rl) rl.innerHTML = simRivalList(simD(), E, N); };   // eigener Rang und Reihenfolge ziehen nach
+    const rv = UI.simV === "riv" ? near(E).filter(r => simRvDl(E, r) == null) : [], nr = simNearSet(E), rvN = rv.filter(r => nr.has(r[0])), rvF = rv.filter(r => !nr.has(r[0])); list();
     for (const r of near(E)) if (pe[r[0]] == null) q.push([E, pe, r]);
     if (N.key !== E.key) for (const r of near(N)) if (pn[r[0]] == null) q.push([N, pn, r]);
     const step = () => {
       if (!S || UI.tab !== "sim") return; const t0 = performance.now();
       while (q.length && performance.now() - t0 < 18) { const [F, P, r] = q.shift(); if (P[r[0]] == null) P[r[0]] = simOdds(F, r); simCell(r[0], pe, pn); }
-      if (E.dl() == null || N.dl() == null) { (E.dl() == null ? E : N).rate(); simKw(E, N); const rl = document.getElementById("so-rl"); if (rl) rl.innerHTML = simRivalList(simD(), E, N); }   // 3.168: eigener Rang in der Liste zieht nach, sobald das Duelllevel feststeht
-     
-      simWins(pe, pn); if (q.length || E.dl() == null || N.dl() == null) simJob = setTimeout(step, 12);
+      simWins(pe, pn);
+      /* Erst die Siegchancen, dann die Duelllevel der Rivalen in deiner Nähe (neu sortieren), zuletzt alle übrigen */
+      if (!q.length && (rvN.length || rvF.length)) { const l = rvN.length ? rvN : rvF; simRvRate(E, l.shift()); if (!l.length) list(); }
+      if (q.length || rvN.length || rvF.length) simJob = setTimeout(step, 12);
     };
     step();
   }, 250);
@@ -371,14 +383,18 @@ function simSlotTxt(D, E, i, nx) { const T = simPoints(D, E).total, up = +simGet
 
 const SIM_F = [["nah", "In deiner Nähe"], ["haupt", "Hauptfiguren"], ["alle", "Alle"]];
 function simRivalList(D, E, N) {
-  const pe = simPs(E.key), pn = simPs(N.key), me = { id: "me", me: true, L: E.L, tcL: E.dl(), name: S.character.name || "Du", nick: "in der Simulation" };   // 3.167: Rang nach Duelllevel
-  const all = RIVALS.map(r => { const L = E.rivalL(r); return { id: r[0], r, L, name: rivalName(r), nick: simNick(r, L), L0: N.rivalL(r) }; }).concat([me]).sort((a, b) => b.L - a.L); all.forEach((x, i) => x.pos = i + 1);
+  const pe = simPs(E.key), pn = simPs(N.key), me = { id: "me", me: true, L: E.L, sim: 1, name: S.character.name || "Du", nick: "in der Simulation", dl: E.dl() };
+  const all = RIVALS.map(r => { const L = E.rivalL(r); return { id: r[0], r, L, sim: 1, name: rivalName(r), nick: simNick(r, L), L0: N.rivalL(r), dl: simRvDl(E, r) }; }).concat([me]);
+  /* 3.170: Reihenfolge und Rang nach Duelllevel; was noch rechnet, steht vorläufig nach Level (mit Klassen-Zuschlag) */
+  for (const x of all) x.tcL = x.dl ?? x.L + (x.me ? 0 : E.tcT || 0);
+  const posL = all.slice().sort((a, b) => b.L - a.L).indexOf(me) + 1; all.sort((a, b) => b.tcL - a.tcL); all.forEach((x, i) => x.pos = i + 1);
+  const nr = simNearSet(E), busy = me.dl == null || all.some(x => !x.me && x.dl == null && nr.has(x.id));
   const q = (UI.simQ || "").trim().toLowerCase(), f = UI.simF || "nah"; let l = all;
   if (q) l = all.filter(x => !x.me && (x.name + " " + x.nick).toLowerCase().includes(q));
   else if (f === "nah") l = all.slice(Math.max(0, me.pos - 13), me.pos + 12);
   else if (f === "haupt") l = all.filter(x => x.me || isArch(x.r) || RIVAL_PATH[x.id]);
   if (!l.length) return `<div class="empty">Kein Rivale mit diesem Namen.</div>`;
-  return `<div class="small muted" style="margin-bottom:8px">Platz ${me.pos} von ${all.length} nach Level (heute ${rankBoard().find(x => x.me).pos}). Antippen zeigt das simulierte Duell.</div><div class="rlist">${l.map(x => rrowHtml(x, `<span class="rlv"${x.me ? "" : ` id="sop-${x.id}"`}>${x.me ? `<b class="num">${fmt1(x.L)}</b><span class="small muted">Level</span>` : simCellHtml(x.id, pe, pn)}</span>`).replace('data-act="duel"', 'data-act="simduel"').replace(/(<span class="small muted">)(?!Level)/, x.me ? "$1" : `$1Level ${fmt1(x.L)}${Math.abs(x.L - x.L0) >= 0.05 ? ` (heute ${fmt1(x.L0)})` : ""} · `)).join("")}</div>`;
+  return `<div class="small muted" style="margin-bottom:8px">${busy ? "Reihenfolge nach Duelllevel wird berechnet …" : `<b style="color:var(--ink)">Platz ${me.pos} von ${all.length} nach Duelllevel</b>`} · nach Level Platz ${posL} (heute ${rankBoard().find(x => x.me).pos}).${Math.abs(E.tcT) >= 0.05 ? ` Duelllevel der Gegner mit ${dlSign(E.tcT)} für die Klasse ${esc(simTcName(E.tc))}.` : ""} Antippen zeigt das simulierte Duell.</div><div class="rlist">${l.map(x => rrowHtml(x, `<span class="rlv"${x.me ? "" : ` id="sop-${x.id}"`}>${x.me ? `<b class="num">${x.dl == null ? "…" : fmt1(x.dl)}</b><span class="small muted">Duelllevel</span>` : simCellHtml(x.id, pe, pn)}</span>`).replace('data-act="duel"', 'data-act="simduel"').replace('<span class="small muted">', `<span class="small muted">${x.me ? "" : `<span class="num" style="color:var(--ink);font-weight:700">Duelllevel ${x.dl == null ? "…" : fmt1(x.dl)}</span> · `}Level ${fmt1(x.L)}${!x.me && Math.abs(x.L - x.L0) >= 0.05 ? ` (heute ${fmt1(x.L0)})` : ""} · `)).join("")}</div>`;
 }
 function simRivals(D, E, N) {
   return `<div class="field" style="margin-bottom:10px"><label for="si-q">Rivale suchen</label><input class="input" id="si-q" type="search" autocomplete="off" placeholder="z. B. Deku" value="${esc(UI.simQ || "")}"></div>
