@@ -238,9 +238,8 @@ function tourShift(v, T, cap = 200) { let sh = 0; for (let k = 0; k < 14; k++) {
    was Ausrüstung und Kampferfahrung über 100 heben, sowie Tränke, Nervenstärke und Heldentrank kommen obendrauf – ohne Deckel. Unter 100 ändert sich nichts. */
 const tourTp = (KW, Wb, dT) => tourT(Math.min(100, KW), Wb) + Math.max(0, KW - 100) + (dT || 0);
 /* Siegchance Paul gegen opp an Tag day mit Form W */
-/* 3.102 (Pauls Wunsch): wie im Rivalen-Duell – was deine eigenen Fähigkeiten an Siegchance bringen (gleiche Würfe mit/ohne, Ausrüstung und
-   Gegner-Fähigkeiten gleich). Im Turnier zählt dieser Unterschied voll auf die Siegchance. */
-const tourSkTxt = d => { const v = Math.round((+d || 0) * 100); return v ? `<span class="small" style="color:var(--${v > 0 ? "ok" : "warn"})">Fähigkeiten ${v > 0 ? "+" : "−"}${Math.abs(v)}</span>` : ""; };
+/* 3.102 (Pauls Wunsch): skD = was deine eigenen Fähigkeiten an Siegchance bringen (gleiche Würfe mit/ohne, Ausrüstung und
+   Gegner-Fähigkeiten gleich). Im Turnier zählt dieser Unterschied voll auf die Siegchance. Anzeige im Duell-Kopf (vsHtml). */
 function tourChance(T, key, opp, day, W, t, dL) {
   const bo = typeof tourBoosts === "function" && t ? tourBoosts(t, /^k/.test(key), key) : { gap: 0, dT: 0 };   // Waffenkammer (2.48)
   const v = tourMyVec(dL), KW = duelF(v), Wb = typeof tourWb === "function" ? tourWb(W, bo.gap) : W, Tp = tourTp(KW, Wb, bo.dT), To = tourNpcT(T, opp, day);
@@ -255,7 +254,7 @@ function tourChance(T, key, opp, day, W, t, dL) {
   const skO = typeof skParams === "function" ? skParams(t || Date.now(), true) : null, gs = typeof gearSk === "function" ? gearSk() : null, sk = fightSk(skO, gs);
   /* 3.152: wie duelOdds – Fähigkeiten beider Seiten zu SK_W, Rüstung/Waffe voll */
   const q = duelParts(A, B, seed, TOUR.nPaul, skO, gs, skB), gD = q.gD, skD = q.skD;
-  return { p: clamp((1 - TOUR.mix) * q.pR0 + TOUR.mix * pF + gD + q.bD + skD, 0, 1), pR: q.pR0, pF, skD, gD, sk: skO ? sk : gs, skO, gs, skB, A, B, Tp, To, KW, bo };
+  return { p: clamp((1 - TOUR.mix) * q.pR0 + TOUR.mix * pF + gD + q.bD + skD, 0, 1), pR: q.pR0, pF, skD, gD, sk: skO ? sk : gs, skO, gs, skB, A, B, Tp, To, KW, W, bo };
 }
 const r1 = x => Math.round(x * 10) / 10, r3 = x => Math.round(x * 1000) / 1000;
 function tourResolve(T, key, opp, t, day, kind) {
@@ -523,30 +522,35 @@ function viewTour() {
 }
 function openTourDuel(k) {
   const T = S.tour; if (!T) return; const c = tourCalc(T), m = c.mine.find(x => x.k === k); if (!m) return;
-  const r = m.r || T.res[k], rn = tourName(m.opp), rv = tourRival(m.opp), img = rv ? rivalImg(rv) : null, tr = tierOf(T.lv[m.opp] || 0);
+  const r = m.r || T.res[k], rn = tourName(m.opp), rv = tourRival(m.opp), img = rv ? rivalImg(rv) : null, tr = tierOf(T.lv[m.opp] || 0), pic = img ? `<img src="${img}" alt="">` : rivalSvg(m.opp, tr[1]), nick = rv ? esc(rivalNick(rv)) : "";
   let body = "";
   if (r) {
     const lost = !r.dv && !r.sk && r.skD != null, rdv = r.dv || (lost ? 2 : 1), rskB = r.skB || (lost && typeof rivalSk === "function" ? rivalSk(r.B, r.To, m.opp) : null), dl = r.dl ? tourResDl(r) : null;   // lost: Kämpfe seit 3.128 ohne gespeicherte Fähigkeiten (3.166)
     const st = sysStats(), rows = DUEL_ORDER.map((ab, i) => ({ ab, name: (st.find(y => y.ab === ab) || {}).name || ab, me: r.A[i], rv: r.B[i] }));
     const rnd = duelRng(Math.floor(tourHash("rep", k, T.seed) * 4294967296)); let log = []; for (let j = 0; j < 400; j++) { const l = []; if (duelFight(r.A, r.B, rnd, l, r.sk, rdv, rskB) === r.win) { log = l; break; } if (!j) log = l; }
     const rep = duelReport(log, rows, rn);
-    body = `<div class="duelhead"><div><span class="ravatar" style="width:56px;height:56px">${avatarHtml()}</span><b style="display:block;margin-top:6px">Du</b><span class="small muted num" style="display:block">${dl ? `Duelllevel ${fmt1(dl.me)}` : `Kampfwert ${fmt1(r.Tp)}`}</span><span class="small muted num">Form ${fmt(r.W * 100)} %</span></div>
-      <div class="duelchance"><span class="num" style="color:${tourResCol(r)}">${tourUpset(r) ? "⚡ Sieg" : r.win ? "Sieg" : "Niederl."}</span>${tourUpset(r) ? `<b class="small" style="color:${UPSET_COL}">Überraschungssieg!</b>` : ""}${boostOf(r) ? `<b class="small" style="color:${boostOf(r).col}">${boostOf(r).ic} ${boostOf(r).lbl} ${rageFmt(boostOf(r))}</b>` : ""}<span class="small muted">Chance ${Math.round(r.p * 100)} %</span>${tourSkTxt(r.skD)}</div>
-      <div><span class="ravatar" style="width:56px;height:56px;--tc:${tr[1]}">${img ? `<img src="${img}" alt="">` : rivalSvg(m.opp, tr[1])}</span><b style="display:block;margin-top:6px;overflow-wrap:anywhere">${esc(rn)}</b><span class="small muted num">${dl ? `Duelllevel ${fmt1(dl.rv)}` : `Kampfwert ${fmt1(r.To)}`}</span></div></div>
-      ${rskB && typeof rivalSkTxt === "function" ? `<div class="small muted" style="text-align:center">${esc(rn)} kämpfte mit ${rivalSkTxt(r.B, r.To || T.lv[m.opp] || 0, m.opp)}</div>` : ""}
+    const bst = boostOf(r), skPc = Math.round((r.skD || 0) * 100), note = [tourUpset(r) ? `<b style="color:${UPSET_COL}">⚡ Überraschungssieg!</b>` : "", bst ? `<b style="color:${bst.col}">${bst.ic} ${bst.lbl} ${rageFmt(bst)}</b>` : "", skPc ? `Fähigkeiten <b style="color:var(--${skPc > 0 ? "ok" : "warn"})">${skPc > 0 ? "+" : "−"}${Math.abs(skPc)}</b> Prozentpunkte` : ""].filter(Boolean).join(" · ");
+    body = `${vsHtml({ me: { pic: avatarHtml(), name: "Du", tr: tierOf(dl ? dl.me : r.Tp), sub: `Form ${fmt(r.W * 100)} %` }, rv: { pic, name: esc(rn), tr, sub: nick },
+        big: r.win ? "Sieg" : "Niederlage", word: 1, col: tourResCol(r), cap: `Chance war ${Math.round(r.p * 100)} %`, p: r.p, note,
+        dl: dl ? [dl.me, dl.rv] : [r.Tp, r.To], dlName: dl ? "" : "Kampfwert", rows: dl ? [["Kampfwert mit Form", fmt1(vsR(r.Tp)), fmt1(vsR(r.To))], ["Fähigkeiten & Stil", vsD(dl.me - vsR(r.Tp)), vsD(dl.rv - vsR(r.To))]] : [] })}
+      ${rskB ? vsSkills(r.B, r.To || T.lv[m.opp] || 0, m.opp, rn, true) : ""}
       ${rep.length ? `<div class="sheetcard duelrep" style="gap:6px"><b class="small" style="color:var(--ink)">Kampfbericht</b>${rep.map(x => `<span class="small">${x}</span>`).join("")}</div>` : ""}
       ${hofCardHtml(m.opp)}
       <div class="small muted">Tageswertung bis ${fmtClock(hourOf(m.t))} Uhr: Tagesziele ${fmt(r.sc[0] * 100)} % · Training ${fmt(r.sc[1] * 100)} % · Haus ${fmt(r.sc[2] * 100)} %${r.sc[3] ? ` · Erfolge +${fmt(r.sc[3] * 100)} %` : ""}</div>`;
   } else {
     const lv = tourLive(T, m), now = Date.now(), nx2 = c.mine.filter(x => !x.x && x.t > now - 60000).sort((a, b) => a.t - b.t).slice(0, 2), today = nx2.includes(m) || dayStart(m.t) === dayStart(now);   // 3.03: die nächsten zwei Kämpfe mit Schritten
     const gapD = Math.round((dayStart(m.t) - dayStart(now)) / DAY), dl = tourDl(lv.c);
-    body = `<div class="duelhead"><div><span class="ravatar" style="width:56px;height:56px">${avatarHtml()}</span><b style="display:block;margin-top:6px">Du</b><span class="small muted num" style="display:block">Duelllevel <b style="color:var(--ink)">${fmt1(dl.me)}</b></span><span class="small muted num" style="display:block">Kampfwert mit Form ${fmt1(lv.c.Tp)}</span><span class="small muted num">Fähigkeiten & Stil\u00a0${dlSign(dl.me - lv.c.Tp)}</span></div>
-      <div class="duelchance"><span class="num">${Math.round(lv.c.p * 100)}<small>%</small></span><span class="small muted">${lv.fut ? "Siegchance, wenn der Tag so endet" : "Siegchance jetzt"}</span>${tourSkTxt(lv.c.skD)}</div>
-      <div><span class="ravatar" style="width:56px;height:56px;--tc:${tr[1]}">${img ? `<img src="${img}" alt="">` : rivalSvg(m.opp, tr[1])}</span><b style="display:block;margin-top:6px;overflow-wrap:anywhere">${esc(rn)}</b><span class="small muted num" style="display:block">Duelllevel <b style="color:var(--ink)">${fmt1(dl.rv)}</b></span><span class="small muted num" style="display:block">Level mit Form ${fmt1(lv.c.To)} ${tourArrow(T, m.opp, m.day)}</span><span class="small muted num">Fähigkeiten & Stil\u00a0${dlSign(dl.rv - lv.c.To)}</span></div></div>
-      ${lv.c.skB && typeof rivalSkTxt === "function" ? `<div class="small muted" style="text-align:center">${esc(rn)} kämpft mit ${rivalSkTxt(lv.c.B, lv.c.To, m.opp)} – in der Siegchance enthalten</div>` : ""}
+    /* 3.180: Kampfwert + Form (+ Trank und Vorteile, Klasse) + Fähigkeiten & Stil = Duelllevel */
+    const q = lv.c, dT = vsR((q.bo && q.bo.dT) || 0), Lr = vsR(tourLvAt(T, m.opp, m.day)), cl = tourCls(T).T, skPc = Math.round((q.skD || 0) * 100), ar = tourArrow(T, m.opp, m.day);
+    body = `${vsHtml({ me: { pic: avatarHtml(), name: "Du", tr: tierOf(dl.me), sub: `Level ${fmt1(model().level)}` }, rv: { pic, name: esc(rn), tr, sub: nick },
+        big: `${Math.round(q.p * 100)}<small>%</small>`, col: q.p >= 0.5 ? "var(--ok)" : "", cap: "Siegchance", p: q.p,
+        note: `${lv.fut ? "Wenn der heutige Tag so endet" : "Stand jetzt"}${skPc ? ` · Fähigkeiten <b style="color:var(--${skPc > 0 ? "ok" : "warn"})">${skPc > 0 ? "+" : "−"}${Math.abs(skPc)}</b> Prozentpunkte` : ""}`,
+        dl: [dl.me, dl.rv], rows: [["Kampfwert", fmt1(vsR(q.KW)), fmt1(Lr)], ["Form", `${vsD(vsR(q.Tp) - dT - vsR(q.KW))} <span class="small muted">${fmt(q.W * 100)} %</span>`, `${vsD(vsR(q.To) - cl - Lr)} <span class="small muted">${ar}</span>`],
+          Math.abs(dT) >= 0.05 ? ["Trank & Vorteile", vsD(dT), ""] : null, cl ? ["Klasse", "", vsD(cl)] : null, ["Fähigkeiten & Stil", vsD(dl.me - vsR(q.Tp)), vsD(dl.rv - vsR(q.To))]] })}
+      ${q.skB ? vsSkills(q.B, q.To, m.opp, rn) : ""}
       ${today ? tourStepsHtml(T, m, lv) + (lv.fut ? `<div class="small muted">Für diesen Kampf zählt der heutige Tag voll in die Form (etwa ein Fünftel, um Mitternacht abgerechnet) – auch nach unten, wenn er schwächer ist als deine Form.${gapD > 1 ? " Die Tage bis dahin sind als gleichbleibend angenommen." : ""} Am Kampftag zählt der Tag bis ${fmtClock(hourOf(m.t))} Uhr nur, wenn er die Form hebt. Die Chance hängt auch vom Kampfstil des Gegners ab.</div>` : `<div class="small muted">Der heutige Tag zählt etwa ein Fünftel in die Form und nur, wenn er sie hebt. Die Chance hängt auch vom Kampfstil des Gegners ab.</div>`) : `<div class="small muted">Tagesziele, Training (Wochendosis) und ein ordentliches Haus heben am Kampftag die Form, ein neuer Rekord gibt +25 % Tageswertung.</div>`}`;
   }
-  openSheet(`${sheetHead("Turnier-Duell", `${esc(m.label)} · ${tourTimeTxt(m.t)} Uhr`)}<div class="duel">${body}</div>`, { kind: "tourduel", id: k });
+  openSheet(`${sheetHead("Turnier-Duell", `${esc(m.label)} · ${tourTimeTxt(m.t)}`)}<div class="duel">${body}</div>`, { kind: "tourduel", id: k });
 }
 /* Abzeichen */
 BADGES.push(

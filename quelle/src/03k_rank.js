@@ -1143,8 +1143,22 @@ function duelRate(A, Tp, skO, gs) {
   const v = { L: Math.round(x1 * 10) / 10, s: clamp(-1 / sl, 4, 12) }; dlMem.set(key, v); while (dlMem.size > 700) dlMem.delete(dlMem.keys().next().value); return v;
 }
 const dlSign = d => `${d < 0 ? "−" : "+"}${fmt1(Math.abs(d))}`;
-/* Zeilen unter dem Duelllevel: woraus es besteht */
-const dlLines = a => `<span class="small muted" style="display:block">Duelllevel</span>${a.filter(Boolean).map(x => `<span class="small muted num" style="display:block">${x}</span>`).join("")}`;
+/* ---------- Kopf jedes Duells (3.180, Pauls Wunsch „optisch ansprechender“): Liga, Simulation und Turnier gleich ----------
+   Oben die beiden Kämpfer mit Siegchance oder Ergebnis, darunter der Chance-Balken (Marke = 50 %), dann eine gespiegelte Tafel:
+   Duelllevel groß, darunter woraus es sich zusammensetzt (Kampfwert + Form + … = Duelllevel, die angezeigten Zahlen gehen genau auf).
+   o: {me, rv: {pic, name, tr: Rang, sub}, big, col, word: Text statt Zahl, cap, p, note, dl: [ich, Gegner], dlName, rows: [[Name, links, rechts] …]} */
+function vsHtml(o) {
+  const side = x => `<div class="vsf" style="--tc:${x.tr[1]}"><span class="ravatar">${x.pic}</span><b class="vsn">${x.name}</b><span class="vsr">${x.tr[0]}</span>${x.sub ? `<span class="small muted vss">${x.sub}</span>` : ""}</div>`;
+  const pc = clamp(o.p * 100, 1.5, 100), col = o.p >= 0.5 ? "var(--ok)" : o.p >= 0.2 ? "var(--gold2, #E3AE4A)" : "var(--warn)", rows = (o.rows || []).filter(Boolean), [a, b] = o.dl;
+  const v = (x, r) => `<span class="num${r}">${x == null || x === "" ? `<span class="muted">–</span>` : x}</span>`;
+  return `<div class="vs">${side(o.me)}<div class="vsc"><span class="num${o.word ? " word" : ""}" style="color:${o.col || "var(--ink)"}">${o.big}</span><span class="small muted">${o.cap}</span></div>${side(o.rv)}</div>
+    <div class="vsbar" role="img" aria-label="Siegchance ${Math.round(o.p * 100)} Prozent"><i style="width:${pc.toFixed(1)}%;background:${col}"></i></div>${o.note ? `<div class="small muted vsnote">${o.note}</div>` : ""}
+    <div class="sheetcard vst"><span class="num vsl${a >= b ? " hi" : ""}">${fmt1(a)}</span><span class="vsk"><b>${o.dlName || "Duelllevel"}</b></span><span class="num vsl${b > a ? " hi" : ""}">${fmt1(b)}</span>${rows.length ? `<i class="vsline"></i>` : ""}${rows.map(([n, x, y]) => `${v(x, "")}<span class="vsk">${n}</span>${v(y, "")}`).join("")}</div>`;
+}
+const vsD = d => Math.abs(d) < 0.05 ? "±0" : dlSign(d), vsR = x => Math.round(x * 10) / 10;
+/* Fähigkeiten des Gegners als kleine Marken (alle haben denselben Rang) */
+function vsSkills(v, L, id, name, was) { const l = typeof rivalSkList === "function" ? rivalSkList(v, L, id) : []; if (!l.length) return "";
+  return `<div class="vssk"><span class="small muted">${esc(name)} ${was ? "kämpfte" : "kämpft"} mit Fähigkeiten auf <b>Rang\u00a0${l[0][1]}</b></span><div>${l.map(([d, , f]) => `<span class="skch"><span aria-hidden="true">${d.ic}</span> ${esc(d.name)} <span class="muted num">${fmt(f * 100)} %</span></span>`).join("")}</div></div>`; }
 /* Passt die Siegchance nicht zum Abstand der Duelllevel, liegt es am Zusammenspiel der Kampfstile */
 function dlStyleTxt(p, me, rv, rn) { const e = tourPhi((me.L - rv.L) / me.s), d = Math.round((p - e) * 100); return Math.abs(d) < 8 ? "" : `${d > 0 ? `Der Kampfstil von ${rn} liegt dir` : `Der Kampfstil von ${rn} liegt dir nicht`}: Nach Duelllevel wären es etwa ${fmt(e * 100)} %.`; }
 function duelSim(r, d, now = Date.now(), sc = null) {
@@ -1204,7 +1218,7 @@ function openDuel(id, sc = null) {   // sc: Simulation (3.151)
   const r = RIVALS.find(x => x[0] === id); if (!r) return;
   const now = Date.now(), m = model(), L = sc ? sc.L : m.level, d = duelStats(r, now, sc), tr = tierOf(sc ? simRvRate(sc, r) : d.L), img = rivalImg(r), w = rivalEditLoad()[id] || {};
   const gap = d.L - L, t = duelTrend(r, now), sim = duelSim(r, d, now, sc), pc = Math.round(sim.p * 100), rn = rivalName(r);
-  const pTxt = pc < 1 && sim.p > 0 ? "<1" : pc > 99 && sim.p < 1 ? ">99" : String(pc), pCol = sim.p >= 0.5 ? "var(--ok)" : tr[1];
+  const pTxt = pc < 1 && sim.p > 0 ? "<1" : pc > 99 && sim.p < 1 ? ">99" : String(pc), pCol = sim.p >= 0.5 ? "var(--ok)" : "var(--ink)";
   let fc = "";
   if (sc) fc = simDuelTxt(r, sc, sim, d);
   else if (gap > 0) { const rel = t.my == null ? null : t.my - t.rv;
@@ -1213,17 +1227,16 @@ function openDuel(id, sc = null) {   // sc: Simulation (3.151)
   else fc = `In der Rangliste liegst du <b class="num">${fmt1(-gap)} Level</b> vorn${t.my != null && t.rv > t.my + 0.005 ? `, aber ${esc(rn)} ist gerade schneller (${fmt1(t.rv)} gegen ${fmt1(Math.max(0, t.my))} Level/Woche)` : ""}.`;
   const lv = sim.lever, dMe = duelRate(sim.A, sim.K, sim.skO, sim.gs), dRv = duelRate(sim.B, d.L, sim.skB, null), stTxt = dlStyleTxt(sim.p, dMe, dRv, esc(rn));   // 3.166
   const lvTxt = lv ? `Bester Hebel: <b style="color:var(--ink)">${esc(lv.ab)} +5</b> → Siegchance <b class="num" style="color:var(--ink)">${Math.round(lv.q * 100)} %</b> (${DUEL_ROLE[lv.i]}).` : sim.p < 0.995 ? "Kein einzelnes Attribut +5 bringt hier spürbar mehr – hier zählt dein Gesamtlevel." : "";
-  const rep = duelReport(sim.log, d.rows, rn);
+  const rep = duelReport(sim.log, d.rows, rn), tcT = (sc && sc.tcT) || 0, skPc = sim.sk ? Math.round((sim.p - sim.p0) * 100) : 0;
   const bars = x => { const mc = x.me >= x.rv ? "var(--ok)" : "var(--muted)", rc = x.rv > x.me ? tr[1] : "var(--muted)", role = DUEL_ROLE[DUEL_ORDER.indexOf(x.ab)];
     return `<div class="duelrow"><span class="duelname"><b style="color:var(--ink)">${esc(x.ab)}</b><span>${role}</span></span><span class="num" style="color:${x.me >= x.rv ? "var(--ok)" : "inherit"}">${Math.floor(x.me)}</span>
       <span class="duelbars"><i class="l"><b style="width:${Math.min(100, x.me).toFixed(1)}%;background:${mc}"></b></i><i><b style="width:${Math.min(100, x.rv).toFixed(1)}%;background:${rc}"></b></i></span><span class="num r" style="color:${x.rv > x.me ? tr[1] : "inherit"}">${Math.floor(x.rv)}</span></div>`; };
   openSheet(`${sheetHead(sc ? "Duell simuliert" : "Duell", `${sc ? simDateTxt(sc.t) + " · " : ""}${tr[0]}${w.w || r[9] ? " · " + (w.w || r[9]) : ""}`)}
     <div class="duel">
-      <div class="duelhead"><div><span class="ravatar" style="width:64px;height:64px">${avatarHtml()}</span><b style="display:block;margin-top:6px">Du</b><span class="num" style="font-size:22px;font-weight:800">${fmt1(dMe.L)}</span>${dlLines([`Level ${fmt1(L)}`, `Kampfwert ${fmt1(sim.KW)}`, `Form ${dlSign(sim.K - sim.KW)} (${fmt(sim.W * 100)}\u00a0%)`, `Fähigkeiten & Stil\u00a0${dlSign(dMe.L - Math.round(sim.K * 10) / 10)}`])}</div>
-        <div class="duelchance"><span class="num" style="color:${pCol}">${pTxt}<small>%</small></span><span class="small muted">Siegchance</span>${sim.sk && Math.round((sim.p - sim.p0) * 100) ? `<span class="small" style="color:var(--ok)">Fähigkeiten ${sim.p >= sim.p0 ? "+" : "−"}${Math.abs(Math.round((sim.p - sim.p0) * 100))}</span>` : ""}</div>
-        <div><span class="ravatar" style="width:64px;height:64px;--tc:${tr[1]}">${img ? `<img src="${img}" alt="">` : rivalSvg(id, tr[1])}</span><b style="display:block;margin-top:6px;overflow-wrap:anywhere">${esc(rn)}</b><span class="num" style="font-size:22px;font-weight:800;color:${tr[1]}">${fmt1(dRv.L)}</span>${dlLines([`Level ${fmt1(d.L - ((sc && sc.tcT) || 0))}`, sc && Math.abs(sc.tcT || 0) >= 0.05 ? `Klasse ${dlSign(sc.tcT)}` : "", `Fähigkeiten & Stil\u00a0${dlSign(dRv.L - d.L)}`])}</div></div>
-      <div class="small muted" style="text-align:center">${esc(sc ? simNick(r, d.L) : rivalNick(r))}</div>
-      ${sim.skB ? `<div class="small muted" style="text-align:center">${esc(rivalName(r))} kämpft mit ${rivalSkTxt(sim.B, d.L, r[0])}</div>` : ""}
+      ${vsHtml({ me: { pic: avatarHtml(), name: "Du", tr: tierOf(dMe.L), sub: `Level ${fmt1(L)}` }, rv: { pic: img ? `<img src="${img}" alt="">` : rivalSvg(id, tr[1]), name: esc(rn), tr, sub: esc(sc ? simNick(r, d.L) : rivalNick(r)) },
+        big: `${pTxt}<small>%</small>`, col: pCol, cap: "Siegchance", p: sim.p, note: skPc ? `Deine Fähigkeiten bringen <b style="color:var(--${skPc > 0 ? "ok" : "warn"})">${skPc > 0 ? "+" : "−"}${Math.abs(skPc)}</b> Prozentpunkte` : "",
+        dl: [dMe.L, dRv.L], rows: [["Kampfwert", fmt1(vsR(sim.KW)), fmt1(vsR(d.L) - vsR(tcT))], ["Form", `${vsD(vsR(sim.K) - vsR(sim.KW))} <span class="small muted">${fmt(sim.W * 100)} %</span>`, ""], Math.abs(tcT) >= 0.05 ? ["Klasse", "", vsD(tcT)] : null, ["Fähigkeiten & Stil", vsD(dMe.L - vsR(sim.K)), vsD(dRv.L - vsR(d.L))]] })}
+      ${sim.skB ? vsSkills(sim.B, d.L, r[0], rn) : ""}
       ${rep.length ? `<div class="sheetcard duelrep" style="gap:6px"><b class="small" style="color:var(--ink)">Kampfbericht</b>${rep.map(x => `<span class="small">${x}</span>`).join("")}</div>` : ""}
       <div class="sheetcard" style="gap:12px">${d.rows.map(bars).join("")}</div>
       ${!sc && typeof hofCardHtml === "function" ? hofCardHtml(id) : ""}
