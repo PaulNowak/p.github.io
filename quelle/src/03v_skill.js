@@ -63,8 +63,9 @@ const SK2 = { vern: { F: 0.34, G: 1.04, k: 0.3, all: 1, koS: 1.5, koE: 1.5 }, be
 const SK_CAP = { ini: 1, extra: 0.9, counter: 0.9, last: 1, decoy: 0.75, dfb: 0.75, tac: 0.75, haut: 0.75, ko: 0.75 };
 let skVecMem = { v: -1 };
 const skVec = () => { if (skVecMem.v !== ver || skVecMem.S !== S) skVecMem = { v: ver, S, a: typeof tourMyVec === "function" && S ? tourMyVec() : [50, 50, 50, 50, 50] }; return skVecMem.a; };
+/* 3.161 (Pauls Wunsch): Analyse richtet sich nach deinem besten Wert statt nach INT (vorher INT ÷ Schnitt) – wehrt ja mit dem besten Wert ab. */
 function skBuildQ(d, A) { A = A || skVec(); const m = A.reduce((a, b) => a + b, 0) / 5; if (!(m > 0)) return 1;
-  const q = d.id === "ana" ? (A[3] / m) * Math.sqrt(Math.max(...A) / Math.max(1, Math.min(...A))) : Math.pow(A[SK_AB.indexOf(d.ab)] / m, SK2[d.id].k); return clamp(q, 0.4, 2.5); }
+  const q = d.id === "ana" ? (Math.max(...A) / m) * Math.sqrt(Math.max(...A) / Math.max(1, Math.min(...A))) : Math.pow(A[SK_AB.indexOf(d.ab)] / m, SK2[d.id].k); return clamp(q, 0.4, 2.5); }
 function skP(d, r, A) {
   if (duelVer() !== 2) return d.p(r);
   A = A || skVec(); const c = SK2[d.id], i = SK_AB.indexOf(d.ab), m = A.reduce((a, b) => a + b, 0) / 5 || 1;
