@@ -355,6 +355,7 @@ function tourTick(now = Date.now()) {
     const bets = betSettle(T, p); if (bets.length) setTimeout(() => toast(bets.map(b => b.win ? `💰 Einsatz gewonnen: ${esc(betGoalTxt(b))} ${goldTxt(b.paid || 0, true)}` : `💰 Einsatz verloren: ${esc(betGoalTxt(b))} (${betValTxt(b)})`).join("<br>")), 1500);   // Einsatz (2.92)
     const c0 = tourClassOf(S.tourBest); S.tourBest = Math.min(S.tourBest || 999, p[0]); const c1 = tourClassOf(S.tourBest);
     if (p[0] === 1) { S.tourWins = tourWinsNow() + 1; const st = tourStarsOf(S.tourWins); if (st > 0) { e.name += ` · Meister-Stern ★${st}`; e.star = st; const nc = tourClsNext(); setTimeout(() => toast(`🏆 Meister-Stern <b>★${st}</b> – ab dem nächsten Turnier sind die Gegner +${nc.T} stärker, die Prämien +${Math.round((nc.prize - 1) * 100)} %.`), 900); } }   // Endlos-Modus (2.89)
+    { const ra = typeof skReAward === "function" ? skReAward(p[0], true) : null; if (ra && ra.add) { e.name += ` · ♻ Neuverteilung +${ra.add}`; setTimeout(() => toast(`♻ <b>Neuverteilung +${ra.add}</b> (${ra.out.map(x => esc(x[0])).join(", ")}) – du darfst gelernte Fähigkeits-Ränge zurückgeben und neu verteilen.`), 2100); } }   // 3.162
     if (c1 > c0) { e.name += ` · neue Turnierklasse: ${TOUR_CLS[c1].name}`; e.cls = c1; setTimeout(() => toast(`⚔ Neue Turnierklasse: <b>${TOUR_CLS[c1].name}</b> – ab dem nächsten Turnier sind die Gegner +${TOUR_CLS[c1].T} stärker, die Prämien +${Math.round((TOUR_CLS[c1].prize - 1) * 100)} %.`), 900); }
     touch(); saveState(); checkBadges();
   }

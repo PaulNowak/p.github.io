@@ -367,6 +367,11 @@ function migrate() {
     const T = S.tour; if (T && T.lv && T.lv.rv98 != null && typeof tourDayOf === "function") { T.lvNew = T.lvNew || {}; if (T.lvNew.rv98 == null) T.lvNew.rv98 = tourDayOf(T, Date.now()) + 1; }
     S.rulesV = 82; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
+  if ((S.rulesV || 0) < 83) {   // 3.162: Neuverteilung – schon erreichte Turnier-Ereignisse nachträglich gutschreiben (aus Turnier-Verlauf und Bestplatz)
+    try { if (S.sk && typeof skReAward === "function") { const pl = (S.tourLog || []).map(x => x.place || (x.pl || [])[0]).filter(Boolean).concat(S.tourBest && S.tourBest < 999 ? [S.tourBest] : []);
+      for (const p of pl) if (p !== 1) skReAward(p, true); if ((S.tourWins || 0) > 0) { skReAward(1, true); for (let i = 1; i < S.tourWins; i++) skReAward(1, true); } } } catch (e) {}
+    S.rulesV = 83; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
+  }
 
 
 

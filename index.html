@@ -494,7 +494,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.161";
+const APP_VERSION = "3.162";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -1215,6 +1215,11 @@ function migrate() {
     try { const E = rivalEditLoad(); if (E && E.rv98) { store.set("grind.rivals.v1.vor3143", JSON.stringify({ rv98: E.rv98 })); delete E.rv98; rivalEditSave(); } } catch (e) {}
     const T = S.tour; if (T && T.lv && T.lv.rv98 != null && typeof tourDayOf === "function") { T.lvNew = T.lvNew || {}; if (T.lvNew.rv98 == null) T.lvNew.rv98 = tourDayOf(T, Date.now()) + 1; }
     S.rulesV = 82; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
+  }
+  if ((S.rulesV || 0) < 83) {   // 3.162: Neuverteilung – schon erreichte Turnier-Ereignisse nachträglich gutschreiben (aus Turnier-Verlauf und Bestplatz)
+    try { if (S.sk && typeof skReAward === "function") { const pl = (S.tourLog || []).map(x => x.place || (x.pl || [])[0]).filter(Boolean).concat(S.tourBest && S.tourBest < 999 ? [S.tourBest] : []);
+      for (const p of pl) if (p !== 1) skReAward(p, true); if ((S.tourWins || 0) > 0) { skReAward(1, true); for (let i = 1; i < S.tourWins; i++) skReAward(1, true); } } } catch (e) {}
+    S.rulesV = 83; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
 
 
@@ -7428,6 +7433,7 @@ function tourTick(now = Date.now()) {
     const bets = betSettle(T, p); if (bets.length) setTimeout(() => toast(bets.map(b => b.win ? `💰 Einsatz gewonnen: ${esc(betGoalTxt(b))} ${goldTxt(b.paid || 0, true)}` : `💰 Einsatz verloren: ${esc(betGoalTxt(b))} (${betValTxt(b)})`).join("<br>")), 1500);   // Einsatz (2.92)
     const c0 = tourClassOf(S.tourBest); S.tourBest = Math.min(S.tourBest || 999, p[0]); const c1 = tourClassOf(S.tourBest);
     if (p[0] === 1) { S.tourWins = tourWinsNow() + 1; const st = tourStarsOf(S.tourWins); if (st > 0) { e.name += ` · Meister-Stern ★${st}`; e.star = st; const nc = tourClsNext(); setTimeout(() => toast(`🏆 Meister-Stern <b>★${st}</b> – ab dem nächsten Turnier sind die Gegner +${nc.T} stärker, die Prämien +${Math.round((nc.prize - 1) * 100)} %.`), 900); } }   // Endlos-Modus (2.89)
+    { const ra = typeof skReAward === "function" ? skReAward(p[0], true) : null; if (ra && ra.add) { e.name += ` · ♻ Neuverteilung +${ra.add}`; setTimeout(() => toast(`♻ <b>Neuverteilung +${ra.add}</b> (${ra.out.map(x => esc(x[0])).join(", ")}) – du darfst gelernte Fähigkeits-Ränge zurückgeben und neu verteilen.`), 2100); } }   // 3.162
     if (c1 > c0) { e.name += ` · neue Turnierklasse: ${TOUR_CLS[c1].name}`; e.cls = c1; setTimeout(() => toast(`⚔ Neue Turnierklasse: <b>${TOUR_CLS[c1].name}</b> – ab dem nächsten Turnier sind die Gegner +${TOUR_CLS[c1].T} stärker, die Prämien +${Math.round((TOUR_CLS[c1].prize - 1) * 100)} %.`), 900); }
     touch(); saveState(); checkBadges();
   }
@@ -9137,16 +9143,19 @@ function skConvert(from, to, n) { const P = skPoints(), sk = skState(); n = Math
   (sk.cv = sk.cv || []).push({ from, to, n, t: Date.now() }); touch(); saveState(); return null; }
 /* Rückgängig innerhalb von 24 h, solange die Punkte im Ziel noch frei sind */
 function skMoveUndo(kind, i) { const sk = skState(), L = kind === "fx" ? sk.fx : sk.cv, x = L && L[i]; if (!x || Date.now() - x.t > DAY) return "Nur bis 24 h danach.";
+  if (kind === "fx" && x.n < 0 && skPoints().poolFree < -x.n) return "Die Topf-Punkte sind schon wieder verteilt.";
   const P = skPoints(), tgt = kind === "fx" ? x.ab : x.to, back = kind === "fx" ? x.n : x.n / SK_CONV; if (P.free[tgt] < back) return "Die Punkte sind schon ausgegeben.";
   L.splice(i, 1); touch(); saveState(); return null; }
 function openSkFlex() {
   const P = skPoints(), sk = skState(), now = Date.now(), opt = sel => SK_AB.map(ab => `<option value="${ab}"${ab === sel ? " selected" : ""}>${ab} (${fmt(Math.max(0, P.free[ab]))})</option>`).join("");
   const rows = SK_AB.map(ab => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span><b>${ab}</b> <span class="small muted">${fmt(P.free[ab])} frei</span></span><span style="display:flex;gap:6px">${[1, 5, 10].map(k => `<button class="btn" style="width:auto;padding:6px 10px;font-size:14px" data-act="skflex" data-id="${ab}:${k}" ${P.poolFree >= k ? "" : "disabled"}>+${k}</button>`).join("")}<button class="btn" style="width:auto;padding:6px 10px;font-size:14px" data-act="skflex" data-id="${ab}:${P.poolFree}" ${P.poolFree > 0 ? "" : "disabled"}>alle</button></span></div>`).join("");
-  const recent = [...(sk.fx || []).map((x, i) => ["fx", i, x, `Topf → ${x.ab}: ${x.n}`]), ...(sk.cv || []).map((x, i) => ["cv", i, x, `${x.from} → ${x.to}: ${x.n} → ${x.n / SK_CONV}`])].filter(r => now - r[2].t < DAY).sort((a, b) => b[2].t - a[2].t)
+  const recent = [...(sk.fx || []).map((x, i) => ["fx", i, x, x.n < 0 ? `${x.ab} → Topf: ${-x.n}` : `Topf → ${x.ab}: ${x.n}`]), ...(sk.cv || []).map((x, i) => ["cv", i, x, `${x.from} → ${x.to}: ${x.n} → ${x.n / SK_CONV}`])].filter(r => now - r[2].t < DAY).sort((a, b) => b[2].t - a[2].t)
     .map(([k, i, x, t]) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="small">${esc(t)} <span class="muted">· ${fmtClock(hourOf(x.t))} Uhr</span></span><button class="link small" data-act="skmoveundo" data-id="${k}:${i}">↶ zurück</button></div>`).join("");
   openSheet(`${sheetHead("Punkte verteilen", `${fmt(P.poolFree)} im freien Topf`)}
     <div style="display:grid;gap:12px">
       <div class="sheetcard" style="gap:8px"><b class="small">Freier Topf</b><span class="small muted">10 % der verdienten Punkte plus der Rundungsrest (insgesamt ${fmt(P.pool)}) – ohne Verlust auf jedes Attribut verteilbar.</span>${rows}</div>
+      ${(() => { const has = SK_AB.map(ab => [ab, Math.min((sk.fx || []).filter(x => x.ab === ab).reduce((a, x) => a + x.n, 0), Math.max(0, P.free[ab]))]).filter(x => x[1] > 0);
+        return has.length ? `<div class="sheetcard" style="gap:8px"><b class="small">Zurück in den Topf</b><span class="small muted">Freie Punkte, die aus dem Topf kamen, kannst du jederzeit zurückholen und anders verteilen (3.162).</span>${has.map(([ab, m]) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span><b>${ab}</b> <span class="small muted">${fmt(m)} zurückholbar</span></span><span style="display:flex;gap:6px">${[1, 5, 10].filter(k => k <= m).concat(m > 10 ? [m] : []).map(k => `<button class="btn" style="width:auto;padding:6px 10px;font-size:14px" data-act="sktake" data-id="${ab}:${k}">${k === m && m > 10 ? "alle" : "−" + k}</button>`).join("")}</span></div>`).join("")}</div>` : ""; })()}
       <div class="sheetcard" style="gap:8px"><b class="small">Umtausch 2 : 1</b><span class="small muted">Freie Punkte eines Attributs umwandeln: 2 Punkte werden zu 1 Punkt im anderen.</span>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><label class="small">von<select class="input" id="sk-from">${opt("STR")}</select></label><label class="small">nach<select class="input" id="sk-to">${opt("INT")}</select></label></div>
         <div style="display:flex;gap:8px;align-items:center"><input class="input num" id="sk-n" inputmode="numeric" value="10" style="flex:1" aria-label="Punkte abgeben"><button class="btn primary" style="width:auto" data-act="skconv">Umtauschen</button></div>
@@ -9155,6 +9164,38 @@ function openSkFlex() {
       <button class="btn" data-act="close">Schließen</button></div>`);
   const upd = () => { const n = Math.floor((+$("#sk-n")?.value || 0) / SK_CONV) * SK_CONV, el = $("#sk-conv-prev"); if (el) el.textContent = `${fmt(n)} Punkte → ${fmt(n / SK_CONV)} Punkte`; };
   $("#sk-n")?.addEventListener("input", upd);
+}
+/* ---------- 3.162 Neuverteilung (Pauls Wunsch): Turnier-Erfolge erlauben, gelernte Ränge zurückzugeben – so lassen sich Fehl-Builds
+   korrigieren. Die meisten Ereignisse zählen einmal, jeder weitere Turniersieg bringt erneut Punkte. Ein Rang zurück kostet so viele
+   Neuverteilungs-Punkte, wie er gekostet hat; die Fähigkeitspunkte sind danach im Attribut wieder frei. Freie Topf-Punkte lassen sich
+   außerdem jederzeit aus einem Attribut zurück in den Topf holen (solange sie dort nicht ausgegeben sind). ---------- */
+const SK_RE_EV = [
+  ["s64", "erstes K.-o.", p => p <= 64, 5], ["s40", "Silber-Viertelfinale", p => p >= 33 && p <= 40, 5], ["s36", "Silber-Halbfinale", p => p >= 33 && p <= 36, 5],
+  ["s33", "Silber-Sieg", p => p === 33, 10], ["g32", "Gold-K.-o.", p => p <= 32, 10], ["g16", "Achtelfinale", p => p <= 16, 10], ["g8", "Viertelfinale", p => p <= 8, 10],
+  ["g4", "Halbfinale", p => p <= 4, 15], ["g2", "Finale", p => p <= 2, 15], ["g1", "erster Turniersieg", p => p === 1, 20]];
+const SK_RE_WIN = 10;
+function skReAward(p, quiet) {
+  const sk = skState(); sk.reEv = sk.reEv || {}; const first = !sk.reEv.g1, out = [];
+  for (const [k, nm, f, n] of SK_RE_EV) if (!sk.reEv[k] && f(p)) { sk.reEv[k] = Date.now(); out.push([nm, n]); }
+  if (p === 1 && !first) out.push(["weiterer Turniersieg", SK_RE_WIN]);
+  const add = out.reduce((a, x) => a + x[1], 0); if (add) { sk.re = (sk.re || 0) + add; sk.reGot = (sk.reGot || 0) + add; touch(); if (!quiet) saveState(); }
+  return { add, out };
+}
+function skReturnRank(id) {
+  const sk = skState(), d = skDef(id), r = skRank(id); if (!d || !r) return "Kein Rang zum Zurückgeben.";
+  const c = SK_COST[r] - SK_COST[r - 1]; if ((sk.re || 0) < c) return `Dafür fehlen ${fmt(c - (sk.re || 0))} Neuverteilungs-Punkte.`;
+  sk.rk[id] = r - 1; sk.re -= c; if (!sk.rk[id]) sk.act = sk.act.map(a => a === id ? null : a);
+  sk.rkLog = (sk.rkLog || []).filter(y => !(y.id === id && y.r === r)); touch(); saveState(); return null;
+}
+function skFlexTake(ab, n) { const P = skPoints(), sk = skState(), had = (sk.fx || []).filter(x => x.ab === ab).reduce((a, x) => a + x.n, 0); n = Math.min(Math.floor(n), had, Math.max(0, P.free[ab]));
+  if (!(n > 0)) return had > 0 ? `${ab} hat keine freien Topf-Punkte (schon ausgegeben).` : `${ab} hat keine Punkte aus dem Topf.`;
+  (sk.fx = sk.fx || []).push({ ab, n: -n, t: Date.now() }); touch(); saveState(); return null; }
+function skReHtml() {
+  const sk = skState(), got = sk.reEv || {}, nx = SK_RE_EV.filter(x => !got[x[0]]);
+  const list = SK_RE_EV.map(([k, nm, , n]) => `<span class="small${got[k] ? "" : " muted"}">${got[k] ? "✓" : "○"} ${esc(nm)} <span class="num">+${n}</span></span>`).join("<br>");
+  return `<div class="sheetcard" style="gap:6px"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><b>♻ Neu verteilen</b><span class="num"><b>${fmt(sk.re || 0)}</b> <span class="small muted">Punkte</span></span></div>
+    <span class="small muted">Für Turnier-Erfolge darfst du gelernte Ränge zurückgeben und die Punkte neu einsetzen – so lässt sich ein Fehl-Build korrigieren. Ein Rang kostet so viele Neuverteilungs-Punkte, wie er gekostet hat. Die Ereignisse zählen je einmal, jeder weitere Turniersieg bringt +${SK_RE_WIN}.${nx.length ? ` Nächstes: ${esc(nx[0][1])} (+${nx[0][3]}).` : ""}</span>
+    <details class="duelhow"><summary class="small muted">Ereignisse</summary><div style="margin-top:6px">${list}<br><span class="small muted">○ jeder weitere Turniersieg +${SK_RE_WIN}</span></div></details></div>`;
 }
 /* ---------- Aktionen ---------- */
 function skBuyRank(id) {
@@ -9232,14 +9273,14 @@ function skAbCard(ab, P) {
   const rows = ev.slice().sort((a, b) => b.sh - a.sh).map(x => { const nx = Math.max(x.reached, x.base) + 1, done = nx > x.N;
     const nextTxt = done ? (x.full ? `schon beim Start ganz oben · ${fmt1(x.pts)} P gutgeschrieben` : "alle Etappen erreicht") : `nächste Etappe: <b>${esc(x.id !== "stLebSum" && (x.n.kind === "wert" || refOf(x.n) != null) ? skValTxt(x.n, skLvOf(nx, x.id)) : `Level ${skLvOf(nx, x.id)}`)}</b>${x.n.kind === "wert" && (ab === "STR" || ab === "AGI") ? "" : ` (jetzt ${esc(skNowTxt(x, ab))})`}`;
     return `<button type="button" class="small" data-act="sketap" data-id="${esc(ab + ":" + x.id)}" style="display:flex;justify-content:space-between;gap:8px;width:100%;text-align:left;background:none;border:0;padding:2px 0;color:inherit;font:inherit;cursor:pointer" aria-label="${esc(x.n.name)}: alle Etappen ansehen"><span>${esc(x.n.name)} <span class="muted">· ${nextTxt}</span></span><span class="num muted" style="white-space:nowrap">${x.got}/${x.N - x.base} · ${fmt1(x.wf)} P ›</span></button>`; }).join("");
-  const cards = SKILLS.filter(s => s.ab === ab).map(d => { const r = skRank(d.id), c = r < SK_MAXR ? SK_COST[r + 1] - SK_COST[r] : null, can = c != null && P.free[ab] >= c, und = skUndoRankOk(d.id), slot = (S.sk.act || []).indexOf(d.id);
+  const sk = skState(); const cards = SKILLS.filter(s => s.ab === ab).map(d => { const r = skRank(d.id), c = r < SK_MAXR ? SK_COST[r + 1] - SK_COST[r] : null, can = c != null && P.free[ab] >= c, und = skUndoRankOk(d.id), slot = (S.sk.act || []).indexOf(d.id);
     return `<div class="perk${r ? " on" : ""}"><div class="perk-main"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><b>${d.ic} ${esc(d.name)}</b><span class="small muted num">Rang ${r} / ${SK_MAXR}</span></div>
       <span class="small muted">${esc(d.sub)}${slot >= 0 ? ` · aktiv auf Platz ${slot + 1}` : ""}</span>
-      ${duelVer() === 2 ? `<span class="small muted">${SK2[d.id].all ? "Allrounder – für jeden Build" : d.id === "ana" ? "Spezialist – INT-lastige, unausgeglichene Builds" : `Spezialist – ${d.ab}-Builds`} · bei dir <b class="num" style="color:var(--ink)">×${fmt2(skBuildQ(d))}</b></span>` : ""}
+      ${duelVer() === 2 ? `<span class="small muted">${SK2[d.id].all ? "Allrounder – für jeden Build" : d.id === "ana" ? "Spezialist – unausgeglichene Builds mit klarem Bestwert" : `Spezialist – ${d.ab}-Builds`} · bei dir <b class="num" style="color:var(--ink)">×${fmt2(skBuildQ(d))}</b></span>` : ""}
       <span class="small">${r ? `Jetzt: <b>${esc(skTxt(d, skP(d, r)))}</b>` : `<span class="muted">noch nicht gelernt</span>`}</span>
       ${c != null ? `<div class="perk-next"><span class="small">Rang ${r + 1}: <b>${esc(skTxt(d, skP(d, r + 1)))}</b><br><span class="muted">${can ? "jetzt möglich" : `noch ${fmt(c - P.free[ab])} Punkte`}</span></span>
         <button class="btn${can ? " gold" : ""}" data-act="skrank" data-id="${d.id}" ${can ? "" : "disabled"} aria-label="${esc(d.name)} Rang ${r + 1} für ${c} Punkte">${c} P</button></div>` : `<span class="small" style="color:var(--gold);font-weight:700">Höchster Rang erreicht</span>`}
-      ${und ? `<button class="link small" style="text-align:left" data-act="skundo" data-id="${d.id}">↶ Rang ${r} zurückgeben (bis 24 h nach dem Lernen)</button>` : ""}</div></div>`; }).join("");
+      ${und ? `<button class="link small" style="text-align:left" data-act="skundo" data-id="${d.id}">↶ Rang ${r} zurückgeben (bis 24 h nach dem Lernen)</button>` : r ? (cr => (sk.re || 0) >= cr ? `<button class="link small" style="text-align:left" data-act="skreturn" data-id="${d.id}">♻ Rang ${r} zurückgeben – ${cr} Neuverteilungs-Punkte, ${cr} ${ab}-Punkte wieder frei</button>` : (sk.re || 0) > 0 ? `<span class="small muted">♻ Rang ${r} zurückgeben: ${cr} Neuverteilungs-Punkte nötig (du hast ${fmt(sk.re)})</span>` : "")(SK_COST[r] - SK_COST[r - 1]) : ""}</div></div>`; }).join("");   // 3.162
   return `<section><div class="sechead"><h3>${esc(ab)} <span class="small muted">${esc(typeof duelRole === "function" ? duelRole(ab) : "")}</span></h3><span class="small muted num">${fmt(P.free[ab])} von ${fmt(P.earn[ab])} Punkten frei</span></div>
     <div class="sheetcard" style="gap:6px;margin-bottom:10px"><div class="small" style="display:flex;justify-content:space-between;gap:8px"><b>Ladung ${fmt(ch * 100)}\u00a0%</b><span class="muted">${esc(SK_CHARGE_TXT[ab])}</span></div>${bar(ch, "thin")}
       <details class="duelhow"><summary class="small muted">Etappen · ${ev.reduce((s, x) => s + x.got, 0)} erreicht</summary><div style="display:grid;gap:6px;margin-top:6px">${rows || `<span class="small muted">Keine Messwerte.</span>`}</div></details></div>
@@ -9260,6 +9301,7 @@ function viewSkills() {
   h += `${eo ? `<div class="small">Deine aktiven Fähigkeiten im engen Kampf (gleich starke Rivalen, jetzige Ladung): <b class="num">${fmt(eo.p0 * 100)} % → ${fmt(eo.p1 * 100)} %</b></div>` : ""}
     <button class="btn" data-act="skcompare">Alle Fähigkeiten vergleichen</button>
     <button class="btn${P.poolFree > 0 ? " gold" : ""}" data-act="skflexopen">Punkte verteilen${P.poolFree > 0 ? ` · ${fmt(P.poolFree)} im freien Topf` : ""}</button>
+    ${skReHtml()}
     ${S.ba && S.ba.on ? `<div class="small muted">★ ${esc(S.ba.name)}: ${fmt(P.ba)} Punkte im freien Topf (je Level ≈ 2, bis 220).</div>` : `<div class="small muted">★ Bonus-Attribut (Schatz → Bonus): bringt später bis 220 Punkte in den freien Topf (je Level ≈ 2).</div>`}
     <div class="small muted">Wechseln einmal am Tag. Wirkung im Rundenkampf: in Rivalen-Duellen und im Turnier, dort voll auf die Siegchance.</div></div></section>`;
   for (const ab of SK_AB) h += skAbCard(ab, P);
@@ -9277,6 +9319,8 @@ document.addEventListener("click", ev => {
   const b = ev.target.closest("[data-act]"); if (!b || !S) return;
   const a = b.dataset.act, id = b.dataset.id;
   if (a === "skrank") { const d = skDef(id); if (!d) return; const r = skRank(id), c = SK_COST[r + 1] - SK_COST[r]; if (!armed(b, `Rang ${r + 1} für ${c} Punkte?`)) return; const err = skBuyRank(id); if (err) { toast(esc(err)); return; } render(); toast(`${d.ic} ${esc(d.name)} Rang ${r + 1} gelernt`); }
+  else if (a === "skreturn") { const d = skDef(id); if (!d) return; const r = skRank(id), c = SK_COST[r] - SK_COST[r - 1]; if (!armed(b, `Rang ${r} für ${c} Neuverteilungs-Punkte zurückgeben?`)) return; const err = skReturnRank(id); if (err) { toast(esc(err)); return; } render(); toast(`♻ ${d.ic} ${esc(d.name)} jetzt Rang ${r - 1} – ${c} ${d.ab}-Punkte wieder frei`); }   // 3.162
+  else if (a === "sktake") { const [ab, n] = id.split(":"); const err = skFlexTake(ab, +n); if (err) { toast(esc(err)); return; } render(); openSkFlex(); toast(`${ab} → Topf`); }
   else if (a === "skundo") { if (skUndoRank(id)) { render(); toast("Rang zurückgegeben"); } }
   else if (a === "skslot") { const i = +id, nx = skSlotNext(i); if (!nx) return; if (!armed(b, `${fmt(nx[1])} Gold?`)) return; const r = skBuySlot(i); if (typeof r === "string") { toast(esc(r)); return; } render(); toast(`Platz ${i + 1}: ${nx[0]} % · ${goldTxt(r.g)}`, r.id); }
   else if (a === "skslotpick") openSkSlot(+id);
