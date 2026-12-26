@@ -120,7 +120,8 @@ function simEval(D, noBa = false) {   // noBa: ohne ★ Bonus, zum Vergleich
   const act = []; for (let i = 0; i < 5; i++) { const d = skDef(simGet(D, "ac:" + i)), r = d ? +simGet(D, "rk:" + d.id) || 0 : 0, s = +simGet(D, "sl:" + i) || 0; if (d && r && s) act.push([d, r, SK_SLOTS[i][s - 1][0] / 100 * clamp(+simGet(D, "ch:" + d.ab), 0.3, 1)]); }
   E.skO = skMix(act, E.vec);
   E.KW = duelF(E.vec); E.Tp = tourTp(E.KW, tourWb(E.W, 0), 0);
-  E.rivalL = r => simRivalL(r, E.t, E.L);
+  E.ref = () => { const T0 = tourTp(E.KW, tourWb(rvForm(E.W), 0), 0); return duelRate(tourShift(E.vec, T0), T0, E.skO, E.gs).L; };   // 3.177: Duelllevel bei Durchschnittsform, Maßstab der Erzrivalen
+  E.rivalL = r => simRivalL(r, E.t, E.ref);
   E.rate = () => duelRate(tourShift(E.vec, E.Tp), E.Tp, E.skO, E.gs); E.dl = () => { const x = dlMem.get(dlKey(tourShift(E.vec, E.Tp), E.Tp, E.skO, E.gs)); return x ? x.L : null; };   // 3.166: Duelllevel (rate rechnet, dl nur aus dem Speicher)
   E.tc = Math.round(+simGet(D, "tc")); if (!(E.tc >= 0)) E.tc = Math.max(0, simTcNow()); E.tcT = simTcT(E.tc) - (typeof clsBoost === "function" ? clsBoost(E.t) : 0);   // 3.159: Turnierklasse; 3.169: Zuschlag steckt schon im Level (clsBoost), hier nur der Unterschied
   E.key = JSON.stringify([E.today ? toDateInput(E.t) : D.date, Math.round(E.L * 1e4), E.vec.map(x => Math.round(x * 1e6)), Math.round(E.W * 1e6), E.gs, E.skO, E.tcT]);
@@ -128,20 +129,19 @@ function simEval(D, noBa = false) {   // noBa: ohne ★ Bonus, zum Vergleich
 }
 
 /* ---------- Rivalen am gewählten Tag ---------- */
-/* Die Erzrivalen folgen im Spiel deiner besten Woche der letzten 4 Wochen, und die liegt über deinem Schnitt. Bei gleichmäßigem Wachstum passt ×1,35:
-   Damit kommt die Tabelle aus 3.149 heraus (60 → 70, 70 → 80, 75 → 88 je Jahr). */
-const SIM_BEST = 1.35;
+/* 3.177: Die Erzrivalen messen sich an deinem Duelllevel bei Durchschnittsform (die simulierte Form gilt als dein Schnitt, gezählt zwischen 50 und 70 %). Bis zum gewählten Tag wächst es gleichmäßig vom heutigen (archRef) auf das simulierte (ref). */
 let simArchMem = { k: "" };
-function simArch(t, P1) {
-  const now = Date.now(), k = `${ver}|${dayStart(now)}|${toDateInput(t)}|${Math.round(P1 * 100)}`; if (simArchMem.k === k && simArchMem.S === S) return simArchMem.v;
-  const P0 = model().level, A = Object.assign({}, S.rivals.arch, { t: now }), w = (t - now) / (7 * DAY), r4 = clamp((P1 - P0) / Math.max(1, w) * SIM_BEST, 0, ARCH.cap), n = Math.max(1, Math.min(600, Math.ceil(w * 7)));
-  for (let i = 1; i <= n; i++) archStep(A, P0 + (P1 - P0) * i / n, now + (t - now) * i / n, r4);
+function simArch(t, ref) {
+  const R1 = ref(), now = Date.now(), k = `${ver}|${dayStart(now)}|${toDateInput(t)}|${Math.round(R1 * 100)}`; if (simArchMem.k === k && simArchMem.S === S) return simArchMem.v;
+  const R0 = archRef(now), A = Object.assign({}, S.rivals.arch, { t: now }), w = (t - now) / (7 * DAY), n = clamp(Math.ceil(w * 7), 1, 800);
+  for (let i = 1; i <= n; i++) archStep(A, R0 + (R1 - R0) * i / n, now + (t - now) * i / n);
   simArchMem = { k, S, v: A }; return A;
 }
-function simRivalL(r, t, P1) {
+function simRivalL(r, t, ref) {
   if (simToday(t) || t < Date.now()) return rivalLv(r, simToday(t) ? Date.now() : t);
-  if (isArch(r) && S.rivals && S.rivals.arch) { const A = simArch(t, P1); return r[0] === "rvA1" ? A.bk : r[0] === "rvA2" ? A.jw : A.dk ?? DEKU.start; }
-  return rivalLevel(r, t, true, S.rivals && S.rivals.arch ? (simArch(t, P1).dk ?? DEKU.start) : undefined);   // 3.156: Dekus Zug in der Simulation
+  const has = S.rivals && S.rivals.arch && S.rivals.arch.mv === RVG.v;
+  if (isArch(r) && has) { const A = simArch(t, ref); return r[0] === "rvA1" ? A.bk : r[0] === "rvA2" ? A.jw : A.dk; }
+  return rivalLevel(r, t, true, has && PATH_PULL[r[0]] ? simArch(t, ref).dk : undefined);   // 3.156: Dekus Zug in der Simulation
 }
 const simNick = (r, L) => (rivalEditLoad()[r[0]] || {}).nick || (r[0] === "rvA2" ? archStage(L) : r[0] === "rv41" ? dekuStage(L) : r[2]);
 function simOdds(E, r) {
@@ -286,7 +286,7 @@ function simInputs(D, E, N) {
   const sec = (title, right, body) => `<section><div class="sechead"><h3>${title}</h3>${right ? `<span class="small muted num">${right}</span>` : ""}</div><div class="sheetcard" style="gap:14px">${body}</div></section>`;
   let h = sec("Zeitpunkt", "", `<div class="field"><label for="si-date">Datum der Simulation</label><input class="input" type="date" id="si-date" value="${D.date || today}"></div>
     <div class="chiprow">${[["", "Heute"], [plusM(3), "+3 Monate"], [plusM(6), "+6 Monate"], [plusM(12), "+1 Jahr"], [plusM(24), "+2 Jahre"]].map(([d, l]) => `<button type="button" data-act="simdate" data-id="${d}" aria-pressed="${(D.date && D.date !== today ? D.date : "") === d}">${l}</button>`).join("")}</div>
-    <div class="small muted">Die Rivalen kämpfen mit ihrem Level an diesem Tag. Die Erzrivalen reagieren darauf, wie schnell du bis dahin wächst. Die Grenzen für Einkommen, Vermögen und Lebensstandard steigen bis dahin um 3 % pro Jahr, gleiche Beträge zählen also etwas weniger.${!E.today && WEIGHT_RAMPS.some(x => rampStep(x) < x.days) ? " Freiheit ändert sich zusätzlich, weil dort gerade die Gewichte umgestellt werden." : ""}</div>`);
+    <div class="small muted">Die Rivalen kämpfen mit ihrem Level an diesem Tag. Die Erzrivalen messen sich bis dahin an deinem simulierten Duelllevel. Form über 70 % bleibt dabei dein Vorteil. Die Grenzen für Einkommen, Vermögen und Lebensstandard steigen bis dahin um 3 % pro Jahr, gleiche Beträge zählen also etwas weniger.${!E.today && WEIGHT_RAMPS.some(x => rampStep(x) < x.days) ? " Freiheit ändert sich zusätzlich, weil dort gerade die Gewichte umgestellt werden." : ""}</div>`);
   h += sec("Werte", "Level", SK_AB.filter(ab => E.attrs[ab]).map(ab => { const a = E.attrs[ab], ui = "simM_" + ab;
     return `<div class="simattr">${R("a:" + ab, ab, esc(a.name))}<details data-ui="${ui}"${UI[ui] ? " open" : ""}><summary class="small muted">Einzelne Werte (${a.ms.length})</summary><div class="simsub">${a.ms.slice().sort((x, y) => y.sh - x.sh).map(x => R("m:" + x.id, esc(x.n.name), x.id === "stLebSum" && S.ord ? "ohne Unordnung" : "")).join("")}</div></details></div>`; }).join("")
     + `<div class="small muted">Änderst du ein Attribut, verschieben sich seine einzelnen Werte gleichmäßig mit. Daraus ergeben sich auch deine Fähigkeitspunkte.</div>`);

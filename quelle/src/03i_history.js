@@ -204,14 +204,18 @@ function viewHistAttr(id) {
 /* Du und deine Erzrivalen (2.04, Pauls Wunsch): Tagesstände aus S.rivals.arch.h (seit 2.02) neben deiner Kurve.
    3.144 (Pauls Wunsch): dazu die wachsenden Hauptfiguren mit festem Pfad (Mirio, Shoto, Gon, Killua) – ihre Werte kommen aus dem Pfad
    (rivalLevel für jeden Tag, ab Pfadbeginn). Chips wählen, wer in der Grafik steht (S.settings.growSel, Standard: die drei Erzrivalen). */
-const GROW_CHARS = [["rvA1", "#E8743B", "Bakugo"], ["rvA2", "#8E7CFF", "Jinwoo"], ["rv41", "#2FA36B", "Deku"], ["rv09", "#F2C94C", "Mirio"], ["rv54", "#E0607E", "Shoto"], ["rv96", "#9BD34A", "Gon"], ["rv83", "#56CCF2", "Killua"]];
-const GROW_DEF = ["rvA1", "rvA2", "rv41"];
+const GROW_CHARS = [["meDL", "var(--ink)", "Du (Duelllevel)"], ["rvA1", "#E8743B", "Bakugo"], ["rvA2", "#8E7CFF", "Jinwoo"], ["rv41", "#2FA36B", "Deku"], ["rv09", "#F2C94C", "Mirio"], ["rv54", "#E0607E", "Shoto"], ["rv96", "#9BD34A", "Gon"], ["rv83", "#56CCF2", "Killua"]];
+const GROW_DEF = ["meDL", "rvA1", "rvA2", "rv41"];
 const growSel = () => { const g = S.settings && S.settings.growSel; return Array.isArray(g) ? g : GROW_DEF; };
 function archHistHtml(list, L) {
   const A = S.rivals && S.rivals.arch; if (!A || !A.h) return "";
   const dk = A.dk ?? DEKU.start, arch = { rvA1: [0, A.bk], rvA2: [1, A.jw], rv41: [2, dk] }, sel = growSel();
   const keys = Object.keys(A.h).sort(), since = keys.length ? new Date(keys[0] + "T12:00").getTime() : Date.now();
-  const rows = GROW_CHARS.map(([id, color, short]) => { const r = RIVALS.find(x => x[0] === id); if (!r) return null; let vals;
+  const rows = GROW_CHARS.map(([id, color, short]) => { let vals;
+    if (id === "meDL") {   // 3.177: dein Duelllevel bei Durchschnittsform, aufgezeichnet seit 3.177
+      vals = list.map(p => (A.h[dayKey(p.t)] || [])[3] ?? null); vals[vals.length - 1] = archRef(); const f = vals.find(x => x != null), now = vals[vals.length - 1];
+      return { id, color, name: "dein Duelllevel", short, vals, now, d: now - f, on: sel.includes(id) }; }
+    const r = RIVALS.find(x => x[0] === id); if (!r) return null;
     if (arch[id]) { const [k, now] = arch[id]; vals = list.map(p => (A.h[dayKey(p.t)] || [])[k] ?? null); vals[vals.length - 1] = now; }
     else { const P = typeof RIVAL_PATH !== "undefined" && RIVAL_PATH[id], t0 = P ? rpT(P[0][0]) - DAY / 2 : 0; vals = list.map(p => p.t + DAY / 2 >= t0 ? rivalLevel(r, Math.min(Date.now(), p.t + DAY / 2)) : null); vals[vals.length - 1] = rivalLv(r); }
     const f = vals.find(x => x != null), now = vals[vals.length - 1]; const nm = rivalName(r), sn = nm.includes(short) || (id === "rv41" && /Midoriya|Izuku/.test(nm)) ? short : nm;   // kurz für die Chips, eigene Namen bleiben
@@ -223,7 +227,7 @@ function archHistHtml(list, L) {
     <div class="gchips" role="group" aria-label="Figuren in der Grafik">${chip("var(--gold)", "Du", L, L - list[0].c, null, true)}${rows.map(x => chip(x.color, x.short, x.now, x.d, x.id, x.on)).join("")}</div>
     <div class="htip small muted num" aria-live="polite">Antippen zeigt die Stände eines Tages · Namen antippen blendet sie ein oder aus.</div>
     ${lineChart(list.map(p => ({ t: p.t, v: p.c, rec: p.rec })), { label: `Dein Level${on.length ? " und das von " + on.map(x => x.name).join(", ") : ""}`, color: "var(--gold)", ext: on.map(x => ({ name: x.name, color: x.color, vals: x.vals })), h: 170, minSpan: 6 })}
-    <div class="small muted">Erzrivalen: Tagesstände seit Version 2.02 aufgezeichnet. Mirio, Shoto, Gon und Killua wachsen auf ihrem festen Pfad unabhängig von dir; ihre Linie beginnt mit dem Pfad (22. bzw. 24. Dez.). Die Veränderung bezieht sich auf den gewählten Zeitraum.</div></div></section>`;
+    <div class="small muted">Die Erzrivalen messen sich seit Version 3.177 an deinem Duelllevel (Werte, Ausrüstung, Fähigkeiten und Durchschnittsform); deine Linie dazu wird seitdem aufgezeichnet. Mirio, Shoto, Gon und Killua haben feste Wege und lassen sich von Deku mitziehen. Die Veränderung bezieht sich auf den gewählten Zeitraum.</div></div></section>`;
 }
 document.addEventListener("click", ev => {
   const b = ev.target.closest('[data-act="growsel"]'); if (!b || !S) return;

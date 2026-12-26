@@ -104,7 +104,7 @@ const JW_SK = [
   [75, "Herrscher-Autorität", "unsichtbare Kraft zerschmettert den Gegner", "✋", "vern", 1.2],
   [80, "Herrscherdomäne", "im eigenen Reich stärker, je enger es wird", "👑", "bers", 1]];
 function jwSkList(L, r, v) {
-  const A = S && S.rivals && S.rivals.arch, nSh = A && typeof JW_SH !== "undefined" ? JW_SH.filter(x => (A.jwSh || []).includes(x[1])).length : 0;
+  const A = S && S.rivals && S.rivals.arch, nSh = A && typeof JW_SH !== "undefined" ? JW_SH.filter(x => L >= x[0] || (A.jwSh || []).includes(x[1])).length : 0;   // 3.177: auch in der Simulation mit den Schatten seines Levels
   const on = JW_SK.filter(x => L >= x[0] && !(x[6] && L >= x[6])).map(x => ({ x, w: x[4] === "vorb" ? 0.4 + 0.2 * nSh : x[5] }));
   if (!on.length) return [];
   const tot = 1.5 + 0.05 * nSh, sum = on.reduce((a, b) => a + b.w, 0);

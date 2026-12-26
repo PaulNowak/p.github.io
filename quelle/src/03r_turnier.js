@@ -131,7 +131,7 @@ function tourNpcG(T, id, day) {
 const tourLvAt = (T, id, day) => { const f = T.lvNew && T.lvNew[id], r = id !== "me" && RIVALS.find(x => x[0] === id), arch = r && isArch(r);
   if (f && day >= f && r) { const t = Math.min(Date.now(), dayAdd(T.start, day - 1) + 12 * 3600e3); return rivalLv(r, t) - (arch ? 0 : clsBoost(t)); }
   return (T.lv[id] ?? 50) - (r && !arch ? (T.bst || 0) : 0); };
-const tourNpcT = (T, id, day) => { const L = tourLvAt(T, id, day); return Math.min(100, L + (100 - L) * tourNpcG(T, id, day)) + tourCls(T).T; };   // + Turnierklasse (2.49), ab 2.89 ohne Deckel bei 100
+const tourNpcT = (T, id, day) => { const L = tourLvAt(T, id, day); return (L >= 100 ? L : Math.min(100, L + (100 - L) * tourNpcG(T, id, day))) + tourCls(T).T; };   // 3.177: wer über 100 ist, bleibt es   // + Turnierklasse (2.49), ab 2.89 ohne Deckel bei 100
 const tourArrow = (T, id, day) => { const g = tourNpcG(T, id, day); return g > 0.03 ? "↑" : g < -0.03 ? "↓" : "→"; };
 
 /* ---------- Pauls Form ---------- */

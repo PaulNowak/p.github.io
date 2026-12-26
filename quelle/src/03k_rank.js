@@ -102,7 +102,7 @@ const pathPull = (id, pl, dk) => { const q = PATH_PULL[id]; return q && pl != nu
 /* 3.169 (Pauls Wunsch): Der Klassen-Zuschlag gehört fest zu den Rivalen – erreichst du eine neue Turnierklasse (oder einen Meister-Stern),
    wachsen alle Rivalen innerhalb von 14 Tagen um den Zuschlag (seit 3.175 Herausforderer +1, Elite +2, Meister +3, je Stern +1). Das gilt für Liga-Duell,
    Rangliste, Rang und Simulation; im Turnier wird der Zuschlag nicht doppelt gezählt (tourLvAt zieht ihn ab, tourNpcT gibt die Klasse dazu).
-   Ausgenommen: Erzrivalen (sie wachsen im Verhältnis zu dir). Helden mit festem Pfad: der Pfad wächst mit, der Zug durch Deku bleibt. */
+   Ausgenommen: Erzrivalen (sie wachsen im Verhältnis zu deinem Duelllevel, 3.177). Helden mit festem Pfad: der Pfad wächst mit, der Zug durch Deku bleibt. */
 const CLS_RAMP = 14;
 const clsBoost = (t = Date.now()) => ((S && S.clsB) || []).reduce((a, x) => a + x.d * clamp((t - x.t0) / Math.max(1, x.t1 - x.t0), 0, 1), 0);
 function clsRampAdd(d, t = Date.now()) { if (!d) return; (S.clsB = S.clsB || []).push({ t0: t, t1: t + CLS_RAMP * DAY, d }); }
@@ -350,124 +350,91 @@ function gonPlan(now = Date.now()) {
   return { t0, t1: dayAdd(s, TOUR.days) };
 }
 const rpT = d => { const [y, m, dd] = d.split("-").map(Number); return new Date(y, m - 1, dd, 12).getTime(); };
-function rivalPathL(id, t) { const P = RIVAL_PATH[id]; if (!P) return null; if (t <= rpT(P[0][0])) return P[0][1];
+function pathAt(P, t) { if (t <= rpT(P[0][0])) return P[0][1];
   for (let k = 1; k < P.length; k++) { const a = rpT(P[k - 1][0]), b = rpT(P[k][0]); if (t <= b) return P[k - 1][1] + (P[k][1] - P[k - 1][1]) * (t - a) / (b - a); } return P[P.length - 1][1]; }
+function rivalPathL(id, t) { const P = RIVAL_PATH[id]; return P ? pathAt(P, t) : null; }
 for (const r of RIVALS) if (RIVAL_PATH[r[0]]) { r[4] = 0; r[7] = 120; }
 for (const r of RIVALS) if (RIVAL_LEGEND_296[r[0]] != null) { r[3] = RIVAL_LEGEND_296[r[0]]; r[4] = 0.25 / 52; r[7] = r[3] + 5; }   // 3.55: Deckel +5 statt +1 – die Größten wachsen langsam über 100 (Gojō in etwa 15 Jahren)
 
-/* ---------- Erzrivalen (ab 2.02, Pauls Wunsch) ----------
-   Zwei Rivalen, die auf dich reagieren statt einer festen Kurve zu folgen. Namen im Code neutral;
-   eigene Namen und Bilder wie bei allen Rivalen nur auf dem Gerät und im Backup.
-   - Klassenrivale (rvA1): startet 1,5 Level über dir. Solange er vorn liegt, wächst er nur, wenn du einen neuen Höchststand
-     erreichst, und dann nur halb so viel wie du – stehst du still, steht er auch. Überholst du ihn, holt er auf, höchstens so
-     schnell wie deine beste Woche, bis er wieder 1,5 Level vor dir liegt.
-   - Spiegel (rvA2): startet bei Level 10 und wächst stetig mit dem 1,05-Fachen deiner besten Woche (ab 2.03 gebremst, siehe archJwCap).
-   Beste Woche = größter Level-Zuwachs innerhalb von 7 Tagen in den Tages-Schnappschüssen (S.hist), höchstens 5 Level;
-   der Höchstwert bleibt gemerkt. Zustand in S.rivals.arch = {t, P, M, bk, jw, chase, best, h: {Tag: [bk, jw]} (bis ~3 Jahre), msg: {}, chest: {}}. */
-/* base (2.13): Grundtempo des Spiegels in Level/Woche, auch ohne Bestwoche */
-/* 3.114 (Pauls Wunsch): Die späten Zeit-Schranken greifen nur, wenn du stagnierst. Maß ist deine beste Woche der letzten 4 Wochen (r4):
-   ab 1,2 Level gilt die schnelle Schranke (90 nicht vor Ende Februar 2028, 99 nicht vor Ende 2029); bei 0,5 oder weniger die langsame
-   (Jinwoo 90 Ende 2028 · 95 Ende 2030 · 99 Ende 2031; Deku 91 Ende 2029 · 95 Ende 2030 · 97 Ende 2032); dazwischen gleitend.
-   Zusätzlich wachsen beide ab Level 80 bei Stagnation nur mit 40 % ihres Tempos (gleitend bis 100 % bei 1,2).
-   Steigst du wieder, ziehen sie sofort wieder an. Nach der letzten Schranke gibt es keine Zeitgrenze mehr. */
-const ARCH = { gap: 1.5, slow: 0.5, start: 10, mult: 1.05, cap: 5, base: 0.2, goals: [[new Date(2028, 1, 29, 23, 59).getTime(), 90], [new Date(2029, 11, 31, 23, 59).getTime(), 99]],
-  slowGoals: [[new Date(2028, 11, 31, 23, 59).getTime(), 90], [new Date(2030, 11, 31, 23, 59).getTime(), 95], [new Date(2031, 11, 31, 23, 59).getTime(), 99]] };
-/* 3.147 (Pauls Vorgabe „10 Level pro Jahr sind gutes Wachstum“, Ziele = Lebensziele, Rückschritte möglich): Stillstand erst bei
-   beste Woche ≤ 0,05 Level, gutes Wachstum ab 0,2 (≈ 10 Level/Jahr). Vorher 0,5 / 1,2 – da galt solides Wachstum als Stillstand. */
-const STAG = { lo: 0.05, hi: 0.2, from: 80, kmin: 0.4 };
-const stagW = r4 => clamp(((r4 || 0) - STAG.lo) / (STAG.hi - STAG.lo), 0, 1);   // 1 = du wächst gut, 0 = du stagnierst
-const stagK = (L, w) => L < STAG.from ? 1 : STAG.kmin + (1 - STAG.kmin) * w;
-function goalCap(L, now, goals) { const g = goals.find(x => x[0] > now && L < x[1]); if (!g) return L >= 99.4 ? 0 : 99; return archEffort(L, g[1]) / Math.max(1, (g[0] - now) / (7 * DAY)); }
-const mixCap = (L, now, G, w) => { const sl = goalCap(L, now, G.slowGoals), fa = goalCap(L, now, G.goals); return sl + w * (fa - sl); };
-const goalTxt = (L, goals, w = 1) => { if (w < 1) return w > 0 ? "du wächst gerade langsam" : "du stagnierst gerade"; return goalTxt0(L, goals); };
-const goalTxt0 = (L, goals) => { const g = goals.find(x => x[0] > Date.now() && L < x[1]); if (!g) return ""; const d = new Date(g[0]); return `Level ${g[1]} nicht vor ${d.getMonth() === 11 ? `Ende ${d.getFullYear()}` : `Ende ${["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November"][d.getMonth()]} ${d.getFullYear()}`}`; };
-/* Spiegel-Bremse (2.03, Pauls Wunsch): höchstens so schnell, dass er Ende 2027 (ab 2.16: Ende Februar 2028) Level 90 erreicht (danach Ende 2029 Level 99) –
-   er wächst schnell, braucht aber eine ganze Weile, bis er mit den ganz Großen kämpfen kann. */
-/* Abnehmender Grenznutzen (2.15, Pauls Wunsch): Je höher sein Rang, desto langsamer steigt er. Sein Tempo zählt in „Aufwand“
-   (= Level im D-Rang); pro Level braucht er im E-Rang 1/1,5, im D-Rang 1, im C-Rang 1/0,8 … Aufwand. Beispiel: 3 Level/Woche im E,
-   2 im D, 1,5 im C, 1,1 im B, 0,9 im A, 0,7 im S (Werte ab 2.17). Die Bremse rechnet in Aufwand: höchstens so viel, dass er Ende Februar 2028 Level 90 erreicht. */
-const ARCH_F = [[0, 1.5], [20, 1], [40, 0.75], [55, 0.55], [65, 0.45], [80, 0.35], [90, 0.2]];   // 2.17: C 1,5, oben weniger gebremst (B 1,1 · A 0,9 · S 0,7 Level/Woche); Level 90 Ende Februar 2028
-const archF = L => ARCH_F.filter(x => L >= x[0]).pop()[1];
-/* 3.147 (Pauls Vorgabe): Erzrivalen wachsen im Verhältnis zu dir – Tempo = deine beste Woche (r4) × Faktor nach Abstand zu dir.
-   Liegen sie hinter dir, sind sie schneller (k0 + c × Abstand, höchstens kmax), liegen sie vor dir, langsamer (mindestens kmin).
-   Ergebnis (Simulation): wächst du 60 → 70 (Ende 2027/28), wachsen sie etwas schneller als du; bei 70 → 80 landen sie 2028 bei deinem Level.
-   Bei Rückschritten oder Stillstand (r4 ≈ 0) wachsen sie nur noch minimal (base), schrumpfen aber nicht. */
-/* 3.148 (Pauls Wunsch „ich soll ihnen eher nachrennen“): dazu ein kleines, von dir unabhängiges Wachstum (ind, Level/Woche; Jinwoo am meisten)
-   und ein unabhängiges Aufholen (d × Rückstand je Woche) – liegen sie hinter dir, holen sie auch ohne deine Bestwoche auf. */
-const ARCH_K = { k0: 0.6, c: 0.06, kmin: 0.5, kmax: 2.5, ind: { jw: 0.14, dk: 0.08 }, d: 0.05, hb0: 80, hbS: 0.1, hbMin: 0.35, hbGap: 3 };
-const archK = (L, P) => clamp(ARCH_K.k0 + ARCH_K.c * (P - L), ARCH_K.kmin, ARCH_K.kmax);   // k0 < 1: die beste Woche liegt über deinem Schnitt, dazu kommt das eigene Wachstum
-/* 3.149 (Pauls Wunsch, Fall C: du bei 88 Ende 2028 – dann kein Vorsprung mehr): über Level 80 wird es auch für sie zäher (je Level −10 % Tempo, mindestens 35 % bleiben) */
-const archHB = L => L < ARCH_K.hb0 ? 1 : Math.max(ARCH_K.hbMin, 1 - (L - ARCH_K.hb0) * ARCH_K.hbS);
-/* 3.150 (Pauls Wunsch, Fall D: du überraschend 82 → 95): Liegen sie hinter dir, lässt die Bremse nach – ab hbGap Level Rückstand ganz.
-   So bleiben sie auch bei einem Höhenflug dran (im Rahmen der Zeit-Schranken), bei 88 (Fall C) bleibt es wie in 3.149. */
-const archHBg = (L, P) => { const h = archHB(L), g = clamp((P - L) / ARCH_K.hbGap, 0, 1); return h + (1 - h) * g; };
-const archRate = (L, P, r4, who) => archHBg(L, P) * ((ARCH_K.ind[who] || 0) + ARCH_K.d * Math.max(0, P - L) + (r4 || 0) * archK(L, P));   // Level pro Woche
-const archBase = (L, P, who) => archHBg(L, P) * ((ARCH_K.ind[who] || 0) + ARCH_K.d * Math.max(0, P - L));   // unabhängiger Teil
-const archEff = (L, P, r4, who) => archRate(L, P, r4, who) / archF(L);   // in Aufwand (für Bremse und Grenznutzen)
-function archEffort(a, b) { let e = 0, L = a; while (L < b - 1e-9) { const nb = Math.min(b, (ARCH_F.find(x => x[0] > L) || [100])[0]); e += (nb - L) / archF(L); L = nb; } return e; }
-function archAdvance(L, e) { while (e > 1e-12 && L < 99.5) { const f = archF(L), nb = Math.min(99.5, (ARCH_F.find(x => x[0] > L) || [100])[0]), need = (nb - L) / f; if (e <= need) return L + e * f; e -= need; L = nb; } return Math.min(L, 99.5); }
-function archJwCap(jw, now, w = 1) { return mixCap(jw, now, ARCH, w); }   // Aufwand pro Woche
+/* ---------- Erzrivalen: Wachstumsmodell (3.177, Pauls Wunsch „von der Logik nochmal neu anfangen“) ----------
+   Anlass: Bis 3.176 richteten sie sich nach dem Charakter-Level und der besten Woche der letzten 4 Wochen. Gekämpft wird aber mit dem Duelllevel, und das
+   liegt durch Ausrüstung, Fähigkeiten und Form höher (Simulation Ende 2027: Level 75,9, Duelllevel 84,6 → 88 % gegen Jinwoo auf Level 76).
+   Maßstab ist jetzt R = dein Duelllevel bei deiner durchschnittlichen Form der letzten 4 Wochen (gezählt zwischen 50 und 70 %), über etwa eine Woche geglättet. Jeder Rivale hat drei Eigenschaften:
+   1. path – sein eigener Weg (Level je Datum), unabhängig von dir.
+   2. Abstand – sein Ziel ist R + lead. Liegt sein Weg über dir, ist er bis zu hi Level vor dir; bist du weiter als sein Weg, fällt er höchstens lo Level zurück.
+      Dazwischen gleitend (a je Level Unterschied). So bleibt jedes Duell offen, egal wie schnell du wächst.
+   3. sp – sein Klettertempo: höchstens sp × rvF(Level) Level pro Woche (oben wird es zäher). Näher am Ziel schließt er in tau Wochen etwa ⅔ des Rests.
+   Folgen: Ein Sprung (neue Waffe, Fähigkeit) verschafft dir einige Wochen Vorsprung. Stehst du still, stehen sie knapp vor dir auch. Fällst du zurück, warten sie;
+   ihre Level sinken nie. Form über 70 % bleibt dein Vorteil, denn weiter ziehen sie nicht mit; unter 50 % ist sie dein Nachteil.
+   Die Zeit-Schranken (90 nicht vor Ende Februar 2028 …), Stagnations-Regeln und die beste Woche entfallen: über 90 kommen sie nur, wenn du dort ankommst.
+   Zustand S.rivals.arch = {t, P = R zuletzt, R = geglättet, Rn/Rk = Zwischenspeicher, bk, jw, dk, h: {Tag: [bk, jw, dk, R]}, msg, chest, ahead, mv}. */
+const ARCH = { gap: 1.5, start: 10 }, DEKU = { start: 46.4 };
+const RVG = { v: 177, w: [0.5, 0.7], sm: 1, tau: 2, max: 120, bkHi: 3, hys: 0.5,
+  jw: { sp: 2.1, a: 0.4, hi: 2.7, lo: 3, path: [["2026-12-26", 70], ["2027-12-31", 90], ["2028-12-31", 96], ["2029-12-31", 100.5], ["2030-12-31", 104], ["2032-12-31", 109]] },
+  dk: { sp: 1.7, a: 0.35, hi: 2, lo: 3.5, path: [["2026-12-26", 66], ["2027-12-31", 87], ["2028-12-31", 93], ["2029-12-31", 97], ["2030-12-31", 100], ["2032-12-31", 104]] } };
+const RVG_F = [[0, 1.5], [20, 1], [40, 0.75], [55, 0.55], [65, 0.45], [80, 0.35], [90, 0.25], [100, 0.15]];   // Klettern wird nach oben zäher
+const rvF = L => RVG_F.filter(x => L >= x[0]).pop()[1];
+const rvLead = (m, R, t) => { const x = m.a * (pathAt(m.path, t) - R); return x >= 0 ? m.hi * Math.tanh(x / m.hi) : m.lo * Math.tanh(x / m.lo); };
+/* Ziele der drei bei geglättetem Duelllevel R. Bakugo läuft Deku mit wechselndem Abstand nach (bkOff), höchstens bkHi vor dir */
+function rvGoals(R, t) { const jw = R + rvLead(RVG.jw, R, t), dk = R + rvLead(RVG.dk, R, t); return { jw, dk, bk: Math.min(R + RVG.bkHi, dk + bkOff(dk, t)) }; }
+const rvMove = (L, goal, m, dw) => goal <= L ? L : Math.min(RVG.max, L + Math.min((goal - L) * (1 - Math.exp(-dw / RVG.tau)), m.sp * rvF(L) * dw));   // dw in Wochen; Level sinken nie
+/* Deine durchschnittliche Form der letzten 4 Wochen (volle Tage), gezählt zwischen 50 und 70 % */
+const rvForm = W => clamp(W, RVG.w[0], RVG.w[1]);
+function archForm(now = Date.now()) {
+  try { const h = tourWDays(dayAdd(dayStart(now), -1)), t0 = dayAdd(dayStart(now), -28); let n = 0, a = 0; for (const k in h) if (+k >= t0 && h[k] && h[k].W >= 0) { a += h[k].W; n++; } if (n) return a / n; } catch (e) {}
+  return RVG.w[0];
+}
+/* Dein Duelllevel bei dieser Form. Neu gerechnet nur, wenn sich Attribute, Form, Fähigkeiten oder Ausrüstung merklich ändern (Rk). */
+function archRef(now = Date.now()) {
+  const A = S.rivals && S.rivals.arch;
+  try {
+    const v = tourMyVec(), w = Math.round(rvForm(archForm(now)) * 100) / 100, sk = typeof skParams === "function" ? skParams(now) : null, gs = typeof gearSk === "function" ? gearSk() : null;
+    const key = Math.round(hashStr(JSON.stringify([APP_VERSION, duelVer(), v.map(x => Math.round(x * 5)), w, sk, gs], (k, x) => typeof x === "number" ? Math.round(x * 100) / 100 : x)) * 4294967296).toString(36);
+    if (A && A.Rk === key && A.Rn > 0) return A.Rn;
+    const Tp = tourTp(duelF(v), tourWb(w, 0), 0), L = duelRate(tourShift(v, Tp), Tp, sk, gs).L;
+    if (A) { A.Rk = key; A.Rn = L; } return L;
+  } catch (e) { return (A && A.Rn) || model().level; }
+}
 RIVALS.push(["rvA1", "Raiden Akagami", "Der Klassenrivale", 0, 0, 0, "arch"], ["rvA2", "Shun Kagemura", "", 0, 0, 0, "arch"]);
-/* 3.54 (Pauls Wunsch 20.12.): Deku ersetzt Zushi (Platz rv41) und ist dritter Erzrivale. Er wächst aktiv wie Jinwoo, aber mit dem halben Tempo
-   (Hälfte von Jinwoos Aufwand je Woche, gleicher abnehmender Grenznutzen), startet dafür bei Zushis Level 46,4. 3.56 (Pauls Wunsch: Deku war kurzzeitig
-   stärker als All Might): keine eigene Obergrenze mehr – wie hoch er kommt, hängt an Pauls Tempo; nur Jinwoos Bremse (Level 90 nicht vor Ende Februar 2028,
-   99 nicht vor Ende 2029). Bei Pauls jetzigem Tempo (beste Woche 2,3) etwa Level 80 nach einem Jahr, 90 Mitte 2028. Bakugo (rvA1) folgt ab jetzt Deku statt Paul: Er bleibt 1,5 Level vor Deku und wächst, solange er vorn liegt, mit der Hälfte von
-   Dekus neuen Höchstständen; überholt Deku ihn, holt er so schnell auf, wie Deku gerade wächst (mindestens 0,2 Level pro Woche). */
-const DEKU = { start: 46.4, mult: 0.5, goals: ARCH.goals, slowGoals: [[new Date(2029, 11, 31, 23, 59).getTime(), 91], [new Date(2030, 11, 31, 23, 59).getTime(), 95], [new Date(2032, 11, 31, 23, 59).getTime(), 97]] };   // 3.114
+/* 3.54 (Pauls Wunsch 20.12.): Deku ersetzt Zushi (Platz rv41) und ist dritter Erzrivale, Start bei Zushis Level 46,4. Bakugo (rvA1) ist Dekus Rivale:
+   Sein Ziel ist Dekus Ziel plus ein langsam schwankender Abstand (3.155, bkOff): im Mittel +1,2 bis Deku 55, +0,6 bei 65, −0,2 bei 75, −1,1 bei 85, −1,2 ab 95,
+   dazu eine Welle von ±1,5 (45 und 110 Tage). Je näher Deku an 85 kommt, desto öfter liegt er vorn, aber auch danach schlägt Bakugo mal zurück. */
 { const z = RIVALS.find(r => r[0] === "rv41"); if (z) z[6] = "arch"; }
-const BK_LEAD = 85;   // 3.115: One For All 100 % (seit 3.155 kein endgültiger Wechsel mehr, siehe bkOff)
+const BK_LEAD = 85;   // 3.115: One For All 100 % (Saga-Meldung)
 const BK_M = [[55, 1.2], [65, 0.6], [75, -0.2], [85, -1.1], [95, -1.2]], BK_A = 1.5;
 const bkMean = D => { if (D <= BK_M[0][0]) return BK_M[0][1]; for (let i = 1; i < BK_M.length; i++) if (D <= BK_M[i][0]) { const [a, x] = BK_M[i - 1], [b, y] = BK_M[i]; return x + (y - x) * (D - a) / (b - a); } return BK_M[BK_M.length - 1][1]; };
 const bkWave = t => { const d = t / DAY; return 0.6 * Math.sin(2 * Math.PI * d / 45 + 1.3) + 0.4 * Math.sin(2 * Math.PI * d / 110 + 4.1); };
 const bkOff = (D, t) => bkMean(D) + BK_A * bkWave(t);
 const DEKU_STAGES = [[0, "Deku"], [55, "Full Cowling"], [65, "Shoot Style"], [75, "Blackwhip"], [85, "One For All 100 %"], [92, "Symbol of Peace"]];
 const dekuStage = L => DEKU_STAGES.filter(s => L >= s[0]).pop()[1];
-function archDkCap(dk, now, w = 1) { return mixCap(dk, now, DEKU, w); }
 const isArch = r => !!r && r[6] === "arch";
 const ARCH_STAGES = [[0, "The Weakest Hunter"], [30, "The Awakened"], [50, "The Player"], [65, "Shadow Commander"], [80, "Lord of Shadows"], [90, "The Shadow King"]];
 const archStage = L => ARCH_STAGES.filter(s => L >= s[0]).pop()[1];
-function archBest() {
-  const A = S.rivals.arch, H = S.hist || {}, ks = Object.keys(H).sort(); let b = 0;
-  for (let i = 0; i < ks.length; i++) for (let j = i + 1; j < ks.length; j++) { const a = H[ks[i]], c = H[ks[j]]; if (c.t - a.t > 7.5 * DAY) break; b = Math.max(b, c.c - a.c); }
-  A.best = clamp(Math.max(A.best || 0, b), 0, ARCH.cap); return A.best;
-}
-/* 2.14 (Pauls Wunsch): Für den Spiegel zählt nur die beste Woche der letzten 4 Wochen – wächst du langsamer, wird er wieder langsamer */
-function archRecent(now = Date.now()) {
-  const H = S.hist || {}, ks = Object.keys(H).sort().filter(k => H[k].t >= now - 28 * DAY); let b = 0;
-  for (let i = 0; i < ks.length; i++) for (let j = i + 1; j < ks.length; j++) { const a = H[ks[i]], c = H[ks[j]]; if (c.t - a.t > 7.5 * DAY) break; b = Math.max(b, c.c - a.c); }
-  return S.rivals.arch.r4 = clamp(b, 0, ARCH.cap);
-}
-function archTick(P, now = Date.now()) {
-  S.rivals = S.rivals || { passed: {} };
+function archTick(now = Date.now()) {
+  S.rivals = S.rivals || { passed: {} }; const R = archRef(now);
   let A = S.rivals.arch;
-  if (!A) A = S.rivals.arch = { t: now, P, M: P, bk: Math.min(99.5, P + ARCH.gap), jw: ARCH.start, best: 0, h: {}, msg: {}, chest: {} };
-  archBest(); const r4 = archRecent(now); archStep(A, P, now, r4);
-  A.h[dayKey(now)] = [Math.round(A.bk * 100) / 100, Math.round(A.jw * 100) / 100, Math.round(A.dk * 100) / 100];
+  if (!A) A = S.rivals.arch = { t: now, P: R, R, mv: RVG.v, bk: R + ARCH.gap, jw: ARCH.start, h: {}, msg: {}, chest: {} };
+  if (A.mv !== RVG.v) { A.mv = RVG.v; A.R = A.P = R; delete A.ahead; delete A.r4; delete A.best; delete A.M; }   // 3.177: neuer Maßstab, die Stände bleiben
+  archStep(A, R, now);
+  A.h[dayKey(now)] = [A.bk, A.jw, A.dk, R].map(x => Math.round(x * 100) / 100);
   const ks = Object.keys(A.h).sort(); while (ks.length > 1100) delete A.h[ks.shift()];   // ab 2.04 ~3 Jahre (Verlauf in der Historie)
   return A;
 }
-/* Ein Zeitschritt der Erzrivalen von A.t bis now bei Pauls Level P und bester Woche r4 (seit 3.151 eigene Funktion, auch für die Simulation) */
-function archStep(A, P, now, r4) {
-  const dw = Math.max(0, now - A.t) / (7 * DAY), sw = stagW(r4);
-  if (A.dk == null) { A.dk = DEKU.start; A.dkM = DEKU.start; }                // 3.54: Deku startet bei Zushis Level
-  const D0 = A.dk; A.dk = archAdvance(A.dk, Math.min(archEff(A.dk, P, r4, "dk") * stagK(A.dk, sw), archDkCap(A.dk, now, sw)) * dw);   // 3.147
-  const D = A.dk, rD = dw > 0 ? (D - D0) / dw : 0, dMd = Math.max(0, D - (A.dkM || D0));
-  /* Bakugo folgt Deku (3.54; bis 3.53 folgte er Paul) */
-  /* 3.115 (Pauls Wunsch): Ab One For All 100 % (Deku Level 85) führt Deku endgültig. Bakugo wächst nicht mehr über ihn hinaus, sondern folgt
-     1,5 Level dahinter: Er steht still, bis Deku vorbei ist, und holt dann so schnell auf, wie Deku wächst (mindestens 0,2 Level pro Woche). */
-  /* 3.155 (Pauls Wunsch): Kein harter Wechsel mehr bei 85. Bakugo läuft Deku in einem Abstand nach, der langsam schwankt (bkOff):
-     im Mittel +1,2 bis Deku 55, +0,6 bei 65, −0,2 bei 75, −1,1 bei 85, −1,2 ab 95 (Simulation: Deku vorn bei 60–65 ≈ 5–20 %, bei 75 ≈ 50–90 %, ab 85 ≈ 70–85 %), dazu eine Welle von ±1,5 (45 und 110 Tage). So überholt Deku schon
-     vor 85 ab und zu, Bakugo holt sich die Führung zurück, je näher 85, desto öfter liegt Deku vorn – und auch danach ist Bakugo mal vorn.
-     Liegt Bakugo über seinem Ziel, steht er still (Level sinken nie); darunter holt er auf (mindestens 1 Level/Woche, 2 × Dekus Tempo). */
-  if (!A.dkLead && D >= BK_LEAD) A.dkLead = now;   // nur noch für die Saga-Meldung „One For All 100 %“
-  const tg = D + bkOff(D, now); if (A.bk < tg) A.bk += Math.min(Math.max(1, 2 * rD) * dw, tg - A.bk);
-  A.jw = archAdvance(A.jw, Math.min(archEff(A.jw, P, r4, "jw") * stagK(A.jw, sw), archJwCap(A.jw, now, sw)) * dw);   // 3.147
-  A.bk = clamp(A.bk, 1, 99.5); A.jw = clamp(A.jw, 1, 99.5); A.dkM = Math.max(A.dkM || D, D); A.M = Math.max(A.M, P); A.P = P; A.t = now;
+/* Fortschreibung von A.t bis now bei Duelllevel R (archRef), höchstens tagesweise. Auch für die Simulation (3.151). */
+function archStep(A, R, now) {
+  if (A.dk == null) A.dk = DEKU.start; if (A.R == null) A.R = R;
+  const span = Math.max(0, now - A.t), n = clamp(Math.ceil(span / DAY), 1, 800), dw = span / n / (7 * DAY);
+  if (span > 0) for (let i = 1; i <= n; i++) {
+    A.R += (R - A.R) * (1 - Math.exp(-dw / RVG.sm)); const g = rvGoals(A.R, A.t + span * i / n);
+    A.jw = rvMove(A.jw, g.jw, RVG.jw, dw); A.dk = rvMove(A.dk, g.dk, RVG.dk, dw); A.bk = rvMove(A.bk, g.bk, RVG.dk, dw);
+  }
+  if (!A.dkLead && A.dk >= BK_LEAD) A.dkLead = now;   // nur für die Saga-Meldung „One For All 100 %“
+  A.P = R; A.t = Math.max(A.t, now);
   return A;
 }
 function archLevel(id, t) {
   const A = S && S.rivals && S.rivals.arch, i = id === "rvA1" ? 0 : id === "rvA2" ? 1 : 2;
-  if (!A) return i === 1 ? ARCH.start : i === 2 ? DEKU.start : model().level + ARCH.gap;
+  if (!A) return i === 1 ? ARCH.start : i === 2 ? DEKU.start : archRef() + ARCH.gap;
   const cur = i === 0 ? A.bk : i === 1 ? A.jw : (A.dk ?? DEKU.start);
   if (t >= A.t - 3600e3) return cur;
   const k = dayKey(t), ks = Object.keys(A.h).sort(); let v = null;
@@ -542,7 +509,7 @@ function lgMigrate() {
   for (const w of R.weeks || []) if (w.li != null) w.li = Math.min(LEAGUES.length - 1, w.li + 1);
   R.lgV = 2; saveState();
 }
-const leagueIdx = L => Math.max(0, LEAGUES.findIndex(g => L >= g[2] && L < g[3]));
+const leagueIdx = L => L >= 90 ? LEAGUES.length - 1 : Math.max(0, LEAGUES.findIndex(g => L >= g[2] && L < g[3]));   // 3.177: auch über 101 Legende
 const leagueOf = L => LEAGUES[leagueIdx(L)];
 
 function rankBoard(t = Date.now()) {
@@ -570,9 +537,11 @@ function rivalWeekXp(id, ws, base, t) {
   return Math.round(W * s / tot + grow);
 }
 function weekSetup(ws) {
-  const L = model().level, li = leagueIdx(L), base = weekBase(ws);
-  let ids = RIVALS.filter(r => leagueIdx(rivalLevel(r, ws)) === li).sort((a, b) => Math.abs(rivalLevel(a, ws) - L) - Math.abs(rivalLevel(b, ws) - L)).slice(0, 24).map(r => r[0]);
-  if (ids.length < 8) ids = RIVALS.slice().sort((a, b) => Math.abs(rivalLevel(a, ws) - L) - Math.abs(rivalLevel(b, ws) - L)).slice(0, 12).map(r => r[0]);
+  const L = model().level, li = leagueIdx(L), base = weekBase(ws), A = S.rivals && S.rivals.arch, off = A && A.mv === RVG.v ? A.P - L : 0;
+  const lv = {}; for (const r of RIVALS) lv[r[0]] = rivalLevel(r, ws) - (isArch(r) ? off : 0);   // 3.177: Erzrivalen nach dem Abstand zu dir, denn sie stehen auf deinem Duelllevel
+  const near = l => l.sort((a, b) => Math.abs(lv[a[0]] - L) - Math.abs(lv[b[0]] - L)).map(r => r[0]);
+  let ids = near(RIVALS.filter(r => leagueIdx(lv[r[0]]) === li || (isArch(r) && Math.abs(lv[r[0]] - L) <= 5))).slice(0, 24);
+  if (ids.length < 8) ids = near(RIVALS.slice()).slice(0, 12);
   return { ws, li, base, ids };
 }
 function weekBoard(wk, t = Date.now()) {
@@ -600,25 +569,29 @@ function weekTick(now = Date.now()) {
 function rankTick() {
   if (!S || !S.createdAt || !S.rulesV) return null;   // erst nach den Migrationen (sonst falsches Startlevel)
   if (S.chRecheck && S.rivals && S.rivals.init && typeof chestRecheck === "function") { const since = S.chRecheck; delete S.chRecheck; const gone = chestRecheck(since); saveState(); if (gone.length) setTimeout(() => toast(`↩ ${gone.length} ${gone.length === 1 ? "Truhe" : "Truhen"} aus den zurückgenommenen Körperwerten wieder abgezogen (${gone.map(c => esc(c.why)).join(", ")}).`), 1200); }   // 3.08
-  const L = model().level, now = Date.now(); S.rivals = S.rivals || { passed: {} };
+  const L = model().level, now = Date.now(); S.rivals = S.rivals || { passed: {} }; S.rivals.passed = S.rivals.passed || {};
   if (!S.rivals.init) { S.rivals.lgV = 2; S.rivals.rvV = 7; } lgMigrate();
   const fresh = !S.rivals.init, got = [], out = { got, msgs: [] };
   /* Neu hinzugekommene Rivalen (Erweiterungen) werden wie beim ersten Öffnen still eingeordnet */
   if (!S.rivals.known) S.rivals.known = fresh ? [] : RIVALS.filter(r => +r[0].slice(2) <= 22).map(r => r[0]);
   let changed = false;
   /* Erzrivalen (2.02): eigene Fortschreibung und eigene Meldungen, nicht in „passed“ (man kann sie mehrmals überholen) */
-  const A0 = S.rivals.arch, prev = A0 ? { bk: A0.bk, jw: A0.jw, dk: A0.dk ?? DEKU.start, P: A0.P, day: !!(A0.h && A0.h[dayKey(now)]) } : null, A = archTick(L, now);
-  if (prev && !fresh) { try { const sg = archSaga(prev, A, L, now); if (sg.length) { changed = true; for (const e of sg.slice().sort((a, b) => (b.w === "sh") - (a.w === "sh")).slice(0, 4)) out.msgs.push("📖 " + e.tx); } } catch (e) { console.error(e); } }
+  const A0 = S.rivals.arch, prev = A0 ? { bk: A0.bk, jw: A0.jw, dk: A0.dk ?? DEKU.start, P: A0.mv === RVG.v ? A0.P : null, day: !!(A0.h && A0.h[dayKey(now)]) } : null, A = archTick(now), R = A.P;   // R: dein Duelllevel bei Durchschnittsform (3.177)
+  if (prev && !fresh) { try { const sg = archSaga(prev, A, L, now, R); if (sg.length) { changed = true; for (const e of sg.slice().sort((a, b) => (b.w === "sh") - (a.w === "sh")).slice(0, 4)) out.msgs.push("📖 " + e.tx); } } catch (e) { console.error(e); } }
   if (!prev || !prev.day || Math.abs(prev.bk - A.bk) >= 0.005 || Math.abs(prev.jw - A.jw) >= 0.005) changed = true;
-  if (prev && !fresh) for (const [id, was, cur] of [["rvA1", prev.bk, A.bk], ["rvA2", prev.jw, A.jw], ["rv41", prev.dk, A.dk]]) {
-    const r = RIVALS.find(x => x[0] === id), nm = esc(rivalName(r)), day = dayKey(now), wasAhead = was > prev.P, isAhead = cur > L;
-    if (wasAhead === isAhead || A.msg[id + (isAhead ? "b" : "a")] === day) continue;
+  /* 3.177: verglichen wird mit deinem Duelllevel. Ein Wechsel zählt erst ab 0,5 Leveln Abstand, damit es bei Gleichstand nicht hin und her springt. */
+  const ah = A.ahead = A.ahead || {}, set0 = (id, x, P) => { if (ah[id] == null) { ah[id] = x > P ? 1 : 0; changed = true; } };
+  if (prev && prev.P != null) { set0("rvA1", prev.bk, prev.P); set0("rvA2", prev.jw, prev.P); set0("rv41", prev.dk, prev.P); } else { set0("rvA1", A.bk, R); set0("rvA2", A.jw, R); set0("rv41", A.dk, R); }
+  if (prev && !fresh) for (const [id, cur] of [["rvA1", A.bk], ["rvA2", A.jw], ["rv41", A.dk]]) {
+    const r = RIVALS.find(x => x[0] === id), nm = esc(rivalName(r)), day = dayKey(now), wasAhead = !!ah[id], isAhead = wasAhead ? cur > R - RVG.hys : cur >= R + RVG.hys;
+    if (wasAhead === isAhead) continue; ah[id] = isAhead ? 1 : 0; changed = true;
+    if (A.msg[id + (isAhead ? "b" : "a")] === day) continue;
     A.msg[id + (isAhead ? "b" : "a")] = day; changed = true;
     if (!isAhead) {   // du ziehst vorbei
       const tier = id === "rvA2" ? 3 : id === "rv41" ? 2 : 1, ws = weekStart(now), gift = goldCfg().on && A.chest[id] !== ws;
       if (gift) { A.chest[id] = ws; addChest(S, tier, `Erzrivale überholt: ${rivalName(r)}`).re = { k: "arch", id, ws }; }
-      out.msgs.push(`⚔ Du hast ${nm} überholt!${id === "rvA1" ? " Er bleibt an Deku dran – halte dein Tempo." : " Du warst schneller als je zuvor."}${gift ? `<br>${tier === 3 ? "Epische Truhe" : "Truhe"} gefunden.` : ""}`);
-    } else out.msgs.push(id === "rvA1" ? `⚔ ${nm} ist wieder vor dir. Hol ihn dir zurück!` : `⚔ ${nm} hat dich überholt. ${id === "rv41" ? "Er wird mit jeder Woche stärker." : "Nur eine neue Bestwoche bringt dich wieder heran."}`);
+      out.msgs.push(`⚔ Du hast ${nm} überholt!${id === "rvA1" ? " Er bleibt an Deku dran – halte dein Tempo." : " Er braucht jetzt einige Wochen, um nachzuziehen."}${gift ? `<br>${tier === 3 ? "Epische Truhe" : "Truhe"} gefunden.` : ""}`);
+    } else out.msgs.push(id === "rvA1" ? `⚔ ${nm} ist wieder vor dir. Hol ihn dir zurück!` : `⚔ ${nm} hat dich überholt. ${id === "rv41" ? "Er wird mit jeder Woche stärker." : "Er misst sich an deinem Duelllevel."} Ein Schub bei Werten, Fähigkeiten oder Ausrüstung bringt dich wieder vorbei.`);
   }
   for (const r of RIVALS) { if (isArch(r)) continue; const isNew = !S.rivals.known.includes(r[0]); if (isNew) { S.rivals.known.push(r[0]); changed = true; }
     if (S.rivals.passed[r[0]]) continue; if (L > rivalLevel(r, now)) { S.rivals.passed[r[0]] = isNew && !fresh ? (S.rivals.init || now) : now; changed = true; if (!fresh && !isNew) { got.push(r); shadowCand(r[0], now); } } }   // Schatten-Kandidat (2.23)
@@ -712,7 +685,7 @@ function openRivalEdit(id) {
         <div style="display:grid;gap:8px"><label class="btn" style="width:auto;padding:9px 14px">Bild wählen<input type="file" accept="image/*" id="rv-file" style="display:none"></label>${img ? `<button type="button" class="link small" data-act="rivalimgdel" data-id="${id}">Bild entfernen</button>` : ""}</div></div>
       <div class="field"><label for="rv-name">Name</label><input class="input" id="rv-name" value="${esc(rivalName(r))}"></div>
       <div class="field"><label for="rv-nick">Beiname</label><input class="input" id="rv-nick" value="${esc(rivalNick(r))}"></div>
-      <div class="small muted">${isArch(r) ? id === "rv41" ? "Erzrivale: Er wächst aktiv mit der Hälfte von Jinwoos Tempo (das an deiner besten Woche hängt) – wie weit er kommt, hängt an dir, bis über All Might hinaus. Bakugo folgt ihm." : id === "rvA1" ? "Erzrivale: Er ist Dekus Rivale und folgt ihm – er bleibt knapp vor Deku und holt höchstens so schnell auf, wie Deku wächst. Ab Dekus One For All 100 % (Level 85) führt Deku endgültig, Bakugo folgt dicht dahinter." : `Erzrivale: Sein Level folgt deinem Wachstum. ${"Er wächst mit dem 1,05-Fachen deiner besten Woche der letzten 4 Wochen (mindestens 0,2 Level pro Woche), aber höchstens so, dass er Ende Februar 2028 Level 90 erreicht."}` : `Level und Entwicklung bleiben wie sie sind (Grundlevel ${fmt1(r[3])}).`} Name und Bild speichert nur dein Handy, im Backup sind sie enthalten.</div>
+      <div class="small muted">${isArch(r) ? `Erzrivale: Sein Level richtet sich nach deinem Duelllevel. ${id === "rvA1" ? "Er ist Dekus Rivale, die Führung zwischen den beiden wechselt." : id === "rvA2" ? "Er klettert von ganz unten nach oben und misst sich dann dauerhaft mit dir." : "Bakugo ist sein Rivale; Mirio, Shoto, Killua und Gon lassen sich von ihm mitziehen."}` : `Level und Entwicklung bleiben wie sie sind (Grundlevel ${fmt1(r[3])}).`} Name und Bild speichert nur dein Handy, im Backup sind sie enthalten.</div>
       <div class="btnrow"><button class="btn primary" type="submit" style="flex:1">Speichern</button>${ed.name || ed.nick || ed.img ? `<button class="btn" type="button" data-act="rivalreset" data-id="${id}">Original</button>` : ""}</div>
     </form>`, { kind: "rival", id });
 }
@@ -850,26 +823,27 @@ function sagaSeed(A, now) {
 /* Neu überholte Figuren, aufsteigend nach Level; mehrere auf einmal werden zu einer Meldung zusammengefasst */
 function sagaNew(seen, pool, x, now) { const out = []; for (const r of pool) { if (seen.includes(r[0])) continue; const Lr = rivalLevel(r, now); if (x >= Lr) { seen.push(r[0]); out.push({ r, L: Lr }); } } return out.sort((a, b) => a.L - b.L); }
 function sagaNames(l) { const n = l.map(x => `<b>${esc(rivalName(x.r))}</b>`); if (n.length === 1) return n[0]; const k = n.length > 4 ? n.slice(-3) : n.slice(0, -1); const last = n.length > 4 ? `${n.length - 3} weiteren` : n[n.length - 1]; return n.length > 4 ? `${k.join(", ")} und ${last}` : `${k.join(", ")} und ${last}`; }
+const sagaGapD = (x, R) => sagaGap(x, R).replace("Level", "Duelllevel");   // 3.177: Erzrivalen gegen dein Duelllevel
 function sagaGap(x, L) { const d = x - L; return Math.abs(d) < 0.05 ? "gleichauf mit dir" : d > 0 ? `${fmt1(d)} Level vor dir` : `${fmt1(-d)} Level hinter dir`; }
-function archSaga(prev, A, L, now) {
+function archSaga(prev, A, L, now, R) {   // R: dein Duelllevel bei Durchschnittsform (archRef), L: Level (Rangliste)
   sagaSeed(A, now); const ev = [], dk = A.dk ?? DEKU.start, nD = esc(rivalName(RIVALS.find(x => x[0] === "rv41"))), nJ = esc(rivalName(RIVALS.find(x => x[0] === "rvA2"))), nB = esc(rivalName(RIVALS.find(x => x[0] === "rvA1")));
   /* Deku */
-  if (dekuStage(dk) !== dekuStage(prev.dk)) ev.push({ w: "dk", tx: `${nD} erreicht <b>${esc(dekuStage(dk))}</b> (Level ${fmt1(dk)}) – ${sagaGap(dk, L)}.` });
+  if (dekuStage(dk) !== dekuStage(prev.dk)) ev.push({ w: "dk", tx: `${nD} erreicht <b>${esc(dekuStage(dk))}</b> (Level ${fmt1(dk)}) – ${sagaGapD(dk, R)}.` });
   const pD = sagaNew(A.dkPass, sagaPassable("rv41"), dk, now);
-  if (pD.length) { const top = pD[pD.length - 1]; ev.push({ w: "dk", tx: `${nD} ist an ${sagaNames(pD)} vorbei${pD.length === 1 ? ` (Level ${fmt1(top.L)})` : ""} – ${top.L > L ? `${pD.length === 1 ? "" : `${esc(rivalName(top.r))} ist `}${fmt1(top.L - L)} Level vor dir. Zieh nach!` : pD.length === 1 ? "den hast du schon hinter dir." : "die hast du schon hinter dir."}` }); }
+  if (pD.length) { const top = pD[pD.length - 1]; ev.push({ w: "dk", tx: `${nD} ist an ${sagaNames(pD)} vorbei${pD.length === 1 ? ` (Level ${fmt1(top.L)})` : ""} – ${top.L > R ? `${pD.length === 1 ? "" : `${esc(rivalName(top.r))} ist `}${fmt1(top.L - R)} Level über deinem Duelllevel. Zieh nach!` : pD.length === 1 ? "den hast du schon hinter dir." : "die hast du schon hinter dir."}` }); }
   const bkWas = prev.bk > prev.dk, bkNow = A.bk > dk;
-  if (A.dkLead && !A.dkLeadEv) { A.dkLeadEv = now; ev.push({ w: "dk", tx: `${nD} erreicht <b>One For All 100 %</b> – ab jetzt liegt er meist vor ${nB}, aber Bakugo kann sich die Führung zwischendurch zurückholen. ${nD} ist ${sagaGap(dk, L)}.` }); }
-  if (bkWas && !bkNow) ev.push({ w: "dk", tx: `${nD} hat <b>${nB}</b> überholt!${dk < BK_LEAD ? " Bakugo wird zurückschlagen" : ""} – ${nD} ist ${sagaGap(dk, L)}.` });   // 3.155
-  if (!bkWas && bkNow) ev.push({ w: "bk", tx: `${nB} hat sich <b>${nD}</b> zurückgeholt – ${sagaGap(A.bk, L)}.` });
+  if (A.dkLead && !A.dkLeadEv) { A.dkLeadEv = now; ev.push({ w: "dk", tx: `${nD} erreicht <b>One For All 100 %</b> – ab jetzt liegt er meist vor ${nB}, aber Bakugo kann sich die Führung zwischendurch zurückholen. ${nD} ist ${sagaGapD(dk, R)}.` }); }
+  if (bkWas && !bkNow) ev.push({ w: "dk", tx: `${nD} hat <b>${nB}</b> überholt!${dk < BK_LEAD ? " Bakugo wird zurückschlagen" : ""} – ${nD} ist ${sagaGapD(dk, R)}.` });   // 3.155
+  if (!bkWas && bkNow) ev.push({ w: "bk", tx: `${nB} hat sich <b>${nD}</b> zurückgeholt – ${sagaGapD(A.bk, R)}.` });
   /* Jinwoo */
   const tW = tierOf(prev.jw)[0], tN = tierOf(A.jw)[0];
-  if (tW !== tN) ev.push({ w: "jw", tx: `${nJ} steigt auf: <b>${esc(tN)}</b>-Jäger (Level ${fmt1(A.jw)}) – ${sagaGap(A.jw, L)}.` });
-  if (archStage(A.jw) !== archStage(prev.jw)) ev.push({ w: "jw", tx: `${nJ} wird <b>${esc(archStage(A.jw))}</b> – ${A.jw > L ? "nur eine neue Bestwoche hält ihn auf." : "noch liegst du vorn."}` });
+  if (tW !== tN) ev.push({ w: "jw", tx: `${nJ} steigt auf: <b>${esc(tN)}</b>-Jäger (Level ${fmt1(A.jw)}) – ${sagaGapD(A.jw, R)}.` });
+  if (archStage(A.jw) !== archStage(prev.jw)) ev.push({ w: "jw", tx: `${nJ} wird <b>${esc(archStage(A.jw))}</b> – ${A.jw > R ? "er ist an dir vorbei." : "noch liegst du vorn."}` });
   const pJ = sagaNew(A.jwPass, sagaPassable("rvA2"), A.jw, now);
-  if (pJ.length) ev.push({ w: "jw", tx: `${nJ} hat ${sagaNames(pJ)} eingeholt${pJ.length === 1 ? ` (Level ${fmt1(pJ[0].L)})` : ""} – ${sagaGap(A.jw, L)}.` });
+  if (pJ.length) ev.push({ w: "jw", tx: `${nJ} hat ${sagaNames(pJ)} eingeholt${pJ.length === 1 ? ` (Level ${fmt1(pJ[0].L)})` : ""} – ${sagaGapD(A.jw, R)}.` });
   for (const x of JW_SHADOWS) if (A.jw >= x[0] && !A.jwSh.includes(x[1])) { A.jwSh.push(x[1]); const n = JW_SH.filter(y => A.jwSh.includes(y[1])).length;
-    ev.push({ w: "sh", tx: x[4] ? `${nJ} besiegt <b>${esc(x[2])}</b> (${esc(x[3])}) – noch ohne Schatten, die Schattenextraktion kommt erst mit dem Jobwechsel. ${sagaGap(A.jw, L)[0].toUpperCase() + sagaGap(A.jw, L).slice(1)}.`
-      : `„Erhebe dich.“ ${nJ} besiegt ${esc(x[2])} (${esc(x[3])}) und holt sich den Schatten <b>${esc(x[1])}</b> – ${n}/${JW_SH.length} Schatten, ${sagaGap(A.jw, L)}.` }); }
+    ev.push({ w: "sh", tx: x[4] ? `${nJ} besiegt <b>${esc(x[2])}</b> (${esc(x[3])}) – noch ohne Schatten, die Schattenextraktion kommt erst mit dem Jobwechsel. ${sagaGapD(A.jw, R)[0].toUpperCase() + sagaGapD(A.jw, R).slice(1)}.`
+      : `„Erhebe dich.“ ${nJ} besiegt ${esc(x[2])} (${esc(x[3])}) und holt sich den Schatten <b>${esc(x[1])}</b> – ${n}/${JW_SH.length} Schatten, ${sagaGapD(A.jw, R)}.` }); }
   if (typeof JW_SK !== "undefined") for (const x of JW_SK) if (x[0] > 0 && prev.jw < x[0] && A.jw >= x[0]) ev.push({ w: "jw", tx: `${nJ} erlernt <b>${x[3]} ${esc(x[1])}</b> – ${esc(x[2])}.` });   // 3.73
   ev.push(...sagaGrowEv(A, L, now));   // 3.112
   ev.push(...gonSagaEv(A, L, now));    // 3.131
@@ -897,27 +871,28 @@ function sagaHtml(A, max = 4) {
   if (!ev.length) return `<div class="sheetcard" style="gap:6px;margin-top:4px"><div class="small" style="font-weight:600">📖 Saga</div><div class="small muted">Noch keine Ereignisse – hier erscheinen die Meilensteine von Deku, Bakugo und Jinwoo und wenn Mirio oder Shoto in der Rangliste aufsteigen.</div>${nextH}</div>`;
   return `<div class="sheetcard" style="gap:6px;margin-top:4px"><div class="small" style="font-weight:600">📖 Saga</div>${ev.map(e => `<div class="small" style="display:flex;gap:8px"><span aria-hidden="true">${ic[e.w] || "⚔"}</span><span>${e.tx} <span class="muted">· ${esc(fmtDay(e.t))}</span></span></div>`).join("")}${nextH}</div>`;
 }
-function archInfo(L) {
+function archInfo() {   // 3.177: Abstände zu deinem Duelllevel bei Durchschnittsform
   const A = S.rivals && S.rivals.arch; if (!A) return null;
-  const r1 = RIVALS.find(x => x[0] === "rvA1"), r2 = RIVALS.find(x => x[0] === "rvA2"), r3 = RIVALS.find(x => x[0] === "rv41"), R = A.best || 0, R4 = A.r4 || 0, dk = A.dk ?? DEKU.start;
-  return { A, R, R4, r1, r2, r3, dk, n1: rivalName(r1), n2: rivalName(r2), n3: rivalName(r3), d1: A.bk - L, d2: A.jw - L, d3: dk - L };
+  const r1 = RIVALS.find(x => x[0] === "rvA1"), r2 = RIVALS.find(x => x[0] === "rvA2"), r3 = RIVALS.find(x => x[0] === "rv41"), dk = A.dk ?? DEKU.start, R = archRef();
+  return { A, R, r1, r2, r3, dk, n1: rivalName(r1), n2: rivalName(r2), n3: rivalName(r3), d1: A.bk - R, d2: A.jw - R, d3: dk - R };
 }
 function archCardHtml(list, L) {
-  const k = archInfo(L); if (!k) return "";
+  const k = archInfo(); if (!k) return "";
   const row = (r, d, txt) => { const x = list.find(y => y.id === r[0]); return rrowHtml(x, `<span class="rlv"><b class="num">${fmt1(x.L)}</b><span class="small num" style="color:${d > 0 ? "var(--warn)" : "var(--ok)"}">${d > 0 ? "+" : "−"}${fmt1(Math.abs(d))}</span></span>`, Date.now()) + `<div class="small muted" style="margin:-2px 0 8px 4px">${txt}</div>`; };
-  const bd = k.A.bk - k.dk, t1 = `ist Dekus Rivale und läuft mit ihm um die Wette: ${bd > 0.05 ? `${fmt1(bd)} Level vor Deku` : bd < -0.05 ? `${fmt1(-bd)} Level hinter Deku` : "gleichauf mit Deku"}. Die Führung wechselt immer wieder – je näher Deku an Level ${BK_LEAD} (One For All 100 %) kommt, desto öfter liegt er vorn, aber auch danach kann Bakugo zurückschlagen.`;   // 3.155
-  /* 3.147: Tempo im Verhältnis zu dir (archRate) */
-  const sw = stagW(k.R4), now = Date.now(), rt = (x, cap, who) => { const full = archEff(x, L, k.R4, who) * stagK(x, sw), e = Math.min(full, cap); return { r: e * archF(x), br: e < full - 0.02, kk: archK(x, L), b: archBase(x, L, who) }; };
-  const J = rt(k.A.jw, archJwCap(k.A.jw, now, sw), "jw"), Dk = rt(k.dk, archDkCap(k.dk, now, sw), "dk");
-  const why = (x, q) => `${fmt1(q.b)} aus eigener Kraft${x < L - 0.5 ? " (holt auf)" : ""} + deine beste Woche der letzten 4 Wochen ${fmt1(k.R4)} × ${fmt1(q.kk)}${x < L - 0.5 ? ", weil er hinter dir liegt" : x > L + 0.5 ? ", weil er vor dir liegt" : ""}`;
-  const t2 = `wächst ${fmt1(J.r)} Level pro Woche (${why(k.A.jw, J)}${J.br ? `; gebremst: ${goalTxt(k.A.jw, ARCH.goals, sw)}` : ""}). Liegt er hinter dir, holt er auf – je weiter, desto schneller.`;
-  const t3 = `wächst ${fmt1(Dk.r)} Level pro Woche (${why(k.dk, Dk)}${Dk.br ? `; gebremst: ${goalTxt(k.dk, DEKU.goals, sw)}` : ""}). Wie weit er kommt, hängt an deinem Tempo – bis über All Might hinaus.${sw < 1 && (k.A.jw >= STAG.from || k.dk >= STAG.from) ? " Stagnierst du, wachsen Jinwoo und Deku ab Level 80 langsamer – mit einer guten Woche (ab 0,2 Level) ziehen sie wieder an." : ""}`;
-  return `<section><div class="sechead"><h3>⚔ Erzrivalen</h3><span class="small muted">wachsen mit dir</span></div><div class="rlist">${row(k.r2, k.d2, `${esc(k.n2)} ${t2}`)}${jwSkillHtml(k.A)}${jwShadowHtml(k.A)}${row(k.r3, k.d3, `${esc(k.n3)} ${t3}`)}${row(k.r1, k.d1, `${esc(k.n1)} ${t1}`)}</div>${`<button class="sheetcard" style="text-align:left;width:100%;gap:4px;margin-top:4px" data-act="tab" data-tab="saga"><b>📖 Saga ›</b><span class="small muted">${(() => { const e = (k.A.ev || []).slice(-1)[0]; return e ? `Zuletzt: ${e.tx.replace(/<[^>]+>/g, "").slice(0, 90)}${e.tx.replace(/<[^>]+>/g, "").length > 90 ? " …" : ""}` : "Meilensteine deiner Erzrivalen und der Hauptfiguren"; })()}</span></button>`}</section>`;
+  const g = rvGoals(k.A.R ?? k.R, Date.now()), pace = (x, goal, m) => (rvMove(x, goal, m, 1 / 7) - x) * 7;
+  const st = (x, goal, m) => { const p = pace(x, goal, m), d = goal - x; return p < 0.05 ? "wartet auf dich: Er ist an seinem Ziel und wächst erst weiter, wenn du wächst." : `steigt gerade ${fmt1(p)} Level pro Woche. ${d > 6 ? `Er klettert so schnell er kann, bis er bei dir ist (Ziel zurzeit Level ${fmt1(goal)}).` : `Sein Ziel zurzeit: Level ${fmt1(goal)}, also ${Math.abs(goal - k.R) < 0.05 ? "genau auf deiner Höhe" : `${fmt1(Math.abs(goal - k.R))} ${goal > k.R ? "über" : "unter"} dir`}.`}`; };
+  const bd = k.A.bk - k.dk, t1 = `${st(k.A.bk, g.bk, RVG.dk)} ${bd > 0.05 ? `${fmt1(bd)} Level vor Deku` : bd < -0.05 ? `${fmt1(-bd)} Level hinter Deku` : "Gleichauf mit Deku"}, die Führung wechselt.`;
+  const how = `<details class="small" data-ui="archHow"${UI.archHow ? " open" : ""} style="margin:4px 0 8px 4px"><summary class="muted">So wachsen sie</summary><div class="muted" style="display:grid;gap:6px;margin-top:6px">
+    <span>Maßstab ist dein <b>Duelllevel</b> mit Werten, Ausrüstung, Fähigkeiten und deiner <b>Durchschnittsform der letzten 4 Wochen</b> (${fmt(archForm() * 100)} %), jetzt ${fmt1(k.R)}. Gezählt wird die Form nur zwischen ${fmt(RVG.w[0] * 100)} und ${fmt(RVG.w[1] * 100)} %: Bist du besser in Form, bleibt das dein Vorteil.</span>
+    <span>Jeder hat einen eigenen Weg. Liegt der über dir, geht ${esc(k.n2)} bis zu ${fmt1(RVG.jw.hi)} und ${esc(k.n3)} bis zu ${fmt1(RVG.dk.hi)} Level vor dir her. Bist du weiter, bleiben sie höchstens ${fmt1(RVG.jw.lo)} bzw. ${fmt1(RVG.dk.lo)} Level zurück.</span>
+    <span>Nach einem Sprung (neue Waffe, Fähigkeit, Wert) hast du etwa 3 bis 4 Wochen Vorsprung, dann sind sie wieder da. Stehst du still, stehen sie auch. Ihre Level sinken nie.</span>
+    <span>Mirio, Shoto, Killua und Gon haben feste Wege und lassen sich von ${esc(k.n3)} mitziehen.</span></div></details>`;
+  return `<section><div class="sechead"><h3>⚔ Erzrivalen</h3><span class="small muted num">Abstand zu Duelllevel ${fmt1(k.R)}</span></div><div class="rlist">${row(k.r2, k.d2, `${esc(k.n2)} ${st(k.A.jw, g.jw, RVG.jw)}`)}${jwSkillHtml(k.A)}${jwShadowHtml(k.A)}${row(k.r3, k.d3, `${esc(k.n3)} ${st(k.dk, g.dk, RVG.dk)}`)}${row(k.r1, k.d1, `${esc(k.n1)} ${t1}`)}</div>${how}${`<button class="sheetcard" style="text-align:left;width:100%;gap:4px;margin-top:4px" data-act="tab" data-tab="saga"><b>📖 Saga ›</b><span class="small muted">${(() => { const e = (k.A.ev || []).slice(-1)[0]; return e ? `Zuletzt: ${e.tx.replace(/<[^>]+>/g, "").slice(0, 90)}${e.tx.replace(/<[^>]+>/g, "").length > 90 ? " …" : ""}` : "Meilensteine deiner Erzrivalen und der Hauptfiguren"; })()}</span></button>`}</section>`;
 }
-function archLineHtml(L) {
-  const k = archInfo(L); if (!k) return "";
+function archLineHtml() {
+  const k = archInfo(); if (!k) return "";
   const f = (n, d) => `<span><b>${esc(n.split(" ").pop())}</b> <span class="num" style="color:${d > 0 ? "var(--warn)" : "var(--ok)"}">${d > 0 ? "+" : "−"}${fmt1(Math.abs(d))}</span></span>`;
-  return `<button class="lgarch small" data-act="rankopen" data-id="liga" aria-label="Erzrivalen in der Rangliste öffnen"><span class="muted">⚔ Erzrivalen</span>${f(k.n1, k.d1)}${f(k.n2, k.d2)}${f(k.n3, k.d3)}</button>`;
+  return `<button class="lgarch small" data-act="rankopen" data-id="liga" aria-label="Erzrivalen: Abstand zu deinem Duelllevel, in der Rangliste öffnen"><span class="muted">⚔ Erzrivalen</span>${f(k.n1, k.d1)}${f(k.n2, k.d2)}${f(k.n3, k.d3)}</button>`;
 }
 
 /* ---------- Anime-Namen als private Datei (2.31) ----------
