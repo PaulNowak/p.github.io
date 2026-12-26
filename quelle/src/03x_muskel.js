@@ -1,0 +1,174 @@
+/* ========== Muskelaufbau-Score (3.171, Pauls Wunsch: „alle wichtigen Eingaben messen, auswerten und ausgeben, wie gut ich für den Muskelaufbau aktuell aufgestellt bin“) ==========
+   Reine Auswertung: ändert keine Level, keine XP und kein Gold. Alles kommt aus dem Verlauf, darum rückwirkend berechenbar (Kurve).
+   Score = Trainingsreiz × (40 % + 60 % × Grundlagen). Malnehmen statt Addieren, weil ohne Reiz auch perfektes Essen nichts aufbaut.
+   Trainingsreiz: harte Sätze je Muskel und Woche, Schnitt 14 Tage. Hauptübung 1, mitbeteiligt ½ (Pelland 2024/2026: diese Zählweise sagt den Zuwachs am besten vorher).
+     Mehr Sätze bringen mehr, aber mit abnehmendem Zuwachs; kleinste wirksame Menge ≈ 4 pro Woche. Kurve = Mitte zwischen der Studienkurve (Wurzel) und
+     Pauls Festlegung vom 02.12.2026 (9 Sätze ≈ 90–95 % des praktischen Optimums). Höchstens 11 Sätze je Muskel und Tag zählen (Remmert 2025).
+   Grundlagen: Eiweiß 35 (Kurve aus 3.132) · Energie über den Gewichtstrend 25 · Schlafdauer 25 (Kurve aus 1.37) · Alkohol 8 · Creatin 7.
+     Fehlt eine Eingabe, zählt sie nicht mit (Gewichte neu verteilt) und steht als „fehlt“ da. Fastentage zählen hier als Tage mit dem Eiweiß, das es wirklich gab –
+     anders als in Ernährung, wo sie ruhen: Dem Muskel fehlt der Baustoff trotzdem.
+   Energie: Defizit bremst (Murphy & Koehler 2022: ≈ 500 kcal/Tag Defizit = im Schnitt kein Zuwachs, ≈ −0,5 % Gewicht pro Woche); Halten reicht für Aufbau,
+     mehr als ≈ 0,5 % pro Woche bringt vor allem Fett (Helms 2023). Ab 20 % Körperfett (40+ Jahre 23, 60+ 25) reicht Halten für volle Punkte.
+   Schlaf: eine Nacht ohne Schlaf −18 % Muskelaufbau-Rate (Lamon 2021). Alkohol: ≈ 12 Gläser nach dem Training −24 bis −37 % (Parr 2014), wenig Alkohol ist nicht belegt schädlich.
+   Creatin mit Krafttraining +1,1 kg fettfreie Masse (Delpino 2022, ein Teil davon Wasser). Zone 2 zählt nicht mit: stört den Aufbau nicht (Schumann 2022).
+   Die Gewichte und die 40 % sind eine Einschätzung, keine Studie. */
+const MB = { days: 14, wDays: 28, wSpan: 14, wMin: 4, cap: 11, base: 0.4, crea: 0.85, alcOk: 3,
+  sets: [[0, 0], [2, 30], [4, 52], [6, 68], [9, 84], [12, 93], [16, 100]],
+  kg: [[-1, 0], [-0.5, 30], [-0.25, 60], [0, 85], [0.1, 100], [0.5, 100], [1, 85], [1.5, 70]],
+  kgFat: [[-1, 10], [-0.5, 45], [-0.25, 75], [0, 100], [0.25, 100], [0.5, 85], [1, 60]],
+  alc: [[0, 100], [3, 95], [7, 80], [14, 50], [21, 25], [30, 0]],
+  w: { prot: 35, kg: 25, sleep: 25, alc: 8, crea: 7 } };
+/* Muskel, Icon, Name, Anteil (grob nach Muskelmasse), Gruppe der Hauptübung */
+const MB_REG = [["quad", "🦵", "Oberschenkel vorn", 22, "beine"], ["hint", "🏋️", "Gesäß & Beinrückseite", 22, "heben"], ["rueck", "🧗", "Rücken", 22, "ziehen"], ["brust", "🤜", "Brust & vordere Schulter", 18, "druecken"], ["arme", "💪", "Arme", 10, "iso"], ["seitl", "🪽", "Seitliche Schulter", 6, "seit"]];
+/* Wirkung eines Satzes je Gruppe. 💪 und 🪽 stehen im Satzwert der App schon mit ×0,5, darum hier doppelt; ein Armsatz trifft Bizeps ODER Trizeps, also ½ je Muskel */
+const MB_MAP = { beine: { quad: 1, hint: 0.5 }, heben: { hint: 1, quad: 0.5, rueck: 0.5 }, ziehen: { rueck: 1, arme: 0.25 }, druecken: { brust: 1, seitl: 0.5, arme: 0.25 }, tragen: { rueck: 0.5, hint: 0.25 }, iso: { arme: 1 }, seit: { seitl: 2 } };
+const MB_NONE = 0.25;   // Satz ohne Muskelgruppe: gleichmäßig auf alle
+let mbMem = { v: -1 };
+function mbCache(k, f) { if (mbMem.v !== ver || mbMem.S !== S) mbMem = { v: ver, S, m: {} }; return k in mbMem.m ? mbMem.m[k] : mbMem.m[k] = f(); }
+const mbList = () => mbCache("list", () => keepGroupList());
+const mbFirst = () => mbCache("first", () => Math.min(firstEntry(healthSrc()), ...mbList().map(x => x[0]).concat(Infinity)));
+/* Zeitraum: 14 Tage inkl. des Tages von „now“, bei jüngerem Verlauf ab dem ersten Eintrag, mindestens 7 */
+function mbSpan(now) { const f = mbFirst(), t0 = dayStart(now), N = f === Infinity ? MB.days : clamp(Math.round((t0 - dayStart(f)) / DAY) + 1, 7, MB.days); return { N, from: dayAdd(t0, 1 - N), t0, live: t0 === dayStart(Date.now()) }; }
+
+/* ---------- Trainingsreiz ---------- */
+function mbSets(now) {
+  const { N, from } = mbSpan(now), day = {}, reg = {}, last = {}; let total = 0, none = 0;
+  for (const [r] of MB_REG) reg[r] = 0;
+  for (const [t, v, g] of mbList()) {
+    if (t > now) continue; const m = g ? MB_MAP[g] : null, d = dayStart(t);
+    if (g) for (const [r, , , , mg] of MB_REG) if (mg === g && !(last[r] > t)) last[r] = t;
+    if (t < from) continue;
+    total += v; if (!m) none += v;
+    for (const [r] of MB_REG) { const w = m ? m[r] || 0 : MB_NONE; if (w) day[r + d] = [r, (day[r + d] ? day[r + d][1] : 0) + v * w]; }
+  }
+  for (const k in day) reg[day[k][0]] += Math.min(MB.cap, day[k][1]) / (N / 7);
+  return { reg, last, total: total / (N / 7), none: none / (N / 7) };
+}
+/* Punkte 0–100 aus Sätzen je Muskel und Woche; add = {Gruppe, Sätze} für „was wäre mit … mehr“ */
+function mbStim(reg, add) {
+  let s = 0, w = 0; for (const [r, , , mw] of MB_REG) { let x = reg[r]; if (add) x += add.n * (add.g === "iso" || add.g === "seit" ? 0.5 : 1) * (MB_MAP[add.g][r] || 0); s += mw * plin(x, MB.sets); w += mw; }
+  return s / w;
+}
+
+/* ---------- Grundlagen ---------- */
+/* Schnitt je Tag mit Eintrag. Heute zählt erst, wenn der Wert über dem Schnitt liegt (wie bei der Schlafdauer seit 1.97). fast: Fastentage ohne Eintrag zählen als 0 */
+function mbAvg(id, now, fast) {
+  const n = S.nodes[id], it = healthItem(id); if (!n || !it) return null;
+  const { N, from, t0, live } = mbSpan(now), m = {}; let s = 0, c = 0, seen = 0, fd = 0;
+  for (const tid of n.src || []) { const x = taskDays(tid, from, now); for (const d in x) m[d] = (m[d] || 0) + sleepFix(it, S.tasks[tid], x[d]); }
+  for (let d = from; d < (live ? t0 : t0 + 1); d = dayAdd(d, 1)) { const isF = fast && isFastDay(d, now); if (m[d] > 0) { s += m[d]; c++; seen++; } else if (isF) c++; if (isF) fd++; }
+  if (live && m[t0] > 0 && (!c || m[t0] > s / c)) { s += m[t0]; c++; seen++; }
+  return { v: c ? s / c : null, seen, of: live ? N - 1 : N, fd, vs: seen ? s / seen : null };
+}
+function mbCrea(now) {
+  const ids = Object.values(S.tasks).filter(t => /[ck]reatin/i.test(t.name || "")); if (!ids.length) return null;
+  const { from, t0, live } = mbSpan(now), since = Math.min(...ids.map(t => t.since ? dayStart(t.since) : 0)), got = {};
+  for (const t of ids) { const x = taskDays(t.id, from, now); for (const d in x) if (x[d] > 0) got[d] = 1; }
+  let c = 0, k = 0; for (let d = Math.max(from, since); d <= t0; d = dayAdd(d, 1)) { if (!got[d] && ((live && d === t0) || isFastDay(d, now))) continue; c++; if (got[d]) k++; }
+  return c ? { k, c, p: k / c } : null;
+}
+/* Gewichtstrend: Ausgleichsgerade über Tagesmittel der letzten 28 Tage, in % des Gewichts pro Woche. Erst ab 4 Tagen mit Eintrag über 14 Tage, sonst ist es Rauschen */
+function mbWeight(now) {
+  const l = markEntries().filter(e => e.m === "weight" && e.t <= now), by = {};
+  for (const e of l) if (e.t > now - MB.wDays * DAY) { const d = dayStart(e.t); (by[d] = by[d] || []).push(+e.v[0]); }
+  const p = Object.keys(by).map(d => [+d / DAY, by[d].reduce((a, b) => a + b, 0) / by[d].length]).sort((a, b) => a[0] - b[0]);
+  const span = p.length ? Math.round(p[p.length - 1][0] - p[0][0]) : 0, out = { n: p.length, span, last: l[0] || null, pct: null };
+  const kf = markEntries().find(e => e.m === "kfa" && e.t <= now && e.t > now - 120 * DAY); out.fat = !!(kf && kf.v[0] >= 20 + kfaShift());
+  if (p.length < MB.wMin || span < MB.wSpan - 1) return out;
+  const mx = p.reduce((a, q) => a + q[0], 0) / p.length, my = p.reduce((a, q) => a + q[1], 0) / p.length;
+  const b = p.reduce((a, q) => a + (q[0] - mx) * (q[1] - my), 0) / p.reduce((a, q) => a + (q[0] - mx) ** 2, 0);
+  out.kgw = b * 7; out.pct = b * 7 / my * 100; out.avg = my; return out;
+}
+/* Körpergewicht für das Eiweiß-Ziel: Schnitt der letzten 14 Tage, auf ganze kg gerundet, damit das Ziel nicht täglich springt */
+function setBodyW(w) { if (!(w >= 30 && w <= 250)) return; S.settings.weight = w; const n = S.nodes.ghEiweis, it = healthItem("ghEiweis"); if (n && it) { n.goal = it.goal; n.ref = it.ref; } }
+function weightSync() { const l = markEntries().filter(e => e.m === "weight" && e.t > Date.now() - 14 * DAY); if (!l.length) return false; setBodyW(Math.round(l.reduce((a, e) => a + +e.v[0], 0) / l.length)); return true; }
+
+/* ---------- Gesamt ---------- */
+function mbCalc(now) {
+  const tr = mbSets(now), pr = mbAvg("ghEiweis", now, true), sl = mbAvg("ghSchDau", now), cr = mbCrea(now), kg = mbWeight(now), J = S.nodes.ghClean1, sp = mbSpan(now);
+  const alc = J && junkPart(J, 2).length ? todaySumUntil(junkPart(J, 2), sp.from, now) / (sp.N / 7) : null, ok = x => x && x.seen >= 3 && x.v != null;
+  const pts = { prot: ok(pr) ? protPts(pr.v / bodyW()) : null, kg: kg.pct == null ? null : plin(kg.pct, kg.fat ? MB.kgFat : MB.kg), sleep: ok(sl) ? healthForm(healthItem("ghSchDau"), sl.v) : null,
+    alc: alc == null || mbFirst() === Infinity ? null : plin(alc, MB.alc), crea: cr ? 100 * Math.min(1, cr.p / MB.crea) : null };
+  const T = mbStim(tr.reg), G = mbBase(pts);
+  return { T, G, score: mbMix(T, G), pts, tr, pr, sl, cr, kg, alc, sp };
+}
+const mbBase = p => { let s = 0, w = 0; for (const k in MB.w) if (p[k] != null) { s += MB.w[k] * p[k]; w += MB.w[k]; } return w ? s / w : 50; };   // gar nichts bekannt: Mitte
+const mbMix = (T, G) => T * (MB.base + (1 - MB.base) * G / 100);
+const mbNow = () => mbCache("now" + dayStart(Date.now()), () => mbCalc(Date.now()));
+const mbHas = M => !!(M.tr.total > 0 || (M.pr && M.pr.seen) || (M.sl && M.sl.seen) || M.kg.n);
+const mbWord = s => s >= 85 ? "Optimal aufgestellt" : s >= 70 ? "Sehr gut aufgestellt" : s >= 55 ? "Gut aufgestellt" : s >= 40 ? "Solide, mit Lücken" : s >= 25 ? "Reicht eher zum Halten" : "Kaum Aufbau zu erwarten";
+/* Hebel: jeder Schritt einzeln durchgerechnet, sortiert nach Gewinn. Höchstens zwei aus dem Training, damit die Liste nicht nur aus Sätzen besteht */
+function mbLevers(M) {
+  const tr = [], ba = [], up = p => mbMix(M.T, mbBase(Object.assign({}, M.pts, p))) - M.score;
+  for (const [r, ic, nm, , g] of MB_REG) tr.push({ d: mbMix(mbStim(M.tr.reg, { g, n: 3 }), M.G) - M.score, t: `${ic} 3 Sätze mehr pro Woche: ${setGroup(g)[2]}`, s: setGroup(g)[3].replace(/ · zählt.*/, "") });
+  const goal = Math.round(PROT.opt * bodyW());
+  if (M.pts.prot != null && M.pts.prot < 97) ba.push({ d: up({ prot: 100 }), t: `🥩 Eiweiß auf ${fmt(goal)} g am Tag`, s: `bisher Ø ${fmt(M.pr.v)} g, es fehlen ${fmt(goal - M.pr.v)} g` });
+  if (M.pts.sleep != null && M.sl.v < 8.5) { const h = Math.min(9, M.sl.v + 1); ba.push({ d: up({ sleep: healthForm(healthItem("ghSchDau"), h) }), t: `😴 1 Stunde mehr Schlaf`, s: `von Ø ${fmt1(M.sl.v)} auf ${fmt1(h)} h` }); }
+  if (M.pts.kg != null && M.pts.kg < 97 && M.kg.pct < 0.1) { const tgt = M.kg.fat ? 0 : 0.2, kc = Math.min(600, Math.max(50, Math.round((tgt - M.kg.pct) / 100 * M.kg.avg * 7700 / 7 / 50) * 50)); ba.push({ d: up({ kg: 100 }), t: `🍚 Etwas mehr essen`, s: `grob ${kc} kcal am Tag mehr, bis dein Gewicht ${M.kg.fat ? "stabil bleibt" : "leicht steigt"}` }); }
+  if (M.pts.crea != null && M.pts.crea < 97) ba.push({ d: up({ crea: 100 }), t: `⚪ Creatin täglich`, s: `bisher an ${M.cr.k} von ${M.cr.c} Tagen` });
+  if (M.alc != null && M.alc > MB.alcOk) ba.push({ d: up({ alc: plin(MB.alcOk, MB.alc) }), t: `🍺 Höchstens ${MB.alcOk} Gläser Alkohol pro Woche`, s: `bisher Ø ${fmt1(M.alc)}` });
+  tr.sort((a, b) => b.d - a.d);
+  return tr.slice(0, 2).concat(ba).filter(x => x.d >= 0.5).sort((a, b) => b.d - a.d).slice(0, 4);
+}
+const mbLever = () => mbCache("lev" + dayStart(Date.now()), () => mbLevers(mbNow()));
+/* Verlauf: heute und je 7 Tage zurück, höchstens 12 Punkte, ab einer Woche nach dem ersten Eintrag */
+function mbHist() {
+  return mbCache("hist" + dayStart(Date.now()), () => { const f = mbFirst(), t0 = dayStart(Date.now()), out = [];
+    if (f !== Infinity) for (let k = 11; k >= 1; k--) { const d = dayAdd(t0, -7 * k); if (d >= dayAdd(dayStart(f), 6)) out.push({ t: d, v: mbCalc(dayAdd(d, 1) - 1).score }); }
+    out.push({ t: Date.now(), v: mbNow().score }); return out; });
+}
+
+/* ---------- Anzeige ---------- */
+function mbTileTxt() { try { const M = mbNow(); return mbHas(M) ? `Score ${fmt(M.score)} von 100` : "Score"; } catch (e) { console.error(e); return "Score"; } }
+/* Zeile in Erledigen → Training */
+function mbRowHtml() {
+  try { const M = mbNow(); if (!mbHas(M)) return ""; const L = mbLever()[0];
+    return goalRow("Muskelaufbau-Score", `<b>${fmt(M.score)}</b> von 100 · ${mbWord(M.score)}${L ? `<br>Größter Hebel: ${esc(L.t)} (+${fmt(L.d)})` : ""}`, M.score / 100, `<button class="btn" style="width:auto;padding:8px 12px;font-size:14px;flex:none" data-act="tab" data-tab="muskel">Ansehen</button>`);
+  } catch (e) { console.error(e); return ""; }
+}
+const mbRound = x => fmt1(Math.round(x * 2) / 2);
+function mbState(x) { return x < 2 ? ["zu wenig", "var(--warn)"] : x < 4 ? ["hält eher", "var(--muted)"] : x < 9 ? ["baut auf", "var(--ok)"] : ["starker Reiz", "var(--ok)"]; }
+function mbAgo(t) { if (!t) return "noch nie mit dieser Gruppe eingetragen"; const d = Math.round((dayStart(Date.now()) - dayStart(t)) / DAY); return `zuletzt ${d === 0 ? "heute" : d === 1 ? "gestern" : `vor ${d} Tagen`}`; }
+function mbKgSub(K) {
+  if (PREVIEW) return "••• kg";
+  const last = K.last ? `zuletzt ${markFmt(K.last)} (${fmtShort(K.last.t)})` : "";
+  if (K.pct == null) return `<b>fehlt noch</b> · zeigt, ob du genug isst${last ? ` · ${last}` : ""}<br>${K.n} von ${MB.wMin} Tagen eingetragen, über mindestens 2 Wochen verteilt. Am besten 2–3× pro Woche morgens nüchtern.`;
+  const s = `${K.kgw >= 0 ? "+" : "−"}${fmt2(Math.abs(K.kgw))} kg pro Woche (${K.pct >= 0 ? "+" : "−"}${fmt2(Math.abs(K.pct))} %)`;
+  const t = K.pct < -0.35 ? "du nimmst ab, das bremst den Aufbau deutlich" : K.pct < -0.08 ? "leichtes Minus, bremst etwas" : K.fat ? (K.pct <= 0.35 ? "passt: Gewicht halten reicht bei deinem Körperfett" : "mehr als nötig, vor allem Fett") : K.pct < 0.08 ? "du hältst dein Gewicht, Aufbau ist möglich" : K.pct <= 0.6 ? "ideal für den Aufbau" : "schneller als nötig, der Rest ist vor allem Fett";
+  return `${s} · ${t}<br>${last}`;
+}
+function viewMuskel() {
+  const M = mbNow(), kgBtn = markBtn("weight");
+  if (!mbHas(M)) return `<div class="empty">Noch keine Daten. Trage unter „Erledigen“ harte Sätze, Eiweiß und Schlaf ein, dann erscheint hier dein Score.<br><br><button class="btn primary" data-act="tab" data-tab="tasks">Zu Erledigen</button></div>`;
+  const miss = [["prot", "Eiweiß"], ["sleep", "Schlaf"], ["kg", "Gewichtstrend"]].filter(([k]) => M.pts[k] == null).map(x => x[1]), eng = M.T < M.G - 8 ? "Dein Engpass ist gerade das Training." : M.G < M.T - 8 ? "Dein Engpass sind gerade die Grundlagen." : "Training und Grundlagen sind etwa gleich weit.";
+  const stat = (v, l) => `<div class="stat"><b class="num"${lvStyle(v)}>${fmt(v)}</b><span>${l}</span></div>`;
+  let h = `<div class="sheetcard" style="gap:12px"><div><div class="eyebrow">Muskelaufbau · letzte ${M.sp.N} Tage</div><div style="display:flex;align-items:flex-end;gap:12px;margin-top:8px"><div class="bignum num" style="font-size:64px"><span${lvStyle(M.score)}>${fmt(M.score)}</span></div><div style="min-width:0;padding-bottom:2px"><b style="font-size:18px">${mbWord(M.score)}</b><div class="small muted">von 100 · ${eng}</div></div></div></div>
+    ${bar(M.score / 100)}
+    <div class="kv" style="grid-template-columns:repeat(2,minmax(0,1fr))">${stat(M.T, "Trainingsreiz")}${stat(M.G, "Grundlagen")}</div>
+    ${miss.length ? `<div class="small muted">Vorläufig: ${esc(miss.join(", "))} ${miss.length === 1 ? "fehlt" : "fehlen"} noch und ${miss.length === 1 ? "zählt" : "zählen"} nicht mit.</div>` : ""}</div>`;
+  const lv = mbLever();
+  h += `<section><div class="sechead"><h3>Größte Hebel</h3><span class="small muted">Punkte im Score</span></div><div class="sheetcard" style="gap:12px">${lv.length ? lv.map(x => `<div style="display:flex;align-items:center;gap:10px"><div style="flex:1;min-width:0"><b style="overflow-wrap:anywhere">${esc(x.t)}</b><div class="small muted">${esc(x.s)}</div></div><b class="num" style="color:var(--ok);font-size:18px;flex:none">+${fmt1(x.d)}</b></div>`).join("") : `<div class="small muted">Alles ausgereizt. Jetzt zählt, dass du dranbleibst und Gewichte oder Wiederholungen steigerst.</div>`}</div></section>`;
+  h += `<section><div class="sechead"><h3>Trainingsreiz</h3><span class="small muted">Sätze pro Woche je Muskel</span></div><div class="sheetcard" style="gap:14px">`;
+  for (const [r, ic, nm] of MB_REG) { const x = M.tr.reg[r], st = mbState(x);
+    h += goalRow(`${ic} ${esc(nm)}`, `<b>${mbRound(x)}</b> Sätze · <span style="color:${st[1]}">${st[0]}</span> · ${mbAgo(M.tr.last[r])}`, plin(x, MB.sets) / 100, ""); }
+  h += `<div class="small muted">Ab etwa 4 Sätzen pro Woche baut ein Muskel auf, mit 9–12 bist du nah am Optimum. Mitbeteiligte Muskeln zählen halb, z. B. Arme beim Rudern.${M.tr.none >= 0.5 ? ` ${mbRound(M.tr.none)} Sätze pro Woche hatten keine Muskelgruppe und sind gleichmäßig verteilt.` : ""}</div></div></section>`;
+  h += `<section><div class="sechead"><h3>Grundlagen</h3><span class="small muted">Anteil</span></div><div class="sheetcard" style="gap:14px">`;
+  const row = (k, nm, sub, btn = "") => goalRow(`${nm} <span class="small muted" style="font-weight:400">${MB.w[k]} %</span>`, sub, M.pts[k] == null ? null : M.pts[k] / 100, btn || (M.pts[k] == null ? "" : `<b class="num" style="flex:none">${fmt(M.pts[k])}</b>`));
+  const P = M.pr, goal = Math.round(PROT.opt * bodyW());
+  h += row("prot", "Eiweiß", M.pts.prot == null ? `<b>fehlt noch</b> · mindestens 3 Tage eintragen` : `Ø ${fmt(P.v)} g · ${fmt1(P.v / bodyW())} g/kg · Ziel ${fmt(goal)} g<br>${P.seen} von ${P.of} Tagen eingetragen${P.fd ? ` · mit ${P.fd} ${P.fd === 1 ? "Fastentag" : "Fastentagen"}, ohne Fasten Ø ${fmt(P.vs)} g` : ""}`);
+  h += row("kg", "Gewichtstrend", mbKgSub(M.kg) + (M.pts.kg == null ? "" : ` · <b>${fmt(M.pts.kg)} Punkte</b>`), kgBtn);
+  h += row("sleep", "Schlaf", M.pts.sleep == null ? `<b>fehlt noch</b> · mindestens 3 Nächte eintragen` : `Ø ${fmt1(M.sl.v)} h · ideal 9 h<br>${M.sl.seen} von ${M.sl.of} Nächten eingetragen`);
+  h += row("alc", "Alkohol", M.pts.alc == null ? "nicht erfasst" : `Ø ${fmt1(M.alc)} ${Math.abs(M.alc - 1) < 0.05 ? "Glas" : "Gläser"} pro Woche · bis ${MB.alcOk} kaum ein Unterschied`);
+  h += row("crea", "Creatin", M.pts.crea == null ? "nicht erfasst" : `an ${M.cr.k} von ${M.cr.c} Tagen · voll ab etwa 6 Tagen pro Woche`);
+  h += `</div></section>`;
+  const H = mbHist();
+  if (H.length > 1) h += `<section><div class="sechead"><h3>Verlauf</h3><span class="small muted">je 14 Tage, wöchentlich</span></div><div class="sheetcard" style="gap:8px"><div class="htip small muted num" aria-live="polite">Antippen zeigt den Stand einer Woche.</div>${lineChart(H, { label: `Muskelaufbau-Score von ${fmt(H[0].v)} auf ${fmt(M.score)}`, unit: "Score", area: true, minSpan: 20, guides: [{ v: 70, label: "sehr gut" }] })}</div></section>`;
+  h += `<details${UI.mbInfo ? " open" : ""} data-ui="mbInfo" style="margin-top:14px"><summary class="small muted" style="cursor:pointer">So wird gerechnet</summary><div class="small muted" style="display:grid;gap:8px;margin-top:8px">
+    <div><b>Score = Trainingsreiz × (40 % + 60 % × Grundlagen).</b> Ohne Reiz baut auch perfektes Essen keinen Muskel auf, darum wird malgenommen. Der Score ändert keine Level, keine XP und kein Gold.</div>
+    <div><b>Training:</b> Jeder Muskel hat eine Kurve mit abnehmendem Zuwachs: 4 Sätze pro Woche = 52, 6 = 68, 9 = 84, 12 = 93, 16 = 100 Punkte (angelehnt an Pelland, 67 Studien). Große Muskeln wiegen mehr. Überkopfdrücken zählt unter „Brust & vordere Schulter“, Waden werden nicht getrennt erfasst.</div>
+    <div><b>Eiweiß:</b> voll ab 1,6 g/kg (Morton 2018). Fastentage zählen mit, denn dem Muskel fehlt an diesem Tag der Baustoff. In „Ernährung“ ruhen sie weiterhin.</div>
+    <div><b>Energie:</b> Bei etwa 500 kcal Defizit am Tag bleibt der Zuwachs im Schnitt aus (Murphy & Koehler 2022). Mehr als etwa 0,5 % Zunahme pro Woche bringt vor allem Fett (Helms 2023). In den ersten Wochen mit Creatin kommen oft 1–2 kg Wasser dazu, dann sieht der Trend besser aus, als er ist.</div>
+    <div><b>Schlaf:</b> Eine Nacht ohne Schlaf senkte die Muskelaufbau-Rate um 18 % (Lamon 2021). <b>Alkohol:</b> Etwa 12 Gläser nach dem Training senkten sie um 24–37 % (Parr 2014). <b>Creatin:</b> mit Krafttraining im Schnitt +1,1 kg fettfreie Masse, ein Teil davon Wasser (Delpino 2022).</div>
+    <div><b>Zone 2</b> zählt nicht mit, sie stört den Aufbau laut Schumann 2022 nicht. Die Anteile und die 40 % sind eine Einschätzung, die Studien geben dafür keine festen Zahlen her.</div></div></details>`;
+  return h;
+}

@@ -819,6 +819,7 @@ function viewTasks() {
       const lymph = new Set((S.nodes.ghLymph1?.srcParts || []).flat());   // Trampolin steht schon bei Lymphe
       for (const jt of ((T.srcParts || [])[1] || []).slice(1)) if (S.tasks[jt] && !lymph.has(jt)) { const w = partCount([jt], weekStart(Date.now()), Date.now());
         b += goalRow(esc(S.tasks[jt].name), `diese Woche ${fmtAmt(w)} ${esc(S.tasks[jt].unit || "min")} · zählt als Zone 2`, null, qBtn(jt, stepOf(jt), `+${fmtAmt(stepOf(jt))}`) + moreBtn(jt)); } }
+    if (typeof mbRowHtml === "function") b += mbRowHtml();   // Muskelaufbau-Score (3.171)
     if (typeof heatRowHtml === "function") b += heatRowHtml();   // Sauna / heißes Bad (2.57)
     h += card("ghTraini", b);
   }
@@ -973,6 +974,7 @@ const MARKS = [
 /* 3.117 (Pauls Wunsch): Blutfette und Blutzucker ohne Punkte – kaum regelmäßig messbar, und Süßes und Fast Food stecken schon in der Ernährung.
    Ihr Anteil geht an die drei Monatswerte: Blutdruck 40 %, Taille ÷ Größe 35 %, Körperfett 25 % (Fett zusammen 60 %, aber Taille vorn, weil sie das Bauchfett zeigt). */
 const MARKS_INFO = [
+  { k: "weight", name: "Körpergewicht", unit: "kg", how: "Am besten 2–3× pro Woche morgens nüchtern, nach der Toilette. Ein einzelner Wert schwankt um 1–2 kg, erst der Trend über 2–4 Wochen zählt. Er zeigt im Muskelaufbau-Score, ob du genug isst. Dein Eiweiß-Ziel folgt dem Schnitt der letzten 14 Tage (auf ganze kg gerundet)." },   // 3.171
   { k: "lipid", name: "Blutfette (Non-HDL)", unit: "mg/dl", how: "Non-HDL = Gesamtcholesterin minus HDL, z. B. aus einem Einsendetest mit Blutfetten und HbA1c. Werte in mmol/l werden umgerechnet. Nur für den Verlauf." },
   { k: "glu", name: "Blutzucker", unit: "%", how: "Am besten HbA1c aus einem Einsendetest. Ersatz: Schnitt aus mindestens 5 Nüchternmessungen. Ein Sensor-Schätzwert (GMI) liegt bei Gesunden meist etwas über dem HbA1c. Nur für den Verlauf." },
   { k: "rhr", name: "Ruhepuls", unit: "/min", how: "Morgens vor dem Aufstehen oder Wochenschnitt der Uhr. Nur für den Verlauf." },
@@ -1027,7 +1029,7 @@ function koerperCardHtml() {
   let b = "";
   for (const d of MARKS) { const ev = markEval(d.k, now); b += goalRow(esc(d.name), markSub(ev), ev.pts == null ? null : ev.pts / 100, markBtn(d.k)); }
   const info = MARKS_INFO.map(d => { const l = markEntries().find(e => e.m === d.k); return goalRow(esc(d.name), l ? `${markFmt(l)} · ${fmtShort(l.t)}` : "noch nichts eingetragen", null, markBtn(d.k)); }).join("");
-  b += `<details${UI.mkInfo ? " open" : ""} data-ui="mkInfo"><summary class="small muted" style="cursor:pointer">Ohne Punkte, nur Verlauf: Blutfette, Blutzucker, Ruhepuls, Testosteron, Vitamin D</summary><div style="display:grid;gap:12px;margin-top:10px">${info}</div></details>`;
+  b += `<details${UI.mkInfo ? " open" : ""} data-ui="mkInfo"><summary class="small muted" style="cursor:pointer">Ohne Punkte, nur Verlauf: Körpergewicht, Blutfette, Blutzucker, Ruhepuls, Testosteron, Vitamin D</summary><div style="display:grid;gap:12px;margin-top:10px">${info}</div></details>`;
   b += `<div class="small muted">Punkte nach dem Life's Essential 8 der American Heart Association, Taille nach NICE, Körperfett nach Gallagher 2000, gleitend zwischen den Stufen. Anteile: Blutdruck 40 %, Taille 35 %, Körperfett 25 % (die Taille zeigt das Bauchfett schon mit). Zählt sofort, ohne Zyklen. Ohne neue Messung verblassen gute Werte langsam auf 50, schlechte bleiben bis zur nächsten Messung.</div>`;
   return `<section class="sheetcard" style="gap:14px;--pc:${colorOf(KOERPER)}"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><h3 style="margin:0">Körperwerte</h3><button class="link small" data-act="open" data-id="${KOERPER}" data-tab="held">${s == null ? "noch nicht gemessen" : `Level ${Math.floor(s)}`}${i && i.share ? ` · ${pct(i.share)} der Gesundheit` : ""}</button></div>${b}</section>`;
 }
@@ -1044,6 +1046,7 @@ function openMarkSheet(k) {
   else if (k === "lipid") body = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${f("mk-a", "Gesamtcholesterin", "mg/dl oder mmol/l")}${f("mk-b", "HDL", "mg/dl oder mmol/l")}</div>${f("mk-c", "oder Non-HDL direkt", "mg/dl oder mmol/l")}`;
   else if (k === "glu") body = `<div class="field"><label for="mk-src">Messart</label><select class="input" id="mk-src"><option value="hba1c">HbA1c (Labor oder Einsendetest)</option><option value="fbg">Nüchternzucker, Schnitt aus mindestens 5 Morgen</option><option value="gmi">Sensor-Schätzwert (GMI, %)</option></select></div>${f("mk-a", "Wert", "% bzw. mmol/mol · mg/dl bzw. mmol/l")}`;
   else if (k === "kfa") body = `<div class="field"><label for="mk-src">Methode</label><select class="input" id="mk-src">${Object.entries(KFA_SRC).map(([v, n]) => `<option value="${v}"${(S.settings.kfaSrc || "calfoto") === v ? " selected" : ""}>${n}</option>`).join("")}</select></div><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${f("mk-a", "Körperfett (%)", "z. B. 16,5")}${f("mk-b", "Geburtsjahr (für die Altersgrenzen)", "z. B. 1995", S.settings.byear || "")}</div>`;
+  else if (k === "weight") body = f("mk-a", "Gewicht (kg)", "z. B. 80,4");   // 3.171
   else body = f("mk-a", `Wert (${d.unit})`, "") + (d.lab ? `<label class="switch"><span>Laut Befund im Normbereich</span><input type="checkbox" id="mk-norm" checked></label>` : "");
   openSheet(`${sheetHead(d.name, d.every ? "Körperwert eintragen" : "nur für den Verlauf")}
     <form data-form="mark" data-k="${esc(k)}" novalidate style="display:grid;gap:14px">${body}
@@ -1063,6 +1066,7 @@ function readMarkForm(k) {
   else if (k === "lipid") { const cv = x => x < 20 ? x * 38.67 : x; let nh = c != null ? cv(c) : (a != null && b != null && a > b ? cv(a) - cv(b) : null); if (!(nh >= 30 && nh <= 500)) return "Bitte Gesamtcholesterin und HDL oder Non-HDL eintragen."; e.v = [Math.round(nh)]; }
   else if (k === "glu") { const src = $("#mk-src")?.value || "hba1c"; let v = a; if (v == null || !(v > 0)) return "Bitte einen Wert eintragen."; if (src === "fbg") { if (v < 20) v *= 18.016; if (!(v >= 40 && v <= 400)) return "Nüchternzucker bitte in mg/dl oder mmol/l."; v = Math.round(v); } else { if (v > 20) v = v / 10.929 + 2.15; if (!(v >= 3.5 && v <= 15)) return "HbA1c bitte in % oder mmol/mol."; v = Math.round(v * 100) / 100; } e.src = src; e.v = [v]; if (src === "gmi" && v >= 5.7) e.nc = 1; }
   else if (k === "kfa") { if (!(a >= 3 && a <= 60)) return "Bitte den Körperfettanteil in % eintragen, z. B. 16,5."; if (b != null && !(b >= 1920 && b <= new Date().getFullYear() - 14)) return "Bitte ein gültiges Geburtsjahr eintragen."; e.v = [a]; e.src = $("#mk-src")?.value || "calfoto"; e.by = b; }
+  else if (k === "weight") { if (!(a >= 30 && a <= 250)) return "Bitte dein Gewicht in kg eintragen, z. B. 80,4."; e.v = [Math.round(a * 10) / 10]; }   // 3.171
   else { if (!(a > 0)) return "Bitte einen Wert eintragen."; e.v = [a]; if (markDef(k).lab) e.inRange = $("#mk-norm")?.checked ? 1 : 0; }
   return e;
 }
@@ -1085,7 +1089,8 @@ function saveMarkForm(f) {
   e.id = uid(); e.t = t; const mk = monthKey(t); (LOGS[mk] = LOGS[mk] || []).push(e);
   if (typeof setChestCause === "function") setChestCause(e);   // 3.08: Truhen, die danach vergeben werden (Rivale überholt …), hängen an dieser Messung
   const lx = levelXp(before); if (lx.xa.length) { e.xa = lx.xa; e.xl = lx.xl; }
-  touch(); saveLog(mk); saveState(); closeSheet(); render();
+  touch(); if (k === "weight") { e.w0 = S.settings.weight; weightSync(); touch(); }   // 3.171: Eiweiß-Ziel folgt dem Gewicht, erst nach der XP-Rechnung
+  saveLog(mk); saveState(); closeSheet(); render();
   const p = markPts(e), d = markDef(k), s = markScore();
   toast(`${d.name}: ${markFmt(e)}${d.every ? ` · ${p == null ? "zählt nicht, Einsendetest empfohlen" : `${Math.round(p)} Punkte`}${s != null ? ` · Körperwerte ${Math.floor(s)}` : ""}` : ""}`);
 }

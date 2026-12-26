@@ -592,6 +592,7 @@ function undoEntry(id) {
     let chSys = 0;
     if (typeof revokeChestsOf === "function") { chSys += revokeChestsOf(e.id).length; if (e.k === "task") chSys += dqRecheck(dayStart(e.t)).length; if (CHEST_CAUSE && CHEST_CAUSE.id === e.id) CHEST_CAUSE = null; }   // 2.59
     if (typeof chestRecheck === "function") chSys += chestRecheck(Date.now() - 6 * 3600e3).length;   // 3.08: Truhen ohne Auslöser der letzten 6 h neu prüfen
+    if (e.k === "mark" && e.m === "weight" && typeof weightSync === "function") { touch(); if (!weightSync() && e.w0 && e.t > Date.now() - 14 * DAY) setBodyW(e.w0); }   // 3.171: Eiweiß-Ziel zurück
     touch(); saveState(); saveLog(mk);
     UNDO_INFO = { g: (typeof goldBalance === "function" ? goldBalance() : 0) - g0, chests: chOwn + chSys + (UNDO_BONUS_CH || 0), bal: typeof goldBalance === "function" ? goldBalance() : 0 }; UNDO_BONUS_CH = 0;
     return true;

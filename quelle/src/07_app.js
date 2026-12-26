@@ -16,7 +16,7 @@ function openSettings(panel) {
   h += `<form data-form="settings" style="display:grid;gap:14px">
   <div data-panel="char" style="display:grid;gap:14px" ${panel === "char" ? "" : "hidden"}>
     <div class="field"><label for="st-name">Name</label><input class="input" id="st-name" value="${esc(S.character.name)}"></div>
-    <div class="field"><label for="st-weight">Körpergewicht (kg)</label><input class="input" id="st-weight" inputmode="decimal" value="${esc(String(S.settings.weight || 80).replace(".", ","))}"><span class="small muted">Für das Eiweiß-Ziel: voll ab 1,6 g pro kg (bei ${fmtAmt(bodyW())} kg also ${fmtAmt(Math.round(1.6 * bodyW()))} g am Tag).</span></div>
+    <div class="field"><label for="st-weight">Körpergewicht (kg)</label><input class="input" id="st-weight" inputmode="decimal" value="${esc(String(S.settings.weight || 80).replace(".", ","))}"><span class="small muted">Für das Eiweiß-Ziel: voll ab 1,6 g pro kg (bei ${fmtAmt(bodyW())} kg also ${fmtAmt(Math.round(1.6 * bodyW()))} g am Tag). Trägst du dein Gewicht unter Körperwerte ein, folgt dieser Wert von selbst.</span></div>
     <div class="grid2"><div class="field"><label for="st-title">Titel</label><input class="input" id="st-title" value="${esc(S.character.title || "")}" placeholder="${esc(rankFor(L)[1])} (automatisch)"></div>
       <div class="field"><label for="st-start">Startdatum</label><input class="input" type="date" id="st-start" value="${esc(S.character.startDate || "")}"></div></div>
     <div class="btnrow"><button type="button" class="btn" data-act="avatar">Profilbild wählen</button>${AVATAR ? `<button type="button" class="btn" data-act="rmavatar">Profilbild entfernen</button>` : ""}</div>
@@ -293,7 +293,7 @@ document.addEventListener("submit", e => {
   else if (k === "reward") saveRewardForm();
   else if (k === "task") saveTaskForm();
   else if (k === "settings") { S.character.name = $("#st-name").value.trim() || S.character.name;
-    { const w = parseFloat(($("#st-weight")?.value || "").replace(",", ".")); if (w >= 30 && w <= 250) { S.settings.weight = Math.round(w * 10) / 10; if (S.nodes.ghEiweis) { S.nodes.ghEiweis.goal = healthItem("ghEiweis").goal; S.nodes.ghEiweis.ref = healthItem("ghEiweis").ref; } } }   /* 3.132 */
+    { const w = parseFloat(($("#st-weight")?.value || "").replace(",", ".")); if (w >= 30 && w <= 250) setBodyW(Math.round(w * 10) / 10); }   /* 3.132 */
     S.character.title = $("#st-title").value.trim(); S.character.startDate = $("#st-start").value; if (!GAME_LOCK) S.settings.decay = $("#st-decay").checked; readRewardSettings(); syncBonuses(Date.now()); saveState(); closeSheet(); render(); toast("Gespeichert"); }
   else if (k === "newchar") { const n = $("#ob-name").value.trim(); if (!n) return; S = emptyState(n); saveState(); render(); }
 });
