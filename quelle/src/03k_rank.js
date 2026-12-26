@@ -538,7 +538,7 @@ const leagueIdx = L => Math.max(0, LEAGUES.findIndex(g => L >= g[2] && L < g[3])
 const leagueOf = L => LEAGUES[leagueIdx(L)];
 
 function rankBoard(t = Date.now()) {
-  const me = { id: "me", name: S.character.name || "Du", nick: (S.character.title || rankFor(model().level)[1]), L: model().level, me: true };
+  const me = { id: "me", name: S.character.name || "Du", nick: (S.character.title || rankFor(model().level)[1]), L: model().level, me: true, tcL: duelVer() === 2 ? myDuelLevel() : null };   // 3.167: Rang nach Duelllevel
   const list = RIVALS.map(r => ({ id: r[0], name: rivalName(r), nick: rivalNick(r), L: rivalLevel(r, t), r })).concat([me]).sort((a, b) => b.L - a.L);
   list.forEach((x, i) => x.pos = i + 1);
   return list;
@@ -633,7 +633,7 @@ function rankTickToast() { try { const o = rankTick(); if (o) setTimeout(() => t
 function rrowHtml(x, extra, now) {
   const tr = tierOf(x.tcL != null ? x.tcL : x.L != null ? x.L : model().level), img = x.me ? null : rivalImg(x.r), tag = x.me ? "div" : "button";
   return `<${tag} class="rrow${x.me ? " me" : ""}"${x.me ? "" : ` data-act="duel" data-id="${x.id}" aria-label="Duell gegen ${esc(x.name)}"`} style="--tc:${tr[1]}"><span class="rpos num">${x.pos}</span><span class="ravatar" aria-hidden="true">${x.me ? avatarHtml() : img ? `<img src="${img}" alt="">` : rivalSvg(x.id, tr[1])}</span>
-    <span class="rmain"><b>${esc(x.name)}${x.me ? " (Du)" : ""}</b><span class="small muted">${!x.me && isArch(x.r) ? `<span class="rarch">⚔ Erzrivale</span> · ` : ""}${esc(x.nick)}${x.L != null ? ` · <span style="color:${tr[1]}">${tr[0]}</span>` : ""}</span></span>${extra}</${tag}>`;
+    <span class="rmain"><b>${esc(x.name)}${x.me ? " (Du)" : ""}</b><span class="small muted">${!x.me && isArch(x.r) ? `<span class="rarch">⚔ Erzrivale</span> · ` : ""}${esc(x.nick)}${x.L != null ? ` · <span style="color:${tr[1]}">${tr[0]}</span>${x.me && x.tcL != null ? ` <span class="num">(Duelllevel ${fmt1(x.tcL)})</span>` : ""}` : ""}</span></span>${extra}</${tag}>`;
 }
 function lvExtra(x, now, L7) {
   const d7 = x.me ? (L7 == null ? null : x.L - L7) : x.L - rivalLevel(x.r, now - 7 * DAY);
@@ -1173,6 +1173,11 @@ function duelSim(r, d, now = Date.now(), sc = null) {
   const want = p >= 0.5, rnd = duelRng(seed ^ 0x5bd1e995); let log = [];
   for (let k = 0; k < 40; k++) { const l = []; if (duelFight(A, B, rnd, l, sk, undefined, skB) === want) { log = l; break; } if (!k) log = l; }
   return { p, p0, sk, skO, gs, skB, A, B, K: c.Tp, KW: c.KW, W, lever, log };
+}
+/* 3.167 (Pauls Hinweis): Dein Rang (E … S, Legende) richtet sich nach deinem Duelllevel wie im Liga-Duell (Attribute, Form, Fähigkeiten,
+   Ausrüstung), nicht nach dem Charakter-Level. Bei den Rivalen liegt das Duelllevel im Schnitt auf ihrem Level, dort bleibt es beim Level. */
+function myDuelLevel(now = Date.now()) {
+  try { const A = tourMyVec(), Tp = tourTp(duelF(A), tourWb(duelW(now), 0), 0); return duelRate(tourShift(A, Tp), Tp, typeof skParams === "function" ? skParams(now) : null, typeof gearSk === "function" ? gearSk() : null).L; } catch (e) { return null; }
 }
 const duelW = (now = Date.now()) => { try { if (S.tour && typeof tourWAt === "function") return tourWAt(now).W; } catch (e) {} return 0.5; };   // Form im Liga-Duell
 const DUEL_HOW = ["mit voller Wucht", "mit Tempo", "mit Dauerdruck", "mit einem taktischen Zug", "aus dem Instinkt"];

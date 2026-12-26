@@ -367,7 +367,7 @@ function simSlotTxt(D, E, i, nx) { const T = simPoints(D, E).total, up = +simGet
 
 const SIM_F = [["nah", "In deiner Nähe"], ["haupt", "Hauptfiguren"], ["alle", "Alle"]];
 function simRivalList(D, E, N) {
-  const pe = simPs(E.key), pn = simPs(N.key), me = { id: "me", me: true, L: E.L, name: S.character.name || "Du", nick: "in der Simulation" };
+  const pe = simPs(E.key), pn = simPs(N.key), me = { id: "me", me: true, L: E.L, tcL: E.dl(), name: S.character.name || "Du", nick: "in der Simulation" };   // 3.167: Rang nach Duelllevel
   const all = RIVALS.map(r => { const L = E.rivalL(r); return { id: r[0], r, L, name: rivalName(r), nick: simNick(r, L), L0: N.rivalL(r) }; }).concat([me]).sort((a, b) => b.L - a.L); all.forEach((x, i) => x.pos = i + 1);
   const q = (UI.simQ || "").trim().toLowerCase(), f = UI.simF || "nah"; let l = all;
   if (q) l = all.filter(x => !x.me && (x.name + " " + x.nick).toLowerCase().includes(q));
