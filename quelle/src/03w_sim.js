@@ -65,8 +65,9 @@ function simLive() {
 const simTcNow = () => { const k = tourClassOf(S.tourBest); return k === 3 ? 3 + tourStarsOf(tourWinsNow()) : k; };
 const simTcT = k => k < 0 ? 0 : k <= 3 ? TOUR_CLS[k].T : TOUR_CLS[3].T + (k - 3) * TOUR_STAR.T;
 const simTcName = k => k < 0 ? "Liga-Duell" : k <= 3 ? TOUR_CLS[k].name : `Meister ★${k - 3}`;
-const simTcOpts = () => { const o = [[-1, "Liga-Duell (ohne Zuschlag)"]]; for (let k = 0; k <= 13; k++) o.push([k, `${simTcName(k)}${simTcT(k) ? ` (Gegner +${simTcT(k)})` : ""}`]); return o; };
-const simTcTxt = D => { const k = Math.round(+simGet(D, "tc")), T = simTcT(k); return k < 0 ? "Wie im Liga-Duell: Gegner mit ihrem Level." : `Wie im Turnier: Gegner ${T ? `+${T} Kampfwert` : "ohne Zuschlag"}${k === simTcNow() ? " – deine Klasse fürs nächste Turnier" : ""}. Die Form der Gegner zählt im Schnitt (±0).`; };
+const simTcOpts = () => { const o = []; for (let k = 0; k <= 13; k++) o.push([k, `${simTcName(k)}${simTcT(k) ? ` (Gegner +${simTcT(k)})` : ""}`]); return o; };
+const simTcTxt = D => { const k = Math.max(0, Math.round(+simGet(D, "tc"))), T = simTcT(k), cb = typeof clsBoost === "function" ? clsBoost(simTime(D.date)) : 0, x = T - cb;
+  return `Seit 3.169 wachsen alle Rivalen fest um den Zuschlag deiner Klasse (bis zum Datum +${fmt1(cb)}).${Math.abs(x) >= 0.05 ? ` Mit ${esc(simTcName(k))} wären sie ${x > 0 ? `noch +${fmt1(x)}` : `${fmt1(x)}`} Level stärker.` : ""}${k === simTcNow() ? " Deine Klasse fürs nächste Turnier." : ""}`; };
 const simGet = (D, k) => D.ov[k] !== undefined ? D.ov[k] : D.fix && D.fix[k] !== undefined ? D.fix[k] : simLive()[k];
 const simBase = (D, k) => D.fix && D.fix[k] !== undefined ? D.fix[k] : simLive()[k];
 
@@ -118,7 +119,7 @@ function simEval(D, noBa = false) {   // noBa: ohne ★ Bonus, zum Vergleich
   E.KW = duelF(E.vec); E.Tp = tourTp(E.KW, tourWb(E.W, 0), 0);
   E.rivalL = r => simRivalL(r, E.t, E.L);
   E.rate = () => duelRate(tourShift(E.vec, E.Tp), E.Tp, E.skO, E.gs); E.dl = () => { const x = dlMem.get(dlKey(tourShift(E.vec, E.Tp), E.Tp, E.skO, E.gs)); return x ? x.L : null; };   // 3.166: Duelllevel (rate rechnet, dl nur aus dem Speicher)
-  E.tc = Math.round(+simGet(D, "tc")); if (!(E.tc >= -1)) E.tc = 0; E.tcT = simTcT(E.tc);   // 3.159: Turnierklasse
+  E.tc = Math.round(+simGet(D, "tc")); if (!(E.tc >= 0)) E.tc = Math.max(0, simTcNow()); E.tcT = simTcT(E.tc) - (typeof clsBoost === "function" ? clsBoost(E.t) : 0);   // 3.159: Turnierklasse; 3.169: Zuschlag steckt schon im Level (clsBoost), hier nur der Unterschied
   E.key = JSON.stringify([E.today ? toDateInput(E.t) : D.date, Math.round(E.L * 1e4), E.vec.map(x => Math.round(x * 1e6)), Math.round(E.W * 1e6), E.gs, E.skO, E.tcT]);
   return E;
 }
@@ -404,7 +405,7 @@ function simRefresh() {
 }
 function simDuelTxt(r, sc, sim, d) {
   const now = Date.now(), p0 = duelSim(r, duelStats(r, now), now).p, df = Math.round((sim.p - p0) * 100), L0 = rivalLv(r, now);
-  return `Heute hättest du gegen ${esc(rivalName(r))} <b class="num">${simPct(p0)} %</b>${df ? `, in der Simulation sind es ${Math.abs(df)} Prozentpunkte ${df > 0 ? "mehr" : "weniger"}` : ""}.${Math.abs(d.L - (sc.tcT || 0) - L0) >= 0.05 ? ` Sein Level: heute ${fmt1(L0)}, am ${esc(simDateTxt(sc.t))} ${fmt1(d.L - (sc.tcT || 0))}.` : ""}${sc.tc >= 0 ? ` Gerechnet wie im Turnier der Klasse ${esc(simTcName(sc.tc))}${sc.tcT ? ` (Gegner +${sc.tcT} Kampfwert, also ${fmt1(d.L)})` : ""}; „heute“ ist das Liga-Duell.` : ""}`;   // 3.159
+  return `Heute hättest du gegen ${esc(rivalName(r))} <b class="num">${simPct(p0)} %</b>${df ? `, in der Simulation sind es ${Math.abs(df)} Prozentpunkte ${df > 0 ? "mehr" : "weniger"}` : ""}.${Math.abs(d.L - (sc.tcT || 0) - L0) >= 0.05 ? ` Sein Level: heute ${fmt1(L0)}, am ${esc(simDateTxt(sc.t))} ${fmt1(d.L - (sc.tcT || 0))}.` : ""}${Math.abs(sc.tcT || 0) >= 0.05 ? ` Gerechnet mit Klasse ${esc(simTcName(sc.tc))}: Gegner ${sc.tcT > 0 ? "+" : ""}${fmt1(sc.tcT)} Kampfwert gegenüber ihrem Level, also ${fmt1(d.L)}.` : ""}`;   // 3.159/3.169
 }
 /* ---------- Speichern und Laden ---------- */
 function openSimSave(copy) {

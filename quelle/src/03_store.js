@@ -376,6 +376,10 @@ function migrate() {
     for (const mk in LOGS) { let ch = false; for (const e of LOGS[mk]) if (e.k === "skslot" && typeof SK_SLOTS !== "undefined") { const x = SK_SLOTS[e.slot] && SK_SLOTS[e.slot][e.st - 1]; if (x && -e.g > x[1]) { if (e.g0 == null) e.g0 = e.g; e.g = -x[1]; ch = true; } } if (ch) saveLog(mk); }
     S.rulesV = 84; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
+  if ((S.rulesV || 0) < 85) {   // 3.169: fester Klassen-Zuschlag – die Rivalen wachsen ab jetzt in 14 Tagen um den Zuschlag deiner jetzigen Klasse
+    try { if (!S.clsB && typeof tourClsNext === "function" && typeof clsRampAdd === "function") { const d = tourClsNext().T; if (d > 0) clsRampAdd(d, Date.now()); } } catch (e) {}
+    S.rulesV = 85; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
+  }
 
 
 

@@ -96,7 +96,7 @@ function tourCreate(start) {
   for (let p = 0; p * G < list.length; p++) { const pot = list.slice(p * G, p * G + G), perm = [...Array(G).keys()].sort((a, b) => tourHash(seed, "pot", p, a) - tourHash(seed, "pot", p, b)); pot.forEach((x, i) => groups[perm[i]].push(x.id)); }
   for (let g = 0; g < G; g++) groups[g].sort((a, b) => tourHash(seed, "ord", a) - tourHash(seed, "ord", b));
   const mu = {}; for (const x of list) if (x.id !== "me") mu[x.id] = Math.round((tourHash(seed, "mu", x.id) - 0.5) * 0.12 * 1000) / 1000;
-  return { id, start, seed, lv, groups, mu, res: {}, seen: 0, paid: false, cls: tourClassOf(S.tourBest), star: tourClassOf(S.tourBest) === 3 ? tourStarsOf(tourWinsNow()) : 0 };
+  return { id, start, seed, lv, bst: Math.round(clsBoost(Math.min(now, start)) * 100) / 100, groups, mu, res: {}, seen: 0, paid: false, cls: tourClassOf(S.tourBest), star: tourClassOf(S.tourBest) === 3 ? tourStarsOf(tourWinsNow()) : 0 };
 }
 /* Aktuelles Turnier anlegen bzw. nach dem Ende (5 Tage vor dem nächsten Start) archivieren und neu auslosen */
 function tourEnsure(now = Date.now()) {
@@ -118,7 +118,10 @@ function tourNpcG(T, id, day) {
 }
 /* 3.111 (Pauls Wunsch): geänderte Rivalen (T.lvNew[id] = ab Turniertag) kämpfen ab diesem Tag mit ihrem aktuellen Level statt dem
    der Auslosung – frühere Kämpfe bleiben, wie sie waren. Wachsende (Mirio, Shoto) wachsen dabei auch im Turnier weiter. */
-const tourLvAt = (T, id, day) => { const f = T.lvNew && T.lvNew[id]; if (f && day >= f) { const r = RIVALS.find(x => x[0] === id); if (r) return rivalLv(r, Math.min(Date.now(), dayAdd(T.start, day - 1) + 12 * 3600e3)); } return T.lv[id] ?? 50; };
+/* 3.169: Rivalen-Level enthalten den festen Klassen-Zuschlag (clsBoost) – im Turnier wird er abgezogen, tourNpcT gibt die Klasse wie bisher dazu */
+const tourLvAt = (T, id, day) => { const f = T.lvNew && T.lvNew[id], r = id !== "me" && RIVALS.find(x => x[0] === id), arch = r && isArch(r);
+  if (f && day >= f && r) { const t = Math.min(Date.now(), dayAdd(T.start, day - 1) + 12 * 3600e3); return rivalLv(r, t) - (arch ? 0 : clsBoost(t)); }
+  return (T.lv[id] ?? 50) - (r && !arch ? (T.bst || 0) : 0); };
 const tourNpcT = (T, id, day) => { const L = tourLvAt(T, id, day); return Math.min(100, L + (100 - L) * tourNpcG(T, id, day)) + tourCls(T).T; };   // + Turnierklasse (2.49), ab 2.89 ohne Deckel bei 100
 const tourArrow = (T, id, day) => { const g = tourNpcG(T, id, day); return g > 0.03 ? "↑" : g < -0.03 ? "↓" : "→"; };
 
@@ -357,10 +360,12 @@ function tourTick(now = Date.now()) {
     const lastF = mine.filter(m => m.r || T.res[m.k]).slice(-1)[0]; hallAdd(T, p[0], lastF && lastF.opp);   // Ruhmeshalle (2.92)
     hofAdd(T, c);   // Hall of Fame (3.21)
     const bets = betSettle(T, p); if (bets.length) setTimeout(() => toast(bets.map(b => b.win ? `💰 Einsatz gewonnen: ${esc(betGoalTxt(b))} ${goldTxt(b.paid || 0, true)}` : `💰 Einsatz verloren: ${esc(betGoalTxt(b))} (${betValTxt(b)})`).join("<br>")), 1500);   // Einsatz (2.92)
+    const Tb = tourClsNext().T;   // 3.169: Klassen-Zuschlag vorher
     const c0 = tourClassOf(S.tourBest); S.tourBest = Math.min(S.tourBest || 999, p[0]); const c1 = tourClassOf(S.tourBest);
     if (p[0] === 1) { S.tourWins = tourWinsNow() + 1; const st = tourStarsOf(S.tourWins); if (st > 0) { e.name += ` · Meister-Stern ★${st}`; e.star = st; const nc = tourClsNext(); setTimeout(() => toast(`🏆 Meister-Stern <b>★${st}</b> – ab dem nächsten Turnier sind die Gegner +${nc.T} stärker, die Prämien +${Math.round((nc.prize - 1) * 100)} %.`), 900); } }   // Endlos-Modus (2.89)
     { const ra = typeof skReAward === "function" ? skReAward(p[0], true) : null; if (ra && ra.add) { e.name += ` · ♻ Neuverteilung +${ra.add}`; setTimeout(() => toast(`♻ <b>Neuverteilung +${ra.add}</b> (${ra.out.map(x => esc(x[0])).join(", ")}) – du darfst gelernte Fähigkeits-Ränge zurückgeben und neu verteilen.`), 2100); } }   // 3.162
     if (c1 > c0) { e.name += ` · neue Turnierklasse: ${TOUR_CLS[c1].name}`; e.cls = c1; setTimeout(() => toast(`⚔ Neue Turnierklasse: <b>${TOUR_CLS[c1].name}</b> – ab dem nächsten Turnier sind die Gegner +${TOUR_CLS[c1].T} stärker, die Prämien +${Math.round((TOUR_CLS[c1].prize - 1) * 100)} %.`), 900); }
+    { const Ta = tourClsNext().T; if (Ta > Tb && typeof clsRampAdd === "function") { clsRampAdd(Ta - Tb, now); setTimeout(() => toast(`📈 Alle Rivalen wachsen in den nächsten ${CLS_RAMP} Tagen um +${fmt(Ta - Tb)} Level – sie haben mit dir Schritt gehalten.`), 3300); } }   // 3.169
     touch(); saveState(); checkBadges();
   }
   if (mine.length > (T.seen || 0)) { const nw = mine.slice(T.seen || 0); T.seen = mine.length; saveState();

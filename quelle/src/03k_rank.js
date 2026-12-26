@@ -99,13 +99,21 @@ function hashStr(s) { let h = 2166136261; for (const ch of s) { h ^= ch.charCode
    an ihr Ziel-Level (höchstens bis dorthin) und bleiben 1,5–5 Level hinter ihm: Mirio 1,5 · Shoto 3 · Killua 4 · Gon 5. Liegt ihr Pfad höher, gilt der Pfad. */
 const PATH_PULL = { rv09: [1.5, 89], rv54: [3, 84], rv83: [4, 86], rv96: [5, 88] };
 const pathPull = (id, pl, dk) => { const q = PATH_PULL[id]; return q && pl != null && dk != null ? Math.max(pl, Math.min(q[1], dk - q[0])) : pl; };
+/* 3.169 (Pauls Wunsch): Der Klassen-Zuschlag gehört fest zu den Rivalen – erreichst du eine neue Turnierklasse (oder einen Meister-Stern),
+   wachsen alle Rivalen innerhalb von 14 Tagen um den Zuschlag (Herausforderer +2, Elite +4, Meister +6, je Stern +1). Das gilt für Liga-Duell,
+   Rangliste, Rang und Simulation; im Turnier wird der Zuschlag nicht doppelt gezählt (tourLvAt zieht ihn ab, tourNpcT gibt die Klasse dazu).
+   Ausgenommen: Erzrivalen (sie wachsen im Verhältnis zu dir). Helden mit festem Pfad: der Pfad wächst mit, der Zug durch Deku bleibt. */
+const CLS_RAMP = 14;
+const clsBoost = (t = Date.now()) => ((S && S.clsB) || []).reduce((a, x) => a + x.d * clamp((t - x.t0) / Math.max(1, x.t1 - x.t0), 0, 1), 0);
+function clsRampAdd(d, t = Date.now()) { if (!d) return; (S.clsB = S.clsB || []).push({ t0: t, t1: t + CLS_RAMP * DAY, d }); }
 function rivalLevel(r, t = Date.now(), noSan = false, dk) {   // noSan: Simulation verrät Gon-san nicht vorab (3.151); dk: Dekus Level (Simulation)
   if (r[6] === "arch") return archLevel(r[0], t);   // Erzrivalen (2.02)
   const [id, , , base0, trend, amp] = r, wk = (t - RIVAL_T0) / (7 * DAY), ph = hashStr(id) * 2 * Math.PI; let pl = typeof RIVAL_PATH !== "undefined" ? rivalPathL(id, t) : null;
+  const cb = clsBoost(t); if (pl != null) pl += cb;   // 3.169: Pfad wächst mit dem Klassen-Zuschlag
   if (pl != null && PATH_PULL[id] && S && S.rivals && S.rivals.arch) pl = pathPull(id, pl, dk ?? archLevel("rv41", t));   // 3.156
   if (id === "rv96" && typeof GON !== "undefined") { const g = gonSt(); if (g && t >= g.t0 && !(noSan && Date.now() < g.t0)) { if (t < g.t1) return GON.san; const p = (t - g.t1) / (GON.rec * DAY); if (p < 1) pl = GON.low + (pl - GON.low) * p; } }   // 3.131 Gon-san
   const base = pl ?? base0;
-  return clamp(Math.min(r[7] || 120, base + (pl != null ? 0 : trend * wk)) + amp * (0.6 * Math.sin(wk * 0.9 + ph) + 0.4 * Math.sin(wk * 2.3 + ph * 1.7)), 1, 120);   // 3.55: Rivalen über 100 möglich (bis 120)
+  return clamp(Math.min((r[7] || 120) + cb, base + (pl != null ? 0 : trend * wk + cb)) + amp * (0.6 * Math.sin(wk * 0.9 + ph) + 0.4 * Math.sin(wk * 2.3 + ph * 1.7)), 1, 120);   // 3.55: Rivalen über 100 möglich (bis 120); 3.169: + Klassen-Zuschlag
 }
 /* Eigene Namen, Beinamen und Bilder der Rivalen (ab 1.92, Pauls Wunsch): nur auf dem Gerät und im Backup,
    nie im öffentlichen Code. Eigener Speicher-Schlüssel, damit die Bilder nicht bei jedem Speichern mitgeschrieben werden. */
