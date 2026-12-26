@@ -199,8 +199,8 @@ function simPoints(D, E) {
   const P = skPoints(), o = { own: {}, spent: {}, total: 0, pool: 0, used: 0 }; let rawSum = 0;
   for (const ab of SK_AB) {
     const ms = (E.attrs[ab] || { ms: [] }).ms;
-    const raw = (P.ev[ab] || []).reduce((a, x) => { const y = ms.find(z => z.id === x.id), i = y && y.L > x.L + 1e-6 ? skIdx(y.L, x.id) : 0; return a + (x.full ? x.pts : Math.max(x.pts, x.wsf.slice(x.base, Math.max(x.base, i)).reduce((p, q) => p + q, 0))); }, 0);
-    const n = Math.floor(raw + 1e-6), own = Math.floor(n * (1 - SK_FLEX) + 1e-6); o.own[ab] = own; o.total += n; o.pool += n - own; rawSum += raw;
+    const lin = (P.ev[ab] || []).reduce((a, x) => { const y = ms.find(z => z.id === x.id), i = y && y.L > x.L + 1e-6 ? skIdx(y.L, x.id) : 0; return a + (x.full ? x.lin : Math.max(x.lin, x.wsf.slice(x.base, Math.max(x.base, i)).reduce((p, q) => p + q, 0))); }, 0);
+    const raw = skCurve(lin), q = skSplit(raw); o.own[ab] = q.own; o.total += q.n; o.pool += q.pool; rawSum += raw;   // 3.179: gleiche Kurve wie im Spiel
     o.spent[ab] = SKILLS.filter(s => s.ab === ab).reduce((a, d) => a + SK_COST[+simGet(D, "rk:" + d.id) || 0], 0); o.used += o.spent[ab];
   }
   o.pool = Math.max(o.pool, Math.floor(rawSum * SK_FLEX + 1e-6)) + E.ba.pts; o.total += E.ba.pts; o.ba = E.ba.pts;

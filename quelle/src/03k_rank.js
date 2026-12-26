@@ -611,7 +611,7 @@ function rankTick() {
   if (changed || out.msgs.length) saveState();
   return out.msgs.length ? out : null;
 }
-function rankTickToast() { try { const o = rankTick(); if (o) setTimeout(() => toast(o.msgs.join("<br><br>")), 400); } catch (e) {} }
+function rankTickToast() { const m = []; try { const o = rankTick(); if (o) m.push(...o.msgs); } catch (e) {} try { const n = typeof skCurveNews === "function" ? skCurveNews() : null; if (n) m.unshift(n); } catch (e) {} if (m.length) setTimeout(() => toast(m.join("<br><br>")), 400); }
 
 /* ---------- Ansicht ---------- */
 function rrowHtml(x, extra, now) {

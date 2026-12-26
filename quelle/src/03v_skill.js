@@ -1,6 +1,6 @@
 /* ========== Spezialfähigkeiten (3.23, Pauls Konzept vom 18.12.2026, Doku grind-konzept-spezialfaehigkeiten.md) ==========
    - Etappen: Jeder Messwert eines Attributs hat Etappen bei Messwert-Level 50, 55 … 100 (11). Jede erreichte Etappe bringt
-     Anteil des Messwerts am Attribut × 20 Punkte (ein Attribut gleichmäßig auf L80 = 140, auf L100 = 220).
+     Anteil des Messwerts am Attribut × 20 Punkte (auf L100 = 220). Seit 3.179 sind die ersten 150 Punkte je Attribut leichter, siehe skCurve.
      Nur echte Messungen ab dem Start (kein Rückblick): STR/AGI aus Messpunkten (hist) ab S.sk.start; INT/PER/VIT nur Etappen über dem
      Stand beim Start (vorhandenes Vermögen, Haus, bisheriges Verhalten zählt nicht); VIT aus dem Talent-Level, höchster erreichter Stand.
    - Je Attribut zwei Fähigkeiten (A/B), frei wählbar, Rang 1–10, bezahlt mit den Punkten dieses Attributs (Rang 5 = 70, Rang 10 = 220).
@@ -10,6 +10,12 @@
 const SK_ET = { from: 50, step: 5, n: 11 };
 const SK_COST = [0, 6, 16, 30, 48, 70, 95, 122, 152, 185, 220];   // kumuliert je Rang
 const SK_FLEX = 0.1, SK_CONV = 2;   // freier Anteil, Umtausch 2 : 1 (3.33)
+/* 3.179 (Pauls Vorschlag, Anlass INT 85,7 Ende 2028 mit nur 77 Punkten): Die ersten 150 Punkte eines Attributs sind leichter zu verdienen, die letzten 70 schwerer.
+   s = lineare Punkte aller erreichten Etappen (Weg vom Start bis Level 100 = 220). Nach der Hälfte des Wegs sind es 150 Punkte (× 1,36), die zweite Hälfte bringt
+   die restlichen 70 (× 0,64). Gilt für alle fünf Attribute gleich; bei Level 100 bleiben es 220, und nirgends sind es weniger Punkte als vorher. */
+const SK_CRV = { full: 220, half: 110, easy: 150 };
+const skCurve = s => s <= SK_CRV.half ? s * SK_CRV.easy / SK_CRV.half : s >= SK_CRV.full ? s : SK_CRV.easy + (s - SK_CRV.half) * (SK_CRV.full - SK_CRV.easy) / (SK_CRV.full - SK_CRV.half);
+const skSplit = raw => { const n = Math.floor(raw + 1e-6), own = Math.floor(n * (1 - SK_FLEX) + 1e-6); return { n, own, pool: n - own }; };   // ganze Punkte: 90 % ins Attribut, der Rest in den Topf (3.45)
 const SK_MAXR = 10, SK_INT_H = 5.5;   // INT-Ladung: Softwareanalyse Ø der letzten 5 Arbeitstage ÷ 5,5 h (3.24)
 const SK_SLOTS = [
   [[100, 0, 0]],
@@ -241,11 +247,15 @@ function skEval() {
       if (ab === "STR" && !SK_VSTEP[x.id] && skVStep(x.id)) { if (!sk.kfloor) sk.kfloor = {};
         if (sk.kfloor[x.id] == null) { const oi = x.bestL >= SK_ET.from - 1e-9 ? Math.min(SK_ET.n, Math.floor((x.bestL - SK_ET.from) / SK_ET.step + 1e-9) + 1) : 0; sk.kfloor[x.id] = T * oi / SK_ET.n; ch = true; }
         if (sk.kfloor[x.id] > x.pts) { x.floor = sk.kfloor[x.id]; x.pts = sk.kfloor[x.id]; } } }
-    out[ab].fac = 1;
+    /* 3.179: x.lin = lineare Punkte, x.pts = tatsächliche (Kurve auf das ganze Attribut, je Messwert anteilig), x.nx = was seine nächste Etappe jetzt bringt */
+    const sLin = out[ab].reduce((a, x) => a + x.pts, 0), k = sLin > 0 ? skCurve(sLin) / sLin : 1; out[ab].lin = sLin; out[ab].k = k;
+    for (const x of out[ab]) { x.lin = x.pts; x.pts = x.lin * k; const i = Math.max(x.reached, x.base); x.nx = i < x.N ? skCurve(sLin + skAdd(x, i + 1)) - skCurve(sLin) : 0; }
   }
   if (ch) saveState();
   return out;
 }
+/* Lineare Punkte, die dazukommen, wenn der Messwert Etappe i erreicht (die Untergrenze aus 3.125 ist schon gutgeschrieben) */
+const skAdd = (x, i) => Math.max(0, x.wsf.slice(x.base, i).reduce((a, b) => a + b, 0) - x.lin);
 let skPtsMem = { k: "" };
 function skPoints() {
   const k = `${ver}|${dayStart(Date.now())}`; if (skPtsMem.k === k && skPtsMem.S === S) return skPtsMem.v;
@@ -259,7 +269,7 @@ function skPoints() {
      der Rundungsrest kommt zusätzlich in den Topf (3 → 2 + 1, 10 → 9 + 1, 20 → 18 + 2). Beides wächst nur, der Topf ist nie kleiner als vorher. */
   let rawSum = 0, whole = 0, pool = 0;
   for (const ab of SK_AB) {
-    const raw = ev[ab].reduce((s, x) => s + x.pts, 0), n = Math.floor(raw + 1e-6), own = Math.floor(n * (1 - SK_FLEX) + 1e-6); v.raw[ab] = raw; rawSum += raw; whole += n; pool += n - own;
+    const raw = skCurve(ev[ab].lin), q = skSplit(raw), own = q.own; v.raw[ab] = raw; rawSum += raw; whole += q.n; pool += q.pool;
     v.spent[ab] = SKILLS.filter(s => s.ab === ab).reduce((s, d) => s + SK_COST[skRank(d.id)], 0);
     v.earn[ab] = Math.floor(own + fx[ab] + cin[ab] - cout[ab] + 1e-6); v.free[ab] = v.earn[ab] - v.spent[ab];
   }
@@ -269,6 +279,9 @@ function skPoints() {
   v.ba = baSkPts(); v.total += v.ba; v.pool += v.ba; v.poolFree += v.ba;
   skPtsMem = { k, S, v }; return v;
 }
+/* 3.179: einmalige Meldung, wie viele Punkte die neue Kurve auf das bisher Verdiente dazugibt */
+function skCurveNews() { const sk = S && S.rulesV && S.sk; if (!sk || sk.crvV === 1) return null; const P = skPoints(), d = SK_AB.reduce((a, ab) => a + skSplit(P.raw[ab]).n - skSplit(P.ev[ab].lin).n, 0);
+  sk.crvV = 1; saveState(); return d > 0 ? `✦ Die ersten 150 Punkte je Attribut sind jetzt leichter zu verdienen. Du bekommst dafür <b>+${fmt(d)} Fähigkeitspunkte</b>.` : null; }
 /* 3.75 (Pauls Wunsch): wie ein Attribut bis 220 Punkte, am Level gemessen, fast linear und leicht ansteigend: Punkte = ⌊220 × (L ÷ 100)^1,15⌋
    (≈ 1,6 je Level am Anfang, ≈ 2,5 am Ende; Level 10 = 15, 25 = 44, 50 = 99, 75 = 157, 100 = 220). */
 const BA_SK_MAX = 220, BA_SK_E = 1.15;
@@ -502,28 +515,33 @@ function skNowTxt(x, ab) { if (ab) x.ab = ab;
   if (x.n.kind === "wert" && isFinite(c) && u !== "s" && (x.ab === "STR" || x.ab === "AGI")) return `${fmtAmt(Math.round(c * 10) / 10)}${u ? " " + u : ""}`;
   return skValTxt(x.n, x.L);
 }
+/* 3.179: Wo das Attribut auf der Kurve steht */
+const skCurveTxt = (ab, raw) => raw < SK_CRV.easy - 0.05 ? `${ab} hat ${fmt(Math.floor(raw + 1e-6))} von 220 Punkten verdient. Bis ${SK_CRV.easy} sind sie leichter zu bekommen, danach bringt jede Etappe knapp halb so viel.` : raw < SK_CRV.full - 0.05 ? `${ab} hat ${fmt(Math.floor(raw + 1e-6))} von 220 Punkten verdient. Die leichten ${SK_CRV.easy} sind geschafft, jetzt bringt jede Etappe knapp halb so viel wie davor.` : `${ab} hat alle 220 Punkte verdient.`;
 function openSkEtap(key) {
-  const [ab, id] = String(key).split(":"), P = skPoints(), x = (P.ev[ab] || []).find(y => y.id === id); if (!x) return;
+  const [ab, id] = String(key).split(":"), P = skPoints(), ev = P.ev[ab] || [], x = ev.find(y => y.id === id); if (!x) return;
   const now = Math.max(x.reached, x.base), wert = x.n.kind === "wert" && (ab === "STR" || ab === "AGI"); x.ab = ab;
   const rows = []; if (x.base) rows.push(`<div class="small muted" style="padding:4px 0">${x.base} Etappe${x.base === 1 ? "" : "n"} vor dem Start erreicht – ausgeblendet.</div>`);
   for (let i = x.base + 1; i <= x.N; i++) {
     const pre = false, ok = i <= x.reached, nxt = i === now + 1;
     rows.push(`<div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline;padding:6px 0;border-bottom:1px solid var(--line)${nxt ? ";color:var(--accent)" : ""}">
       <span><span aria-hidden="true">${ok ? "✅" : pre ? "▫️" : nxt ? "▶️" : "⬜"}</span> <b class="num">${esc(skEtapTxt(x, ab, i))}</b> <span class="small muted">Level ${fmt1(skLvOf(i, x.id))}</span></span>
-      <span class="small num ${ok ? "" : "muted"}" style="white-space:nowrap">${pre ? "vor dem Start" : `${ok ? "+" : ""}${fmt2(x.wsf[i - 1])} P`}</span></div>`);
+      <span class="small num ${ok ? "" : "muted"}" style="white-space:nowrap">${pre ? "vor dem Start" : `${ok ? "+" : ""}${fmt2(ok ? x.wsf[i - 1] * ev.k : skCurve(ev.lin + skAdd(x, i)) - skCurve(ev.lin + (i - 1 > now ? skAdd(x, i - 1) : 0)))} P`}</span></div>`);
   }
-  const earned = x.pts, open = x.floor ? Math.max(0, x.tot - x.floor) : x.wsf.slice(now).reduce((a, b) => a + b, 0);
+  const earned = x.pts, open = now < x.N ? skCurve(ev.lin + skAdd(x, x.N)) - skCurve(ev.lin) : 0, raw = P.raw[ab];
   openSheet(`${sheetHead(x.n.name, `${ab} · Etappen`)}
-    <div class="sheetcard" style="gap:6px"><div class="small">${x.got} von ${x.N - x.base} Etappen · <b class="num">${fmt1(earned)} P</b> verdient${open > 0 ? ` · noch ${fmt1(open)} P offen` : ""}</div>${x.floor ? `<div class="small muted">Stand der früheren 5-Level-Etappen bleibt dir: ${fmt1(x.floor)} P. Neue Punkte kommen, sobald die Gewichtsschritte darüber liegen.</div>` : ""}
-      <div class="small muted">${wert ? `Zuletzt gemessen <b>${esc(skNowTxt(x))}</b>. Zählt der beste Messwert seit dem Start der Fähigkeiten.` : `Jetzt <b>${esc(skNowTxt(x))}</b>${/^Level/.test(skNowTxt(x)) ? "" : ` (Level ${fmt1(x.L)})`}. Zählt der höchste erreichte Stand${x.base ? "; Etappen, die beim Start schon erreicht waren, zählen nicht" : ""}.`} ${SK_VSTEP[x.id] ? `Teilstücke alle ${fmt(SK_VSTEP[x.id])} €, Punkte nach Level-Abstand (Ø ${fmt2(x.wf)} je Etappe)` : `Jede Etappe bringt ${fmt1(x.wf)} Punkte`} · Anteil am Attribut ${fmt(x.sh * 100)} % = <b>${fmt1(x.tot)} Punkte</b>, verteilt auf die Etappen ab ${x.base ? "deinem Startstand" : `Level ${fmt1(skFrom(x.id))}`} bis Level 100.</div></div>
+    <div class="sheetcard" style="gap:6px"><div class="small">${x.got} von ${x.N - x.base} Etappen · <b class="num">${fmt1(earned)} P</b> verdient${open > 0 ? ` · noch ${fmt1(open)} P offen` : ""}</div>${x.floor ? `<div class="small muted">Stand der früheren 5-Level-Etappen bleibt dir: ${fmt1(x.floor * ev.k)} P. Neue Punkte kommen, sobald die Gewichtsschritte darüber liegen.</div>` : ""}
+      <div class="small muted">${wert ? `Zuletzt gemessen <b>${esc(skNowTxt(x))}</b>. Zählt der beste Messwert seit dem Start der Fähigkeiten.` : `Jetzt <b>${esc(skNowTxt(x))}</b>${/^Level/.test(skNowTxt(x)) ? "" : ` (Level ${fmt1(x.L)})`}. Zählt der höchste erreichte Stand${x.base ? "; Etappen, die beim Start schon erreicht waren, zählen nicht" : ""}.`} ${SK_VSTEP[x.id] ? `Teilstücke alle ${fmt(SK_VSTEP[x.id])} €, Punkte nach Level-Abstand. ` : ""}Anteil am Attribut ${fmt(x.sh * 100)} % = <b>${fmt1(x.tot)} von 220 Punkten</b>, wenn alles erreicht ist, verteilt ab ${x.base ? "deinem Startstand" : `Level ${fmt1(skFrom(x.id))}`} bis Level 100.</div>
+      <div class="small muted">${esc(skCurveTxt(ab, raw))}${open > 0 ? " Die offenen Etappen unten sind so gerechnet, als kämen sie als Nächstes." : ""}</div></div>
     <div style="margin-top:8px">${rows.join("")}</div>
     <div class="btnrow" style="margin-top:12px"><button class="btn" data-act="close">Schließen</button></div>`);
 }
+/* Balken 0–220 mit Marke bei 150 */
+const skCurveBar = raw => `<div style="position:relative">${bar(clamp(raw / SK_CRV.full, 0, 1), "thin")}<span aria-hidden="true" style="position:absolute;top:-2px;bottom:-2px;left:${(SK_CRV.easy / SK_CRV.full * 100).toFixed(1)}%;width:2px;background:var(--ink);opacity:.55"></span></div>`;
 function skAbCard(ab, P) {
   const st = sysStats().find(s => s.ab === ab), ev = P.ev[ab] || [], ch = skCharge(ab);
   const rows = ev.slice().sort((a, b) => b.sh - a.sh).map(x => { const nx = Math.max(x.reached, x.base) + 1, done = nx > x.N;
     const nextTxt = done ? (x.full ? `schon beim Start ganz oben · ${fmt1(x.pts)} P gutgeschrieben` : "alle Etappen erreicht") : `nächste Etappe: <b>${esc(x.id !== "stLebSum" && (x.n.kind === "wert" || refOf(x.n) != null) ? skValTxt(x.n, skLvOf(nx, x.id)) : `Level ${skLvOf(nx, x.id)}`)}</b>${x.n.kind === "wert" && (ab === "STR" || ab === "AGI") ? "" : ` (jetzt ${esc(skNowTxt(x, ab))})`}`;
-    return `<button type="button" class="small" data-act="sketap" data-id="${esc(ab + ":" + x.id)}" style="display:flex;justify-content:space-between;gap:8px;width:100%;text-align:left;background:none;border:0;padding:2px 0;color:inherit;font:inherit;cursor:pointer" aria-label="${esc(x.n.name)}: alle Etappen ansehen"><span>${esc(x.n.name)} <span class="muted">· ${nextTxt}</span></span><span class="num muted" style="white-space:nowrap">${x.got}/${x.N - x.base} · ${fmt1(x.wf)} P ›</span></button>`; }).join("");
+    return `<button type="button" class="small" data-act="sketap" data-id="${esc(ab + ":" + x.id)}" style="display:flex;justify-content:space-between;gap:8px;width:100%;text-align:left;background:none;border:0;padding:2px 0;color:inherit;font:inherit;cursor:pointer" aria-label="${esc(x.n.name)}: alle Etappen ansehen"><span>${esc(x.n.name)} <span class="muted">· ${nextTxt}</span></span><span class="num muted" style="white-space:nowrap">${x.got}/${x.N - x.base}${done ? ` · ${fmt1(x.pts)} P` : ` · +${fmt1(x.nx)} P`} ›</span></button>`; }).join("");
   const sk = skState(); const cards = SKILLS.filter(s => s.ab === ab).map(d => { const r = skRank(d.id), c = r < SK_MAXR ? SK_COST[r + 1] - SK_COST[r] : null, can = c != null && P.free[ab] >= c, und = skUndoRankOk(d.id), slot = (S.sk.act || []).indexOf(d.id);
     return `<div class="perk${r ? " on" : ""}"><div class="perk-main"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><b>${d.ic} ${esc(d.name)}</b><span class="small muted num">Rang ${r} / ${SK_MAXR}</span></div>
       <span class="small muted">${esc(d.sub)}${slot >= 0 ? ` · aktiv auf Platz ${slot + 1}` : ""}</span>
@@ -534,12 +552,13 @@ function skAbCard(ab, P) {
       ${und ? `<button class="link small" style="text-align:left" data-act="skundo" data-id="${d.id}">↶ Rang ${r} zurückgeben (bis 24 h nach dem Lernen)</button>` : r ? (q => `<button class="link small" style="text-align:left" data-act="skreturn" data-id="${d.id}"${q.gold > goldBalance() ? " disabled" : ""}>♻ Rang ${r} zurückgeben – ${[q.re ? `${q.re} Neuverteilungs-Punkte` : "", q.gold ? `${fmt(q.gold)} Gold${q.gold > goldBalance() ? " (zu wenig)" : ""}` : ""].filter(Boolean).join(" + ")}, ${q.c} ${ab}-Punkte wieder frei</button>`)(skRetPrice(d.id)) : ""}</div></div>`; }).join("");   // 3.162
   return `<section><div class="sechead"><h3>${esc(ab)} <span class="small muted">${esc(typeof duelRole === "function" ? duelRole(ab) : "")}</span></h3><span class="small muted num">${fmt(P.free[ab])} von ${fmt(P.earn[ab])} Punkten frei</span></div>
     <div class="sheetcard" style="gap:6px;margin-bottom:10px"><div class="small" style="display:flex;justify-content:space-between;gap:8px"><b>Ladung ${fmt(ch * 100)}\u00a0%</b><span class="muted">${esc(SK_CHARGE_TXT[ab])}</span></div>${bar(ch, "thin")}
+      <div class="small" style="display:flex;justify-content:space-between;gap:8px;margin-top:4px"><b>Verdient ${fmt(Math.floor(P.raw[ab] + 1e-6))} von 220</b><span class="muted">${P.raw[ab] < SK_CRV.easy - 0.05 ? `noch ${fmt(Math.ceil(SK_CRV.easy - P.raw[ab] - 1e-6))} leichte Punkte` : P.raw[ab] < SK_CRV.full - 0.05 ? "leichter Teil geschafft" : "alles erreicht"}</span></div>${skCurveBar(P.raw[ab])}
       <details class="duelhow"><summary class="small muted">Etappen · ${ev.reduce((s, x) => s + x.got, 0)} erreicht</summary><div style="display:grid;gap:6px;margin-top:6px">${rows || `<span class="small muted">Keine Messwerte.</span>`}</div></details></div>
     <div class="perktree free">${cards}</div></section>`;
 }
 function viewSkills() {
   const sk = skState(), P = skPoints(), bal = goldBalance(), eo = skEvenOdds();
-  let h = `<div class="small muted" style="margin-bottom:12px">Fähigkeiten verdienst du dir mit echten Messungen: Jeder Messwert hat Etappen ab Level 50 in 5er-Schritten bis 100 (Kraft in Gewichtsschritten von 2,5 bzw. 5 kg, Einkommen und Vermögen in 500- bzw. 5000-€-Schritten). Jede erreichte Etappe bringt Punkte für das Attribut, nach dem Anteil des Messwerts. Jedes Attribut ist von deinem Startstand bis Level 100 insgesamt 220 Punkte wert: Wer hoch startet, bekommt für die wenigen restlichen Etappen mehr. Gezählt wird nur, was du ab dem Start erreichst: bei Kraft und Ausdauer jeder neue Test, bei Status, Freiheit und Gesundheit nur Etappen über deinem Stand beim Start. Mit den Punkten lernst du Ränge (Rang 5 = 70, Rang 10 = 220 Punkte). 10 % aller Punkte kommen in einen freien Topf, den du beliebig verteilst; dazu kannst du Punkte 2 : 1 umtauschen. Aktiv wirkt eine Fähigkeit nur auf einem Platz, und voll nur mit laufendem Grind (Ladung).${duelVer() === 2 ? " Je Attribut gibt es einen Spezialisten (stark im passenden Build, wächst mit dem Attribut) und einen Allrounder (für jeden Build). Der Faktor „bei dir ×…“ zeigt, wie gut eine Fähigkeit zu deinem Build passt. Analyse hat keinen solchen Faktor, ihre Prozente gelten für jeden Build." : ""}</div>`;
+  let h = `<div class="small muted" style="margin-bottom:12px">Fähigkeiten verdienst du dir mit echten Messungen: Jeder Messwert hat Etappen ab Level 50 in 5er-Schritten bis 100 (Kraft in Gewichtsschritten von 2,5 bzw. 5 kg, Einkommen und Vermögen in 500- bzw. 5000-€-Schritten). Jede erreichte Etappe bringt Punkte für das Attribut, nach dem Anteil des Messwerts. Jedes Attribut ist von deinem Startstand bis Level 100 insgesamt 220 Punkte wert: Wer hoch startet, bekommt für die wenigen restlichen Etappen mehr. Die ersten 150 Punkte hast du schon nach der Hälfte dieses Wegs, die letzten 70 brauchen die zweite Hälfte. Gezählt wird nur, was du ab dem Start erreichst: bei Kraft und Ausdauer jeder neue Test, bei Status, Freiheit und Gesundheit nur Etappen über deinem Stand beim Start. Mit den Punkten lernst du Ränge (Rang 5 = 70, Rang 10 = 220 Punkte). 10 % aller Punkte kommen in einen freien Topf, den du beliebig verteilst; dazu kannst du Punkte 2 : 1 umtauschen. Aktiv wirkt eine Fähigkeit nur auf einem Platz, und voll nur mit laufendem Grind (Ladung).${duelVer() === 2 ? " Je Attribut gibt es einen Spezialisten (stark im passenden Build, wächst mit dem Attribut) und einen Allrounder (für jeden Build). Der Faktor „bei dir ×…“ zeigt, wie gut eine Fähigkeit zu deinem Build passt. Analyse hat keinen solchen Faktor, ihre Prozente gelten für jeden Build." : ""}</div>`;
   h += `<section><div class="sechead"><h3>Plätze</h3><span class="small muted num">${fmt(P.total)} Punkte verdient</span></div><div class="sheetcard" style="gap:10px">`;
   for (let i = 0; i < 5; i++) {
     const st = sk.slot[i] || 0, pc = skSlotPct(i), id = sk.act[i], d = id && skDef(id), nx = skSlotNext(i), prevOpen = i < 2 || sk.slot[i - 1];

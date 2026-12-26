@@ -184,14 +184,15 @@ function awaySnap() {
    tot = ganze Punkte, earn = je Attribut, pool = freier Topf, ba = ★ Bonus, e = je Messwert [erreichte Etappe, Punkte]. */
 function awaySkSnap() {
   if (!S.sk || typeof skPoints !== "function") return null;
-  const P = skPoints(), e = {}; for (const ab of SK_AB) for (const x of P.ev[ab]) e[x.id] = [x.reached, Math.round(x.pts * 100) / 100];
-  return { tot: P.total, earn: Object.assign({}, P.earn), pool: P.pool, ba: P.ba, e };
+  const P = skPoints(), e = {}; for (const ab of SK_AB) for (const x of P.ev[ab]) e[x.id] = [x.reached, Math.round(x.lin * 100) / 100];   // 3.179: lineare Punkte, die Kurve gilt fürs ganze Attribut
+  return { crv: 1, tot: P.total, earn: Object.assign({}, P.earn), pool: P.pool, ba: P.ba, e };
 }
 function awaySkItem(seen) {
   const b = S.seenSnap && S.seenSnap.sk; if (!b || !S.sk || Math.abs((S.seenSnap.t || 0) - seen) >= 3600e3) return null;
-  const P = skPoints(), hits = [];
+  const P = skPoints(), hits = [], old = {}; for (const ab of SK_AB) old[ab] = P.ev[ab].reduce((a, x) => a + (b.e[x.id] ? b.e[x.id][1] : x.lin), 0);
+  if (!b.crv) { b.crv = 1; for (const ab of SK_AB) { const q0 = skSplit(old[ab]), q1 = skSplit(skCurve(old[ab])); b.tot += q1.n - q0.n; b.pool += q1.pool - q0.pool; b.earn[ab] = (b.earn[ab] || 0) + q1.own - q0.own; } }   // Stand von vor 3.179 umrechnen
   for (const ab of SK_AB) for (const x of P.ev[ab]) { const o = b.e[x.id]; if (!o || x.reached <= o[0]) continue;
-    const dp = x.pts - o[1], ne = x.reached - Math.max(o[0], x.base); if (dp < 0.01 || ne < 1) continue;
+    const dl = P.ev[ab].lin - old[ab], dp = dl > 0 ? (x.lin - o[1]) / dl * (skCurve(P.ev[ab].lin) - skCurve(old[ab])) : 0, ne = x.reached - Math.max(o[0], x.base); if (dp < 0.01 || ne < 1) continue;
     hits.push({ dp, tx: `${ab} · ${x.n.name}: ${ne > 1 ? `${ne} Etappen bis ` : "Etappe "}${skEtapTxt(x, ab, x.reached)} erreicht (+${fmt1(dp)} P)` }); }
   const dba = P.ba - (b.ba || 0); if (dba > 0) hits.push({ dp: dba, tx: `★ Bonus-Attribut: +${fmt(dba)} P` });
   if (!hits.length) return null;
