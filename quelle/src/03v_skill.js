@@ -31,7 +31,7 @@ const SKILLS = [
   { id: "blitz", ab: "AGI", ic: "⚡", name: "Blitzstart", sub: "zuerst und doppelt zuschlagen", p: r => ({ ini: Math.min(1, 0.15 * r), extra: Math.min(0.9, 0.06 * r + 0.06 * skEx(r)) }), txt: x => `+${fmt(x.ini * 100)} Prozentpunkte erster Schlag · ${pct0(x.extra)} Chance nachzusetzen` },
   { id: "zerm", ab: "AGI", ic: "🌀", name: "Zermürben", sub: "je länger, desto stärker", p: r => ({ zerm: 1.45 * skM5(r) + 3.6 * skEx(r) }), txt: x => `jeder Treffer senkt die Abwehr des Gegners um ${fmt1(x.zerm)}` },
   { id: "vorb", ab: "INT", ic: "🎩", name: "Auf alles vorbereitet", sub: "Treffer gehen ins Leere", p: r => ({ decoy: 0.06 * skM5(r) + 0.045 * skEx(r) }), txt: x => `${pct0(x.decoy)} der gegnerischen Treffer gehen ins Leere` },
-  { id: "ana", ab: "INT", ic: "🧠", name: "Analyse", sub: "kämpfen, wo du stark bist", p: r => ({ tac: 0.0716 * r, dfb: 0.1166 * r }),   /* 3.164: ×1,52, weil der Lücken-Faktor wegfällt */   /* 3.160 (Pauls Wunsch): Rang 10 bei ihm 66 % Abwehr mit dem besten Wert statt 43 %, Taktik +40 statt +51 (vorher 0,06/0,05 je Rang) */ txt: x => `${pct0(x.dfb)} der Angriffe wehrst du mit deinem besten Wert ab · +${fmt(x.tac * 100)} Prozentpunkte Taktik (Angriff auf die größte Lücke)` },   // 3.31 neu: hilft unausgeglichenen Profilen (Pauls Wunsch, Urahara)
+  { id: "ana", ab: "INT", ic: "🧠", name: "Analyse", sub: "kämpfen, wo du stark bist", p: r => ({ tac: 0.04 * r, dfb: 0.07 * r }),   /* 3.178 (Pauls Wunsch): feste Werte ohne Wirkungsgrad, je Rang 7 % Abwehr mit dem besten Wert und +4 Taktik (Rang 10: 70 % / +40) */ txt: x => `${pct0(x.dfb)} der Angriffe wehrst du mit deinem besten Wert ab · +${fmt(x.tac * 100)} Prozentpunkte Taktik (Angriff auf die größte Lücke)` },   // 3.31 neu: hilft unausgeglichenen Profilen (Pauls Wunsch, Urahara)
   { id: "unv", ab: "VIT", ic: "🛡", name: "Unverwüstlich", sub: "einmal wieder aufstehen", p: r => ({ last: Math.min(1, 0.14 * r), lastHp: 0.1 + 0.1 * skEx(r) }), txt: x => `${pct0(x.last)} Chance, einen K.o. zu überstehen (mit ${fmt(x.lastHp * 100)}\u00a0% Lebenspunkten)` },
   { id: "haut", ab: "VIT", ic: "🪨", name: "Eiserne Haut", sub: "weniger Schaden", p: r => ({ haut: 0.06 * skM5(r) + 0.045 * skEx(r) }), txt: x => `${pct0(x.haut)} weniger Schaden` },
   { id: "sinn", ab: "PER", ic: "👁", name: "Sechster Sinn", sub: "Volltreffer und Konter", p: r => ({ crit: 0.08 * r, counter: Math.min(0.8, 0.08 * r) }), txt: x => `+${fmt(x.crit * 100)} Prozentpunkte Volltreffer · ${pct0(x.counter)} Konter` },
@@ -40,7 +40,7 @@ const skDef = id => SKILLS.find(s => s.id === id);
 /* 3.49 Duell 2.0 – Fähigkeiten nach Build (Pauls Auftrag 20.12. 15:55: „motivierend, Grind-unterstützend, echte taktische Entscheidungen
    wie die Abwägung des passenden Builds“). Je Attribut eine Spezialisten- und eine Allround-Fähigkeit:
    - Spezialist (k 1,5–2): Wirkung × (Attribut ÷ Schnitt deiner fünf Werte)^k – im eigenen Build die stärkste Wahl, woanders schwach.
-     Berserker (STR), Zermürben (AGI), Analyse (INT: INT ÷ Schnitt × √(bester ÷ schwächster Wert) – für INT-lastige, unausgeglichene Kämpfer),
+     Berserker (STR), Zermürben (AGI), Analyse (INT, seit 3.178 mit festen Werten ohne Wirkungsgrad),
      Eiserne Haut (VIT), Schwachstelle (PER).
    - Allrounder (k 0,3): für jeden Build brauchbar – Vernichtungsschlag (STR), Blitzstart (AGI), Vorbereitet (INT), Unverwüstlich (VIT), Sechster Sinn (PER).
    Jedes Plus im Attribut macht die Fähigkeit stärker (Grind), die Ladung aus dem echten Training bleibt. F = Grundstärke, G = Faktor bis Rang 10.
@@ -59,15 +59,16 @@ const skDef = id => SKILLS.find(s => s.id === id);
    Matrix danach (Rang 5 | 10): Spezialisten im eigenen Build 37–40 | 65–66; Allrounder je Build unter dem Spezialisten des Builds;
    Paul: Vernichtungsschlag 37 | 69, Berserker 36 | 76, Vorbereitet 34 | 57, Blitzstart 32 | 53, Sechster Sinn 32 | 57, Unverwüstlich 32 | 58, Analyse 30 | 50. */
 const SK2 = { vern: { F: 0.34, G: 1.04, k: 0.3, all: 1, koS: 1.5, koE: 1.5 }, bers: { F: 0.78, G: 1.82, k: 2, dom: 1, domE: 4 }, blitz: { F: 1.169, G: 0.68, k: 0.3, all: 1 }, zerm: { F: 0.52, G: 0.66, k: 1.5 },
-  vorb: { F: 0.907, G: 0.85, k: 0.3, all: 1 }, ana: { F: 0.44, G: 0.8, k: 1 }, unv: { F: 1.912, G: 2.99, k: 0.3, all: 1 }, haut: { F: 0.47, G: 0.87, k: 1.5 },
+  vorb: { F: 0.907, G: 0.85, k: 0.3, all: 1 }, ana: { F: 1, G: 1, k: 0 }, unv: { F: 1.912, G: 2.99, k: 0.3, all: 1 }, haut: { F: 0.47, G: 0.87, k: 1.5 },
   sinn: { F: 1.54, G: 0.85, k: 0.15, all: 1 }, schw: { F: 0.36, G: 1.3, k: 1.5 } };
 const SK_CAP = { ini: 1, extra: 0.9, counter: 0.9, last: 1, decoy: 0.75, dfb: 0.75, tac: 0.75, haut: 0.75, ko: 0.75 };
 let skVecMem = { v: -1 };
 const skVec = () => { if (skVecMem.v !== ver || skVecMem.S !== S) skVecMem = { v: ver, S, a: typeof tourMyVec === "function" && S ? tourMyVec() : [50, 50, 50, 50, 50] }; return skVecMem.a; };
-/* 3.161 (Pauls Wunsch): Analyse richtet sich nach deinem besten Wert statt nach INT (vorher INT ÷ Schnitt) – wehrt ja mit dem besten Wert ab.
-   3.164 (Pauls Wunsch): ohne √(bester ÷ schwächster) – große Lücken sollen kein Ziel sein; nur noch bester Wert ÷ Schnitt, Grundwerte ×1,52 (bei Paul gleich stark). */
+/* 3.178 (Pauls Wunsch): Analyse hat keinen Wirkungsgrad mehr (k = 0, F = G = 1), für jeden Build gelten dieselben Prozente. Mit dem besten Wert abzuwehren
+   hilft im Kampf von selbst umso mehr, je weiter er über den anderen liegt – der Faktor (3.161 bester ÷ Schnitt, davor INT ÷ Schnitt) zählte das doppelt.
+   Siegchance eng/5 dahinter, Rang 5 | 10: Sim 2027 (89/63/80/85/51) 11/6 | 22/16 (vorher 10/6 | 15/10), heute (60/27/41/72/44) 13/6 | 26/19, ausgeglichen 1/3 | 3/6. */
 function skBuildQ(d, A) { A = A || skVec(); const m = A.reduce((a, b) => a + b, 0) / 5; if (!(m > 0)) return 1;
-  const q = d.id === "ana" ? Math.max(...A) / m : Math.pow(A[SK_AB.indexOf(d.ab)] / m, SK2[d.id].k); return clamp(q, 0.4, 2.5); }
+  const q = Math.pow(A[SK_AB.indexOf(d.ab)] / m, SK2[d.id].k); return clamp(q, 0.4, 2.5); }
 function skP(d, r, A) {
   if (duelVer() !== 2) return d.p(r);
   A = A || skVec(); const c = SK2[d.id], i = SK_AB.indexOf(d.ab), m = A.reduce((a, b) => a + b, 0) / 5 || 1;
@@ -526,7 +527,7 @@ function skAbCard(ab, P) {
   const sk = skState(); const cards = SKILLS.filter(s => s.ab === ab).map(d => { const r = skRank(d.id), c = r < SK_MAXR ? SK_COST[r + 1] - SK_COST[r] : null, can = c != null && P.free[ab] >= c, und = skUndoRankOk(d.id), slot = (S.sk.act || []).indexOf(d.id);
     return `<div class="perk${r ? " on" : ""}"><div class="perk-main"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><b>${d.ic} ${esc(d.name)}</b><span class="small muted num">Rang ${r} / ${SK_MAXR}</span></div>
       <span class="small muted">${esc(d.sub)}${slot >= 0 ? ` · aktiv auf Platz ${slot + 1}` : ""}</span>
-      ${duelVer() === 2 ? `<span class="small muted">${SK2[d.id].all ? "Allrounder – für jeden Build" : d.id === "ana" ? "Spezialist – unausgeglichene Builds mit klarem Bestwert" : `Spezialist – ${d.ab}-Builds`} · bei dir <b class="num" style="color:var(--ink)">×${fmt2(skBuildQ(d))}</b></span>` : ""}
+      ${duelVer() === 2 ? `<span class="small muted">${SK2[d.id].all ? "Allrounder – für jeden Build" : d.id === "ana" ? "Feste Werte für jeden Build · hilft umso mehr, je klarer dein bester Wert über den anderen liegt" : `Spezialist – ${d.ab}-Builds`}${SK2[d.id].k ? ` · bei dir <b class="num" style="color:var(--ink)">×${fmt2(skBuildQ(d))}</b>` : ""}</span>` : ""}
       <span class="small">${r ? `Jetzt: <b>${esc(skTxt(d, skP(d, r)))}</b>` : `<span class="muted">noch nicht gelernt</span>`}</span>
       ${c != null ? `<div class="perk-next"><span class="small">Rang ${r + 1}: <b>${esc(skTxt(d, skP(d, r + 1)))}</b><br><span class="muted">${can ? "jetzt möglich" : `noch ${fmt(c - P.free[ab])} Punkte`}</span></span>
         <button class="btn${can ? " gold" : ""}" data-act="skrank" data-id="${d.id}" ${can ? "" : "disabled"} aria-label="${esc(d.name)} Rang ${r + 1} für ${c} Punkte">${c} P</button></div>` : `<span class="small" style="color:var(--gold);font-weight:700">Höchster Rang erreicht</span>`}
@@ -538,7 +539,7 @@ function skAbCard(ab, P) {
 }
 function viewSkills() {
   const sk = skState(), P = skPoints(), bal = goldBalance(), eo = skEvenOdds();
-  let h = `<div class="small muted" style="margin-bottom:12px">Fähigkeiten verdienst du dir mit echten Messungen: Jeder Messwert hat Etappen ab Level 50 in 5er-Schritten bis 100 (Kraft in Gewichtsschritten von 2,5 bzw. 5 kg, Einkommen und Vermögen in 500- bzw. 5000-€-Schritten). Jede erreichte Etappe bringt Punkte für das Attribut, nach dem Anteil des Messwerts. Jedes Attribut ist von deinem Startstand bis Level 100 insgesamt 220 Punkte wert: Wer hoch startet, bekommt für die wenigen restlichen Etappen mehr. Gezählt wird nur, was du ab dem Start erreichst: bei Kraft und Ausdauer jeder neue Test, bei Status, Freiheit und Gesundheit nur Etappen über deinem Stand beim Start. Mit den Punkten lernst du Ränge (Rang 5 = 70, Rang 10 = 220 Punkte). 10 % aller Punkte kommen in einen freien Topf, den du beliebig verteilst; dazu kannst du Punkte 2 : 1 umtauschen. Aktiv wirkt eine Fähigkeit nur auf einem Platz, und voll nur mit laufendem Grind (Ladung).${duelVer() === 2 ? " Je Attribut gibt es einen Spezialisten (stark im passenden Build, wächst mit dem Attribut) und einen Allrounder (für jeden Build). Der Faktor „bei dir ×…“ zeigt, wie gut eine Fähigkeit zu deinem Build passt." : ""}</div>`;
+  let h = `<div class="small muted" style="margin-bottom:12px">Fähigkeiten verdienst du dir mit echten Messungen: Jeder Messwert hat Etappen ab Level 50 in 5er-Schritten bis 100 (Kraft in Gewichtsschritten von 2,5 bzw. 5 kg, Einkommen und Vermögen in 500- bzw. 5000-€-Schritten). Jede erreichte Etappe bringt Punkte für das Attribut, nach dem Anteil des Messwerts. Jedes Attribut ist von deinem Startstand bis Level 100 insgesamt 220 Punkte wert: Wer hoch startet, bekommt für die wenigen restlichen Etappen mehr. Gezählt wird nur, was du ab dem Start erreichst: bei Kraft und Ausdauer jeder neue Test, bei Status, Freiheit und Gesundheit nur Etappen über deinem Stand beim Start. Mit den Punkten lernst du Ränge (Rang 5 = 70, Rang 10 = 220 Punkte). 10 % aller Punkte kommen in einen freien Topf, den du beliebig verteilst; dazu kannst du Punkte 2 : 1 umtauschen. Aktiv wirkt eine Fähigkeit nur auf einem Platz, und voll nur mit laufendem Grind (Ladung).${duelVer() === 2 ? " Je Attribut gibt es einen Spezialisten (stark im passenden Build, wächst mit dem Attribut) und einen Allrounder (für jeden Build). Der Faktor „bei dir ×…“ zeigt, wie gut eine Fähigkeit zu deinem Build passt. Analyse hat keinen solchen Faktor, ihre Prozente gelten für jeden Build." : ""}</div>`;
   h += `<section><div class="sechead"><h3>Plätze</h3><span class="small muted num">${fmt(P.total)} Punkte verdient</span></div><div class="sheetcard" style="gap:10px">`;
   for (let i = 0; i < 5; i++) {
     const st = sk.slot[i] || 0, pc = skSlotPct(i), id = sk.act[i], d = id && skDef(id), nx = skSlotNext(i), prevOpen = i < 2 || sk.slot[i - 1];
