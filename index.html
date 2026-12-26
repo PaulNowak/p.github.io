@@ -457,8 +457,8 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 .duel{display:grid;gap:10px}.duelrow{display:grid;grid-template-columns:42px minmax(0,1fr) 42px;gap:8px;align-items:center}.duelrow .num{font-weight:800;font-size:17px}.duelrow .num.r{text-align:right}
 .duelbars{display:grid;grid-template-columns:1fr 1fr;gap:3px}.duelbars i{display:block;height:8px;border-radius:4px;background:var(--line)}.duelbars i b{display:block;height:100%;border-radius:4px}
 .duelbars .l{direction:rtl}.duelname{grid-column:1/-1;display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--muted);margin-bottom:-6px}
-.duelhead{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:10px;align-items:center;text-align:center}.duelhead .ravatar{margin:0 auto}
-.duelchance{display:grid;justify-items:center;gap:2px;min-width:72px}.duelchance .num{font-size:34px;font-weight:800;line-height:1}.duelchance small{font-size:16px;margin-left:1px}
+.duelhead{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:10px;align-items:start;text-align:center}.duelhead .ravatar{margin:0 auto}
+.duelchance{display:grid;justify-items:center;gap:2px;min-width:72px;align-self:center}.duelchance .num{font-size:34px;font-weight:800;line-height:1}.duelchance small{font-size:16px;margin-left:1px}
 .simfigs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.simfigs>div{display:grid;gap:1px;align-content:start}.simfigs b{font-size:24px;line-height:1.1}
 .simrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center}.simrow>label,.simrow>span:first-child{min-width:0;overflow-wrap:anywhere}.simhint{display:block;margin-top:2px}.simrow>select{width:150px}
 .simstep{display:flex;align-items:center;gap:4px}.simstep button{width:38px;height:40px;border-radius:10px;border:1px solid var(--line);background:var(--raised);font-size:20px;font-weight:700}.simstep input{width:74px;text-align:center;font-weight:700;padding:9px 4px}.simstep input:only-child{width:104px}.simrank{width:32px;text-align:center;font-size:18px}
@@ -494,7 +494,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.165";
+const APP_VERSION = "3.166";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -5646,10 +5646,35 @@ function duelParts(A, B, seed, n, skO, gs, skB) {
 }
 function duelOdds(Av, B, To, seed, o, n = DUEL_P.n) {   // o: {W Form, skO Fähigkeiten, gs Rüstung/Waffe, skB Fähigkeiten des Gegners}
   const tour = typeof tourTp === "function" && typeof tourShift === "function", KW = duelF(Av), Tp = tour ? tourTp(KW, tourWb(o.W, 0), 0) : KW, A = tour ? tourShift(Av, Tp) : Av;
-  const q = duelParts(A, B, seed, n, o.skO, o.gs, o.skB), mix = tour ? TOUR.mix : 0, pF = tour ? tourPhi((Tp - To) / TOUR.npcSd) : q.pR0;
-  const base = (1 - mix) * q.pR0 + mix * pF + q.gD + q.bD;
-  return { p: clamp(base + q.skD, 0, 1), p0: clamp(base, 0, 1), A, KW, Tp };
+  return Object.assign(duelOddsT(A, Tp, B, To, seed, o, n), { A, KW, Tp });
 }
+function duelOddsT(A, Tp, B, To, seed, o, n) {   // A: Kampfprofil mit Form, Tp: Kampfwert dazu
+  const tour = typeof tourPhi === "function", q = duelParts(A, B, seed, n, o.skO, o.gs, o.skB), mix = tour ? TOUR.mix : 0, pF = tour ? tourPhi((Tp - To) / TOUR.npcSd) : q.pR0;
+  const base = (1 - mix) * q.pR0 + mix * pF + q.gD + q.bD;
+  return { p: clamp(base + q.skD, 0, 1), p0: clamp(base, 0, 1) };
+}
+/* ---------- Duelllevel (3.166, Pauls Hinweis: gleicher Kampfwert 97,6, aber 78 % Siegchance) ----------
+   Der Kampfwert kennt nur Attribute, Form und Attribut-Ausrüstung. Fähigkeiten, Waffe, Rüstung und das Zusammenspiel der Werte fehlten in der Anzeige.
+   Duelllevel = das Level, auf dem ein Feld aus 25 echten Rivalen (mit ihren Fähigkeiten auf diesem Level) genau 50 : 50 gegen diesen Kämpfer steht.
+   Gerechnet mit derselben Siegchance wie im Duell (duelOddsT) und für beide Seiten gleich; über alle Rivalen liegt es im Schnitt auf ihrem Level.
+   Die Siegchancen selbst ändern sich dadurch nicht. s: wie viele Duelllevel Abstand einer Streuung entsprechen (für die Erwartung im Duell-Blatt). */
+const DL_N = 60, dlMem = new Map();
+const dlRefs = () => Object.keys(RIVAL_PROFILE).filter((_, i) => i % 4 === 0);
+const phiInv = p => { p = clamp(p, 0.002, 0.998); let a = -4, b = 4; for (let i = 0; i < 34; i++) { const m = (a + b) / 2; if (tourPhi(m) < p) a = m; else b = m; } return (a + b) / 2; };
+const dlKey = (A, Tp, skO, gs) => JSON.stringify([duelVer(), A.map(x => Math.round(x * 10)), Math.round(Tp * 10), skO || 0, gs || 0]);
+function duelRate(A, Tp, skO, gs) {
+  const key = dlKey(A, Tp, skO, gs), hit = dlMem.get(key); if (hit) return hit;
+  A = A.map(x => Math.round(x * 10) / 10); Tp = Math.round(Tp * 10) / 10; const refs = dlRefs();
+  const z = X => { let s = 0; refs.forEach((id, j) => { const B = rivalFitVec(id, RIVAL_PROFILE[id], X); s += duelOddsT(A, Tp, B, X, 7919 * (j + 1), { skO, gs, skB: typeof rivalSk === "function" ? rivalSk(B, X, id) : null }, DL_N).p; }); return phiInv(s / refs.length); };
+  let x0 = clamp(Tp, 3, 190), z0 = z(x0), sl = -0.14, x1 = clamp(x0 + z0 * 7, 3, 190);
+  for (let i = 0; i < 4 && Math.abs(x1 - x0) > 0.08; i++) { const z1 = z(x1), q = (z1 - z0) / (x1 - x0); if (q < -0.05 && q > -0.4) sl = q; x0 = x1; z0 = z1; x1 = clamp(x1 - z1 / sl, 3, 190); }
+  const v = { L: Math.round(x1 * 10) / 10, s: clamp(-1 / sl, 4, 12) }; dlMem.set(key, v); while (dlMem.size > 160) dlMem.delete(dlMem.keys().next().value); return v;
+}
+const dlSign = d => `${d < 0 ? "−" : "+"}${fmt1(Math.abs(d))}`;
+/* Zeilen unter dem Duelllevel: woraus es besteht */
+const dlLines = a => `<span class="small muted" style="display:block">Duelllevel</span>${a.filter(Boolean).map(x => `<span class="small muted num" style="display:block">${x}</span>`).join("")}`;
+/* Passt die Siegchance nicht zum Abstand der Duelllevel, liegt es am Zusammenspiel der Kampfstile */
+function dlStyleTxt(p, me, rv, rn) { const e = tourPhi((me.L - rv.L) / me.s), d = Math.round((p - e) * 100); return Math.abs(d) < 8 ? "" : `${d > 0 ? `Der Kampfstil von ${rn} liegt dir` : `Der Kampfstil von ${rn} liegt dir nicht`}: Nach Duelllevel wären es etwa ${fmt(e * 100)} %.`; }
 function duelSim(r, d, now = Date.now(), sc = null) {
   const A0 = duelVec(d, "me"), B = duelVec(d, "rv"), seed = duelSeed(r, now), skO = sc ? sc.skO : typeof skParams === "function" ? skParams(now) : null, gs = sc ? sc.gs : typeof gearSk === "function" ? gearSk() : null, sk = fightSk(skO, gs), skB = typeof rivalSk === "function" ? rivalSk(B, d.L, r[0]) : null;
   const W = sc ? sc.W : duelW(now), o = { W, skO, gs, skB }, calc = Av => duelOdds(Av, B, d.L, seed, o);
@@ -5661,7 +5686,7 @@ function duelSim(r, d, now = Date.now(), sc = null) {
   // Kampfbericht: ein Kampf mit dem wahrscheinlicheren Ausgang
   const want = p >= 0.5, rnd = duelRng(seed ^ 0x5bd1e995); let log = [];
   for (let k = 0; k < 40; k++) { const l = []; if (duelFight(A, B, rnd, l, sk, undefined, skB) === want) { log = l; break; } if (!k) log = l; }
-  return { p, p0, sk, skB, A, B, K: c.Tp, KW: c.KW, W, lever, log };
+  return { p, p0, sk, skO, gs, skB, A, B, K: c.Tp, KW: c.KW, W, lever, log };
 }
 const duelW = (now = Date.now()) => { try { if (S.tour && typeof tourWAt === "function") return tourWAt(now).W; } catch (e) {} return 0.5; };   // Form im Liga-Duell
 const DUEL_HOW = ["mit voller Wucht", "mit Tempo", "mit Dauerdruck", "mit einem taktischen Zug", "aus dem Instinkt"];
@@ -5709,7 +5734,7 @@ function openDuel(id, sc = null) {   // sc: Simulation (3.151)
     fc = rel != null && rel > 0.005 ? `Bei deinem Tempo der letzten 4 Wochen (${t.my >= 0 ? "+" : "−"}${fmt1(Math.abs(t.my))} Level/Woche) holst du ${esc(rn)} in der Rangliste in etwa <b class="num">${fmt(Math.ceil(gap / rel))} ${Math.ceil(gap / rel) === 1 ? "Woche" : "Wochen"}</b> ein.`
       : t.my == null ? `In der Rangliste fehlen dir <b class="num">${fmt1(gap)} Level</b> ≈ ${fmt(Math.ceil(gap * XP_PER_LEVEL))} XP.` : `Bei deinem Tempo der letzten 4 Wochen holst du ${esc(rn)} in der Rangliste nicht ein. Dir fehlen <b class="num">${fmt1(gap)} Level</b> ≈ ${fmt(Math.ceil(gap * XP_PER_LEVEL))} XP.`; }
   else fc = `In der Rangliste liegst du <b class="num">${fmt1(-gap)} Level</b> vorn${t.my != null && t.rv > t.my + 0.005 ? `, aber ${esc(rn)} ist gerade schneller (${fmt1(t.rv)} gegen ${fmt1(Math.max(0, t.my))} Level/Woche)` : ""}.`;
-  const lv = sim.lever;
+  const lv = sim.lever, dMe = duelRate(sim.A, sim.K, sim.skO, sim.gs), dRv = duelRate(sim.B, d.L, sim.skB, null), stTxt = dlStyleTxt(sim.p, dMe, dRv, esc(rn));   // 3.166
   const lvTxt = lv ? `Bester Hebel: <b style="color:var(--ink)">${esc(lv.ab)} +5</b> → Siegchance <b class="num" style="color:var(--ink)">${Math.round(lv.q * 100)} %</b> (${DUEL_ROLE[lv.i]}).` : sim.p < 0.995 ? "Kein einzelnes Attribut +5 bringt hier spürbar mehr – hier zählt dein Gesamtlevel." : "";
   const rep = duelReport(sim.log, d.rows, rn);
   const bars = x => { const mc = x.me >= x.rv ? "var(--ok)" : "var(--muted)", rc = x.rv > x.me ? tr[1] : "var(--muted)", role = DUEL_ROLE[DUEL_ORDER.indexOf(x.ab)];
@@ -5717,19 +5742,20 @@ function openDuel(id, sc = null) {   // sc: Simulation (3.151)
       <span class="duelbars"><i class="l"><b style="width:${Math.min(100, x.me).toFixed(1)}%;background:${mc}"></b></i><i><b style="width:${Math.min(100, x.rv).toFixed(1)}%;background:${rc}"></b></i></span><span class="num r" style="color:${x.rv > x.me ? tr[1] : "inherit"}">${Math.floor(x.rv)}</span></div>`; };
   openSheet(`${sheetHead(sc ? "Duell simuliert" : "Duell", `${sc ? simDateTxt(sc.t) + " · " : ""}${tr[0]}${w.w || r[9] ? " · " + (w.w || r[9]) : ""}`)}
     <div class="duel">
-      <div class="duelhead"><div><span class="ravatar" style="width:64px;height:64px">${avatarHtml()}</span><b style="display:block;margin-top:6px">Du</b><span class="num" style="font-size:22px;font-weight:800">${fmt1(L)}</span><span class="small muted" style="display:block">⚔ ${fmt1(sim.K)} mit Form</span><span class="small muted num" style="display:block">(${fmt1(sim.KW)} ${sim.K >= sim.KW ? "+" : "−"} ${fmt1(Math.abs(sim.K - sim.KW))} · Form ${fmt(sim.W * 100)} %)</span></div>
+      <div class="duelhead"><div><span class="ravatar" style="width:64px;height:64px">${avatarHtml()}</span><b style="display:block;margin-top:6px">Du</b><span class="num" style="font-size:22px;font-weight:800">${fmt1(dMe.L)}</span>${dlLines([`Level ${fmt1(L)}`, `Kampfwert ${fmt1(sim.KW)}`, `Form ${dlSign(sim.K - sim.KW)} (${fmt(sim.W * 100)}\u00a0%)`, `Fähigkeiten & Stil\u00a0${dlSign(dMe.L - Math.round(sim.K * 10) / 10)}`])}</div>
         <div class="duelchance"><span class="num" style="color:${pCol}">${pTxt}<small>%</small></span><span class="small muted">Siegchance</span>${sim.sk && Math.round((sim.p - sim.p0) * 100) ? `<span class="small" style="color:var(--ok)">Fähigkeiten ${sim.p >= sim.p0 ? "+" : "−"}${Math.abs(Math.round((sim.p - sim.p0) * 100))}</span>` : ""}</div>
-        <div><span class="ravatar" style="width:64px;height:64px;--tc:${tr[1]}">${img ? `<img src="${img}" alt="">` : rivalSvg(id, tr[1])}</span><b style="display:block;margin-top:6px;overflow-wrap:anywhere">${esc(rn)}</b><span class="num" style="font-size:22px;font-weight:800;color:${tr[1]}">${fmt1(d.L)}</span><span class="small muted" style="display:block">Kampfwert ${fmt1(duelVer() === 2 && d.prof ? d.L : duelF(sim.B))}</span></div></div>
+        <div><span class="ravatar" style="width:64px;height:64px;--tc:${tr[1]}">${img ? `<img src="${img}" alt="">` : rivalSvg(id, tr[1])}</span><b style="display:block;margin-top:6px;overflow-wrap:anywhere">${esc(rn)}</b><span class="num" style="font-size:22px;font-weight:800;color:${tr[1]}">${fmt1(dRv.L)}</span>${dlLines([`Level ${fmt1(d.L - ((sc && sc.tcT) || 0))}`, sc && sc.tcT ? `Klasse +${fmt1(sc.tcT)}` : "", `Fähigkeiten & Stil\u00a0${dlSign(dRv.L - d.L)}`])}</div></div>
       <div class="small muted" style="text-align:center">${esc(sc ? simNick(r, d.L) : rivalNick(r))}</div>
       ${sim.skB ? `<div class="small muted" style="text-align:center">${esc(rivalName(r))} kämpft mit ${rivalSkTxt(sim.B, d.L, r[0])}</div>` : ""}
       ${rep.length ? `<div class="sheetcard duelrep" style="gap:6px"><b class="small" style="color:var(--ink)">Kampfbericht</b>${rep.map(x => `<span class="small">${x}</span>`).join("")}</div>` : ""}
       <div class="sheetcard" style="gap:12px">${d.rows.map(bars).join("")}</div>
       ${!sc && typeof hofCardHtml === "function" ? hofCardHtml(id) : ""}
-      <div class="sheetcard duelfc" style="gap:6px">${lvTxt ? `<span class="small">${lvTxt}</span>` : ""}<span class="small muted">${fc}</span></div>
+      <div class="sheetcard duelfc" style="gap:6px">${stTxt ? `<span class="small">${stTxt}</span>` : ""}${lvTxt ? `<span class="small">${lvTxt}</span>` : ""}<span class="small muted">${fc}</span></div>
       <details class="duelhow"><summary class="small muted">So wird gerechnet</summary>
         <p class="small muted">Ihr kämpft Zug um Zug, 1.000-mal – daraus kommt die Siegchance (am selben Tag gleich). Beide kämpfen mit ihren Stärken: das beste Attribut kommt in 35 % der Aktionen zum Einsatz, dann 25, 18, 12 und 10 %. Nach derselben Gewichtung entsteht der Kampfwert.</p>
+        <p class="small muted"><b>Duelllevel</b> = Kampfwert + Form + alles, was der Kampfwert nicht zeigt: Fähigkeiten, Waffe, Rüstung und wie gut die Werte zusammenspielen. Gemessen wird für euch beide gleich: Auf welchem Level steht es gegen 25 echte Rivalen mit ihren Fähigkeiten 50 : 50? Gleiches Duelllevel heißt also im Schnitt 50 : 50. Je nach Kampfstil des Gegners sind es ein paar Punkte mehr oder weniger.</p>
         <p class="small muted">${duelVer() === 2 ? `Duell 2.0 – jedes Attribut wirkt über seine Rolle: STR = Wucht (mehr Schaden) · AGI = Tempo (öfter und meist zuerst handeln) · VIT = Härte (mehr Lebenspunkte) · INT = Taktik (Lücken finden, besser treffen) · PER = Instinkt (Volltreffer, ausweichen). Jeder Angriff trifft auf den passenden Gegenwert. Nach 30 Zügen entscheiden die verbliebenen Lebenspunkte.` : `Klassisches Duell (Backup): STR = Wucht (gegen Härte) · AGI = Tempo (erster Schlag, gegen Tempo) · VIT = Härte (Lebenspunkte, Druck gegen Wucht) · INT = Taktik (sucht die größte Lücke, gegen Instinkt) · PER = Instinkt (Volltreffer, gegen Taktik).`} Waffe: fester Schaden auf jeden Treffer · Rüstung: feste Lebenspunkte.</p>
-        <p class="small muted">Die Skala endet bei 100 – niemand ist „doppelt so gut“. Entscheidend ist der Abstand: etwa 15 Level trennen den Durchschnitt von den besten 12 %. Ein Treffer gelingt eher und trifft härter, je weiter Angriff über der Abwehr liegt (Kampfwert plus 40 % der Stärke oder Schwäche im eingesetzten Wert). Faustregel: 5 Level dahinter ≈ 25 %, 10 ≈ 8 %, 20 ≈ 1 %, ab 30 praktisch chancenlos. Die Rangliste zählt weiter nach Level.</p></details>
+        <p class="small muted">Die Skala endet bei 100 – niemand ist „doppelt so gut“. Entscheidend ist der Abstand: etwa 15 Level trennen den Durchschnitt von den besten 12 %. Ein Treffer gelingt eher und trifft härter, je weiter Angriff über der Abwehr liegt (Kampfwert plus 40 % der Stärke oder Schwäche im eingesetzten Wert). Faustregel: 5 Duelllevel dahinter ≈ 25 %, 10 ≈ 8 %, 20 ≈ 1 %, ab 30 praktisch chancenlos. Die Rangliste zählt weiter nach Level.</p></details>
       <div class="btnrow">${sc ? `<button class="btn" data-act="close" style="flex:1">Schließen</button>` : `<button class="btn" data-act="simrival" data-id="${esc(id)}" style="flex:1">In der Simulation</button><button class="btn" data-act="rivaledit" data-id="${esc(id)}" style="flex:1">Name und Bild ändern</button>`}</div>
     </div>`, { kind: "duel", id });
 }
@@ -7328,13 +7354,17 @@ function tourChance(T, key, opp, day, W, t, dL) {
   const skO = typeof skParams === "function" ? skParams(t || Date.now(), true) : null, gs = typeof gearSk === "function" ? gearSk() : null, sk = fightSk(skO, gs);
   /* 3.152: wie duelOdds – Fähigkeiten beider Seiten zu SK_W, Rüstung/Waffe voll */
   const q = duelParts(A, B, seed, TOUR.nPaul, skO, gs, skB), gD = q.gD, skD = q.skD;
-  return { p: clamp((1 - TOUR.mix) * q.pR0 + TOUR.mix * pF + gD + q.bD + skD, 0, 1), pR: q.pR0, pF, skD, gD, sk: skO ? sk : gs, skB, A, B, Tp, To, KW, bo };
+  return { p: clamp((1 - TOUR.mix) * q.pR0 + TOUR.mix * pF + gD + q.bD + skD, 0, 1), pR: q.pR0, pF, skD, gD, sk: skO ? sk : gs, skO, gs, skB, A, B, Tp, To, KW, bo };
 }
 const r1 = x => Math.round(x * 10) / 10, r3 = x => Math.round(x * 1000) / 1000;
 function tourResolve(T, key, opp, t, day, kind) {
   const w = tourWAt(t), c = tourChance(T, key, opp, day, w.W, t), u = tourHash(T.seed, "u", key), win = u < c.p;
   if (c.bo && c.bo.held) c.bo.held.used = key;   // Heldentrank verbraucht
-  const r = { t, opp, kind, p: r3(c.p), u: r3(u), win, W: r3(w.W), Tp: r1(c.Tp), To: r1(c.To), A: c.A.map(r1), B: c.B.map(r1), sc: [w.sc.g, w.sc.tr, w.sc.ha, w.sc.b].map(x => Math.round(x * 100) / 100), bW: r3(c.bo.dW || 0), bT: r1(c.bo.dT || 0), skD: r3(c.skD || 0) };   // 3.102: Anteil der eigenen Fähigkeiten if (duelVer() === 2) { r.dv = 2; if (c.skB) r.skB = c.skB; }   // 3.48: mit Duell 2.0 gerechnet; 3.55: Rivalen-Fähigkeiten if (c.sk) { r.sk = c.sk; r.skD = r3(c.skD); if (c.gD) r.gD = r3(c.gD); }   // Fähigkeiten (3.23), Rüstung/Stiefel (3.40)
+  const r = { t, opp, kind, p: r3(c.p), u: r3(u), win, W: r3(w.W), Tp: r1(c.Tp), To: r1(c.To), A: c.A.map(r1), B: c.B.map(r1), sc: [w.sc.g, w.sc.tr, w.sc.ha, w.sc.b].map(x => Math.round(x * 100) / 100), bW: r3(c.bo.dW || 0), bT: r1(c.bo.dT || 0), skD: r3(c.skD || 0) };   // 3.102: Anteil der eigenen Fähigkeiten
+  /* 3.166: Diese zwei Zeilen standen seit 3.128 versehentlich hinter dem Kommentar oben – Kampfberichte wurden ohne Fähigkeiten nachgespielt */
+  if (duelVer() === 2) { r.dv = 2; if (c.skB) r.skB = c.skB; }   // 3.48: mit Duell 2.0 gerechnet; 3.55: Rivalen-Fähigkeiten
+  if (c.sk) { r.sk = c.sk; r.skD = r3(c.skD); if (c.gD) r.gD = r3(c.gD); }   // Fähigkeiten (3.23), Rüstung/Stiefel (3.40)
+  r.dl = 1;   // 3.166: vollständig gespeichert → Duelllevel im Bericht
   T.res[key] = r;
   if (win) {   // Belohnung je Sieg (nie XP)
     const D = Math.max(10, rewardStats().avgDay || 0) * tourCls(T).prize, g = goldCfg();   // ab 2.90 auch das Sieg- und Revanche-Gold mit Klassen-Zuschlag (Pauls Wunsch)
@@ -7496,11 +7526,16 @@ function tourSteps(T, n, lv) {
   return out;
 }
 function tourStepsHtml(T, n, lv) {
-  const st = tourSteps(T, n, lv); let prev = lv.c.p;
-  const row = (label, sub, p, Tp, d) => `<div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline"><span style="min-width:0;overflow-wrap:anywhere"><b class="small">${label}</b>${sub ? `<span class="small muted" style="display:block">${sub}</span>` : ""}</span><span class="num" style="white-space:nowrap;text-align:right"><b>${Math.round(p * 100)} %</b><span class="small muted" style="display:block">${d != null ? `${d >= 0 ? "+" : "−"}${Math.abs(d)} · ` : ""}Kampfwert ${fmt1(Tp)}</span></span></div>`;
+  const st = tourSteps(T, n, lv), off = tourDl(lv.c).me - lv.c.Tp; let prev = lv.c.p;
+  const row = (label, sub, p, Tp, d) => `<div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline"><span style="min-width:0;overflow-wrap:anywhere"><b class="small">${label}</b>${sub ? `<span class="small muted" style="display:block">${sub}</span>` : ""}</span><span class="num" style="white-space:nowrap;text-align:right"><b>${Math.round(p * 100)} %</b><span class="small muted" style="display:block">${d != null ? `${d >= 0 ? "+" : "−"}${Math.abs(d)} · ` : ""}Duelllevel ${fmt1(Tp + off)}</span></span></div>`;
   return `<div class="sheetcard" style="gap:10px"><div class="small muted">${lv.fut ? "Heute bis Mitternacht noch drin, jeweils zusätzlich:" : `Bis ${fmtClock(hourOf(n.t))} Uhr noch drin, jeweils zusätzlich:`}</div>${row(lv.fut ? "Wenn der Tag so endet" : "Jetzt", "", lv.c.p, lv.c.Tp, null)}${st.length ? st.map(x => { const d = Math.round(x.p * 100) - Math.round(prev * 100); prev = x.p; return row(x.label, x.sub, x.p, x.Tp, d); }).join("") : `<div class="small muted">Mehr geht heute nicht: Tagesziele, Training und Haus sind voll.</div>`}</div>`;
 }
 const tourRang = Tv => tierOf(Tv);
+/* 3.166: Duelllevel im Turnier (mit Form, Tränken, Fähigkeiten und Ausrüstung) – für dich und den Gegner gleich gemessen */
+const tourDl = c => ({ me: duelRate(c.A, c.Tp, c.skO, c.gs).L, rv: duelRate(c.B, c.To, c.skB, null).L });
+function tourMyDl(Tp, now = Date.now()) { return duelRate(tourShift(tourMyVec(), Tp), Tp, typeof skParams === "function" ? skParams(now, true) : null, typeof gearSk === "function" ? gearSk() : null).L; }
+/* Gespeicherter Kampf: sk enthält Fähigkeiten und Waffe/Rüstung zusammen */
+function tourResDl(r) { const g = {}, k = {}; for (const x in r.sk || {}) (/^(hpA|dmgA|agiA)$/.test(x) ? g : k)[x] = r.sk[x]; const n = o => Object.keys(o).length ? o : null; return { me: duelRate(r.A, r.Tp, n(k), n(g)).L, rv: duelRate(r.B, r.To, r.skB || null, null).L }; }
 function tourCardHtml() {
   if (!S || !S.createdAt) return "";
   let T, c; try { T = tourEnsure(); if (!T) return ""; c = tourCalc(T); } catch (e) { console.error(e); return ""; }
@@ -7512,10 +7547,10 @@ function tourCardHtml() {
   else head = `${T.cls ? tourCls(T).name + "-" : ""}Turnier · Tag ${Math.min(TOUR.days, day)}/${TOUR.days} · Gruppe ${TOUR_GN[gi]} · Platz ${row + 1}${me ? ` (${me.w}–${me.l})` : ""}`;
   const n = c.done ? null : tourNext(T, c, now) || (() => { const k = tourKoNext(T, c); return k ? Object.assign({ k: "next", kind: "k" }, k) : null; })();
   if (n && n.k !== "next") {
-    const lv = tourLive(T, n), rk = tourRang(lv.c.Tp), today = dayStart(n.t) === dayStart(now);
-    body += `<div style="display:flex;align-items:center;gap:10px"><div style="flex:1;min-width:0"><div style="font-weight:700;overflow-wrap:anywhere">${today ? "Heute" : tourTimeTxt(n.t).split(" ").slice(0, 2).join(" ")} ${fmtClock(hourOf(n.t))} gegen ${esc(tourName(n.opp))} <span class="muted num" style="font-weight:600">${fmt1(lv.c.To)} ${tourArrow(T, n.opp, n.day)}</span></div>
+    const lv = tourLive(T, n), dl = tourDl(lv.c), rk = tourRang(dl.me), today = dayStart(n.t) === dayStart(now);
+    body += `<div style="display:flex;align-items:center;gap:10px"><div style="flex:1;min-width:0"><div style="font-weight:700;overflow-wrap:anywhere">${today ? "Heute" : tourTimeTxt(n.t).split(" ").slice(0, 2).join(" ")} ${fmtClock(hourOf(n.t))} gegen ${esc(tourName(n.opp))} <span class="muted num" style="font-weight:600">${fmt1(dl.rv)} ${tourArrow(T, n.opp, n.day)}</span></div>
       <div class="small muted">${lv.fut ? "Siegchance, wenn heute so endet" : "Siegchance jetzt"} <b class="num" style="color:var(--ink)">${Math.round(lv.c.p * 100)} %</b>${lv.cm.p > lv.c.p + 0.005 && (today || lv.fut) ? ` · mit allen Tageszielen <b class="num" style="color:var(--ink)">${Math.round(lv.cm.p * 100)} %</b>` : ""}</div>
-      <div class="small muted">Form ${fmt((lv.fut ? lv.W0 : lv.w.W) * 100)} %${lv.fut ? " (nach heute)" : ""} → <b style="color:${rk[1]}">${rk[0]}</b> (Kampfwert ${fmt1(lv.c.Tp)})</div></div>${btn}</div>`;
+      <div class="small muted">Form ${fmt((lv.fut ? lv.W0 : lv.w.W) * 100)} %${lv.fut ? " (nach heute)" : ""} → <b style="color:${rk[1]}">${rk[0]}</b> (Duelllevel ${fmt1(dl.me)})</div></div>${btn}</div>`;
   } else if (n) body += `<div style="display:flex;align-items:center;gap:10px"><div style="flex:1;min-width:0" class="small muted">${esc(n.label)} ${tourTimeTxt(n.t)} gegen ${esc(tourName(n.opp))}</div>${btn}</div>`;
   else body += `<div style="display:flex;align-items:center;gap:10px"><div style="flex:1;min-width:0" class="small muted">${c.done ? "Das nächste Turnier beginnt am Tag nach dem Finale." : c.place ? `Für dich ist das Turnier vorbei · ${tourPlaceTxt(c.place)}` : c.pi && row + 1 <= TOUR.direct ? `Gruppenphase geschafft: Platz ${row + 1} – sicher im Gold-K.-o. (ab Tag 23).` : c.pi && row + 1 > TOUR.direct + 1 && row + 1 <= TOUR.silver ? `Gruppenphase vorbei: Platz ${row + 1} – sicher im Silber-K.-o. um die Plätze 33–64 (ab Tag 23).` : c.pi && row + 1 > TOUR.silver + 1 ? `Gruppenphase vorbei: Platz ${row + 1} – ausgeschieden. Dein Endplatz (65–100) steht nach den Entscheidungsduellen fest.` : c.pi ? "Entscheidungsduelle laufen – warte auf deinen nächsten Kampf." : "Warte auf die nächste Runde."}</div>${btn}</div>`;
   const last = c.mine.filter(m => m.x).slice(-1)[0];
@@ -7544,7 +7579,7 @@ function viewTour() {
   const c = tourCalc(T), now = Date.now(), gi = c.grpOf.me;
   let h = topbar(`<div style="display:flex;align-items:center;gap:10px;min-width:0"><button class="iconbtn" data-act="tab" data-tab="held" aria-label="Zurück zu Held">${ICON.back}</button><h2 style="margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis">Turnier</h2></div>`);
   /* Form */
-  const w = tourWAt(now), KW = duelF(tourMyVec()), bo = typeof tourBoosts === "function" ? tourBoosts(now, false, "") : { gap: 0, dT: 0 }, Wb = typeof tourWb === "function" ? tourWb(w.W, bo.gap) : w.W, Tp = tourTp(KW, Wb, bo.dT), rk = tourRang(Tp), sc = w.sc;
+  const w = tourWAt(now), KW = duelF(tourMyVec()), bo = typeof tourBoosts === "function" ? tourBoosts(now, false, "") : { gap: 0, dT: 0 }, Wb = typeof tourWb === "function" ? tourWb(w.W, bo.gap) : w.W, Tp = tourTp(KW, Wb, bo.dT), Dl = tourMyDl(Tp, now), rk = tourRang(Dl), sc = w.sc;
   const cl = tourCls(T), ncl = TOUR_CLS[(T.cls || 0) + 1] || (T.cls === 3 ? { name: `Meister ★${((T.star || 0) + 1)}`, why: "nächsten Turniersieg", T: cl.T + TOUR_STAR.T, prize: Math.round((cl.prize + TOUR_STAR.prize) * 100) / 100 } : null);
   /* 3.64 (Pauls Wunsch): Navigation oben – zu deinen Kämpfen, deiner Gruppe und zur Übersicht aller Gruppen */
   h += `<div class="seg" role="group" aria-label="Turnier-Bereiche" style="margin-bottom:12px"><button type="button" data-act="tourjump" data-id="tour-kampf">Deine Kämpfe</button>${gi != null ? `<button type="button" data-act="tourjump" data-id="tour-gruppe">Gruppe ${TOUR_GN[gi]}</button>` : ""}<button type="button" data-act="tourgroups" data-id="${gi != null ? gi : 0}">Alle Gruppen</button></div>`;
@@ -7552,7 +7587,7 @@ function viewTour() {
     <div class="small"><b>Turnierklasse: ${esc(cl.name)}</b>${cl.T ? ` <span class="muted">· Gegner +${cl.T} Kampfwert · Prämien +${Math.round((cl.prize - 1) * 100)} %</span>` : ""}${ncl ? `<span class="muted" style="display:block">Nächste Klasse „${esc(ncl.name)}“ nach dem ${esc(ncl.why)}: Gegner +${ncl.T}, Prämien +${Math.round((ncl.prize - 1) * 100)} %.</span>` : ""}</div>
     ${tourLadderHtml(T)}${tourHallHtml()}${tourHofHtml()}
     <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><div><div class="small muted">Deine Turnierform</div><div class="bignum num" style="font-size:36px;white-space:nowrap">${fmt(w.W * 100)} %</div></div>
-      <div style="text-align:right"><div class="small muted">Turnier-Rang (vorübergehend)</div><div style="font-weight:800;font-size:22px;color:${rk[1]}">${rk[0]}</div><div class="small muted num">Kampfwert ${fmt1(Tp)} (ohne Form ${fmt1(KW)})</div>${bo.gap || bo.dT ? `<div class="small muted num">inkl. ${bo.gap ? `Form ${fmt(w.W * 100)} → ${fmt(Wb * 100)} %` : ""}${bo.gap && bo.dT ? " · " : ""}${bo.dT ? `+${fmtAmt(bo.dT)} Kampfwert` : ""} aus der Waffenkammer</div>` : ""}</div></div>
+      <div style="text-align:right"><div class="small muted">Turnier-Rang (vorübergehend)</div><div style="font-weight:800;font-size:22px;color:${rk[1]}">${rk[0]}</div><div class="small muted num">Duelllevel <b style="color:var(--ink)">${fmt1(Dl)}</b></div><div class="small muted num">Kampfwert ${fmt1(KW)} · Form ${dlSign(Tp - KW)} · Fähigkeiten & Stil\u00a0${dlSign(Dl - Tp)}</div>${bo.gap || bo.dT ? `<div class="small muted num">inkl. ${bo.gap ? `Form ${fmt(w.W * 100)} → ${fmt(Wb * 100)} %` : ""}${bo.gap && bo.dT ? " · " : ""}${bo.dT ? `+${fmtAmt(bo.dT)} Kampfwert` : ""} aus der Waffenkammer</div>` : ""}</div></div>
     ${bar(w.W)}
     <div class="small muted">Heute bisher: Tagesziele ${fmt(sc.g * 100)} % · Training ${fmt(sc.tr * 100)} % · Haus ${fmt(sc.ha * 100)} %${sc.wm === "work" || (sc.wm === "opt" && sc.wk) ? ` · Softwareanalyse ${fmt(sc.wk * 100)} %` : ""}${sc.b ? ` · Erfolge +${fmt(sc.b * 100)} %` : ""} → Tageswertung ${fmt(sc.s * 100)} %${sc.rg ? ` <b style="color:${sc.rgx.col || LOSS_COL}">(${sc.rgx.ic} ${sc.rgx.name} +${fmt(sc.rg * 100)} %)</b>` : ""} (Form bis gestern ${fmt(w.Wp * 100)} %)</div>${tourRageLine()}
     <details class="duelhow"><summary class="small muted">So entsteht die Form</summary><p class="small muted">Jeden Tag: 55 % Tagesziele + 20 % Training (Wochendosis bis heute) + 25 % Haus (Zustand ÷ 90 %). An Arbeitstagen (Mo–Fr, nicht frei) zählt die Softwareanalyse 25 % (7 h = 100 %, bis 10 h mehr), die übrigen Teile zusammen 75 %; am Wochenende zählt sie nur, wenn sie den Tag hebt. Ein neuer Rekord zählt +25 %, eine Bestwert-Bestätigung +10 %, ein 📈 Fortschritt (über der letzten Messung) +5 % (zusammen höchstens +25 % am Tag). Nach einer Niederlage trotz über 50 % Chance zählt 24 h lang, was die Tageswertung dazugewinnt, ×1,25 bis ×2 (Rage-Modus); nach einem Sieg mit unter 50 % Chance ×1,1 bis ×1,5 (🍀 Rückenwind, ✨ Höhenflug, ⚡ Siegesrausch). Die Form ist der gleitende Schnitt: jeder Tag zählt etwa ein Fünftel. Am Kampftag zählt der Tag bis zur Kampfzeit nur, wenn er die Form hebt – abgerechnet wird um Mitternacht. Die Form schließt einen Teil des Abstands zu 100: 50 % = dein Kampfwert, ${[0.6, 0.7, 0.8, 0.9, 0.95, 1].map(x => `${fmt(x * 100)} % → ${fmt(tourG(x) * 100)} %`).join(", ")} des Abstands; unter 50 % sinkt er (30 % → −10 %). Je höher die Form, desto mehr bringt jeder Prozentpunkt (am meisten zwischen 90 und 95 %). Weil höchstens ${fmt(tourG(1) * 100)} % des Abstands geschlossen werden, entscheidet dein Level immer mit. Ausrüstung (auch veredelt), Kampferfahrung und Lückenschluss heben den Kampfwert, Kampfelixier und Heldentrank (nur K.-o.) den Turnier-Kampfwert, Nervenstärke jeden K.-o.-Kampf; Turnierroutine und Konzentrationstrank heben die Form (Schatz → Waffenkammer und Talente). Kampfwert und Form zusammen reichen bis 100; Ausrüstung, Talente und Tränke können dich darüber heben. Deine Siegchance im Turnier: zu ⅔ aus dem Rundenkampf (alle fünf Werte, Erstschlag, Lücken), zu ⅓ aus dem Kampfwert-Abstand wie bei den Rivalen untereinander.</p></details></section>`;
@@ -7569,9 +7604,9 @@ function viewTour() {
   const chev = id => oppK[id] && id !== "me" ? `<span class="muted" aria-hidden="true"> ›</span>` : "";
   /* Gruppe */
   /* 3.01 (Pauls Wunsch): In der Gruppe steht bei dir der Turnier-Kampfwert von jetzt (inkl. Ausrüstung, Tränke, Form) und darunter, woraus er besteht. */
-  const bon = Tp - (T.lv.me || 0), meLv = `<span class="small num" style="color:var(--ok);white-space:nowrap">⚔ ${fmt1(Tp)}</span> <span class="small muted num" style="white-space:nowrap">(${fmt1(T.lv.me || 0)} ${bon < 0 ? "−" : "+"} ${fmt1(Math.abs(bon))})</span>`;
+  const bon = Dl - (T.lv.me || 0), meLv = `<span class="small num" style="color:var(--ok);white-space:nowrap">⚔ ${fmt1(Dl)}</span> <span class="small muted num" style="white-space:nowrap">(${fmt1(T.lv.me || 0)} ${bon < 0 ? "−" : "+"} ${fmt1(Math.abs(bon))})</span>`;
   if (gi != null) { const g = c.groups[gi], day = clamp(tourDayOf(T, now), 1, TOUR.days);
-    h += `<section id="tour-gruppe" style="scroll-margin-top:70px"><div class="sechead"><h3>Gruppe ${TOUR_GN[gi]}</h3><span class="small muted">1–6 Gold · 7 Entscheidung Gold · 8–12 Silber · 13 Entscheidung Silber</span></div><div class="rlist">${g.map((x, i) => tapRow(x.id, `display:grid;grid-template-columns:28px minmax(0,1fr) auto${i === TOUR.direct - 1 ? ";border-bottom:2px solid #E3AE4A" : i === TOUR.direct ? ";border-bottom:2px dashed #E3AE4A" : i === TOUR.silver - 1 ? ";border-bottom:2px solid #AEB8C4" : i === TOUR.silver ? ";border-bottom:2px dashed #AEB8C4" : ""}`, `<span class="num muted">${i + 1}</span><span style="min-width:0;overflow-wrap:anywhere">${esc(tourName(x.id))} ${x.id === "me" ? meLv : `<span class="small muted num">${fmt1(T.lv[x.id] || 0)} ${tourArrow(T, x.id, day)}</span>`}</span><span class="num small" style="white-space:nowrap">${x.w}–${x.l}${chev(x.id)}</span>`)).join("")}</div><div class="small muted" style="margin-top:6px">Gegner antippen: Kampfvorschau des nächsten Kampfs gegen ihn. Bei den Gegnern steht ihr Level (= Kampfwert) ohne Tagesform, Pfeil = Formtrend. Bei dir ⚔ = dein Turnier-Kampfwert jetzt (Level bei der Auslosung + Bonus aus Kampfwert-Profil, Ausrüstung, Tränken und Form).</div></section>`; }
+    h += `<section id="tour-gruppe" style="scroll-margin-top:70px"><div class="sechead"><h3>Gruppe ${TOUR_GN[gi]}</h3><span class="small muted">1–6 Gold · 7 Entscheidung Gold · 8–12 Silber · 13 Entscheidung Silber</span></div><div class="rlist">${g.map((x, i) => tapRow(x.id, `display:grid;grid-template-columns:28px minmax(0,1fr) auto${i === TOUR.direct - 1 ? ";border-bottom:2px solid #E3AE4A" : i === TOUR.direct ? ";border-bottom:2px dashed #E3AE4A" : i === TOUR.silver - 1 ? ";border-bottom:2px solid #AEB8C4" : i === TOUR.silver ? ";border-bottom:2px dashed #AEB8C4" : ""}`, `<span class="num muted">${i + 1}</span><span style="min-width:0;overflow-wrap:anywhere">${esc(tourName(x.id))} ${x.id === "me" ? meLv : `<span class="small muted num">${fmt1(T.lv[x.id] || 0)} ${tourArrow(T, x.id, day)}</span>`}</span><span class="num small" style="white-space:nowrap">${x.w}–${x.l}${chev(x.id)}</span>`)).join("")}</div><div class="small muted" style="margin-top:6px">Gegner antippen: Kampfvorschau des nächsten Kampfs gegen ihn. Bei den Gegnern steht ihr Level (= Kampfwert) ohne Tagesform, Pfeil = Formtrend. Bei dir ⚔ = dein Duelllevel jetzt (Level bei der Auslosung + Bonus aus Profil, Ausrüstung, Fähigkeiten, Tränken und Form).</div></section>`; }
   /* Entscheidungsduelle und K.-o. */
   const piHtml = (pi, title, sub, n, col) => `<section><div class="sechead"><h3>${title}</h3><span class="small muted">${sub}</span></div><div class="rlist">${pi.list.map((x, i) => tapRow(x.id, `display:grid;grid-template-columns:28px minmax(0,1fr) auto${i === n - 1 ? `;border-bottom:2px solid ${col}` : ""}`, `<span class="num muted">${i + 1}</span><span style="min-width:0;overflow-wrap:anywhere">${esc(tourName(x.id))} <span class="small muted">Gruppe ${TOUR_GN[c.grpOf[x.id]]}</span></span><span class="num small" style="white-space:nowrap">${x.w} ${x.w === 1 ? "Sieg" : "Siege"}${chev(x.id)}</span>`)).join("")}</div></section>`;
   if (c.pi) h += piHtml(c.pi, "Entscheidung Gold", "die 5 Siebten · 2 kommen ins Gold-K.-o.", 2, "#E3AE4A");
@@ -7587,22 +7622,23 @@ function openTourDuel(k) {
   const r = m.r || T.res[k], rn = tourName(m.opp), rv = tourRival(m.opp), img = rv ? rivalImg(rv) : null, tr = tierOf(T.lv[m.opp] || 0);
   let body = "";
   if (r) {
+    const lost = !r.dv && !r.sk && r.skD != null, rdv = r.dv || (lost ? 2 : 1), rskB = r.skB || (lost && typeof rivalSk === "function" ? rivalSk(r.B, r.To, m.opp) : null), dl = r.dl ? tourResDl(r) : null;   // lost: Kämpfe seit 3.128 ohne gespeicherte Fähigkeiten (3.166)
     const st = sysStats(), rows = DUEL_ORDER.map((ab, i) => ({ ab, name: (st.find(y => y.ab === ab) || {}).name || ab, me: r.A[i], rv: r.B[i] }));
-    const rnd = duelRng(Math.floor(tourHash("rep", k, T.seed) * 4294967296)); let log = []; for (let j = 0; j < 400; j++) { const l = []; if (duelFight(r.A, r.B, rnd, l, r.sk, r.dv || 1, r.skB) === r.win) { log = l; break; } if (!j) log = l; }
+    const rnd = duelRng(Math.floor(tourHash("rep", k, T.seed) * 4294967296)); let log = []; for (let j = 0; j < 400; j++) { const l = []; if (duelFight(r.A, r.B, rnd, l, r.sk, rdv, rskB) === r.win) { log = l; break; } if (!j) log = l; }
     const rep = duelReport(log, rows, rn);
-    body = `<div class="duelhead"><div><span class="ravatar" style="width:56px;height:56px">${avatarHtml()}</span><b style="display:block;margin-top:6px">Du</b><span class="small muted num" style="display:block">Kampfwert ${fmt1(r.Tp)}</span><span class="small muted num">Form ${fmt(r.W * 100)} %</span></div>
+    body = `<div class="duelhead"><div><span class="ravatar" style="width:56px;height:56px">${avatarHtml()}</span><b style="display:block;margin-top:6px">Du</b><span class="small muted num" style="display:block">${dl ? `Duelllevel ${fmt1(dl.me)}` : `Kampfwert ${fmt1(r.Tp)}`}</span><span class="small muted num">Form ${fmt(r.W * 100)} %</span></div>
       <div class="duelchance"><span class="num" style="color:${tourResCol(r)}">${tourUpset(r) ? "⚡ Sieg" : r.win ? "Sieg" : "Niederl."}</span>${tourUpset(r) ? `<b class="small" style="color:${UPSET_COL}">Überraschungssieg!</b>` : ""}${boostOf(r) ? `<b class="small" style="color:${boostOf(r).col}">${boostOf(r).ic} ${boostOf(r).lbl} ${rageFmt(boostOf(r))}</b>` : ""}<span class="small muted">Chance ${Math.round(r.p * 100)} %</span>${tourSkTxt(r.skD)}</div>
-      <div><span class="ravatar" style="width:56px;height:56px;--tc:${tr[1]}">${img ? `<img src="${img}" alt="">` : rivalSvg(m.opp, tr[1])}</span><b style="display:block;margin-top:6px;overflow-wrap:anywhere">${esc(rn)}</b><span class="small muted num">Kampfwert ${fmt1(r.To)}</span></div></div>
-      ${r.skB && typeof rivalSkTxt === "function" ? `<div class="small muted" style="text-align:center">${esc(rn)} kämpfte mit ${rivalSkTxt(r.B, r.To || T.lv[m.opp] || 0, m.opp)}</div>` : ""}
+      <div><span class="ravatar" style="width:56px;height:56px;--tc:${tr[1]}">${img ? `<img src="${img}" alt="">` : rivalSvg(m.opp, tr[1])}</span><b style="display:block;margin-top:6px;overflow-wrap:anywhere">${esc(rn)}</b><span class="small muted num">${dl ? `Duelllevel ${fmt1(dl.rv)}` : `Kampfwert ${fmt1(r.To)}`}</span></div></div>
+      ${rskB && typeof rivalSkTxt === "function" ? `<div class="small muted" style="text-align:center">${esc(rn)} kämpfte mit ${rivalSkTxt(r.B, r.To || T.lv[m.opp] || 0, m.opp)}</div>` : ""}
       ${rep.length ? `<div class="sheetcard duelrep" style="gap:6px"><b class="small" style="color:var(--ink)">Kampfbericht</b>${rep.map(x => `<span class="small">${x}</span>`).join("")}</div>` : ""}
       ${hofCardHtml(m.opp)}
       <div class="small muted">Tageswertung bis ${fmtClock(hourOf(m.t))} Uhr: Tagesziele ${fmt(r.sc[0] * 100)} % · Training ${fmt(r.sc[1] * 100)} % · Haus ${fmt(r.sc[2] * 100)} %${r.sc[3] ? ` · Erfolge +${fmt(r.sc[3] * 100)} %` : ""}</div>`;
   } else {
     const lv = tourLive(T, m), now = Date.now(), nx2 = c.mine.filter(x => !x.x && x.t > now - 60000).sort((a, b) => a.t - b.t).slice(0, 2), today = nx2.includes(m) || dayStart(m.t) === dayStart(now);   // 3.03: die nächsten zwei Kämpfe mit Schritten
-    const gapD = Math.round((dayStart(m.t) - dayStart(now)) / DAY);
-    body = `<div class="duelhead"><div><span class="ravatar" style="width:56px;height:56px">${avatarHtml()}</span><b style="display:block;margin-top:6px">Du</b><span class="small muted num">Kampfwert ${fmt1(lv.c.Tp)}</span></div>
+    const gapD = Math.round((dayStart(m.t) - dayStart(now)) / DAY), dl = tourDl(lv.c);
+    body = `<div class="duelhead"><div><span class="ravatar" style="width:56px;height:56px">${avatarHtml()}</span><b style="display:block;margin-top:6px">Du</b><span class="small muted num" style="display:block">Duelllevel <b style="color:var(--ink)">${fmt1(dl.me)}</b></span><span class="small muted num" style="display:block">Kampfwert mit Form ${fmt1(lv.c.Tp)}</span><span class="small muted num">Fähigkeiten & Stil\u00a0${dlSign(dl.me - lv.c.Tp)}</span></div>
       <div class="duelchance"><span class="num">${Math.round(lv.c.p * 100)}<small>%</small></span><span class="small muted">${lv.fut ? "Siegchance, wenn der Tag so endet" : "Siegchance jetzt"}</span>${tourSkTxt(lv.c.skD)}</div>
-      <div><span class="ravatar" style="width:56px;height:56px;--tc:${tr[1]}">${img ? `<img src="${img}" alt="">` : rivalSvg(m.opp, tr[1])}</span><b style="display:block;margin-top:6px;overflow-wrap:anywhere">${esc(rn)}</b><span class="small muted num">Kampfwert ${fmt1(lv.c.To)} ${tourArrow(T, m.opp, m.day)}</span></div></div>
+      <div><span class="ravatar" style="width:56px;height:56px;--tc:${tr[1]}">${img ? `<img src="${img}" alt="">` : rivalSvg(m.opp, tr[1])}</span><b style="display:block;margin-top:6px;overflow-wrap:anywhere">${esc(rn)}</b><span class="small muted num" style="display:block">Duelllevel <b style="color:var(--ink)">${fmt1(dl.rv)}</b></span><span class="small muted num" style="display:block">Level mit Form ${fmt1(lv.c.To)} ${tourArrow(T, m.opp, m.day)}</span><span class="small muted num">Fähigkeiten & Stil\u00a0${dlSign(dl.rv - lv.c.To)}</span></div></div>
       ${lv.c.skB && typeof rivalSkTxt === "function" ? `<div class="small muted" style="text-align:center">${esc(rn)} kämpft mit ${rivalSkTxt(lv.c.B, lv.c.To, m.opp)} – in der Siegchance enthalten</div>` : ""}
       ${today ? tourStepsHtml(T, m, lv) + (lv.fut ? `<div class="small muted">Für diesen Kampf zählt der heutige Tag voll in die Form (etwa ein Fünftel, um Mitternacht abgerechnet) – auch nach unten, wenn er schwächer ist als deine Form.${gapD > 1 ? " Die Tage bis dahin sind als gleichbleibend angenommen." : ""} Am Kampftag zählt der Tag bis ${fmtClock(hourOf(m.t))} Uhr nur, wenn er die Form hebt. Die Chance hängt auch vom Kampfstil des Gegners ab.</div>` : `<div class="small muted">Der heutige Tag zählt etwa ein Fünftel in die Form und nur, wenn er sie hebt. Die Chance hängt auch vom Kampfstil des Gegners ab.</div>`) : `<div class="small muted">Tagesziele, Training (Wochendosis) und ein ordentliches Haus heben am Kampftag die Form, ein neuer Rekord gibt +25 % Tageswertung.</div>`}`;
   }
@@ -7790,8 +7826,8 @@ function openTourGroups(gi) {
   const line = i => i === TOUR.direct - 1 ? ";border-bottom:2px solid #E3AE4A" : i === TOUR.direct ? ";border-bottom:2px dashed #E3AE4A" : i === TOUR.silver - 1 ? ";border-bottom:2px solid #AEB8C4" : i === TOUR.silver ? ";border-bottom:2px dashed #AEB8C4" : "";
   /* 3.65: bei dir wie in der Gruppe der Turnier-Kampfwert jetzt (Level bei der Auslosung + Bonus) */
   const w = tourWAt(now), bo = typeof tourBoosts === "function" ? tourBoosts(now, false, "") : { gap: 0, dT: 0 }, Wb = typeof tourWb === "function" ? tourWb(w.W, bo.gap) : w.W;
-  const Tp = tourTp(duelF(tourMyVec()), Wb, bo.dT), bon = Tp - (T.lv.me || 0);
-  const meLv = `<span class="small num" style="color:var(--ok);white-space:nowrap">⚔ ${fmt1(Tp)}</span> <span class="small muted num" style="white-space:nowrap">(${fmt1(T.lv.me || 0)} ${bon < 0 ? "−" : "+"} ${fmt1(Math.abs(bon))})</span>`;
+  const Tp = tourTp(duelF(tourMyVec()), Wb, bo.dT), Dl = tourMyDl(Tp, now), bon = Dl - (T.lv.me || 0);
+  const meLv = `<span class="small num" style="color:var(--ok);white-space:nowrap">⚔ ${fmt1(Dl)}</span> <span class="small muted num" style="white-space:nowrap">(${fmt1(T.lv.me || 0)} ${bon < 0 ? "−" : "+"} ${fmt1(Math.abs(bon))})</span>`;
   const rows = g.map((x, i) => `<div class="rrow${x.id === "me" ? " me" : ""}" style="display:grid;grid-template-columns:28px minmax(0,1fr) auto${line(i)}"><span class="num muted">${i + 1}</span><span style="min-width:0;overflow-wrap:anywhere">${esc(tourName(x.id))} ${x.id === "me" ? meLv : `<span class="small muted num">${fmt1(T.lv[x.id] || 0)}</span>`}</span><span class="num small" style="white-space:nowrap">${x.w}–${x.l}</span></div>`).join("");
   let res = "";
   for (const r of [last, last - 1]) { if (r < 0) continue; const R = tourGroupRes(T, gi, r); if (!R) continue; const day = Math.floor(r / 2) + 1, slot = r % 2;
@@ -9467,6 +9503,7 @@ function simEval(D, noBa = false) {   // noBa: ohne ★ Bonus, zum Vergleich
   E.skO = skMix(act, E.vec);
   E.KW = duelF(E.vec); E.Tp = tourTp(E.KW, tourWb(E.W, 0), 0);
   E.rivalL = r => simRivalL(r, E.t, E.L);
+  E.rate = () => duelRate(tourShift(E.vec, E.Tp), E.Tp, E.skO, E.gs); E.dl = () => { const x = dlMem.get(dlKey(tourShift(E.vec, E.Tp), E.Tp, E.skO, E.gs)); return x ? x.L : null; };   // 3.166: Duelllevel (rate rechnet, dl nur aus dem Speicher)
   E.tc = Math.round(+simGet(D, "tc")); if (!(E.tc >= -1)) E.tc = 0; E.tcT = simTcT(E.tc);   // 3.159: Turnierklasse
   E.key = JSON.stringify([E.today ? toDateInput(E.t) : D.date, Math.round(E.L * 1e4), E.vec.map(x => Math.round(x * 1e6)), Math.round(E.W * 1e6), E.gs, E.skO, E.tcT]);
   return E;
@@ -9512,7 +9549,8 @@ function simRun() {
     const step = () => {
       if (!S || UI.tab !== "sim") return; const t0 = performance.now();
       while (q.length && performance.now() - t0 < 18) { const [F, P, r] = q.shift(); if (P[r[0]] == null) P[r[0]] = simOdds(F, r); simCell(r[0], pe, pn); }
-      simWins(pe, pn); if (q.length) simJob = setTimeout(step, 12);
+      if (E.dl() == null || N.dl() == null) { (E.dl() == null ? E : N).rate(); simKw(E, N); }
+      simWins(pe, pn); if (q.length || E.dl() == null || N.dl() == null) simJob = setTimeout(step, 12);
     };
     step();
   }, 250);
@@ -9520,6 +9558,8 @@ function simRun() {
 function simCellHtml(id, pe, pn) { const p = pe[id], n = pn[id]; return `<b class="num" style="color:${p == null ? "var(--muted)" : simCol(p)}">${p == null ? "…" : simPct(p) + "\u00a0%"}</b><span class="small muted num">heute ${n == null ? "…" : simPct(n) + "\u00a0%"}</span>`; }
 function simCell(id, pe, pn) { const el = document.getElementById("sop-" + id); if (el) el.innerHTML = simCellHtml(id, pe, pn); }
 function simWinsHtml(pe, pn) { const N = RIVALS.length, a = Object.keys(pe).length >= N, b = Object.keys(pn).length >= N; return `<b class="num">${a ? simCount(pe) : "…"}</b><span class="small muted">Favorit gegen</span><span class="small muted num">heute ${b ? simCount(pn) : "…"} von ${N}</span>`; }
+function simKwHtml(E, N) { const a = E.dl(), b = N.dl(); return `<b class="num">${a == null ? "…" : fmt1(a)}</b><span class="small muted">Duelllevel</span><span class="small muted num">heute ${b == null ? "…" : fmt1(b)}</span>`; }
+function simKw(E, N) { const el = document.getElementById("so-kw"); if (el) el.innerHTML = simKwHtml(E, N); }
 function simWins(pe, pn) { const el = document.getElementById("so-wins"); if (el) el.innerHTML = simWinsHtml(pe, pn); }
 
 /* ---------- Fähigkeitspunkte: was die simulierten Werte bringen, komplett neu verteilt ---------- */
@@ -9605,7 +9645,7 @@ function simHead(D, E, N) {
   const fig = (id, big, l, s) => `<div id="so-${id}"><b class="num">${big}</b><span class="small muted">${l}</span><span class="small muted num">${s}</span></div>`;
   const n = Object.keys(D.ov).length;
   return `<div class="sheetcard" style="gap:12px;margin-bottom:14px"><div id="so-title"><div class="eyebrow">${D.id ? "Gespeicherte Simulation" : "Simulation"} · ${esc(simDateTxt(E.t))}${D.id && D.dirty ? " · geändert" : ""}</div><h3 style="margin:0;overflow-wrap:anywhere">${esc(D.title || (n || !E.today ? "Neuer Entwurf" : "Dein Stand von heute"))}</h3></div>
-    <div class="simfigs">${fig("lv", fmt1(E.L), "Level", `heute ${fmt1(N.L)}`)}${fig("kw", fmt1(E.Tp), "Kampfwert mit Form", `heute ${fmt1(N.Tp)}`)}<div id="so-wins">${simWinsHtml(simPs(E.key), simPs(N.key))}</div></div>
+    <div class="simfigs">${fig("lv", fmt1(E.L), "Level", `heute ${fmt1(N.L)}`)}<div id="so-kw">${simKwHtml(E, N)}</div><div id="so-wins">${simWinsHtml(simPs(E.key), simPs(N.key))}</div></div>
     <div id="so-fix">${D.fix ? `<div class="small muted">Nicht geänderte Werte sind vom ${esc(fmtDate(D.fixT))}. <button type="button" class="link small" data-act="simfresh">Auf heute aktualisieren</button></div>` : ""}</div>
     ${(S.sims || []).length ? `<div class="field"><label for="si-load">Gespeicherte Simulation laden</label><select class="input" id="si-load"><option value="">${D.id ? "Neue Simulation" : "Auswählen"}</option>${simList().map(x => `<option value="${esc(x.id)}"${x.id === D.id ? " selected" : ""}>${esc(x.title)}</option>`).join("")}</select></div>` : ""}
     <div id="so-btns">${simBtns(D)}</div></div>`;
@@ -9731,7 +9771,7 @@ function simRivals(D, E, N) {
 function simSaved(D) {
   const l = simList();
   if (!l.length) return `<div class="empty">Noch nichts gespeichert. Stell unter „Eingaben“ etwas ein und tippe auf „Speichern“.</div>`;
-  return `<div class="list">${l.map(x => `<div class="sheetcard" style="gap:8px;padding:12px 14px"><div><b style="overflow-wrap:anywhere">${esc(x.title)}</b>${x.id === D.id ? ` <span class="chip gold">geöffnet</span>` : ""}<div class="small muted num">Simuliert für ${esc(fmtDate(simTime(x.date)))} · gespeichert ${esc(fmtDate(x.t))}</div>${x.res ? `<div class="small num">Level <b>${fmt1(x.res.L)}</b> · Kampfwert <b>${fmt1(x.res.Tp)}</b>${x.res.n != null ? ` · Favorit gegen <b>${x.res.n}</b> von ${x.res.of}` : ""}</div>` : ""}</div>
+  return `<div class="list">${l.map(x => `<div class="sheetcard" style="gap:8px;padding:12px 14px"><div><b style="overflow-wrap:anywhere">${esc(x.title)}</b>${x.id === D.id ? ` <span class="chip gold">geöffnet</span>` : ""}<div class="small muted num">Simuliert für ${esc(fmtDate(simTime(x.date)))} · gespeichert ${esc(fmtDate(x.t))}</div>${x.res ? `<div class="small num">Level <b>${fmt1(x.res.L)}</b> · ${x.res.dl != null ? `Duelllevel <b>${fmt1(x.res.dl)}</b>` : `Kampfwert <b>${fmt1(x.res.Tp)}</b>`}${x.res.n != null ? ` · Favorit gegen <b>${x.res.n}</b> von ${x.res.of}` : ""}</div>` : ""}</div>
     <div class="btnrow"><button type="button" class="btn" style="flex:1" data-act="simload" data-id="${esc(x.id)}">Laden und bearbeiten</button><button type="button" class="btn danger" data-act="simdel" data-id="${esc(x.id)}">Löschen</button></div></div>`).join("")}</div>`;
 }
 function viewSim() {
@@ -9762,7 +9802,7 @@ function simSave(title, asNew) {
   const D = simD(), E = simEval(D), P = simPs(E.key), now = Date.now(), done = Object.keys(P).length >= RIVALS.length; S.sims = S.sims || [];
   const i = asNew ? -1 : S.sims.findIndex(x => x.id === D.id);
   if (i < 0 && S.sims.length >= SIM_MAX) return `Höchstens ${SIM_MAX} Simulationen. Lösch zuerst eine alte.`;
-  const x = { id: i < 0 ? uid() : D.id, title, t: now, date: D.date || toDateInput(now), ov: Object.assign({}, D.ov), fix: Object.assign({}, simLive(), D.fix || {}), fixT: D.fixT || now, res: { L: E.L, Tp: E.Tp, n: done ? simCount(P) : null, of: RIVALS.length } };
+  const x = { id: i < 0 ? uid() : D.id, title, t: now, date: D.date || toDateInput(now), ov: Object.assign({}, D.ov), fix: Object.assign({}, simLive(), D.fix || {}), fixT: D.fixT || now, res: { L: E.L, Tp: E.Tp, dl: E.rate().L, n: done ? simCount(P) : null, of: RIVALS.length } };
   if (i < 0) S.sims.push(x); else S.sims[i] = x;
   Object.assign(D, { id: x.id, title, date: x.date, fix: Object.assign({}, x.fix), fixT: x.fixT, dirty: false }); simKeep(); saveState(); return null;
 }

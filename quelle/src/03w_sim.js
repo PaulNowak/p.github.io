@@ -115,6 +115,7 @@ function simEval(D, noBa = false) {   // noBa: ohne ★ Bonus, zum Vergleich
   E.skO = skMix(act, E.vec);
   E.KW = duelF(E.vec); E.Tp = tourTp(E.KW, tourWb(E.W, 0), 0);
   E.rivalL = r => simRivalL(r, E.t, E.L);
+  E.rate = () => duelRate(tourShift(E.vec, E.Tp), E.Tp, E.skO, E.gs); E.dl = () => { const x = dlMem.get(dlKey(tourShift(E.vec, E.Tp), E.Tp, E.skO, E.gs)); return x ? x.L : null; };   // 3.166: Duelllevel (rate rechnet, dl nur aus dem Speicher)
   E.tc = Math.round(+simGet(D, "tc")); if (!(E.tc >= -1)) E.tc = 0; E.tcT = simTcT(E.tc);   // 3.159: Turnierklasse
   E.key = JSON.stringify([E.today ? toDateInput(E.t) : D.date, Math.round(E.L * 1e4), E.vec.map(x => Math.round(x * 1e6)), Math.round(E.W * 1e6), E.gs, E.skO, E.tcT]);
   return E;
@@ -160,7 +161,8 @@ function simRun() {
     const step = () => {
       if (!S || UI.tab !== "sim") return; const t0 = performance.now();
       while (q.length && performance.now() - t0 < 18) { const [F, P, r] = q.shift(); if (P[r[0]] == null) P[r[0]] = simOdds(F, r); simCell(r[0], pe, pn); }
-      simWins(pe, pn); if (q.length) simJob = setTimeout(step, 12);
+      if (E.dl() == null || N.dl() == null) { (E.dl() == null ? E : N).rate(); simKw(E, N); }
+      simWins(pe, pn); if (q.length || E.dl() == null || N.dl() == null) simJob = setTimeout(step, 12);
     };
     step();
   }, 250);
@@ -168,6 +170,8 @@ function simRun() {
 function simCellHtml(id, pe, pn) { const p = pe[id], n = pn[id]; return `<b class="num" style="color:${p == null ? "var(--muted)" : simCol(p)}">${p == null ? "…" : simPct(p) + "\u00a0%"}</b><span class="small muted num">heute ${n == null ? "…" : simPct(n) + "\u00a0%"}</span>`; }
 function simCell(id, pe, pn) { const el = document.getElementById("sop-" + id); if (el) el.innerHTML = simCellHtml(id, pe, pn); }
 function simWinsHtml(pe, pn) { const N = RIVALS.length, a = Object.keys(pe).length >= N, b = Object.keys(pn).length >= N; return `<b class="num">${a ? simCount(pe) : "…"}</b><span class="small muted">Favorit gegen</span><span class="small muted num">heute ${b ? simCount(pn) : "…"} von ${N}</span>`; }
+function simKwHtml(E, N) { const a = E.dl(), b = N.dl(); return `<b class="num">${a == null ? "…" : fmt1(a)}</b><span class="small muted">Duelllevel</span><span class="small muted num">heute ${b == null ? "…" : fmt1(b)}</span>`; }
+function simKw(E, N) { const el = document.getElementById("so-kw"); if (el) el.innerHTML = simKwHtml(E, N); }
 function simWins(pe, pn) { const el = document.getElementById("so-wins"); if (el) el.innerHTML = simWinsHtml(pe, pn); }
 
 /* ---------- Fähigkeitspunkte: was die simulierten Werte bringen, komplett neu verteilt ---------- */
@@ -253,7 +257,7 @@ function simHead(D, E, N) {
   const fig = (id, big, l, s) => `<div id="so-${id}"><b class="num">${big}</b><span class="small muted">${l}</span><span class="small muted num">${s}</span></div>`;
   const n = Object.keys(D.ov).length;
   return `<div class="sheetcard" style="gap:12px;margin-bottom:14px"><div id="so-title"><div class="eyebrow">${D.id ? "Gespeicherte Simulation" : "Simulation"} · ${esc(simDateTxt(E.t))}${D.id && D.dirty ? " · geändert" : ""}</div><h3 style="margin:0;overflow-wrap:anywhere">${esc(D.title || (n || !E.today ? "Neuer Entwurf" : "Dein Stand von heute"))}</h3></div>
-    <div class="simfigs">${fig("lv", fmt1(E.L), "Level", `heute ${fmt1(N.L)}`)}${fig("kw", fmt1(E.Tp), "Kampfwert mit Form", `heute ${fmt1(N.Tp)}`)}<div id="so-wins">${simWinsHtml(simPs(E.key), simPs(N.key))}</div></div>
+    <div class="simfigs">${fig("lv", fmt1(E.L), "Level", `heute ${fmt1(N.L)}`)}<div id="so-kw">${simKwHtml(E, N)}</div><div id="so-wins">${simWinsHtml(simPs(E.key), simPs(N.key))}</div></div>
     <div id="so-fix">${D.fix ? `<div class="small muted">Nicht geänderte Werte sind vom ${esc(fmtDate(D.fixT))}. <button type="button" class="link small" data-act="simfresh">Auf heute aktualisieren</button></div>` : ""}</div>
     ${(S.sims || []).length ? `<div class="field"><label for="si-load">Gespeicherte Simulation laden</label><select class="input" id="si-load"><option value="">${D.id ? "Neue Simulation" : "Auswählen"}</option>${simList().map(x => `<option value="${esc(x.id)}"${x.id === D.id ? " selected" : ""}>${esc(x.title)}</option>`).join("")}</select></div>` : ""}
     <div id="so-btns">${simBtns(D)}</div></div>`;
@@ -379,7 +383,7 @@ function simRivals(D, E, N) {
 function simSaved(D) {
   const l = simList();
   if (!l.length) return `<div class="empty">Noch nichts gespeichert. Stell unter „Eingaben“ etwas ein und tippe auf „Speichern“.</div>`;
-  return `<div class="list">${l.map(x => `<div class="sheetcard" style="gap:8px;padding:12px 14px"><div><b style="overflow-wrap:anywhere">${esc(x.title)}</b>${x.id === D.id ? ` <span class="chip gold">geöffnet</span>` : ""}<div class="small muted num">Simuliert für ${esc(fmtDate(simTime(x.date)))} · gespeichert ${esc(fmtDate(x.t))}</div>${x.res ? `<div class="small num">Level <b>${fmt1(x.res.L)}</b> · Kampfwert <b>${fmt1(x.res.Tp)}</b>${x.res.n != null ? ` · Favorit gegen <b>${x.res.n}</b> von ${x.res.of}` : ""}</div>` : ""}</div>
+  return `<div class="list">${l.map(x => `<div class="sheetcard" style="gap:8px;padding:12px 14px"><div><b style="overflow-wrap:anywhere">${esc(x.title)}</b>${x.id === D.id ? ` <span class="chip gold">geöffnet</span>` : ""}<div class="small muted num">Simuliert für ${esc(fmtDate(simTime(x.date)))} · gespeichert ${esc(fmtDate(x.t))}</div>${x.res ? `<div class="small num">Level <b>${fmt1(x.res.L)}</b> · ${x.res.dl != null ? `Duelllevel <b>${fmt1(x.res.dl)}</b>` : `Kampfwert <b>${fmt1(x.res.Tp)}</b>`}${x.res.n != null ? ` · Favorit gegen <b>${x.res.n}</b> von ${x.res.of}` : ""}</div>` : ""}</div>
     <div class="btnrow"><button type="button" class="btn" style="flex:1" data-act="simload" data-id="${esc(x.id)}">Laden und bearbeiten</button><button type="button" class="btn danger" data-act="simdel" data-id="${esc(x.id)}">Löschen</button></div></div>`).join("")}</div>`;
 }
 function viewSim() {
@@ -410,7 +414,7 @@ function simSave(title, asNew) {
   const D = simD(), E = simEval(D), P = simPs(E.key), now = Date.now(), done = Object.keys(P).length >= RIVALS.length; S.sims = S.sims || [];
   const i = asNew ? -1 : S.sims.findIndex(x => x.id === D.id);
   if (i < 0 && S.sims.length >= SIM_MAX) return `Höchstens ${SIM_MAX} Simulationen. Lösch zuerst eine alte.`;
-  const x = { id: i < 0 ? uid() : D.id, title, t: now, date: D.date || toDateInput(now), ov: Object.assign({}, D.ov), fix: Object.assign({}, simLive(), D.fix || {}), fixT: D.fixT || now, res: { L: E.L, Tp: E.Tp, n: done ? simCount(P) : null, of: RIVALS.length } };
+  const x = { id: i < 0 ? uid() : D.id, title, t: now, date: D.date || toDateInput(now), ov: Object.assign({}, D.ov), fix: Object.assign({}, simLive(), D.fix || {}), fixT: D.fixT || now, res: { L: E.L, Tp: E.Tp, dl: E.rate().L, n: done ? simCount(P) : null, of: RIVALS.length } };
   if (i < 0) S.sims.push(x); else S.sims[i] = x;
   Object.assign(D, { id: x.id, title, date: x.date, fix: Object.assign({}, x.fix), fixT: x.fixT, dirty: false }); simKeep(); saveState(); return null;
 }
