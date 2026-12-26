@@ -30,7 +30,7 @@ const SKILLS = [
   { id: "blitz", ab: "AGI", ic: "⚡", name: "Blitzstart", sub: "zuerst und doppelt zuschlagen", p: r => ({ ini: Math.min(1, 0.15 * r), extra: Math.min(0.9, 0.06 * r + 0.06 * skEx(r)) }), txt: x => `+${fmt(x.ini * 100)} Prozentpunkte erster Schlag · ${pct0(x.extra)} Chance nachzusetzen` },
   { id: "zerm", ab: "AGI", ic: "🌀", name: "Zermürben", sub: "je länger, desto stärker", p: r => ({ zerm: 1.45 * skM5(r) + 3.6 * skEx(r) }), txt: x => `jeder Treffer senkt die Abwehr des Gegners um ${fmt1(x.zerm)}` },
   { id: "vorb", ab: "INT", ic: "🎩", name: "Auf alles vorbereitet", sub: "Treffer gehen ins Leere", p: r => ({ decoy: 0.06 * skM5(r) + 0.045 * skEx(r) }), txt: x => `${pct0(x.decoy)} der gegnerischen Treffer gehen ins Leere` },
-  { id: "ana", ab: "INT", ic: "🧠", name: "Analyse", sub: "kämpfen, wo du stark bist", p: r => ({ tac: 0.0471 * r, dfb: 0.0767 * r }),   /* 3.160 (Pauls Wunsch): Rang 10 bei ihm 66 % Abwehr mit dem besten Wert statt 43 %, Taktik +40 statt +51 (vorher 0,06/0,05 je Rang) */ txt: x => `${pct0(x.dfb)} der Angriffe wehrst du mit deinem besten Wert ab · +${fmt(x.tac * 100)} Prozentpunkte Taktik (Angriff auf die größte Lücke)` },   // 3.31 neu: hilft unausgeglichenen Profilen (Pauls Wunsch, Urahara)
+  { id: "ana", ab: "INT", ic: "🧠", name: "Analyse", sub: "kämpfen, wo du stark bist", p: r => ({ tac: 0.0716 * r, dfb: 0.1166 * r }),   /* 3.164: ×1,52, weil der Lücken-Faktor wegfällt */   /* 3.160 (Pauls Wunsch): Rang 10 bei ihm 66 % Abwehr mit dem besten Wert statt 43 %, Taktik +40 statt +51 (vorher 0,06/0,05 je Rang) */ txt: x => `${pct0(x.dfb)} der Angriffe wehrst du mit deinem besten Wert ab · +${fmt(x.tac * 100)} Prozentpunkte Taktik (Angriff auf die größte Lücke)` },   // 3.31 neu: hilft unausgeglichenen Profilen (Pauls Wunsch, Urahara)
   { id: "unv", ab: "VIT", ic: "🛡", name: "Unverwüstlich", sub: "einmal wieder aufstehen", p: r => ({ last: Math.min(1, 0.14 * r), lastHp: 0.1 + 0.1 * skEx(r) }), txt: x => `${pct0(x.last)} Chance, einen K.o. zu überstehen (mit ${fmt(x.lastHp * 100)}\u00a0% Lebenspunkten)` },
   { id: "haut", ab: "VIT", ic: "🪨", name: "Eiserne Haut", sub: "weniger Schaden", p: r => ({ haut: 0.06 * skM5(r) + 0.045 * skEx(r) }), txt: x => `${pct0(x.haut)} weniger Schaden` },
   { id: "sinn", ab: "PER", ic: "👁", name: "Sechster Sinn", sub: "Volltreffer und Konter", p: r => ({ crit: 0.08 * r, counter: Math.min(0.8, 0.08 * r) }), txt: x => `+${fmt(x.crit * 100)} Prozentpunkte Volltreffer · ${pct0(x.counter)} Konter` },
@@ -63,9 +63,10 @@ const SK2 = { vern: { F: 0.34, G: 1.04, k: 0.3, all: 1, koS: 1.5, koE: 1.5 }, be
 const SK_CAP = { ini: 1, extra: 0.9, counter: 0.9, last: 1, decoy: 0.75, dfb: 0.75, tac: 0.75, haut: 0.75, ko: 0.75 };
 let skVecMem = { v: -1 };
 const skVec = () => { if (skVecMem.v !== ver || skVecMem.S !== S) skVecMem = { v: ver, S, a: typeof tourMyVec === "function" && S ? tourMyVec() : [50, 50, 50, 50, 50] }; return skVecMem.a; };
-/* 3.161 (Pauls Wunsch): Analyse richtet sich nach deinem besten Wert statt nach INT (vorher INT ÷ Schnitt) – wehrt ja mit dem besten Wert ab. */
+/* 3.161 (Pauls Wunsch): Analyse richtet sich nach deinem besten Wert statt nach INT (vorher INT ÷ Schnitt) – wehrt ja mit dem besten Wert ab.
+   3.164 (Pauls Wunsch): ohne √(bester ÷ schwächster) – große Lücken sollen kein Ziel sein; nur noch bester Wert ÷ Schnitt, Grundwerte ×1,52 (bei Paul gleich stark). */
 function skBuildQ(d, A) { A = A || skVec(); const m = A.reduce((a, b) => a + b, 0) / 5; if (!(m > 0)) return 1;
-  const q = d.id === "ana" ? (Math.max(...A) / m) * Math.sqrt(Math.max(...A) / Math.max(1, Math.min(...A))) : Math.pow(A[SK_AB.indexOf(d.ab)] / m, SK2[d.id].k); return clamp(q, 0.4, 2.5); }
+  const q = d.id === "ana" ? Math.max(...A) / m : Math.pow(A[SK_AB.indexOf(d.ab)] / m, SK2[d.id].k); return clamp(q, 0.4, 2.5); }
 function skP(d, r, A) {
   if (duelVer() !== 2) return d.p(r);
   A = A || skVec(); const c = SK2[d.id], i = SK_AB.indexOf(d.ab), m = A.reduce((a, b) => a + b, 0) / 5 || 1;
