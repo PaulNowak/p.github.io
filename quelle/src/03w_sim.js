@@ -98,6 +98,15 @@ function simRes(ab) {
   if (simResMem.v[ab] == null) { const st = sysStats().find(s => s.ab === ab), i = st && model().info[st.id]; simResMem.v[ab] = i ? i.level - (i.ba || 0) - simAttrRaw({ ov: {}, fix: null }, ab, Date.now()).L : 0; }
   return simResMem.v[ab];
 }
+/* Kampfwerte mit Ausrüstung und Kampfvorteilen der Simulation (wie combatL, gearSk). Eigene Funktion seit 3.176, damit sich einzelne Teile vergleichen lassen */
+function simFight(D, attrs) {
+  const gb = slot => { const g = +simGet(D, "gear:" + slot); return g >= 0 ? GEAR_TIERS[g].b + (g === GEAR_MAX ? +simGet(D, "plus:" + slot) || 0 : 0) : 0; };
+  const pv = id => { const l = +simGet(D, "perk:" + id) || 0; return l ? perkDef(id).tiers[l - 1][0] : 0; };
+  const v = DUEL_ORDER.map(ab => { const a = attrs[ab], g = gearOfAb(ab); return a ? a.L + (g && !gearFx(g.id) ? gb(g.id) : 0) + pv("erfahrung") : 1; }), lu = pv("luecke"); let low = null;
+  if (lu) { let j = -1; DUEL_ORDER.forEach((ab, i) => { if (attrs[ab] && (j < 0 || v[i] < v[j])) j = i; }); if (j >= 0) { v[j] += lu; low = DUEL_ORDER[j]; } }
+  let gs = null; for (const slot in GEAR_FX) { const b = gb(slot); if (b > 0) (gs = gs || {})[GEAR_FX[slot].k] = b * GEAR_FX[slot].per; }
+  return { vec: v.map(x => clamp(x, 1, duelVer() === 2 ? 200 : 100)), gs, low };
+}
 function simEval(D, noBa = false) {   // noBa: ohne ★ Bonus, zum Vergleich
   const t = simTime(D.date), m = model(), st = sysStats(), E = { D, t, today: simToday(t), attrs: {}, W: clamp(+simGet(D, "w") || 0, 0, 1) }, info = {};
   for (const s of st) { const a = simAttrRaw(D, s.ab, t), L = clamp(a.L + simRes(s.ab), 0, LV_MAX); E.attrs[s.ab] = { id: s.id, name: s.name, ms: a.ms, base: L, L }; info[s.id] = { level: L, share: 0 }; }
@@ -106,13 +115,7 @@ function simEval(D, noBa = false) {   // noBa: ohne ★ Bonus, zum Vergleich
   E.L = 0; for (const r of roots) { const p = pil && pil.byId[r.id], i = info[r.id]; i.share = pil ? (p ? p.w / pil.total : 0) : S.settings.normalize !== false ? (tw ? Math.max(0, +r.weight || 0) / tw : 0) : (+r.weight || 0) / 100; E.L += i.level * i.share; }
   E.ba = simBa(D); if (noBa) E.ba.B = 0; E.L += baApply(roots, info, E.ba.B, (E.attrs[E.ba.to] || {}).id || null);
   for (const ab in E.attrs) { E.attrs[ab].L = info[E.attrs[ab].id].level; E.attrs[ab].ba = info[E.attrs[ab].id].ba || 0; }
-  /* Ausrüstung und Kampfvorteile (wie combatL, gearSk) */
-  const gb = slot => { const g = +simGet(D, "gear:" + slot); return g >= 0 ? GEAR_TIERS[g].b + (g === GEAR_MAX ? +simGet(D, "plus:" + slot) || 0 : 0) : 0; };
-  const pv = id => { const l = +simGet(D, "perk:" + id) || 0; return l ? perkDef(id).tiers[l - 1][0] : 0; };
-  const v = DUEL_ORDER.map(ab => { const a = E.attrs[ab], g = gearOfAb(ab); return a ? a.L + (g && !gearFx(g.id) ? gb(g.id) : 0) + pv("erfahrung") : 1; }), lu = pv("luecke");
-  if (lu) { let j = -1; DUEL_ORDER.forEach((ab, i) => { if (E.attrs[ab] && (j < 0 || v[i] < v[j])) j = i; }); if (j >= 0) v[j] += lu; }
-  E.vec = v.map(x => clamp(x, 1, duelVer() === 2 ? 200 : 100));
-  E.gs = null; for (const slot in GEAR_FX) { const b = gb(slot); if (b > 0) (E.gs = E.gs || {})[GEAR_FX[slot].k] = b * GEAR_FX[slot].per; }
+  { const F = simFight(D, E.attrs); E.vec = F.vec; E.gs = F.gs; }   // Ausrüstung und Kampfvorteile
   /* Fähigkeiten: Plätze × Ladung */
   const act = []; for (let i = 0; i < 5; i++) { const d = skDef(simGet(D, "ac:" + i)), r = d ? +simGet(D, "rk:" + d.id) || 0 : 0, s = +simGet(D, "sl:" + i) || 0; if (d && r && s) act.push([d, r, SK_SLOTS[i][s - 1][0] / 100 * clamp(+simGet(D, "ch:" + d.ab), 0.3, 1)]); }
   E.skO = skMix(act, E.vec);
@@ -300,8 +303,10 @@ function simInputs(D, E, N) {
       <select class="input" id="si-sl:${i}" data-sim="sl:${i}" aria-label="Wirkung von Platz ${i + 1}" ${i ? "" : "disabled"}>${i ? `<option value="0"${st ? "" : " selected"}>zu</option>` : ""}${SK_SLOTS[i].map((s, j) => `<option value="${j + 1}"${st === j + 1 ? " selected" : ""}>${s[0]} %</option>`).join("")}</select></div>
       <span class="small muted" id="so-s-${i}">${nx ? simSlotTxt(D, E, i, nx) : ""}</span></div>`; }).join("") + `<details data-ui="simCh"${UI.simCh ? " open" : ""}><summary class="small muted">Ladung je Attribut</summary><div class="simsub">${SK_AB.filter(ab => E.attrs[ab]).map(ab => R("ch:" + ab, ab, esc(SK_CHARGE_TXT[ab]))).join("")}</div></details>`);
   /* Ausrüstung */
-  h += sec("Ausrüstung und Vorteile", "", GEAR_SLOTS.map(s => simSel(D, "gear:" + s.id, `${s.name} <span class="small muted">${s.ab}</span>`, [[-1, "keine"], ...GEAR_TIERS.map((g, i) => [i, g.name])]) + (+simGet(D, "gear:" + s.id) === GEAR_MAX ? R("plus:" + s.id, `${s.name} veredelt`, "✦ Stufe") : "")).join("")
-    + ["erfahrung", "luecke"].map(id => { const p = perkDef(id); return simSel(D, "perk:" + id, esc(p.name), [[0, "nicht gelernt"], ...p.tiers.map((x, i) => [i + 1, `Stufe ${i + 1}: ${p.s(x[0])}`])]); }).join("")
+  simFxQ = []; const fx = k => `<div class="small muted num" id="so-e-${k}">${simFxTxt(D, E, k)}</div>`;   // 3.176: was jede Stufe bringt
+  h += sec("Ausrüstung und Vorteile", "", `<div class="small muted"><b style="color:var(--ok)">+x</b> = so viele Prozentpunkte mehr Siegchance gegen gleich starke Gegner, verglichen mit leerem Platz. Gerechnet mit deinen simulierten Werten und der übrigen Ausrüstung, ohne Fähigkeiten.</div>`
+    + GEAR_SLOTS.map(s => `<div class="simslot">${simSel(D, "gear:" + s.id, `${s.name} <span class="small muted">${s.ab}</span>`, [[-1, "keine"], ...GEAR_TIERS.map((g, i) => [i, g.name])])}${+simGet(D, "gear:" + s.id) === GEAR_MAX ? R("plus:" + s.id, `${s.name} veredelt`, "✦ Stufe") : ""}${fx("gear:" + s.id)}</div>`).join("")
+    + ["erfahrung", "luecke"].map(id => { const p = perkDef(id); return `<div class="simslot">${simSel(D, "perk:" + id, esc(p.name), [[0, "nicht gelernt"], ...p.tiers.map((x, i) => [i + 1, `Stufe ${i + 1}: ${p.s(x[0])}`])])}${fx("perk:" + id)}</div>`; }).join("")
     + `<div class="small muted">Tränke, Turnierroutine und Nervenstärke wirken nur im Turnier und zählen hier wie im Liga-Duell nicht.</div>`);
   if (goldCfg().on) h += sec("Goldbedarf", "", `<div id="so-gold" style="display:grid;gap:10px">${simGoldHtml(D, E)}</div>`);
   return h;
@@ -350,6 +355,41 @@ function simPtsHtml(P) {
   const nw = skPoints().total, a = `<span class="small muted">Mit diesen Werten hättest du ${fmt(P.total)} Punkte (heute ${fmt(nw)}), davon ${fmt(P.pool)} im freien Topf${P.ba ? ` (${fmt(P.ba)} vom ★ Bonus-Attribut)` : ""}.</span>`;
   const b = P.miss ? `<b class="small" style="color:var(--warn)">Dafür fehlen dir ${fmt(P.miss)} Punkte. Gerechnet wird trotzdem.</b>` : P.conv ? `<span class="small" style="color:var(--gold)">Geht auf: ${fmt(P.fromPool)} aus dem Topf, ${fmt(P.conv)} über Umtausch 2 : 1.</span>` : P.need ? `<span class="small" style="color:var(--ok)">Geht auf: ${fmt(P.need)} aus dem freien Topf.</span>` : `<span class="small" style="color:var(--ok)">Geht auf.</span>`;
   return `<div style="display:grid;gap:4px">${a}${b}</div>`;
+}
+/* 3.176 (Pauls Wunsch): Was bringt jedes Ausrüstungsteil und jeder Kampfvorteil? Gleiche Rechnung wie in der Waffenkammer (gearOdds): 24 gleich starke
+   Gegner × 300 Kämpfe mit gleichem Zufall, Attribut-Teile ⅔ Rundenkampf + ⅓ Rivalen-Formel, Rüstung und Waffe voll. Vergleich immer mit leerem Platz,
+   damit alle Stufen nebeneinander lesbar sind. Im Hintergrund gerechnet und je Kampfprofil gespeichert. */
+const simFxMem = new Map(); let simFxQ = [], simFxJob = 0;
+const simFxKey = F => JSON.stringify([F.vec.map(x => Math.round(x * 10)), F.gs]);
+function simFxPut(k, v) { simFxMem.set(k, v); while (simFxMem.size > 400) simFxMem.delete(simFxMem.keys().next().value); return v; }
+/* Stufen eines Platzes: Name, Farbe, Änderung an den Eingaben, gewählt? */
+function simFxOpts(D, k) {
+  const [kind, id] = k.split(":"), cur = +simGet(D, k);
+  if (kind === "perk") return perkDef(id).tiers.map((x, i) => ({ n: `Stufe ${i + 1}`, ov: { [k]: i + 1 }, on: cur === i + 1 }));
+  const pk = "plus:" + id, pl = cur === GEAR_MAX ? +simGet(D, pk) || 0 : 0, o = GEAR_TIERS.map((g, i) => ({ n: g.name + (i === GEAR_MAX && pl ? ` ✦${pl}` : ""), c: g.color, ov: { [k]: i, [pk]: i === GEAR_MAX ? pl : 0 }, on: cur === i, b: g.b + (i === GEAR_MAX ? pl : 0) }));
+  if (cur === GEAR_MAX) o.push({ n: `✦${pl + 1}`, c: GEAR_TIERS[GEAR_MAX].color, ov: { [k]: GEAR_MAX, [pk]: pl + 1 }, on: false });
+  return o;
+}
+function simFxTxt(D, E, k) {
+  const [kind, id] = k.split(":"), w = ov => simFight(Object.assign({}, D, { ov: Object.assign({}, D.ov, ov) }), E.attrs), F0 = w({ [k]: kind === "perk" ? 0 : -1 }), K0 = duelF(F0.vec), k0 = simFxKey(F0), o = simFxOpts(D, k), s = kind === "gear" ? gearSlot(id) : null; let wait = false;
+  for (const x of o) { x.F = w(x.ov); x.dK = duelF(x.F.vec) - K0; const key = k0 + simFxKey(x.F); x.v = simFxMem.get(key);
+    if (x.v == null) { wait = true; if (!simFxQ.some(q => q.key === key)) simFxQ.push({ key, k, k0, F0, K0, F: x.F, dK: x.dK }); } }
+  if (wait) { clearTimeout(simFxJob); simFxJob = setTimeout(simFxStep, 60); }
+  const on = o.find(x => x.on), kw = x => `≈ ${mbSg(x.dK, fmt1)} Kampfwert`, low = (o[0].F.low || "");
+  const what = kind === "perk" ? (id === "luecke" ? `Hebt dein schwächstes Attribut${low ? ` (${low})` : ""}` : "Hebt alle fünf Attribute") + (on ? ` · ${kw(on)}` : "")
+    : gearFx(id) ? (on ? `${on.n}: ${gearFxTxt(id, on.b)}` : id === "waffe" ? "Mehr Schaden bei jedem Treffer" : "Mehr Lebenspunkte") : on ? `${on.n}: ${s.ab} +${on.b} ${kw(on)}` : `Hebt ${s.ab} (${esc(duelRole(s.ab))})`;
+  return `${what}<br>${wait ? "Siegchance wird berechnet …" : `Siegchance: ${o.map(x => `<span style="white-space:nowrap">${x.on ? `<b style="color:${x.c || "var(--ink)"}">${x.n}</b>` : x.n} <b style="color:var(--ok)">${mbSg(Math.round(x.v * 10) / 10, fmt1)}</b></span>`).join(" · ")}`}`;
+}
+function simFxStep() {
+  if (UI.tab !== "sim") { simFxQ = []; return; }
+  const t0 = performance.now(), done = new Set();
+  while (simFxQ.length && performance.now() - t0 < 25) {
+    const q = simFxQ.shift(), op = gearOpps(q.K0); let p0 = simFxMem.get(q.k0); if (p0 == null) p0 = simFxPut(q.k0, gearCh(q.F0.vec, q.F0.gs, op));
+    const d = gearCh(q.F.vec, q.F.gs, op) - p0; simFxPut(q.key, Math.abs(q.dK) < 1e-9 ? d : (1 - TOUR.mix) * d + TOUR.mix * (tourPhi(q.dK / TOUR.npcSd) - 0.5) * 100);
+    if (!simFxQ.some(x => x.k === q.k)) done.add(q.k);
+  }
+  if (done.size) { const D = simD(), E = simEval(D); for (const el of document.querySelectorAll('[id^="so-e-"]')) if (el.textContent.includes("wird berechnet")) el.innerHTML = simFxTxt(D, E, el.id.slice(5)); }   // alle offenen: zwei Plätze können sich eine Rechnung teilen
+  if (simFxQ.length) { clearTimeout(simFxJob); simFxJob = setTimeout(simFxStep, 15); }
 }
 /* 3.157 (Pauls Wunsch): Was bringt jeder Rang? Siegchance im engen Kampf (gleich starker Gegner, echte Rivalen-Profile) mit deinem
    simulierten Profil, die Fähigkeit allein auf vollem Platz mit voller Ladung, gezählt wie im Kampf (SK_W). Im Hintergrund gerechnet. */
