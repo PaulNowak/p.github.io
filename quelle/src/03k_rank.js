@@ -100,7 +100,7 @@ function hashStr(s) { let h = 2166136261; for (const ch of s) { h ^= ch.charCode
 const PATH_PULL = { rv09: [1.5, 89], rv54: [3, 84], rv83: [4, 86], rv96: [5, 88] };
 const pathPull = (id, pl, dk) => { const q = PATH_PULL[id]; return q && pl != null && dk != null ? Math.max(pl, Math.min(q[1], dk - q[0])) : pl; };
 /* 3.169 (Pauls Wunsch): Der Klassen-Zuschlag gehört fest zu den Rivalen – erreichst du eine neue Turnierklasse (oder einen Meister-Stern),
-   wachsen alle Rivalen innerhalb von 14 Tagen um den Zuschlag (Herausforderer +2, Elite +4, Meister +6, je Stern +1). Das gilt für Liga-Duell,
+   wachsen alle Rivalen innerhalb von 14 Tagen um den Zuschlag (seit 3.175 Herausforderer +1, Elite +2, Meister +3, je Stern +1). Das gilt für Liga-Duell,
    Rangliste, Rang und Simulation; im Turnier wird der Zuschlag nicht doppelt gezählt (tourLvAt zieht ihn ab, tourNpcT gibt die Klasse dazu).
    Ausgenommen: Erzrivalen (sie wachsen im Verhältnis zu dir). Helden mit festem Pfad: der Pfad wächst mit, der Zug durch Deku bleibt. */
 const CLS_RAMP = 14;

@@ -497,7 +497,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.174";
+const APP_VERSION = "3.175";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -4627,7 +4627,7 @@ function hashStr(s) { let h = 2166136261; for (const ch of s) { h ^= ch.charCode
 const PATH_PULL = { rv09: [1.5, 89], rv54: [3, 84], rv83: [4, 86], rv96: [5, 88] };
 const pathPull = (id, pl, dk) => { const q = PATH_PULL[id]; return q && pl != null && dk != null ? Math.max(pl, Math.min(q[1], dk - q[0])) : pl; };
 /* 3.169 (Pauls Wunsch): Der Klassen-Zuschlag gehört fest zu den Rivalen – erreichst du eine neue Turnierklasse (oder einen Meister-Stern),
-   wachsen alle Rivalen innerhalb von 14 Tagen um den Zuschlag (Herausforderer +2, Elite +4, Meister +6, je Stern +1). Das gilt für Liga-Duell,
+   wachsen alle Rivalen innerhalb von 14 Tagen um den Zuschlag (seit 3.175 Herausforderer +1, Elite +2, Meister +3, je Stern +1). Das gilt für Liga-Duell,
    Rangliste, Rang und Simulation; im Turnier wird der Zuschlag nicht doppelt gezählt (tourLvAt zieht ihn ab, tourNpcT gibt die Klasse dazu).
    Ausgenommen: Erzrivalen (sie wachsen im Verhältnis zu dir). Helden mit festem Pfad: der Pfad wächst mit, der Zug durch Deku bleibt. */
 const CLS_RAMP = 14;
@@ -7160,17 +7160,25 @@ const TOUR = { days: 30, cycle: 30, groups: 5, direct: 6, silver: 12, silverPi: 
 /* Turnierklasse (2.49, Pauls Wunsch „wenn man das erste Mal im Achtelfinale ist, ziehen die Gegner an“): dauerhaft nach der
    Bestplatzierung, festgelegt bei der Auslosung. Rivalen bekommen im Turnier einen Zuschlag auf den Kampfwert (höchstens 100),
    dafür steigen Prämie und K.-o.-Gold. Rangliste und Rivalen-Duelle bleiben unverändert. Sinkt nie wieder.
-   Simulation: Siegquote ganz oben ≈ 40–55 % statt ≈ 90 %, erster Sieg 1–4 Turniere später. */
+   Simulation: Siegquote ganz oben ≈ 40–55 % statt ≈ 90 %, erster Sieg 1–4 Turniere später.
+   3.175 (Paul: „+2 ist zu viel, +1 okay, bei den anderen ersten Etappen ähnlich“): +1/+2/+3 statt +2/+4/+6. Seit 3.169 wirkt der Zuschlag dauerhaft auf fast
+   alle Rivalen, nicht nur im Turnier; bei 10 Level pro Jahr kosteten +2 rund 2½ Monate Fortschritt. Die Meister-Sterne (+1 je Sieg) holen den Rest auf. */
 const TOUR_CLS = [
   { name: "Normal", T: 0, need: 999, prize: 1 },
-  { name: "Herausforderer", T: 2, need: 16, prize: 1.1, why: "ersten Achtelfinale" },
-  { name: "Elite", T: 4, need: 4, prize: 1.2, why: "ersten Halbfinale" },
-  { name: "Meister", T: 6, need: 1, prize: 1.3, why: "ersten Turniersieg" }
+  { name: "Herausforderer", T: 1, need: 16, prize: 1.1, why: "ersten Achtelfinale" },
+  { name: "Elite", T: 2, need: 4, prize: 1.2, why: "ersten Halbfinale" },
+  { name: "Meister", T: 3, need: 1, prize: 1.3, why: "ersten Turniersieg" }
 ];
 const tourClassOf = best => { let k = 0; TOUR_CLS.forEach((c, i) => { if ((best || 999) <= c.need) k = i; }); return k; };
 /* Endlos-Modus (2.89, Pauls Wunsch): Ab „Meister“ bringt jeder weitere Turniersieg einen Meister-Stern: Gegner +1 Kampfwert, Prämien +5 % je Stern.
    Kein Deckel bei 100: die normale Form der Rivalen bleibt unter 100, der Klassen-Zuschlag kommt obendrauf. Sterne sinken nie. */
 const TOUR_STAR = { T: 1, prize: 0.05 };
+/* Stammgast-Bonus (3.175, Paul: „jede weitere gute Platzierung im Gold-K.-o. sollte sich wiederholt lohnen, z. B. je 5 % mehr Gold“):
+   Jedes weitere Turnier mit Achtelfinale oder besser hebt alles Turnier-Gold dauerhaft um 5 %, ab dem 11. Mal um 2 % (sonst wäre es bei 12 Turnieren im Jahr
+   nach 3 Jahren fast das Dreifache). Die Gegner werden dadurch nicht stärker. Bringt das Turnier eine neue Klasse oder einen Stern, zählt nur deren Zuschlag. */
+const TOUR_REP = { place: 16, step: 0.05, full: 10, late: 0.02 };
+const tourRepPct = n => TOUR_REP.step * Math.min(n || 0, TOUR_REP.full) + TOUR_REP.late * Math.max(0, (n || 0) - TOUR_REP.full);
+const tourRepNow = () => (S && S.tourRep) || 0;
 const LOSS_COL = "#FF6B6B";   // 3.06 (Pauls Wunsch): Niederlagen rot
 /* 3.07 (Pauls Wunsch): Sieg trotz geringer Chance (unter 25 %, wie die seltene Truhe) gesondert hervorheben – Gold mit ⚡ */
 const TOUR_UPSET = 0.25, UPSET_COL = "#F2C14E";   // echtes Gold (var(--gold) ist im System-Design blau)
@@ -7180,18 +7188,19 @@ const tourWinsNow = () => (S && S.tourWins) || 0;
 const tourStarsOf = wins => Math.max(0, wins - 1);
 function tourCls(T) {
   const b = TOUR_CLS[(T && T.cls) || 0], st = b === TOUR_CLS[3] ? (T && T.star) || 0 : 0;
-  return st ? Object.assign({}, b, { name: `Meister ★${st}`, T: b.T + st * TOUR_STAR.T, prize: Math.round((b.prize + st * TOUR_STAR.prize) * 100) / 100, star: st }) : b;
+  const rep = tourRepPct(T && T.rep);   // Stammgast-Bonus (3.175)
+  return st || rep ? Object.assign({}, b, { name: st ? `Meister ★${st}` : b.name, T: b.T + st * TOUR_STAR.T, prize: Math.round((b.prize + st * TOUR_STAR.prize + rep) * 100) / 100, star: st }) : b;
 }
 /* Laufbahn (2.89): Normal → Herausforderer → Elite → Meister → ★1, ★2 … mit Häkchen, aktuellem Stand und nächstem Ziel */
 function tourLadderHtml(T) {
   const best = S.tourBest || 999, wins = tourWinsNow(), st = tourStarsOf(wins), k = tourClassOf(best);
-  const steps = [["Normal", "Start", 0, 0], ["Herausforderer", "erstes Achtelfinale", 2, 10], ["Elite", "erstes Halbfinale", 4, 20], ["Meister", "erster Turniersieg", 6, 30], [st ? `Meister ★${st} → ★${st + 1}` : "Meister ★1, ★2 …", "jeder weitere Sieg", 6 + st + 1, 30 + (st + 1) * 5]];
+  const steps = [...TOUR_CLS.map((c, i) => [c.name, ["Start", "erstes Achtelfinale", "erstes Halbfinale", "erster Turniersieg"][i], c.T, Math.round((c.prize - 1) * 100)]), [st ? `Meister ★${st} → ★${st + 1}` : "Meister ★1, ★2 …", "jeder weitere Sieg", 0, 0]], rep = tourRepNow();
   const rows = steps.map((x, i) => { const done = i < 4 ? i <= k : false, cur = i < 4 ? i === k && !(i === 3 && st) : st > 0, nx = i < 4 ? i === k + 1 : k === 3;
     return `<div style="display:grid;grid-template-columns:20px minmax(0,1fr);gap:6px;align-items:baseline;padding:4px 6px;border-radius:8px;${cur ? "background:rgba(227,174,74,.14);" : ""}"><span class="small" style="${done || cur ? "color:var(--gold)" : "opacity:.5"}">${done || (i === 4 && st) ? "✓" : nx ? "→" : "○"}</span><span class="small" style="min-width:0"><b>${esc(x[0])}</b> <span class="muted">· ${esc(x[1])}</span><span class="muted num" style="display:block">${i ? `Gegner +${i === 4 ? 1 : x[2]}${i === 4 ? " je Sieg" : ""} · Prämien +${i === 4 ? 5 : x[3]} %${i === 4 ? " je Sieg" : ""}` : "Gegner ±0"}</span></span></div>`; }).join("");
-  return `<details class="duelhow"><summary class="small"><b>Laufbahn</b> <span class="muted">· ${best < 999 ? `Bestplatz ${best}` : "noch kein Turnier beendet"}${wins ? ` · ${wins} ${wins === 1 ? "Sieg" : "Siege"}` : ""}</span></summary><div style="display:grid;gap:2px;margin:8px 0 4px">${rows}</div><div class="small muted">Prämien heißt: alles Turnier-Gold – je Sieg, Revanche, K.-o.-Gold, Endplatz und die Talente Siegprämie und Preisgeld. Die Klasse gilt ab dem nächsten Turnier und sinkt nie. Ohne Obergrenze: Mit den Sternen können Gegner über 100 kommen – du ebenso mit Ausrüstung, Kampferfahrung und Tränken.</div></details>`;
+  return `<details class="duelhow"><summary class="small"><b>Laufbahn</b> <span class="muted">· ${best < 999 ? `Bestplatz ${best}` : "noch kein Turnier beendet"}${wins ? ` · ${wins} ${wins === 1 ? "Sieg" : "Siege"}` : ""}</span></summary><div style="display:grid;gap:2px;margin:8px 0 4px">${rows}</div><div class="small" style="padding:8px 6px;border-top:1px solid var(--line)"><b>🎟 Stammgast im Gold-K.-o.</b> <span class="muted num">· ${rep ? `${rep}× · Prämien +${Math.round(tourRepPct(rep) * 100)}\u00a0%` : "noch 0×"}</span><span class="muted" style="display:block">Jedes weitere Achtelfinale oder besser: Prämien dauerhaft +5 %, ab dem 11. Mal +2 %. Die Gegner werden dadurch nicht stärker.</span></div><div class="small muted">Prämien heißt: alles Turnier-Gold – je Sieg, Revanche, K.-o.-Gold, Endplatz und die Talente Siegprämie und Preisgeld. Die Klasse gilt ab dem nächsten Turnier und sinkt nie. Ohne Obergrenze: Mit den Sternen können Gegner über 100 kommen – du ebenso mit Ausrüstung, Kampferfahrung und Tränken.</div></details>`;
 }
 /* Klasse für das nächste Turnier (nach Bestplatz und Siegen), z. B. für Anzeigen außerhalb des Turniers */
-const tourClsNext = () => tourCls({ cls: tourClassOf(S.tourBest), star: tourClassOf(S.tourBest) === 3 ? tourStarsOf(tourWinsNow()) : 0 });
+const tourClsNext = () => tourCls({ cls: tourClassOf(S.tourBest), star: tourClassOf(S.tourBest) === 3 ? tourStarsOf(tourWinsNow()) : 0, rep: tourRepNow() });
 const TOUR_ORDER = [1, 32, 16, 17, 9, 24, 8, 25, 5, 28, 12, 21, 13, 20, 4, 29, 3, 30, 14, 19, 11, 22, 6, 27, 7, 26, 10, 23, 15, 18, 2, 31];
 const TOUR_GN = ["A", "B", "C", "D", "E", "F", "G", "H"];
 const tourFirst = () => new Date(2026, 11, 14).getTime();
@@ -7233,7 +7242,7 @@ function tourCreate(start) {
   for (let p = 0; p * G < list.length; p++) { const pot = list.slice(p * G, p * G + G), perm = [...Array(G).keys()].sort((a, b) => tourHash(seed, "pot", p, a) - tourHash(seed, "pot", p, b)); pot.forEach((x, i) => groups[perm[i]].push(x.id)); }
   for (let g = 0; g < G; g++) groups[g].sort((a, b) => tourHash(seed, "ord", a) - tourHash(seed, "ord", b));
   const mu = {}; for (const x of list) if (x.id !== "me") mu[x.id] = Math.round((tourHash(seed, "mu", x.id) - 0.5) * 0.12 * 1000) / 1000;
-  return { id, start, seed, lv, bst: Math.round(clsBoost(Math.min(now, start)) * 100) / 100, groups, mu, res: {}, seen: 0, paid: false, cls: tourClassOf(S.tourBest), star: tourClassOf(S.tourBest) === 3 ? tourStarsOf(tourWinsNow()) : 0 };
+  return { id, start, seed, lv, bst: Math.round(clsBoost(Math.min(now, start)) * 100) / 100, groups, mu, res: {}, seen: 0, paid: false, cls: tourClassOf(S.tourBest), star: tourClassOf(S.tourBest) === 3 ? tourStarsOf(tourWinsNow()) : 0, rep: tourRepNow() };
 }
 /* Aktuelles Turnier anlegen bzw. nach dem Ende (5 Tage vor dem nächsten Start) archivieren und neu auslosen */
 function tourEnsure(now = Date.now()) {
@@ -7501,7 +7510,8 @@ function tourTick(now = Date.now()) {
     const c0 = tourClassOf(S.tourBest); S.tourBest = Math.min(S.tourBest || 999, p[0]); const c1 = tourClassOf(S.tourBest);
     if (p[0] === 1) { S.tourWins = tourWinsNow() + 1; const st = tourStarsOf(S.tourWins); if (st > 0) { e.name += ` · Meister-Stern ★${st}`; e.star = st; const nc = tourClsNext(); setTimeout(() => toast(`🏆 Meister-Stern <b>★${st}</b> – ab dem nächsten Turnier sind die Gegner +${nc.T} stärker, die Prämien +${Math.round((nc.prize - 1) * 100)} %.`), 900); } }   // Endlos-Modus (2.89)
     { const ra = typeof skReAward === "function" ? skReAward(p[0], true) : null; if (ra && ra.add) { e.name += ` · ♻ Neuverteilung +${ra.add}`; setTimeout(() => toast(`♻ <b>Neuverteilung +${ra.add}</b> (${ra.out.map(x => esc(x[0])).join(", ")}) – du darfst gelernte Fähigkeits-Ränge zurückgeben und neu verteilen.`), 2100); } }   // 3.162
-    if (c1 > c0) { e.name += ` · neue Turnierklasse: ${TOUR_CLS[c1].name}`; e.cls = c1; setTimeout(() => toast(`⚔ Neue Turnierklasse: <b>${TOUR_CLS[c1].name}</b> – ab dem nächsten Turnier sind die Gegner +${TOUR_CLS[c1].T} stärker, die Prämien +${Math.round((TOUR_CLS[c1].prize - 1) * 100)} %.`), 900); }
+    if (c1 > c0) { e.name += ` · neue Turnierklasse: ${TOUR_CLS[c1].name}`; e.cls = c1; const nc = tourClsNext(); setTimeout(() => toast(`⚔ Neue Turnierklasse: <b>${TOUR_CLS[c1].name}</b> – ab dem nächsten Turnier sind die Gegner +${nc.T} stärker, die Prämien +${Math.round((nc.prize - 1) * 100)} %.`), 900); }
+    else if (p[0] > 1 && p[0] <= TOUR_REP.place) { S.tourRep = tourRepNow() + 1; const n = S.tourRep, pr = Math.round((tourClsNext().prize - 1) * 100); e.name += ` · Stammgast ×${n}`; e.rep = n; setTimeout(() => toast(`🎟 <b>Stammgast im Gold-K.-o. ×${n}</b> – ab dem nächsten Turnier gibt es insgesamt +${pr} % Turnier-Gold. Die Gegner bleiben gleich stark.`), 900); }   // 3.175
     { const Ta = tourClsNext().T; if (Ta > Tb && typeof clsRampAdd === "function") { clsRampAdd(Ta - Tb, now); setTimeout(() => toast(`📈 Alle Rivalen wachsen in den nächsten ${CLS_RAMP} Tagen um +${fmt(Ta - Tb)} Level – sie haben mit dir Schritt gehalten.`), 3300); } }   // 3.169
     touch(); saveState(); checkBadges();
   }
@@ -7611,7 +7621,7 @@ function viewTour() {
   let h = topbar(`<div style="display:flex;align-items:center;gap:10px;min-width:0"><button class="iconbtn" data-act="tab" data-tab="held" aria-label="Zurück zu Held">${ICON.back}</button><h2 style="margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis">Turnier</h2></div>`);
   /* Form */
   const w = tourWAt(now), KW = duelF(tourMyVec()), bo = typeof tourBoosts === "function" ? tourBoosts(now, false, "") : { gap: 0, dT: 0 }, Wb = typeof tourWb === "function" ? tourWb(w.W, bo.gap) : w.W, Tp = tourTp(KW, Wb, bo.dT), Dl = tourMyDl(Tp, now), rk = tourRang(Dl), sc = w.sc;
-  const cl = tourCls(T), ncl = TOUR_CLS[(T.cls || 0) + 1] || (T.cls === 3 ? { name: `Meister ★${((T.star || 0) + 1)}`, why: "nächsten Turniersieg", T: cl.T + TOUR_STAR.T, prize: Math.round((cl.prize + TOUR_STAR.prize) * 100) / 100 } : null);
+  const cl = tourCls(T), ncl = (TOUR_CLS[(T.cls || 0) + 1] ? Object.assign({}, TOUR_CLS[(T.cls || 0) + 1], { prize: tourCls({ cls: (T.cls || 0) + 1, rep: T.rep }).prize }) : null) || (T.cls === 3 ? { name: `Meister ★${((T.star || 0) + 1)}`, why: "nächsten Turniersieg", T: cl.T + TOUR_STAR.T, prize: Math.round((cl.prize + TOUR_STAR.prize) * 100) / 100 } : null);
   /* 3.64 (Pauls Wunsch): Navigation oben – zu deinen Kämpfen, deiner Gruppe und zur Übersicht aller Gruppen */
   h += `<div class="seg" role="group" aria-label="Turnier-Bereiche" style="margin-bottom:12px"><button type="button" data-act="tourjump" data-id="tour-kampf">Deine Kämpfe</button>${gi != null ? `<button type="button" data-act="tourjump" data-id="tour-gruppe">Gruppe ${TOUR_GN[gi]}</button>` : ""}<button type="button" data-act="tourgroups" data-id="${gi != null ? gi : 0}">Alle Gruppen</button></div>`;
   h += `<section class="sheetcard" style="gap:10px"><div class="eyebrow">${esc(T.id.slice(1).split("-").reverse().join("."))} – ${fmtDate(dayAdd(T.start, TOUR.days - 1))} · Tag ${clamp(tourDayOf(T, now), 0, TOUR.days)}/${TOUR.days}</div>
@@ -7645,7 +7655,7 @@ function viewTour() {
   for (const [br, title] of [[c.gold, "Gold-K.-o. · Plätze 1–32"], [c.silver, "Silber-K.-o. · Plätze 33–64"]]) { if (!br) continue;
     h += `<section><div class="sechead"><h3>${title}</h3>${T.drawV === 1 ? `<span class="small muted">🎲 frei ausgelost</span>` : ""}</div>${br.rounds.map(rd => `<div class="small muted" style="margin:10px 0 4px">${esc(rd.name)} · ${tourTimeTxt(tourAt(T, rd.day, rd.slot))}</div><div class="rlist">${rd.pairs.map(p => `<div class="rrow${p.a === "me" || p.b === "me" ? " me" : ""}" style="display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)"><span style="min-width:0;overflow-wrap:anywhere;${p.x && p.x.w === p.a ? "font-weight:700" : ""}">${esc(tourName(p.a))}</span><span class="small muted">–</span><span style="min-width:0;overflow-wrap:anywhere;text-align:right;${p.x && p.x.w === p.b ? "font-weight:700" : ""}">${esc(tourName(p.b))}</span></div>`).join("")}</div>`).join("")}${br.third ? `<div class="small muted" style="margin:10px 0 4px">Spiel um Platz 3</div><div class="rlist"><div class="rrow" style="display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)"><span>${esc(tourName(br.third.a))}</span><span class="small muted">–</span><span style="text-align:right">${esc(tourName(br.third.b))}</span></div></div>` : ""}</section>`; }
   if (c.place) h += `<div class="sheetcard"><b>Dein Endplatz: ${tourPlaceTxt(c.place)}</b>${S.tourBest && S.tourBest < 999 ? `<span class="small muted">Bestplatzierung bisher: Platz ${S.tourBest}</span>` : ""}</div>`;
-  h += `<details class="duelhow" style="margin-top:12px"><summary class="small muted">Ablauf und Belohnungen</summary><p class="small muted">5 Gruppen à 20, jeder gegen jeden mit Hin- und Rückrunde, täglich um 12 und 21 Uhr (Tag 1–19). Platz 1–6 kommen ins Gold-K.-o. (Plätze 1–32), die fünf Siebten kämpfen jeder gegen jeden (Tag 20–22), die besten zwei kommen dazu. Ins Silber-K.-o. (Plätze 33–64) kommen die drei übrigen Siebten, Platz 8–12 jeder Gruppe und die besten vier der fünf Dreizehnten aus eigenen Entscheidungsduellen (ebenfalls Tag 20–22). Beide K.-o.-Runden ab Tag 23, jeweils 21 Uhr. Wer ausscheidet, wird nach der Gruppenphase eingeordnet (Plätze 65–100). Am Tag nach dem Finale beginnt das nächste Turnier.</p><p class="small muted">Endplatz-Prämie: Silber 49–64 1.200 · 41–48 1.600 · 37–40 2.000 · 35–36 2.500 · Silber-Finale 5.500 · Silber-Sieg 6.000 Gold. Gold-K.-o. 17–32 6.500 · Achtelfinale 10.000 · Viertelfinale 15.000 · Platz 4 20.000 · Platz 3 23.000 · Finale 30.000 · Sieg 40.000 Gold. Dazu Truhen nach Platz (Sieg mythisch … Plätze 35–64 gewöhnlich). Turnierklasse: nach dem ersten Achtelfinale „Herausforderer“ (Gegner +2, Prämien +10 %), nach dem ersten Halbfinale „Elite“ (+4, +20 %), nach dem ersten Sieg „Meister“ (+6, +30 %), danach je weiterem Sieg ein Meister-Stern (+1, +5 %), jeweils ab dem nächsten Turnier und dauerhaft. Je Sieg Gold (10 % deines Tagesgolds), K.-o.-Sieg Silber +100 und Gold +300, Überraschungssieg (Chance unter 25 %) eine seltene Truhe, gewonnene Revanche extra Gold. Der Prämien-Zuschlag der Klasse gilt für alles Turnier-Gold: Siege, Revanche, K.-o.-Gold, Endplatz und die Talente Siegprämie und Preisgeld (Truhen bleiben gleich). Keine XP.</p></details>`;
+  h += `<details class="duelhow" style="margin-top:12px"><summary class="small muted">Ablauf und Belohnungen</summary><p class="small muted">5 Gruppen à 20, jeder gegen jeden mit Hin- und Rückrunde, täglich um 12 und 21 Uhr (Tag 1–19). Platz 1–6 kommen ins Gold-K.-o. (Plätze 1–32), die fünf Siebten kämpfen jeder gegen jeden (Tag 20–22), die besten zwei kommen dazu. Ins Silber-K.-o. (Plätze 33–64) kommen die drei übrigen Siebten, Platz 8–12 jeder Gruppe und die besten vier der fünf Dreizehnten aus eigenen Entscheidungsduellen (ebenfalls Tag 20–22). Beide K.-o.-Runden ab Tag 23, jeweils 21 Uhr. Wer ausscheidet, wird nach der Gruppenphase eingeordnet (Plätze 65–100). Am Tag nach dem Finale beginnt das nächste Turnier.</p><p class="small muted">Endplatz-Prämie: Silber 49–64 1.200 · 41–48 1.600 · 37–40 2.000 · 35–36 2.500 · Silber-Finale 5.500 · Silber-Sieg 6.000 Gold. Gold-K.-o. 17–32 6.500 · Achtelfinale 10.000 · Viertelfinale 15.000 · Platz 4 20.000 · Platz 3 23.000 · Finale 30.000 · Sieg 40.000 Gold. Dazu Truhen nach Platz (Sieg mythisch … Plätze 35–64 gewöhnlich). Turnierklasse: nach dem ersten Achtelfinale „Herausforderer“ (Gegner +${TOUR_CLS[1].T}, Prämien +10 %), nach dem ersten Halbfinale „Elite“ (+${TOUR_CLS[2].T}, +20 %), nach dem ersten Sieg „Meister“ (+${TOUR_CLS[3].T}, +30 %), danach je weiterem Sieg ein Meister-Stern (+1, +5 %), jeweils ab dem nächsten Turnier und dauerhaft. Jedes weitere Achtelfinale oder besser hebt die Prämien dauerhaft um 5 % (ab dem 11. Mal 2 %), ohne dass die Gegner stärker werden. Je Sieg Gold (10 % deines Tagesgolds), K.-o.-Sieg Silber +100 und Gold +300, Überraschungssieg (Chance unter 25 %) eine seltene Truhe, gewonnene Revanche extra Gold. Der Prämien-Zuschlag gilt für alles Turnier-Gold: Siege, Revanche, K.-o.-Gold, Endplatz und die Talente Siegprämie und Preisgeld (Truhen bleiben gleich). Keine XP.</p></details>`;
   return h;
 }
 function openTourDuel(k) {
@@ -9506,7 +9516,7 @@ function simLive() {
   v["perk:erfahrung"] = perkL("erfahrung"); v["perk:luecke"] = perkL("luecke");
   simLiveMem = { k, S, v }; return v;
 }
-/* 3.159 (Pauls Wunsch): Turnierklassen – im Turnier sind die Gegner je Klasse stärker (Herausforderer +2, Elite +4, Meister +6, je Meister-Stern +1).
+/* 3.159 (Pauls Wunsch): Turnierklassen – im Turnier sind die Gegner je Klasse stärker (seit 3.175 Herausforderer +1, Elite +2, Meister +3, je Meister-Stern +1).
    „tc“: −1 = Liga-Duell ohne Zuschlag, 0–3 = Klasse, ab 4 = Meister mit (tc − 3) Sternen. Standard: deine Klasse fürs nächste Turnier. */
 const simTcNow = () => { const k = tourClassOf(S.tourBest); return k === 3 ? 3 + tourStarsOf(tourWinsNow()) : k; };
 const simTcT = k => k < 0 ? 0 : k <= 3 ? TOUR_CLS[k].T : TOUR_CLS[3].T + (k - 3) * TOUR_STAR.T;

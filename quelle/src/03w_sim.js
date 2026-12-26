@@ -60,7 +60,7 @@ function simLive() {
   v["perk:erfahrung"] = perkL("erfahrung"); v["perk:luecke"] = perkL("luecke");
   simLiveMem = { k, S, v }; return v;
 }
-/* 3.159 (Pauls Wunsch): Turnierklassen – im Turnier sind die Gegner je Klasse stärker (Herausforderer +2, Elite +4, Meister +6, je Meister-Stern +1).
+/* 3.159 (Pauls Wunsch): Turnierklassen – im Turnier sind die Gegner je Klasse stärker (seit 3.175 Herausforderer +1, Elite +2, Meister +3, je Meister-Stern +1).
    „tc“: −1 = Liga-Duell ohne Zuschlag, 0–3 = Klasse, ab 4 = Meister mit (tc − 3) Sternen. Standard: deine Klasse fürs nächste Turnier. */
 const simTcNow = () => { const k = tourClassOf(S.tourBest); return k === 3 ? 3 + tourStarsOf(tourWinsNow()) : k; };
 const simTcT = k => k < 0 ? 0 : k <= 3 ? TOUR_CLS[k].T : TOUR_CLS[3].T + (k - 3) * TOUR_STAR.T;
