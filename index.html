@@ -494,7 +494,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.162";
+const APP_VERSION = "3.163";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -5553,11 +5553,14 @@ function duelFight(A, B, rnd, log, sk, dv, skB) { return (dv || duelVer()) === 2
    Angriff gegen Abwehr direkt aus den Attributen (Gegenwerte wie DUEL_CTR), ohne Kampfwert-Anker. Zeitachse statt fester Züge: Der Schnellere
    handelt öfter und meist zuerst; nach 30 Zeiteinheiten entscheidet der Anteil der Lebenspunkte. Level-Abstände wie im alten Kampf
    (5 dahinter ≈ 15 %, 10 ≈ 3 %, 30 chancenlos). Fähigkeiten und Ausrüstung (sk) wirken für Seite 0 (Paul). gh/gd: Rüstung/Waffe in Duell 2.0. */
-const DUEL2_P = { sc: 30, tau: 45, tS: 60, tV: 60, tA: 90, hb: 50, d0: 8, tac0: 0.15, tacS: 0.006, crit0: 0.15, critS: 0.018, acc: 60, pe: 60, T: 30, gh: 0.88, gd: 0.54 };   // gh/gd: Mythisch (Summe eng + 5 dahinter) Rüstung Paul 19 → 23, ausgeglichen 26 → 21 · Waffe 29 → 33, 33 → 29
+const DUEL2_P = { hl: 1, sc: 30, tau: 45, tS: 60, tV: 60, tA: 90, hb: 50, d0: 8, tac0: 0.15, tacS: 0.006, crit0: 0.15, critS: 0.018, acc: 60, pe: 60, T: 30, gh: 0.88, gd: 0.54 };   // gh/gd: Mythisch (Summe eng + 5 dahinter) Rüstung Paul 19 → 23, ausgeglichen 26 → 21 · Waffe 29 → 33, 33 → 29
 /* 3.55: symmetrisch – skB = Fähigkeiten des Gegners (Rivalen-Fähigkeiten nach Level). Ausrüstung (hpA, dmgA, agiA) nur bei Paul. */
 function duelFight2(A, B, rnd, log, sk, skB) {
   const P = DUEL2_P, S2 = [A, B], SK = [sk || {}, skB || {}], pl = [duelPlan(A), duelPlan(B)];
-  const H = [P.hb * Math.exp((A[2] - 50) / P.tV) + (SK[0].hpA || 0) * P.gh, P.hb * Math.exp((B[2] - 50) / P.tV)], hp = H.slice();
+  /* 3.163 (Pauls Idee): Lebenspunkte steigen mit dem Level – je Kampfwert-Level über 50 +1 LP (beide Seiten, also hat ein stärkerer Gegner
+     auch mehr). So bleiben Kämpfe auf hohem Level ähnlich lang wie heute (ausgeglichen 95: 4,0 → 5,8 Treffer), Comeback-Fähigkeiten behalten ihren Wert. */
+  const hL = v => P.hl * Math.max(0, duelF(v) - 50);
+  const H = [P.hb * Math.exp((A[2] - 50) / P.tV) + (SK[0].hpA || 0) * P.gh + hL(A), P.hb * Math.exp((B[2] - 50) / P.tV) + hL(B)], hp = H.slice();
   const sp = [Math.exp((A[1] + (SK[0].agiA || 0) - 50) / P.tA), Math.exp((B[1] - 50) / P.tA)], nx = [(0.5 + rnd()) / sp[0], (0.5 + rnd()) / sp[1]];
   const in0 = SK[0].ini && rnd() < SK[0].ini, in1 = SK[1].ini && rnd() < SK[1].ini; if (in0 && !in1) nx[0] = 0; else if (in1 && !in0) nx[1] = 0;   // Blitzstart: zuerst
   const bBest = [0, 1, 2, 3, 4].reduce((b, k) => B[k] > B[b] ? k : b, 0), top = [Math.max(...A), Math.max(...B)], seen = {};
