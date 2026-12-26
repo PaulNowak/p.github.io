@@ -13,10 +13,11 @@ const SK_FLEX = 0.1, SK_CONV = 2;   // freier Anteil, Umtausch 2 : 1 (3.33)
 const SK_MAXR = 10, SK_INT_H = 5.5;   // INT-Ladung: Softwareanalyse Ø der letzten 5 Arbeitstage ÷ 5,5 h (3.24)
 const SK_SLOTS = [
   [[100, 0, 0]],
-  [[50, 3000, 30], [75, 15000, 100], [100, 40000, 180]],
-  [[40, 30000, 200], [60, 60000, 280], [75, 100000, 360]],
-  [[30, 100000, 380], [45, 150000, 480], [60, 200000, 580]],
-  [[25, 200000, 600], [40, 300000, 750], [50, 400000, 900]]];
+  /* 3.165 (Pauls Wunsch): Gold rund 60 % günstiger (1,6 Mio. → 605.000), Punkte-Hürden gleich; die späten Plätze wirken schwächer und waren am teuersten */
+  [[50, 3000, 30], [75, 12000, 100], [100, 30000, 180]],
+  [[40, 20000, 200], [60, 35000, 280], [75, 55000, 360]],
+  [[30, 40000, 380], [45, 60000, 480], [60, 80000, 580]],
+  [[25, 60000, 600], [40, 90000, 750], [50, 120000, 900]]];
 const skEx = r => Math.max(0, r - 5), skM5 = r => Math.min(r, 5);
 const pct0 = x => `${fmt(x * 100)}\u00a0%`;
 /* 3.30 (Pauls Einwand: Sechster Sinn, Berserker und Zermürben zu stark, die beiden letzten vor allem im ausgeglichenen Build):
@@ -424,10 +425,16 @@ function skReAward(p, quiet) {
   const add = out.reduce((a, x) => a + x[1], 0); if (add) { sk.re = (sk.re || 0) + add; sk.reGot = (sk.reGot || 0) + add; touch(); if (!quiet) saveState(); }
   return { add, out };
 }
+/* 3.165 (Pauls Wunsch): Zurückgeben geht auch gegen viel Gold – 300 Gold je fehlendem Neuverteilungs-Punkt, jede weitere Nutzung mit Gold
+   innerhalb eines Jahres +50 %. Vorhandene Neuverteilungs-Punkte werden zuerst verbraucht. */
+const SK_RE_GOLD = 300, SK_RE_STEP = 1.5;
+function skRetPrice(id) { const sk = skState(), r = skRank(id); if (!r) return null; const c = SK_COST[r] - SK_COST[r - 1], re = Math.min(sk.re || 0, c), need = c - re;
+  const uses = (sk.reG || []).filter(t => Date.now() - t < 365 * DAY).length; return { c, re, gold: need ? Math.round(SK_RE_GOLD * need * Math.pow(SK_RE_STEP, uses) / 100) * 100 : 0, uses }; }
 function skReturnRank(id) {
   const sk = skState(), d = skDef(id), r = skRank(id); if (!d || !r) return "Kein Rang zum Zurückgeben.";
-  const c = SK_COST[r] - SK_COST[r - 1]; if ((sk.re || 0) < c) return `Dafür fehlen ${fmt(c - (sk.re || 0))} Neuverteilungs-Punkte.`;
-  sk.rk[id] = r - 1; sk.re -= c; if (!sk.rk[id]) sk.act = sk.act.map(a => a === id ? null : a);
+  const q = skRetPrice(id); if (q.gold && goldBalance() < q.gold) return `Dafür fehlen ${fmt(q.gold - goldBalance())} Gold.`;
+  sk.rk[id] = r - 1; sk.re = (sk.re || 0) - q.re; if (!sk.rk[id]) sk.act = sk.act.map(a => a === id ? null : a);
+  if (q.gold) { const now = Date.now(), mk = monthKey(now); (sk.reG = sk.reG || []).push(now); (LOGS[mk] = LOGS[mk] || []).push({ id: uid(), t: now, k: "skreset", name: `Fähigkeit zurückgesetzt: ${d.name} Rang ${r}`, g: -q.gold, his: true }); saveLog(mk); }
   sk.rkLog = (sk.rkLog || []).filter(y => !(y.id === id && y.r === r)); touch(); saveState(); return null;
 }
 function skFlexTake(ab, n) { const P = skPoints(), sk = skState(), had = (sk.fx || []).filter(x => x.ab === ab).reduce((a, x) => a + x.n, 0); n = Math.min(Math.floor(n), had, Math.max(0, P.free[ab]));
@@ -437,7 +444,7 @@ function skReHtml() {
   const sk = skState(), got = sk.reEv || {}, nx = SK_RE_EV.filter(x => !got[x[0]]);
   const list = SK_RE_EV.map(([k, nm, , n]) => `<span class="small${got[k] ? "" : " muted"}">${got[k] ? "✓" : "○"} ${esc(nm)} <span class="num">+${n}</span></span>`).join("<br>");
   return `<div class="sheetcard" style="gap:6px"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><b>♻ Neu verteilen</b><span class="num"><b>${fmt(sk.re || 0)}</b> <span class="small muted">Punkte</span></span></div>
-    <span class="small muted">Für Turnier-Erfolge darfst du gelernte Ränge zurückgeben und die Punkte neu einsetzen – so lässt sich ein Fehl-Build korrigieren. Ein Rang kostet so viele Neuverteilungs-Punkte, wie er gekostet hat. Die Ereignisse zählen je einmal, jeder weitere Turniersieg bringt +${SK_RE_WIN}.${nx.length ? ` Nächstes: ${esc(nx[0][1])} (+${nx[0][3]}).` : ""}</span>
+    <span class="small muted">Für Turnier-Erfolge darfst du gelernte Ränge zurückgeben und die Punkte neu einsetzen – so lässt sich ein Fehl-Build korrigieren. Ein Rang kostet so viele Neuverteilungs-Punkte, wie er gekostet hat. Die Ereignisse zählen je einmal, jeder weitere Turniersieg bringt +${SK_RE_WIN}. Fehlen Punkte, geht es auch gegen Gold: ${SK_RE_GOLD} je Punkt, jede weitere Nutzung im selben Jahr +50 %.${nx.length ? ` Nächstes: ${esc(nx[0][1])} (+${nx[0][3]}).` : ""}</span>
     <details class="duelhow"><summary class="small muted">Ereignisse</summary><div style="margin-top:6px">${list}<br><span class="small muted">○ jeder weitere Turniersieg +${SK_RE_WIN}</span></div></details></div>`;
 }
 /* ---------- Aktionen ---------- */
@@ -523,7 +530,7 @@ function skAbCard(ab, P) {
       <span class="small">${r ? `Jetzt: <b>${esc(skTxt(d, skP(d, r)))}</b>` : `<span class="muted">noch nicht gelernt</span>`}</span>
       ${c != null ? `<div class="perk-next"><span class="small">Rang ${r + 1}: <b>${esc(skTxt(d, skP(d, r + 1)))}</b><br><span class="muted">${can ? "jetzt möglich" : `noch ${fmt(c - P.free[ab])} Punkte`}</span></span>
         <button class="btn${can ? " gold" : ""}" data-act="skrank" data-id="${d.id}" ${can ? "" : "disabled"} aria-label="${esc(d.name)} Rang ${r + 1} für ${c} Punkte">${c} P</button></div>` : `<span class="small" style="color:var(--gold);font-weight:700">Höchster Rang erreicht</span>`}
-      ${und ? `<button class="link small" style="text-align:left" data-act="skundo" data-id="${d.id}">↶ Rang ${r} zurückgeben (bis 24 h nach dem Lernen)</button>` : r ? (cr => (sk.re || 0) >= cr ? `<button class="link small" style="text-align:left" data-act="skreturn" data-id="${d.id}">♻ Rang ${r} zurückgeben – ${cr} Neuverteilungs-Punkte, ${cr} ${ab}-Punkte wieder frei</button>` : (sk.re || 0) > 0 ? `<span class="small muted">♻ Rang ${r} zurückgeben: ${cr} Neuverteilungs-Punkte nötig (du hast ${fmt(sk.re)})</span>` : "")(SK_COST[r] - SK_COST[r - 1]) : ""}</div></div>`; }).join("");   // 3.162
+      ${und ? `<button class="link small" style="text-align:left" data-act="skundo" data-id="${d.id}">↶ Rang ${r} zurückgeben (bis 24 h nach dem Lernen)</button>` : r ? (q => `<button class="link small" style="text-align:left" data-act="skreturn" data-id="${d.id}"${q.gold > goldBalance() ? " disabled" : ""}>♻ Rang ${r} zurückgeben – ${[q.re ? `${q.re} Neuverteilungs-Punkte` : "", q.gold ? `${fmt(q.gold)} Gold${q.gold > goldBalance() ? " (zu wenig)" : ""}` : ""].filter(Boolean).join(" + ")}, ${q.c} ${ab}-Punkte wieder frei</button>`)(skRetPrice(d.id)) : ""}</div></div>`; }).join("");   // 3.162
   return `<section><div class="sechead"><h3>${esc(ab)} <span class="small muted">${esc(typeof duelRole === "function" ? duelRole(ab) : "")}</span></h3><span class="small muted num">${fmt(P.free[ab])} von ${fmt(P.earn[ab])} Punkten frei</span></div>
     <div class="sheetcard" style="gap:6px;margin-bottom:10px"><div class="small" style="display:flex;justify-content:space-between;gap:8px"><b>Ladung ${fmt(ch * 100)}\u00a0%</b><span class="muted">${esc(SK_CHARGE_TXT[ab])}</span></div>${bar(ch, "thin")}
       <details class="duelhow"><summary class="small muted">Etappen · ${ev.reduce((s, x) => s + x.got, 0)} erreicht</summary><div style="display:grid;gap:6px;margin-top:6px">${rows || `<span class="small muted">Keine Messwerte.</span>`}</div></details></div>
@@ -562,7 +569,7 @@ document.addEventListener("click", ev => {
   const b = ev.target.closest("[data-act]"); if (!b || !S) return;
   const a = b.dataset.act, id = b.dataset.id;
   if (a === "skrank") { const d = skDef(id); if (!d) return; const r = skRank(id), c = SK_COST[r + 1] - SK_COST[r]; if (!armed(b, `Rang ${r + 1} für ${c} Punkte?`)) return; const err = skBuyRank(id); if (err) { toast(esc(err)); return; } render(); toast(`${d.ic} ${esc(d.name)} Rang ${r + 1} gelernt`); }
-  else if (a === "skreturn") { const d = skDef(id); if (!d) return; const r = skRank(id), c = SK_COST[r] - SK_COST[r - 1]; if (!armed(b, `Rang ${r} für ${c} Neuverteilungs-Punkte zurückgeben?`)) return; const err = skReturnRank(id); if (err) { toast(esc(err)); return; } render(); toast(`♻ ${d.ic} ${esc(d.name)} jetzt Rang ${r - 1} – ${c} ${d.ab}-Punkte wieder frei`); }   // 3.162
+  else if (a === "skreturn") { const d = skDef(id); if (!d) return; const r = skRank(id), c = SK_COST[r] - SK_COST[r - 1]; const q = skRetPrice(id); if (!armed(b, `Rang ${r} zurückgeben für ${[q.re ? `${q.re} Neuverteilungs-Punkte` : "", q.gold ? `${fmt(q.gold)} Gold` : ""].filter(Boolean).join(" + ")}?`)) return; const err = skReturnRank(id); if (err) { toast(esc(err)); return; } render(); toast(`♻ ${d.ic} ${esc(d.name)} jetzt Rang ${r - 1} – ${c} ${d.ab}-Punkte wieder frei`); }   // 3.162
   else if (a === "sktake") { const [ab, n] = id.split(":"); const err = skFlexTake(ab, +n); if (err) { toast(esc(err)); return; } render(); openSkFlex(); toast(`${ab} → Topf`); }
   else if (a === "skundo") { if (skUndoRank(id)) { render(); toast("Rang zurückgegeben"); } }
   else if (a === "skslot") { const i = +id, nx = skSlotNext(i); if (!nx) return; if (!armed(b, `${fmt(nx[1])} Gold?`)) return; const r = skBuySlot(i); if (typeof r === "string") { toast(esc(r)); return; } render(); toast(`Platz ${i + 1}: ${nx[0]} % · ${goldTxt(r.g)}`, r.id); }

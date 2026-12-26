@@ -372,6 +372,10 @@ function migrate() {
       for (const p of pl) if (p !== 1) skReAward(p, true); if ((S.tourWins || 0) > 0) { skReAward(1, true); for (let i = 1; i < S.tourWins; i++) skReAward(1, true); } } } catch (e) {}
     S.rulesV = 83; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
+  if ((S.rulesV || 0) < 84) {   // 3.165: Fähigkeits-Plätze günstiger – schon gekaufte Stufen auf den neuen Preis, Differenz zurück
+    for (const mk in LOGS) { let ch = false; for (const e of LOGS[mk]) if (e.k === "skslot" && typeof SK_SLOTS !== "undefined") { const x = SK_SLOTS[e.slot] && SK_SLOTS[e.slot][e.st - 1]; if (x && -e.g > x[1]) { if (e.g0 == null) e.g0 = e.g; e.g = -x[1]; ch = true; } } if (ch) saveLog(mk); }
+    S.rulesV = 84; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
+  }
 
 
 
