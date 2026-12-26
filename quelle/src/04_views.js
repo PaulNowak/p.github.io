@@ -58,7 +58,7 @@ function render() {
   else if (UI.tab === "skills") html = viewHeldSub("Fähigkeiten", () => viewSkills());   // 3.137: Fähigkeiten, Saga und Bonus-Attribut gehören zum Helden
   else if (UI.tab === "sim") html = viewHeldSub(`<span style="font-size:14px;letter-spacing:0">Simulation</span>`, () => viewSim());   // 3.151
   else if (UI.tab === "muskel") html = viewHeldSub(`<span style="font-size:14px;letter-spacing:0">Muskeln</span>`, () => viewMuskel(), true);   // 3.171
-  else if (UI.tab === "saga") html = viewHeldSub("Saga", () => viewSaga());
+  else if (UI.tab === "saga") html = topbar(subTop("saga")) + subSwitch("saga") + viewSaga();   // 3.174: Umschalter Historie | Verlauf | Saga
   else if (UI.tab === "bonus") html = viewHeldSub("★ Bonus-Attribut", () => viewBonusAttr());
   else html = viewLog();
   v.innerHTML = html;
@@ -94,7 +94,7 @@ function viewHome() {
     </div>
     ${leagueHeroHtml()}
   </div>
-  <div class="subnav">${(() => { const b = rankBoard(), me = b.find(x => x.me); const lg = leagueOf(me.L), mates = b.filter(x => leagueIdx(x.L) === leagueIdx(me.L)); return `<button data-act="tab" data-tab="rank"><span class="ti" aria-hidden="true">${ICON.rank}</span><b>Rangliste</b><span class="small muted">Ligen</span></button>`; })()}${typeof tourTileTxt === "function" && tourTileTxt() ? `<button data-act="touropen"><span class="ti" aria-hidden="true">${ICON.tour}</span><b>Turnier</b><span class="small muted">${esc(tourTileTxt())}</span></button>` : ""}${typeof viewSkills === "function" && goldCfg().on ? `<button data-act="tab" data-tab="skills"><span class="ti" aria-hidden="true">${ICON.skills}</span><b>Fähigkeiten</b><span class="small muted">${esc(heldSkTxt())}</span></button>` : ""}<button data-act="tab" data-tab="saga"><span class="ti" aria-hidden="true">${ICON.saga}</span><b>Saga</b><span class="small muted">${esc(heldSagaTxt())}</span></button><button data-act="tab" data-tab="hist"><span class="ti" aria-hidden="true">${ICON.hist}</span><b>Historie</b><span class="small muted">Entwicklung</span></button><button data-act="tab" data-tab="log"><span class="ti" aria-hidden="true">${ICON.log}</span><b>Verlauf</b><span class="small muted">Einträge</span></button><button data-act="tab" data-tab="muskel"><span class="ti" aria-hidden="true">${ICON.muskel}</span><b>Muskelaufbau</b><span class="small muted">${esc(mbTileTxt())}</span></button><button data-act="tab" data-tab="sim"><span class="ti" aria-hidden="true">${ICON.sim}</span><b>Simulation</b><span class="small muted">Was wäre, wenn …</span></button></div>`;
+  ${heldNavHtml()}`;
   const roots = m.roots, radarRoots = roots.filter(r => (m.info[r.id].share || 0) > 0);
   if (radarRoots.length >= 3) h += `<section><div class="sechead"><h2>Profil</h2><span class="small muted">${nextRank(L) && nextRank(L)[0] <= 100 ? `Gestrichelt: Rang ${esc(nextRank(L)[1])} (Level ${nextRank(L)[0]})` : "Verhältnis deiner Attribute"}</span></div><div class="sheetcard radarcard" data-act="toggleprofile" role="button" tabindex="0" aria-expanded="${UI.profileOpen}">${radar(radarRoots, UI.profileOpen)}<div class="radar-more">${UI.profileOpen ? "Weniger anzeigen ▴" : "Tippen für Details ▾"}</div></div>${UI.profileOpen ? insights(radarRoots) + pillarBox() : ""}</section>`;
   h += `<section><div class="sechead"><h2>Attribute</h2><button class="link" data-act="addnode" data-parent="">+ Attribut</button></div><div class="list">`;
@@ -105,8 +105,15 @@ function viewHome() {
 
 /* 3.137 (Pauls Wunsch, Layout überdacht): Unterseiten des Helden mit Zurück-Knopf */
 function viewHeldSub(title, body, full) { return topbar(`<div style="display:flex;align-items:center;gap:10px;min-width:0"><button class="iconbtn" data-act="tab" data-tab="held" aria-label="Zurück zu Held">${ICON.back}</button><h2 style="margin:0;${full ? "flex:none" : "min-width:0;overflow:hidden;text-overflow:ellipsis"}">${title}</h2></div>`) + body(); }
-function heldSkTxt() { try { const P = skPoints(); return `${fmt(P.total)} Punkte verdient`; } catch (e) { return "Plätze & Ränge"; } }
-function heldSagaTxt() { const A = S.rivals && S.rivals.arch, n = (A && A.ev || []).length; return n ? `${n} ${n === 1 ? "Ereignis" : "Ereignisse"}` : "Meilensteine"; }
+function heldSkTxt() { try { return `${fmt(skPoints().total)} Punkte`; } catch (e) { return "Ränge"; } }
+/* 3.174 (Paul: „etwas viele Kacheln“): zwei Gruppen mit je drei Zielen statt acht Kacheln. Historie, Verlauf und Saga teilen sich eine Kachel mit Umschalter */
+function heldNavHtml() {
+  const b = (act, ic, name, sub) => `<button ${act}><span class="ti" aria-hidden="true">${ICON[ic]}</span><b>${name}</b><span class="muted num">${esc(sub)}</span></button>`, tab = k => `data-act="tab" data-tab="${k}"`;
+  const B = rankBoard(), me = B.find(x => x.me), tt = typeof tourTileTxt === "function" ? tourTileTxt() : "";
+  const grp = (name, items) => `<div class="navgrp" role="group" aria-label="${name}"><div class="eyebrow">${name}</div><div class="navrow">${items.filter(Boolean).join("")}</div></div>`;
+  return `<div class="heldnav">${grp("Wettkampf", [b(tab("rank"), "rank", "Rangliste", me ? `#${me.pos} von ${B.length}` : "Ligen"), tt && b('data-act="touropen"', "tour", "Turnier", tt.replace(/^(Gruppe .+ · )Platz /, "$1#")), b(tab("sim"), "sim", "Simulation", "Was wäre, wenn")])}
+    ${grp("Entwicklung", [typeof viewSkills === "function" && goldCfg().on && b(tab("skills"), "skills", "Fähigkeiten", heldSkTxt()), b(tab("muskel"), "muskel", "Muskelaufbau", mbTileTxt()), b(tab("hist"), "hist", "Historie", "Verlauf · Saga")])}</div>`;
+}
 function viewSaga() { const A = S.rivals && S.rivals.arch; return `<div class="small muted" style="margin-bottom:10px">Die Meilensteine deiner Erzrivalen und der wachsenden Hauptfiguren: Deku, Bakugo, Jinwoo, Mirio, Shoto, Gon und Killua – neueste zuerst.</div>` + sagaHtml(A, 200) + (typeof archHtml === "function" ? "" : ""); }
 const emblem = (id, cls = "") => `<span class="emblem ${cls}" style="--pc:${colorOf(id)}" aria-hidden="true">${esc((S.nodes[id].name || "?").trim().charAt(0).toUpperCase())}</span>`;
 

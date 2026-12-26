@@ -105,11 +105,11 @@ function milestones(list) {
   return out.map((x, i) => Object.assign(x, { i })).sort((a, b) => b.t - a.t || b.i - a.i);
 }
 
-/* Kopf für Historie und Verlauf (ab 1.90 Unterseiten von „Held“): Zurück + Umschalter */
+/* Kopf für Historie, Verlauf und Saga (ab 1.90 Unterseiten von „Held“, Saga seit 3.174 statt Rangliste): Zurück + Umschalter */
 function subTop(cur) {
-  return `<div style="display:flex;align-items:center;gap:10px;min-width:0"><button class="iconbtn" data-act="tab" data-tab="held" aria-label="Zurück zu Held">${ICON.back}</button><span class="sr-only">${cur === "hist" ? "Historie" : cur === "rank" ? "Rangliste" : "Verlauf"}</span></div>`;
+  return `<div style="display:flex;align-items:center;gap:10px;min-width:0"><button class="iconbtn" data-act="tab" data-tab="held" aria-label="Zurück zu Held">${ICON.back}</button><span class="sr-only">${cur === "hist" ? "Historie" : cur === "saga" ? "Saga" : "Verlauf"}</span></div>`;
 }
-const subSwitch = cur => `<div class="seg" role="group" aria-label="Ansicht" style="margin-bottom:14px">${[["rank", "Rangliste"], ["hist", "Historie"], ["log", "Verlauf"]].map(([k, l]) => `<button type="button" data-act="tab" data-tab="${k}" aria-pressed="${k === cur}">${l}</button>`).join("")}</div>`;
+const subSwitch = cur => `<div class="seg" role="group" aria-label="Ansicht" style="margin-bottom:14px">${[["hist", "Historie"], ["log", "Verlauf"], ["saga", "Saga"]].map(([k, l]) => `<button type="button" data-act="tab" data-tab="${k}" aria-pressed="${k === cur}">${l}</button>`).join("")}</div>`;
 function viewHistory() {
   if (UI.histAttr && S.nodes[UI.histAttr]) return viewHistAttr(UI.histAttr);
   let h = topbar(subTop("hist")) + subSwitch("hist");

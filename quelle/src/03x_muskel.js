@@ -125,7 +125,7 @@ function mbHist() {
 }
 
 /* ---------- Anzeige ---------- */
-function mbTileTxt() { try { const M = mbNow(); return mbHas(M) ? `Score ${fmt(M.score)} von 100` : "Score"; } catch (e) { console.error(e); return "Score"; } }
+function mbTileTxt() { try { const M = mbNow(); return mbHas(M) ? `Score ${fmt(M.score)}` : "Score"; } catch (e) { console.error(e); return "Score"; } }
 /* Zeile in Erledigen → Training */
 function mbRowHtml() {
   try { const M = mbNow(); if (!mbHas(M)) return ""; const L = mbLever()[0];

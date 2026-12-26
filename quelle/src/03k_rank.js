@@ -651,7 +651,7 @@ const rankSeg = cur => `<div class="seg" role="group" aria-label="Rangliste" sty
 function viewRank() {
   weekTick();
   const view = ["liga", "woche", "alle", ...(slOn("army") ? ["armee"] : [])].includes(UI.rankView) ? UI.rankView : "liga";
-  let h = topbar(subTop("rank")) + subSwitch("rank") + rankSeg(view);
+  let h = viewHeldSub(`<span style="font-size:14px;letter-spacing:0">Rangliste</span>`, () => rankSeg(view), true);   // 3.174: eigener Umschalter genügt
   const now = Date.now(), list = rankBoard(now), me = list.find(x => x.me), L = me.L, li = leagueIdx(L), lg = LEAGUES[li];
   const H = S.hist || {}, L7 = H[toDateInput(now - 7 * DAY)] ? H[toDateInput(now - 7 * DAY)].c : null;
   if (view === "woche") return h + viewWeek(now);
