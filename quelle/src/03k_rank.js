@@ -375,8 +375,11 @@ const RVG = { v: 177, w: [0.5, 0.7], sm: 1, tau: 2, max: 120, bkHi: 3, hys: 0.5,
 const RVG_F = [[0, 1.5], [20, 1], [40, 0.75], [55, 0.55], [65, 0.45], [80, 0.35], [90, 0.25], [100, 0.15]];   // Klettern wird nach oben zäher
 const rvF = L => RVG_F.filter(x => L >= x[0]).pop()[1];
 const rvLead = (m, R, t) => { const x = m.a * (pathAt(m.path, t) - R); return x >= 0 ? m.hi * Math.tanh(x / m.hi) : m.lo * Math.tanh(x / m.lo); };
-/* Ziele der drei bei geglättetem Duelllevel R. Bakugo läuft Deku mit wechselndem Abstand nach (bkOff), höchstens bkHi vor dir */
-function rvGoals(R, t) { const jw = R + rvLead(RVG.jw, R, t), dk = R + rvLead(RVG.dk, R, t); return { jw, dk, bk: Math.min(R + RVG.bkHi, dk + bkOff(dk, t)) }; }
+/* Ziele bei geglättetem Duelllevel R (D: Dekus jetziges Level). Bakugo läuft Deku mit wechselndem Abstand nach (bkOff), höchstens bkHi vor dir.
+   Solange Deku selbst noch weit von seinem Ziel weg ist, misst sich Bakugo schon direkt an dir (u gleitet von 0 auf 1). */
+function rvGoals(R, t, D) { const jw = R + rvLead(RVG.jw, R, t), dk = R + rvLead(RVG.dk, R, t), gap = Math.max(0, dk - D), u = clamp((gap - 1.5) / 2, 0, 1);
+  return { jw, dk, bk: Math.min(R + RVG.bkHi, D + u * gap + bkOff(D, t)) }; }
+const bkStep = (L, goal, dw) => goal <= L ? L : Math.min(goal, L + Math.max(1, RVG.dk.sp * rvF(L)) * dw);   // Bakugo zieht zügig nach (mindestens 1 Level pro Woche)
 const rvMove = (L, goal, m, dw) => goal <= L ? L : Math.min(RVG.max, L + Math.min((goal - L) * (1 - Math.exp(-dw / RVG.tau)), m.sp * rvF(L) * dw));   // dw in Wochen; Level sinken nie
 /* Deine durchschnittliche Form der letzten 4 Wochen (volle Tage), gezählt zwischen 50 und 70 % */
 const rvForm = W => clamp(W, RVG.w[0], RVG.w[1]);
@@ -397,7 +400,7 @@ function archRef(now = Date.now()) {
 }
 RIVALS.push(["rvA1", "Raiden Akagami", "Der Klassenrivale", 0, 0, 0, "arch"], ["rvA2", "Shun Kagemura", "", 0, 0, 0, "arch"]);
 /* 3.54 (Pauls Wunsch 20.12.): Deku ersetzt Zushi (Platz rv41) und ist dritter Erzrivale, Start bei Zushis Level 46,4. Bakugo (rvA1) ist Dekus Rivale:
-   Sein Ziel ist Dekus Ziel plus ein langsam schwankender Abstand (3.155, bkOff): im Mittel +1,2 bis Deku 55, +0,6 bei 65, −0,2 bei 75, −1,1 bei 85, −1,2 ab 95,
+   Sein Ziel ist Dekus Level plus ein langsam schwankender Abstand (3.155, bkOff): im Mittel +1,2 bis Deku 55, +0,6 bei 65, −0,2 bei 75, −1,1 bei 85, −1,2 ab 95,
    dazu eine Welle von ±1,5 (45 und 110 Tage). Je näher Deku an 85 kommt, desto öfter liegt er vorn, aber auch danach schlägt Bakugo mal zurück. */
 { const z = RIVALS.find(r => r[0] === "rv41"); if (z) z[6] = "arch"; }
 const BK_LEAD = 85;   // 3.115: One For All 100 % (Saga-Meldung)
@@ -425,8 +428,8 @@ function archStep(A, R, now) {
   if (A.dk == null) A.dk = DEKU.start; if (A.R == null) A.R = R;
   const span = Math.max(0, now - A.t), n = clamp(Math.ceil(span / DAY), 1, 800), dw = span / n / (7 * DAY);
   if (span > 0) for (let i = 1; i <= n; i++) {
-    A.R += (R - A.R) * (1 - Math.exp(-dw / RVG.sm)); const g = rvGoals(A.R, A.t + span * i / n);
-    A.jw = rvMove(A.jw, g.jw, RVG.jw, dw); A.dk = rvMove(A.dk, g.dk, RVG.dk, dw); A.bk = rvMove(A.bk, g.bk, RVG.dk, dw);
+    A.R += (R - A.R) * (1 - Math.exp(-dw / RVG.sm)); const t = A.t + span * i / n, g = rvGoals(A.R, t, A.dk);
+    A.jw = rvMove(A.jw, g.jw, RVG.jw, dw); A.dk = rvMove(A.dk, g.dk, RVG.dk, dw); A.bk = bkStep(A.bk, rvGoals(A.R, t, A.dk).bk, dw);
   }
   if (!A.dkLead && A.dk >= BK_LEAD) A.dkLead = now;   // nur für die Saga-Meldung „One For All 100 %“
   A.P = R; A.t = Math.max(A.t, now);
@@ -879,9 +882,9 @@ function archInfo() {   // 3.177: Abstände zu deinem Duelllevel bei Durchschnit
 function archCardHtml(list, L) {
   const k = archInfo(); if (!k) return "";
   const row = (r, d, txt) => { const x = list.find(y => y.id === r[0]); return rrowHtml(x, `<span class="rlv"><b class="num">${fmt1(x.L)}</b><span class="small num" style="color:${d > 0 ? "var(--warn)" : "var(--ok)"}">${d > 0 ? "+" : "−"}${fmt1(Math.abs(d))}</span></span>`, Date.now()) + `<div class="small muted" style="margin:-2px 0 8px 4px">${txt}</div>`; };
-  const g = rvGoals(k.A.R ?? k.R, Date.now()), pace = (x, goal, m) => (rvMove(x, goal, m, 1 / 7) - x) * 7;
-  const st = (x, goal, m) => { const p = pace(x, goal, m), d = goal - x; return p < 0.05 ? "wartet auf dich: Er ist an seinem Ziel und wächst erst weiter, wenn du wächst." : `steigt gerade ${fmt1(p)} Level pro Woche. ${d > 6 ? `Er klettert so schnell er kann, bis er bei dir ist (Ziel zurzeit Level ${fmt1(goal)}).` : `Sein Ziel zurzeit: Level ${fmt1(goal)}, also ${Math.abs(goal - k.R) < 0.05 ? "genau auf deiner Höhe" : `${fmt1(Math.abs(goal - k.R))} ${goal > k.R ? "über" : "unter"} dir`}.`}`; };
-  const bd = k.A.bk - k.dk, t1 = `${st(k.A.bk, g.bk, RVG.dk)} ${bd > 0.05 ? `${fmt1(bd)} Level vor Deku` : bd < -0.05 ? `${fmt1(-bd)} Level hinter Deku` : "Gleichauf mit Deku"}, die Führung wechselt.`;
+  const g = rvGoals(k.A.R ?? k.R, Date.now(), k.dk), pace = (x, goal, m) => ((m ? rvMove(x, goal, m, 1 / 7) : bkStep(x, goal, 1 / 7)) - x) * 7;
+  const st = (x, goal, m) => { const p = pace(x, goal, m), d = goal - x; return p < 0.05 ? m ? "wartet auf dich: Er ist an seinem Ziel und wächst erst weiter, wenn du wächst." : "wartet, bis Deku nachzieht." : `steigt gerade ${fmt1(p)} Level pro Woche. ${d > 6 ? `Er klettert so schnell er kann, bis er bei dir ist (Ziel zurzeit Level ${fmt1(goal)}).` : `Sein Ziel zurzeit: Level ${fmt1(goal)}, also ${Math.abs(goal - k.R) < 0.05 ? "genau auf deiner Höhe" : `${fmt1(Math.abs(goal - k.R))} ${goal > k.R ? "über" : "unter"} dir`}.`}`; };
+  const bd = k.A.bk - k.dk, t1 = `${st(k.A.bk, g.bk)} ${bd > 0.05 ? `${fmt1(bd)} Level vor Deku` : bd < -0.05 ? `${fmt1(-bd)} Level hinter Deku` : "Gleichauf mit Deku"}, die Führung wechselt.`;
   const how = `<details class="small" data-ui="archHow"${UI.archHow ? " open" : ""} style="margin:4px 0 8px 4px"><summary class="muted">So wachsen sie</summary><div class="muted" style="display:grid;gap:6px;margin-top:6px">
     <span>Maßstab ist dein <b>Duelllevel</b> mit Werten, Ausrüstung, Fähigkeiten und deiner <b>Durchschnittsform der letzten 4 Wochen</b> (${fmt(archForm() * 100)} %), jetzt ${fmt1(k.R)}. Gezählt wird die Form nur zwischen ${fmt(RVG.w[0] * 100)} und ${fmt(RVG.w[1] * 100)} %: Bist du besser in Form, bleibt das dein Vorteil.</span>
     <span>Jeder hat einen eigenen Weg. Liegt der über dir, geht ${esc(k.n2)} bis zu ${fmt1(RVG.jw.hi)} und ${esc(k.n3)} bis zu ${fmt1(RVG.dk.hi)} Level vor dir her. Bist du weiter, bleiben sie höchstens ${fmt1(RVG.jw.lo)} bzw. ${fmt1(RVG.dk.lo)} Level zurück.</span>
