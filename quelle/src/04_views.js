@@ -57,7 +57,7 @@ function render() {
   else if (UI.tab === "loot") html = viewLoot();
   else if (UI.tab === "skills") html = viewHeldSub("Fähigkeiten", () => viewSkills());   // 3.137: Fähigkeiten, Saga und Bonus-Attribut gehören zum Helden
   else if (UI.tab === "sim") html = viewHeldSub(`<span style="font-size:14px;letter-spacing:0">Simulation</span>`, () => viewSim());   // 3.151
-  else if (UI.tab === "muskel") html = viewHeldSub(`<span style="font-size:13px;letter-spacing:0">Muskeln</span>`, () => viewMuskel());   // 3.171
+  else if (UI.tab === "muskel") html = viewHeldSub(`<span style="font-size:14px;letter-spacing:0">Muskeln</span>`, () => viewMuskel(), true);   // 3.171
   else if (UI.tab === "saga") html = viewHeldSub("Saga", () => viewSaga());
   else if (UI.tab === "bonus") html = viewHeldSub("★ Bonus-Attribut", () => viewBonusAttr());
   else html = viewLog();
@@ -104,7 +104,7 @@ function viewHome() {
 }
 
 /* 3.137 (Pauls Wunsch, Layout überdacht): Unterseiten des Helden mit Zurück-Knopf */
-function viewHeldSub(title, body) { return topbar(`<div style="display:flex;align-items:center;gap:10px;min-width:0"><button class="iconbtn" data-act="tab" data-tab="held" aria-label="Zurück zu Held">${ICON.back}</button><h2 style="margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis">${title}</h2></div>`) + body(); }
+function viewHeldSub(title, body, full) { return topbar(`<div style="display:flex;align-items:center;gap:10px;min-width:0"><button class="iconbtn" data-act="tab" data-tab="held" aria-label="Zurück zu Held">${ICON.back}</button><h2 style="margin:0;${full ? "flex:none" : "min-width:0;overflow:hidden;text-overflow:ellipsis"}">${title}</h2></div>`) + body(); }
 function heldSkTxt() { try { const P = skPoints(); return `${fmt(P.total)} Punkte verdient`; } catch (e) { return "Plätze & Ränge"; } }
 function heldSagaTxt() { const A = S.rivals && S.rivals.arch, n = (A && A.ev || []).length; return n ? `${n} ${n === 1 ? "Ereignis" : "Ereignisse"}` : "Meilensteine"; }
 function viewSaga() { const A = S.rivals && S.rivals.arch; return `<div class="small muted" style="margin-bottom:10px">Die Meilensteine deiner Erzrivalen und der wachsenden Hauptfiguren: Deku, Bakugo, Jinwoo, Mirio, Shoto, Gon und Killua – neueste zuerst.</div>` + sagaHtml(A, 200) + (typeof archHtml === "function" ? "" : ""); }
