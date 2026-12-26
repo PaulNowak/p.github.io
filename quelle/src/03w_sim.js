@@ -15,8 +15,9 @@ const simNew = () => ({ id: null, title: "", date: null, ov: {}, fix: null, fixT
 function simD() {
   if (SIM && SIM.own === S.createdAt) return SIM;
   let d = null; try { d = JSON.parse(store.get(KEY_SIM) || "null"); } catch (e) {}
-  SIM = Object.assign(simNew(), d && d.own === S.createdAt ? d : {}); SIM.own = S.createdAt; return SIM;
+  SIM = Object.assign(simNew(), d && d.own === S.createdAt ? d : {}); SIM.own = S.createdAt; simOldFix(SIM); return SIM;
 }
+const simOldFix = D => { if (D.fix && D.fix["ba:to"] === undefined) D.fix["ba:to"] = ""; };   // 3.168: vorher gespeicherte Simulationen rechnen weiter mit dem stärksten Attribut
 function simKeep() { store.set(KEY_SIM, JSON.stringify(SIM)); }
 const simTime = date => !date || date === toDateInput(Date.now()) ? Date.now() : new Date(date + "T12:00").getTime();
 const simToday = t => toDateInput(t) === toDateInput(Date.now());
@@ -51,6 +52,7 @@ function simLive() {
   const hb = levelBoni(HEALTH_ATTR); for (const b of hb) v[b.k] = b.v;
   const st0 = baStats(), Z = S.ba || {}; v["ba:on"] = baOn() && baTask() ? 1 : 0; v["ba:L"] = st0.L; v["ba:r"] = Z.r || 0; v["ba:w"] = Z.w || 0; v["ba:z"] = Z.z || 0;
   v["ba:p"] = st0.last != null ? Math.max(0, (now - st0.last) / DAY) : 0; v["ba:sd"] = baStrongN();
+  { const x = sysStats().find(s => s.id === baToId()); v["ba:to"] = x && SK_AB.includes(x.ab) ? x.ab : ""; }   // 3.168: Ziel-Attribut, "" = noch nichts gewählt (stärkstes)
   for (const d of SKILLS) v["rk:" + d.id] = skRank(d.id);
   for (let i = 0; i < 5; i++) { v["sl:" + i] = (S.sk && S.sk.slot ? S.sk.slot[i] : i === 0 ? 1 : 0) || 0; v["ac:" + i] = (S.sk && S.sk.act && S.sk.act[i]) || ""; }
   for (const ab of SK_AB) v["ch:" + ab] = skCharge(ab, now);
@@ -80,15 +82,15 @@ function simAttrRaw(D, ab, t, shift = 0) {
   return { L, ms };
 }
 /* ★ Bonus-Attribut (3.152, Pauls Wunsch: „auch konfigurierbar, inkl. Bonus und Konsequenzen“). Regeln wie in 03u_bonus.js:
-   Bonus = Wertung × min(Level, Reife-Grenze) aufs stärkste Attribut, 0 wenn es ruht (Pause länger als die Ruhegrenze) oder nicht freigeschaltet ist.
+   Bonus = Wertung × min(Level, Reife-Grenze) aufs gewählte Attribut (ohne Wahl aufs stärkste, 3.168), 0 wenn es ruht (Pause länger als die Ruhegrenze) oder nicht freigeschaltet ist.
    Fähigkeitspunkte hängen nur am Level, nicht an Wertung, Reife oder Ruhen. */
 function simBa(D) {
   const g = k => +simGet(D, "ba:" + k) || 0, on = !!g("on"), L = clamp(g("L"), 0, 100), r = clamp(g("r"), 0, BA.R.length - 1), w = clamp(g("w"), 0, BA.W.length - 1), z = clamp(g("z"), 0, BA.Z.length - 1), pause = g("p");
   const rest = L > 0 && pause > BA.Z[z] + 1e-9, cap = BA.R[r];
-  return { on, L, r, w, z, pause, rest, cap, B: on && !rest ? BA.W[w] / 100 * Math.min(L, cap) : 0, pts: on ? Math.max((S.ba && S.ba.skp) || 0, baSkAt(L)) : 0, sd: g("sd") };
+  return { on, L, r, w, z, pause, rest, cap, to: String(simGet(D, "ba:to") || ""), B: on && !rest ? BA.W[w] / 100 * Math.min(L, cap) : 0, pts: on ? Math.max((S.ba && S.ba.skp) || 0, baSkAt(L)) : 0, sd: g("sd") };
 }
-/* Verteilung des Bonus auf die Attribut-Level (stärkstes zuerst, Überlauf ins nächste) – wie baApply */
-function simBaSplit(base, B) { const o = {}; for (const ab of Object.keys(base).sort((a, b) => base[b] - base[a])) { if (B <= 1e-9) break; const d = Math.min(LV_MAX - base[ab], B); if (d > 0) { o[ab] = d; B -= d; } } return o; }
+/* Verteilung des Bonus auf die Attribut-Level (gewähltes zuerst, sonst das stärkste; Überlauf ins nächste) – wie baApply */
+function simBaSplit(base, B, to) { const o = {}; for (const ab of Object.keys(base).sort((a, b) => (b === to) - (a === to) || base[b] - base[a])) { if (B <= 1e-9) break; const d = Math.min(LV_MAX - base[ab], B); if (d > 0) { o[ab] = d; B -= d; } } return o; }
 let simResMem = { k: null };
 function simRes(ab) {
   const k = `${ver}|${Math.floor(Date.now() / 600e3)}`; if (simResMem.k !== k || simResMem.S !== S) simResMem = { k, S, v: {} };
@@ -98,10 +100,10 @@ function simRes(ab) {
 function simEval(D, noBa = false) {   // noBa: ohne ★ Bonus, zum Vergleich
   const t = simTime(D.date), m = model(), st = sysStats(), E = { D, t, today: simToday(t), attrs: {}, W: clamp(+simGet(D, "w") || 0, 0, 1) }, info = {};
   for (const s of st) { const a = simAttrRaw(D, s.ab, t), L = clamp(a.L + simRes(s.ab), 0, LV_MAX); E.attrs[s.ab] = { id: s.id, name: s.name, ms: a.ms, base: L, L }; info[s.id] = { level: L, share: 0 }; }
-  /* Charakter-Level: Säulen-Regel wie in model(), danach ★ Bonus aufs stärkste Attribut */
+  /* Charakter-Level: Säulen-Regel wie in model(), danach ★ Bonus aufs gewählte Attribut */
   const roots = m.roots.filter(r => info[r.id]), pil = pillarWeights(roots, info, new Date(t).getFullYear()), tw = roots.reduce((a, r) => a + Math.max(0, +r.weight || 0), 0);
   E.L = 0; for (const r of roots) { const p = pil && pil.byId[r.id], i = info[r.id]; i.share = pil ? (p ? p.w / pil.total : 0) : S.settings.normalize !== false ? (tw ? Math.max(0, +r.weight || 0) / tw : 0) : (+r.weight || 0) / 100; E.L += i.level * i.share; }
-  E.ba = simBa(D); if (noBa) E.ba.B = 0; E.L += baApply(roots, info, E.ba.B);
+  E.ba = simBa(D); if (noBa) E.ba.B = 0; E.L += baApply(roots, info, E.ba.B, (E.attrs[E.ba.to] || {}).id || null);
   for (const ab in E.attrs) { E.attrs[ab].L = info[E.attrs[ab].id].level; E.attrs[ab].ba = info[E.attrs[ab].id].ba || 0; }
   /* Ausrüstung und Kampfvorteile (wie combatL, gearSk) */
   const gb = slot => { const g = +simGet(D, "gear:" + slot); return g >= 0 ? GEAR_TIERS[g].b + (g === GEAR_MAX ? +simGet(D, "plus:" + slot) || 0 : 0) : 0; };
@@ -161,7 +163,8 @@ function simRun() {
     const step = () => {
       if (!S || UI.tab !== "sim") return; const t0 = performance.now();
       while (q.length && performance.now() - t0 < 18) { const [F, P, r] = q.shift(); if (P[r[0]] == null) P[r[0]] = simOdds(F, r); simCell(r[0], pe, pn); }
-      if (E.dl() == null || N.dl() == null) { (E.dl() == null ? E : N).rate(); simKw(E, N); }
+      if (E.dl() == null || N.dl() == null) { (E.dl() == null ? E : N).rate(); simKw(E, N); const rl = document.getElementById("so-rl"); if (rl) rl.innerHTML = simRivalList(simD(), E, N); }   // 3.168: eigener Rang in der Liste zieht nach, sobald das Duelllevel feststeht
+     
       simWins(pe, pn); if (q.length || E.dl() == null || N.dl() == null) simJob = setTimeout(step, 12);
     };
     step();
@@ -221,7 +224,7 @@ function simPut(k, v) { const D = simD(), b = simBase(D, k); if (v === b || (typ
 /* Attribut direkt setzen: alle Messwerte um gleich viele Level verschieben, bis das Attribut passt. So passen auch Etappen und Fähigkeitspunkte dazu. */
 function simSetAttr(ab, target) {
   const D = simD(), t = simTime(D.date), E = simEval(D), a = E.attrs[ab]; if (!a) return; const res = simRes(ab), base = {}; for (const x in E.attrs) base[x] = E.attrs[x].base;
-  const f = s => { base[ab] = clamp(simAttrRaw(D, ab, t, s).L + res, 0, LV_MAX); return base[ab] + (simBaSplit(base, E.ba.B)[ab] || 0); }; let lo = -150, hi = 150;
+  const f = s => { base[ab] = clamp(simAttrRaw(D, ab, t, s).L + res, 0, LV_MAX); return base[ab] + (simBaSplit(base, E.ba.B, E.ba.to)[ab] || 0); }; let lo = -150, hi = 150;
   for (let i = 0; i < 44; i++) { const m = (lo + hi) / 2; if (f(m) < target) lo = m; else hi = m; }
   const s = (lo + hi) / 2;
   for (const x of simAttrRaw(D, ab, t).ms) { const L = clamp(x.L0 + s, 0, LV_MAX); if (Math.abs(L - x.L0) > 1e-6) simPut("m:" + x.id, x.val ? simValOf(x.n, L, t) : L); }
@@ -274,7 +277,7 @@ function simInputs(D, E, N) {
   const live = simLive();
   h += sec("Form und Zustand", "", simSel(D, "tc", "Turnierklasse", simTcOpts()) + `<span class="small muted" id="so-tc">${simTcTxt(D)}</span>` + R("w", "Form", "Turnierform") + (live.z != null ? R("z", "Ordnung", "Schnitt 7 Tage") : "") + (live.fast != null ? R("fast", "Fasten", "Bonus auf VIT") : "") + (live.heat != null ? R("heat", "Sauna / Bad", "Bonus auf VIT") : ""));
   /* ★ Bonus-Attribut */
-  h += sec(`★ ${esc((S.ba && S.ba.name) || "Bonus-Attribut")}`, "", simSel(D, "ba:on", "Status", [[0, "gesperrt"], [1, "freigeschaltet"]]) + (+simGet(D, "ba:on") ? R("ba:L", "Level", "durch Übung") + simSel(D, "ba:r", "Reife", BA.R.map((x, i) => [i, `bis Level ${x}`])) + simSel(D, "ba:z", "Ruhegrenze", BA.Z.map((x, i) => [i, `${x} Tage`])) + R("ba:p", "Pause", "seit dem letzten Eintrag") + R("ba:sd", "Starke Tage", "Form ab 80 %, für den Nachlass") : "") + `<div id="so-ba">${simBaHtml(D, E)}</div>`);
+  h += sec(`★ ${esc((S.ba && S.ba.name) || "Bonus-Attribut")}`, "", simSel(D, "ba:on", "Status", [[0, "gesperrt"], [1, "freigeschaltet"]]) + (+simGet(D, "ba:on") ? simSel(D, "ba:to", "Zählt auf", (simGet(D, "ba:to") && live["ba:to"] ? [] : [["", "stärkstes"]]).concat(SK_AB.filter(ab => E.attrs[ab]).map(ab => [ab, `${ab} ${E.attrs[ab].name}`]))) + R("ba:L", "Level", "durch Übung") + simSel(D, "ba:r", "Reife", BA.R.map((x, i) => [i, `bis Level ${x}`])) + simSel(D, "ba:z", "Ruhegrenze", BA.Z.map((x, i) => [i, `${x} Tage`])) + R("ba:p", "Pause", "seit dem letzten Eintrag") + R("ba:sd", "Starke Tage", "Form ab 80 %, für den Nachlass") : "") + `<div id="so-ba">${simBaHtml(D, E)}</div>`);
   /* Fähigkeiten */
   h += `<section><div class="sechead"><h3>Fähigkeitspunkte</h3><span class="small muted num" id="so-ptot">${simPtTot(simPoints(D, E))}</span></div><div class="sheetcard" style="gap:12px"><div id="so-pts">${simPtsHtml(simPoints(D, E))}</div>
     <div class="btnrow"><button type="button" class="btn" style="flex:1" data-act="simsk0">Alle auf 0</button><button type="button" class="btn" style="flex:1" data-act="simsknow">Wie heute</button></div>
@@ -429,7 +432,7 @@ function simOpen(id, force) {
   if (id) { if (!simLoad(id)) return; } else { SIM = Object.assign(simNew(), { own: S.createdAt }); simKeep(); }
   UI.simV = "ein"; render(); scrollTop0(); toast(id ? `„${esc(SIM.title)}“ geladen – ändern und oben speichern` : "Neue Simulation vom heutigen Stand");
 }
-function simLoad(id) { const x = (S.sims || []).find(y => y.id === id); if (!x) return false; SIM = Object.assign(simNew(), { own: S.createdAt, id: x.id, title: x.title, date: x.date, ov: Object.assign({}, x.ov), fix: Object.assign({}, x.fix), fixT: x.fixT }); delete SIM.ov.ba; simKeep(); return true; }
+function simLoad(id) { const x = (S.sims || []).find(y => y.id === id); if (!x) return false; SIM = Object.assign(simNew(), { own: S.createdAt, id: x.id, title: x.title, date: x.date, ov: Object.assign({}, x.ov), fix: Object.assign({}, x.fix), fixT: x.fixT }); delete SIM.ov.ba; simOldFix(SIM); simKeep(); return true; }
 
 /* ---------- Ereignisse ---------- */
 document.addEventListener("click", ev => {
@@ -441,7 +444,7 @@ document.addEventListener("click", ev => {
   else if (a === "simduel") openDuel(id, simEval(D));
   else if (a === "simdate") { D.date = id || null; D.dirty = true; done(true); }
   else if (a === "simstep") { const [k, s] = id.split("|"), d = simKind(k), v = simVal(D, simEval(D), k), q = d.st, n = +s > 0 ? (Math.floor(v / q + 1e-6) + 1) * q : (Math.ceil(v / q - 1e-6) - 1) * q; simSet(k, clamp(Math.round(n * 1000) / 1000, d.lo, d.hi)); done(); }
-  else if (a === "simback") { if (id.startsWith("a:")) simResetAttr(id.slice(2)); else { if (D.fix) D.ov[id] = simLive()[id]; else delete D.ov[id]; if (D.ov[id] === simBase(D, id)) delete D.ov[id]; D.dirty = true; } done(/^(gear|perk|ac|sl|ba:[onrwz])/.test(id)); }
+  else if (a === "simback") { if (id.startsWith("a:")) simResetAttr(id.slice(2)); else { if (D.fix) D.ov[id] = simLive()[id]; else delete D.ov[id]; if (D.ov[id] === simBase(D, id)) delete D.ov[id]; D.dirty = true; } done(/^(gear|perk|ac|sl|ba:[onrwzt])/.test(id)); }
   else if (a === "simrk") { const [k, s] = id.split("|"); simPut("rk:" + k, clamp(+simGet(D, "rk:" + k) + +s, 0, SK_MAXR)); done(); }
   else if (a === "simsk0") { for (const d of SKILLS) simPut("rk:" + d.id, 0); done(); }
   else if (a === "simsknow") { for (const d of SKILLS) simPut("rk:" + d.id, simLive()["rk:" + d.id]); done(); }
@@ -460,7 +463,7 @@ document.addEventListener("change", ev => {
   if (e.id === "si-date") { D.date = e.value && e.value !== toDateInput(Date.now()) ? e.value : null; D.dirty = true; simKeep(); render(); return; }
   const k = e.dataset && e.dataset.sim; if (!k) return;
   if (e.tagName === "SELECT") {
-    const v = k.startsWith("ac:") ? e.value : +e.value; if (k.startsWith("ac:") && v) for (let i = 0; i < 5; i++) if ("ac:" + i !== k && simGet(D, "ac:" + i) === v) simPut("ac:" + i, "");
+    const v = k.startsWith("ac:") || k === "ba:to" ? e.value : +e.value; if (k.startsWith("ac:") && v) for (let i = 0; i < 5; i++) if ("ac:" + i !== k && simGet(D, "ac:" + i) === v) simPut("ac:" + i, "");
     simPut(k, v); simKeep(); render(); return;
   }
   const v = simParse(k, e.value), E = simEval(D); if (!isFinite(v)) { e.value = simShow(k, simVal(D, E, k)); toast("Bitte gib eine Zahl ein."); return; }
