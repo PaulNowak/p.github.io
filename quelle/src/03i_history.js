@@ -83,7 +83,7 @@ function spark(pts, color) {
 /* XP pro Woche (letzte 12 Wochen) */
 function weekBars() {
   const ws = weekStart(Date.now()), weeks = []; for (let k = 11; k >= 0; k--) weeks.push({ t: ws - k * 7 * DAY, xp: 0 });
-  for (const mk in LOGS) for (const e of LOGS[mk]) { if (e.his) continue; const i = weeks.findIndex(w => e.t >= w.t && e.t < w.t + 7 * DAY); if (i >= 0) weeks[i].xp += xpOf(e); }
+  for (const mk in LOGS) for (const e of LOGS[mk]) { if (e.his) continue; const i = weeks.findIndex(w => e.t >= w.t && e.t < w.t + 7 * DAY); if (i >= 0) weeks[i].xp += weekXpOf(e); }
   const max = Math.max(1, ...weeks.map(w => Math.abs(w.xp))), W = 340, H = 110, bw = (W - 8) / 12;
   let s = `<svg class="hbars" viewBox="0 0 ${W} ${H}" role="img" aria-label="XP pro Woche, letzte 12 Wochen: ${weeks.map(w => fmt(w.xp)).join(", ")}">`;
   weeks.forEach((w, i) => { const h = Math.max(w.xp ? 3 : 0, Math.abs(w.xp) / max * (H - 30)), x0 = 4 + i * bw + 2, cur = i === 11;

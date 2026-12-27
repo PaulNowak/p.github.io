@@ -393,6 +393,10 @@ function migrate() {
     dropRv93Edit();
     S.rulesV = 88; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
+  if ((S.rulesV || 0) < 89) {   // 3.190: Leistungs-XP – neue Kraft- und Ausdauerwerte der laufenden Rennwoche nachtragen
+    try { const r = S.createdAt ? lpBackfill() : null; if (r && r.n) setTimeout(() => toast(`💪 Leistungs-XP nachgetragen: <b>+${fmt(r.sum)} XP</b> für ${r.n} ${r.n === 1 ? "neuen Wert" : "neue Werte"} dieser Woche. Sie zählen im Wochenrennen.`), 1500); } catch (e) { console.error(e); }
+    S.rulesV = 89; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
+  }
 
 
 

@@ -77,7 +77,7 @@ function topbar(left) {
 function viewHome() {
   const m = model(), L = m.level, rank = rankFor(L), nr = nextRank(L), cls = classFor(L);
   const ws = weekStart(Date.now()), wk = entriesSince(ws);
-  const wxp = wk.reduce((s, e) => s + xpOf(e), 0);   // XP aus Level-Einfluss (1.49)
+  const wxp = wk.reduce((s, e) => s + weekXpOf(e), 0);   // XP aus Level-Einfluss (1.49) + Leistungs-XP (3.190)
   const today = entriesSince(dayStart(Date.now())).filter(e => e.k === "task").length;
   const title = S.character.title || jobTitleName() || rank[1];   // getragener Titel aus Prüfungen (2.24)
   const R = 52, C = 2 * Math.PI * R, f = frac(L);

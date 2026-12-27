@@ -126,6 +126,42 @@ function fxReward(res, n, ref) {
   const g = goldCfg(); if (g.on) { const D = Math.max(10, rewardStats().avgDay || 0); e.g = (e.g || 0) + Math.round(D * clamp(0.1 + 0.25 * d, 0.1, 0.5)); }
   touch(); saveState(); saveLog(monthKey(e.t));
 }
+/* ---------- Leistungs-XP (3.190, Paul: „bei neuen Kraftwerten bekomme ich nur ca. 1000 XP, ich kann ja schlecht 120 davon pro Woche liefern“) ----------
+   XP messen den Einfluss aufs Level: Kniebeugen +5 kg ≈ 1.800 XP, so viel wie ein paar Hausaufgaben, obwohl Wochen Training dahinterstecken. Neue Werte bei
+   Kraft- und Ausdauer-Tests bringen deshalb zusätzlich Leistungs-XP, gemessen an deiner Durchschnittswoche (Basis des Wochenrennens):
+   Rekord 5 % + 1,5 % je Level des Messwerts (höchstens 12 %), Fortschritt 2,5 % + 0,75 % (höchstens 6 %), Bestätigung 2,5 %.
+   Je Übung zählt in 28 Tagen nur das beste Ergebnis (ein Rekord nach einem Fortschritt füllt auf), je Woche höchstens 40 % einer Durchschnittswoche.
+   Eigenes Feld e.lp: zählt fürs Wochenrennen, „XP diese Woche“, Verlauf und Rückblick (weekXpOf). Level, Gold, Tore und die Level-Historie rechnen weiter mit xpOf. */
+const LP = { pr: [0.05, 0.015, 0.12], fx: [0.025, 0.0075, 0.06], cf: [0.025, 0, 0.025], week: 0.4, days: 28 };
+const lpOf = e => e.lp || 0, weekXpOf = e => xpOf(e) + lpOf(e), lpKind = e => e.pr ? "pr" : e.cf ? "cf" : e.fx ? "fx" : null;
+const lpBase = t => { const ws = weekStart(t), wk = S.rivals && S.rivals.wk; return wk && wk.ws === ws && wk.base > 0 ? wk.base : weekBase(ws); };
+function lpAmount(id, kind, d, t = Date.now(), skip = null) {
+  const c = LP[kind], base = lpBase(t), ws = weekStart(t), from = dayAdd(dayStart(t), 1 - LP.days); let same = 0, week = 0;
+  for (const mk in LOGS) for (const e of LOGS[mk]) { if (!e.lp || e === skip || e.his) continue; if (e.node === id && e.t >= from && e.t <= t) same += e.lp; if (e.t >= ws && e.t < ws + 7 * DAY) week += e.lp; }
+  return Math.max(0, Math.round(Math.min(base * clamp(c[0] + c[1] * (d || 0), c[0], c[2]) - same, base * LP.week - week)));
+}
+/* Nach prReward/cfReward/fxReward aufrufen */
+function lpReward(e, n, kind = e && lpKind(e), d = e && kind && e[kind] ? e[kind].d : 0) {
+  if (!e || e.his || e.lp || !kind || !n || !cfEligible(n)) return 0;
+  const x = lpAmount(n.id, kind, d, e.t, e); if (!(x > 0)) return 0;
+  e.lp = x; touch(); saveLog(monthKey(e.t)); return x;
+}
+/* Einmalig (rulesV 89): neue Werte der laufenden, noch nicht gewerteten Rennwoche nachtragen – auch solche, deren Fortschritt wegen der 28-Tage-Sperre nicht markiert ist */
+function lpBackfill() {
+  const wk = S.rivals && S.rivals.wk, ws = Math.min(weekStart(Date.now()), wk && wk.ws ? wk.ws : Infinity), es = []; let sum = 0, c = 0;
+  for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "wert" && e.t >= ws && !e.his && !e.lp && S.nodes[e.node] && cfEligible(S.nodes[e.node])) es.push(e);
+  for (const e of es.sort((a, b) => a.t - b.t)) { const n = S.nodes[e.node]; let k = lpKind(e), d = k && e[k] ? e[k].d : 0;
+    if (!k) { const p = (n.hist || []).filter(h => h[0] < e.t && isFinite(h[1])).sort((a, b) => b[0] - a[0])[0]; if (!p || !prBetter(n, e.to, p[1])) continue; k = "fx"; d = Math.max(0, prLevel(n, e.to) - prLevel(n, p[1])); }
+    const x = lpReward(e, n, k, d); if (x) { sum += x; c++; } }
+  return { sum, n: c };
+}
+/* Hinweis in der Meldung, wenn ein neuer Wert nichts mehr bringt (Übung schon gezählt oder Wochen-Höchstwert erreicht) */
+function lpNote(e) {
+  const n = e && S.nodes[e.node]; if (!e || e.lp) return e && e.lp ? lpChip(e.lp) : ""; if (e.k !== "wert" || e.his || !lpKind(e) || !n || !cfEligible(n)) return "";
+  const ws = weekStart(e.t); let week = 0; for (const mk in LOGS) for (const x of LOGS[mk]) if (x.lp && !x.his && x.t >= ws && x.t < ws + 7 * DAY) week += x.lp;
+  return `<span class="small muted">${week >= lpBase(e.t) * LP.week - 1 ? "💪 Leistungs-XP: Höchstwert für diese Woche erreicht" : "💪 Leistungs-XP für diese Übung schon gezählt (einmal in 28 Tagen)"}</span>`;
+}
+const lpChip = x => `<span class="xpchip">💪 +${fmt(x)} Leistungs-XP</span>`;
 /* Was ein neuer Wert brächte: Level und XP (ohne Glück), für die Ziele auf der Messwert-Seite */
 function wertGain(id, v) {
   const n = S.nodes[id], c0 = n.cur; touch(); const before = targetLevels();
@@ -142,12 +178,12 @@ function wertInfoHtml(id) {
     if (b) parts.push(`🏆 Bestwert (12 Monate) <b class="num">${fmtAmt(b.v)} ${u}</b> (${fmtShort(b.t)})${all && all.t !== b.t && prBetter(n, all.v, b.v) ? ` · Allzeit ${fmtAmt(all.v)} ${u} (${new Date(all.t).getFullYear() !== new Date().getFullYear() ? `${fmtShort(all.t)} ${new Date(all.t).getFullYear()}` : fmtShort(all.t)})` : ""}`);
     if (b && cfEligible(n)) {   /* 2.82: Ziele – was ein neuer Wert bringt */
       const nx = cfNext(id), lim = cfLimit(n, b), ok = !nx || nx <= Date.now(), fr = fxRef(n), cur = +n.cur, stepV = niceStep(Math.abs(goalOf(n) - refOf(n)) / 50), sg = lo ? -1 : 1;
-      const gl = v => { const x = wertGain(id, v); return `${r1(v)} ${u} ≈ Level ${fmt1(x.lv)}${x.xp > 0 ? `, +${fmt(x.xp)} XP` : ""}`; };
+      const gl = (v, k, ref) => { const x = wertGain(id, v), lp = lpAmount(id, k, ref != null ? Math.max(0, prLevel(n, v) - prLevel(n, ref)) : 0); return `${r1(v)} ${u} ≈ Level ${fmt1(x.lv)}${x.xp > 0 ? `, +${fmt(x.xp)} XP` : ""}${lp > 0 ? ` · ${lpChip(lp)}` : ""}`; };   // 3.190 Leistungs-XP
       const rows = [];
       const fxn = fxNext(id), fxOk = !fxn || fxn <= Date.now();
-      if (fr && prBetter(n, ok ? lim : b.v, fr.v)) rows.push(`📈 Fortschritt ${lo ? "unter" : "über"} <b class="num">${r1(fr.v)} ${u}</b> (letzte Messung) + Gold · ${fxOk ? gl(fr.v + sg * stepV) : `wieder ab ${fmtShort(fxn)}`}`);
-      rows.push(`✔ Bestätigung ${lo ? "bis" : "ab"} <b class="num">${r1(lim)} ${u}</b> +${fmt(cfXp(id))} XP Bonus · ${ok ? gl(lim) : `wieder ab ${fmtShort(nx)}`}`);
-      rows.push(`🏆 Rekord ${lo ? "unter" : "über"} <b class="num">${fmtAmt(b.v)} ${u}</b> + Gold · ${gl(b.v + sg * stepV)}`);
+      if (fr && prBetter(n, ok ? lim : b.v, fr.v)) rows.push(`📈 Fortschritt ${lo ? "unter" : "über"} <b class="num">${r1(fr.v)} ${u}</b> (letzte Messung) + Gold · ${fxOk ? gl(fr.v + sg * stepV, "fx", fr.v) : `wieder ab ${fmtShort(fxn)}`}`);
+      rows.push(`✔ Bestätigung ${lo ? "bis" : "ab"} <b class="num">${r1(lim)} ${u}</b> +${fmt(cfXp(id))} XP Bonus · ${ok ? gl(lim, "cf") : `wieder ab ${fmtShort(nx)}`}`);
+      rows.push(`🏆 Rekord ${lo ? "unter" : "über"} <b class="num">${fmtAmt(b.v)} ${u}</b> + Gold · ${gl(b.v + sg * stepV, "pr", b.v)}`);
       parts.push(`🎯 Was ein neuer Wert bringt:<span style="display:grid;gap:2px;margin-top:2px">${rows.map(x => `<span>· ${x}</span>`).join("")}</span>${prBetter(n, b.v, cur) ? `<span>Jeder Wert ${lo ? "unter" : "über"} ${r1(cur)} ${u} (jetzt) hebt das Level.</span>` : ""}`); } }
   const g = measureGroupOf(id); if (g) { const t = lastMeasured(id), nx = (t || Date.now()) + g.every * DAY;
     parts.push(t ? `Zuletzt gemessen ${fmtShort(t)} (vor ${Math.floor((Date.now() - t) / DAY)} Tagen) · ${nx <= Date.now() ? "<b>neue Messung fällig</b>" : `nächste Messung ab ${fmtShort(nx)}`}` : "Noch nie gemessen"); }
@@ -274,7 +310,7 @@ function histAt(t) { const H = S.hist || {}; let best = null; for (const k of Ob
 function weekReview(ws) {
   const we = weekAdd(ws, 1), wp = weekAdd(ws, -1), now = Date.now(), m = model(), es = [], prev = [];
   for (const mk in LOGS) for (const e of LOGS[mk]) { if (e.his) continue; if (e.t >= ws && e.t < we) es.push(e); else if (e.t >= wp && e.t < ws) prev.push(e); }
-  const xp = es.reduce((s, e) => s + xpOf(e), 0), xpPrev = prev.reduce((s, e) => s + xpOf(e), 0), attr = {};
+  const xp = es.reduce((s, e) => s + weekXpOf(e), 0), xpPrev = prev.reduce((s, e) => s + weekXpOf(e), 0), attr = {};
   for (const e of es) for (const [id, v] of e.xa || []) attr[id] = (attr[id] || 0) + v;
   const top = Object.entries(attr).sort((a, b) => b[1] - a[1])[0];
   const days = [], per = {}, thr = serieThr(), last = Math.min(we, dayAdd(dayStart(now), 1));

@@ -571,7 +571,7 @@ function rankBoard(t = Date.now()) {
    Teilnehmer: Rivalen deiner Liga zu Wochenbeginn (höchstens 24, die nächsten am Level). Gewertet: XP dieser Woche (Mo–So).
    Rivalen-XP: Wochenziel = deine Ø-Woche der letzten 4 Wochen (mind. 8.000, ohne Verlauf 25.000) × 0,45–1,55 (fest je Rivale und Woche),
    über die Tage ungleich verteilt. Am Ende: Platz 1 episch, 2–3 selten, obere Hälfte gewöhnlich. */
-function myWeekXp(ws) { let s = 0; for (const mk in LOGS) for (const e of LOGS[mk]) if (!e.his && e.t >= ws && e.t < ws + 7 * DAY) s += xpOf(e); return s; }
+function myWeekXp(ws) { let s = 0; for (const mk in LOGS) for (const e of LOGS[mk]) if (!e.his && e.t >= ws && e.t < ws + 7 * DAY) s += weekXpOf(e); return s; }   // 3.190: mit Leistungs-XP
 function weekBase(ws) { const v = [1, 2, 3, 4].map(k => myWeekXp(ws - k * 7 * DAY)).filter(x => x > 0); return v.length ? Math.max(8000, v.reduce((a, b) => a + b, 0) / v.length) : 25000; }
 function rivalWeekXp(id, ws, base, t) {
   /* Erzrivalen (2.03): gleichmäßige Grundwoche (1,0 × Basis) + ihr echter Level-Zuwachs seit Wochenbeginn als XP – wer schneller wächst, holt mehr XP */
@@ -730,12 +730,13 @@ function nearRun(ids) {
   setTimeout(() => nearRun(ids), 15);
 }
 function viewWeek(now) {
-  const wk = S.rivals.wk, b = weekBoard(wk, now), me = b.find(x => x.me), n = b.length, end = wk.ws + 7 * DAY, left = end - now;
+  const wk = S.rivals.wk, b = weekBoard(wk, now), me = b.find(x => x.me), n = b.length, end = wk.ws + 7 * DAY, left = end - now, lpW = entriesSince(wk.ws).reduce((a, e) => a + (e.his ? 0 : lpOf(e)), 0);   // 3.190
   const dd = Math.floor(left / DAY), hh = Math.floor((left % DAY) / 3600e3), above = b[me.pos - 2];
-  let h = `<div class="sheetcard" style="gap:12px"><div style="display:flex;justify-content:space-between;align-items:flex-end;gap:10px"><div><div class="eyebrow">Wochenrennen · nach XP dieser Woche</div><div class="bignum num" style="font-size:44px;white-space:nowrap">#${me.pos}<small style="font-size:18px"> von ${n}</small></div></div>
-    <div style="text-align:right"><div class="num" style="font-size:18px;font-weight:800">${fmt(me.xp)} XP</div><div class="small muted">endet in ${dd ? `${dd} T ` : ""}${hh} h</div></div></div>
+  let h = `<div class="sheetcard" style="gap:12px"><div style="display:flex;justify-content:space-between;align-items:flex-end;gap:10px;flex-wrap:wrap"><div><div class="eyebrow">Wochenrennen</div><div class="bignum num" style="font-size:44px;white-space:nowrap">#${me.pos}<small style="font-size:18px"> von ${n}</small></div></div>
+    <div style="text-align:right;margin-left:auto"><div class="num" style="font-size:18px;font-weight:800;white-space:nowrap">${fmt(me.xp)} XP</div>${lpW ? `<div class="small" style="white-space:nowrap">davon 💪 <b class="num xpchip">${fmt(lpW)}</b></div>` : ""}<div class="small muted">endet in ${dd ? `${dd} T ` : ""}${hh} h</div></div></div>
     ${above ? `<div class="rivalnext"><span class="small muted">Nächster Platz</span><b>${esc(above.name)}</b><span class="small">noch <b class="num">${fmt(above.xp - me.xp + 1)}</b> XP</span></div>` : `<div class="rivalnext"><b>Du führst diese Woche!</b><span class="small muted">Halte den Vorsprung bis Sonntag.</span></div>`}
-    <div class="small muted">Nicht zu verwechseln mit deinem Liga-Platz (nach Duelllevel, Reiter „Übersicht“). Preise am Sonntagabend: Platz 1 epische Truhe, Platz 2–3 seltene, obere Hälfte gewöhnliche. Gezählt werden die XP dieser Woche. Montag beginnt ein neues Rennen mit den Rivalen deiner Liga.</div></div>`;
+    <div class="small muted">Preise am Sonntagabend: Platz 1 epische Truhe, Platz 2–3 seltene, obere Hälfte gewöhnliche.</div>
+    <details class="duelhow"><summary class="small muted">So zählt das Wochenrennen</summary><div class="small muted" style="display:grid;gap:6px;margin-top:6px"><span>Gezählt werden deine XP von Montag bis Sonntag. Neue Kraft- und Ausdauerwerte bringen zusätzlich 💪 Leistungs-XP: ein Rekord etwa ${fmt(Math.round(wk.base * 0.08 / 500) * 500)}, ein Fortschritt etwa ${fmt(Math.round(wk.base * 0.04 / 500) * 500)} (je Übung zählt in 28 Tagen nur das beste Ergebnis).</span><span>Die Rivalen richten sich nach deiner Durchschnittswoche (${fmt(wk.base)} XP) und schaffen 45–155 % davon, Erzrivalen mehr.</span><span>Nicht zu verwechseln mit deinem Liga-Platz (nach Duelllevel, Reiter „Übersicht“). Montag beginnt ein neues Rennen mit den Rivalen deiner Liga.</span></div></details></div>`;
   h += `<section><div class="sechead"><h3>Diese Woche</h3><span class="small muted">Mo–So</span></div><div class="rlist">`;
   b.forEach(x => {
     if (x.pos === 4) h += `<div class="rzone up"><span>Plätze 1–3: seltene und epische Truhe</span></div>`;
