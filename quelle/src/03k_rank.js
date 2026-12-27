@@ -675,6 +675,13 @@ function rankTick() {
     if (old != null && !fresh) { S.rivals.lgTop = Math.max(old, S.rivals.lgTop ?? -1); if (li < old) S.rivals.league = li;
       const neu = [2, 3, 5].filter(i => war === 1 ? i === 2 : true).map(i => `<b>${LEAGUES[i][0]} ab ${RANG_AB[i]}</b> (vorher ${RANG_ALT[i]})`).join(", ");
       out.msgs.push(`⚖ Neue Liga-Grenzen: ${neu}.<br>Du stehst mit Duelllevel ${fmt1(R)} in ${li === 6 ? "den Legenden" : `<b>${LEAGUES[li][1]}${leagueMod(R)}</b>, noch ${fmt1(LEAGUES[li][3] - R)} bis ${li === 5 ? "zu den Legenden" : LEAGUES[li + 1][1]}`}.`); } }
+  /* 3.198 (Paul: „Nimm mir auch die knapp über 1200 Gold aus dem falschen Aufstieg in Liga B wieder weg und setze die Belohnung zurück“): Die Truhe für den Aufstieg
+     an der alten Grenze (55) geht samt Inhalt zurück, einmalig. Ab 60 gibt es sie neu und voll, deshalb bleibt kein anteiliger Rest stehen. */
+  if (S.rivals.lgB0 !== 1) { S.rivals.lgB0 = 1; changed = true;
+    const alt = c => c.re ? c.re.k === "lg" && c.re.li === 3 && c.re.ab === RANG_ALT[3] : c.why === `Aufstieg: ${LEAGUES[3][1]}`;
+    if (!fresh && R < RANG_AB[3]) { const weg = revokeChestWhere(alt), g = weg.reduce((x, c) => x + (c.open ? c.g || 0 : 0), 0); if (S.rivals.lgTop === 3) S.rivals.lgTop = 2; touch();
+      if (weg.length) out.msgs.push(`↩ Aufstieg in Liga B zurückgesetzt: Epische Truhe zurückgenommen${g ? `, <b>−${fmt(g)} Gold</b>` : ""}${weg.some(c => c.open && c.art) ? " und das Artefakt daraus" : ""}.<br>Ab Duelllevel ${RANG_AB[3]} bekommst du sie neu.`); }
+    else for (const c of S.ch || []) if (alt(c) && c.re) c.re.ab = RANG_AB[3]; }
   if (S.rivals.league == null) { S.rivals.league = li; changed = true; }
   else if (li > S.rivals.league) { S.rivals.league = li; changed = true; if (!fresh) { const neu = goldCfg().on && li > (S.rivals.lgTop ?? -1); if (neu) { addChest(S, 3, `Aufstieg: ${LEAGUES[li][1]}`).re = { k: "lg", li, ab: LEAGUES[li][2] }; S.rivals.lgTop = li; } out.msgs.push(`⬆ Aufstieg in die ${LEAGUES[li][1]}!${neu ? "<br>Epische Truhe gefunden." : ""}`); } }
   try { shadowSeed(R, now); } catch (e) {}   // 2.23: bereits überholte Rivalen einmalig zum Erwecken anbieten
