@@ -380,6 +380,11 @@ function migrate() {
     try { if (!S.clsB && typeof tourClsNext === "function" && typeof clsRampAdd === "function") { const d = tourClsNext().T; if (d > 0) clsRampAdd(d, Date.now()); } } catch (e) {}
     S.rulesV = 85; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
+  if ((S.rulesV || 0) < 86) {   // 3.183: Lategame-Belohnungen – je bisherigem Turniersieg ein Relikt zur Auswahl, Siegesserie aus dem Turnier-Verlauf
+    try { if (typeof relGrant === "function") for (let i = 0; i < ((S.tourWins || 0)); i++) relGrant("alt" + i);
+      const pl = (S.tourLog || []).map(x => x.place || (x.pl || [])[0]); let cur = 0, best = 0; for (const q of pl) { cur = q === 1 ? cur + 1 : 0; best = Math.max(best, cur); } S.tourStreak = cur; S.tourStreakBest = Math.max(best, S.tourStreakBest || 0); } catch (e) {}
+    S.rulesV = 86; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
+  }
 
 
 

@@ -100,6 +100,7 @@ const gearBonus = ab => { const s = gearOfAb(ab), t = s ? gearTier(s.id) : -1; i
 function gearSk(over) {
   if (!S) return null; const out = {}; let any = false;
   for (const slot in GEAR_FX) { const b = over && over.slot === slot ? over.b : gearBCur(slot); if (b > 0) { out[GEAR_FX[slot].k] = b * GEAR_FX[slot].per; any = true; } }
+  const rs = typeof relicSk === "function" ? relicSk() : null; if (rs) for (const k in rs) { out[k] = k === "lastHp" ? Math.max(out[k] || 0, rs[k]) : (out[k] || 0) + rs[k]; any = true; }   // 3.183: Relikte wirken wie Ausrüstung
   return any ? out : null;
 }
 /* 3.48: In Duell 2.0 wirken Rüstung und Waffe mit eigenen Faktoren (DUEL2_P.gh/gd), damit Mythisch etwa so viel bringt wie im klassischen Kampf */
@@ -143,7 +144,7 @@ const boostV = id => perkV(id);
 const tourBestPlace = () => (S && S.tourBest) || 999;
 const tierOpen = need => !need || tourBestPlace() <= need;
 /* Kampf-Attribut mit Ausrüstung und Kampferfahrung (für Rivalen-Duell und Turnier) */
-const combatBase = (ab, L) => L + gearBonus(ab) + boostV("erfahrung");
+const combatBase = (ab, L) => L + gearBonus(ab) + boostV("erfahrung") + (typeof starKw === "function" && S ? starKw() : 0);   // 3.183: Meister-Erfahrung
 /* Lückenschluss (2.92): schwächstes Kampf-Attribut (vor dem Talent), zwischengespeichert je Datenstand */
 let lueckeMem = { k: null };
 function lueckeAb() {
@@ -205,6 +206,7 @@ function viewArmory() {
   const st = sysStats(), base = DUEL_ORDER.map(ab => { const x = st.find(y => y.ab === ab); return x ? x.L : 1; }), kw0 = duelF(base.map(x => clamp(x, 1, 100))), kw1 = duelF(DUEL_ORDER.map((ab, i) => combatL(ab, base[i])));
   let h = `<div class="sheetcard goldcard"><div class="goldhead"><div><div class="eyebrow">Dein Gold</div><div class="goldbig num">${coin}${fmt(bal)}</div></div>
     <div class="small muted num" style="text-align:right">Ø ${fmt(D)} pro Tag<br>Kampfwert ${fmt1(kw0)} → <b style="color:var(--ink)">${fmt1(kw1)}</b></div></div>
+    ${starKw() ? `<div class="small" style="color:var(--gold)">🏆 Meister-Erfahrung: +${fmt1(starKw())} Kampfwert (${fmt(tourStarsOf(tourWinsNow()))} Meister-${tourStarsOf(tourWinsNow()) === 1 ? "Stern" : "Sterne"})</div>` : ""}
     <div class="small muted">Wirkt nur im Kampf (Turnier und Rivalen-Duelle), nie auf Level oder XP. Höhere Seltenheiten gibt es erst nach Turnier-Erfolgen${tourBestPlace() < 999 ? ` (deine Bestplatzierung: Platz ${tourBestPlace()})` : ""}.</div></div>`;
   /* Ausrüstung */
   /* 3.43 (Pauls Wunsch): vergleichbar machen – was jedes Teil jetzt bringt, und welcher Kauf am meisten Siegchance je Gold bringt */
@@ -227,6 +229,7 @@ function viewArmory() {
       <div class="gearrow">${btns}</div>${cur === GEAR_MAX ? plusRowHtml(s, bal, days) : ""}</div>`;
   }
   h += `</div></section>`;
+  h += relicHtml();   // 3.183
   /* Tränke */
   const run = tourRunning(now), pt = potionToday(), ho = potionHeldOpen();
   h += `<section><div class="sechead"><h3>Tränke</h3><span class="small muted">nur im Turnier · höchstens einer pro Tag</span></div><div class="list">${POTIONS.map(d => { const pr = potionPrice(d), can = run && !pt && !(d.ko && ho) && bal >= pr;

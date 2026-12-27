@@ -84,7 +84,7 @@ function viewHome() {
   let h = topbar() + awayCardHtml() + exportCardHtml();   // 1.83, Backup-Erinnerung 1.94
   h += `<div class="sheetcard">
     <div class="char-top">
-      <button class="portrait" data-act="avatar" aria-label="Profilbild ändern">
+      <button class="portrait${typeof prestCls === "function" ? prestCls() : ""}" data-act="avatar" aria-label="Profilbild ändern">
         <svg class="ring" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="${R}" class="ring-bg"/><circle cx="60" cy="60" r="${R}" class="ring-fg" stroke-dasharray="${(C * f).toFixed(1)} ${C.toFixed(1)}"/></svg>
         <span class="pic">${avatarHtml()}</span>
         <span class="lvbadge num"${lvStyle(L)}>LVL ${Math.floor(L)}</span>

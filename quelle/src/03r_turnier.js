@@ -359,8 +359,10 @@ function tourTick(now = Date.now()) {
   const c = tourCalc(T, now), mine = c.mine.filter(m => m.x);
   if (c.done && !T.paid) {
     const p = c.place || [65, 100], best = Math.min(...(S.tourLog || []).map(x => (x.pl || [999])[0]), 999);
+    const sk1 = p[0] === 1 ? ((S.tourStreak || 0) + 1) : 0, skM = 1 + ARENA.streak * Math.max(0, sk1 - 1); S.tourStreak = sk1; if (sk1 > (S.tourStreakBest || 0)) S.tourStreakBest = sk1;   // 3.183: Siegesserie
     const tier = p[0] === 1 ? 5 : p[0] === 2 ? 4 : p[0] <= 4 ? 3 : p[0] <= 8 ? 3 : p[0] <= 34 ? 2 : p[0] <= 64 ? 1 : 0, mult = p[0] >= 3 && p[0] <= 4 ? 1.5 : p[0] >= 9 && p[0] <= 16 ? 2 : 1;
-    const e = { id: uid(), t: tourAt(T, TOUR.days, 1), k: "tour", his: true, name: `Turnier beendet: ${tourPlaceTxt(p)}`, g: goldCfg().on ? Math.round(tourPrize(p[0]) * tourCls(T).prize * (1 + perkV("preisgeld") / 100)) : 0, fin: true };   // Preisgeld (2.53)
+    const e = { id: uid(), t: tourAt(T, TOUR.days, 1), k: "tour", his: true, name: `Turnier beendet: ${tourPlaceTxt(p)}`, g: goldCfg().on ? Math.round(tourPrize(p[0]) * tourCls(T).prize * (1 + perkV("preisgeld") / 100) * skM) : 0, fin: true };   // Preisgeld (2.53); 3.183: × Siegesserie
+    if (sk1 >= 2) e.name += ` · 🔥 Serie ×${sk1} (+${fmt(Math.round((skM - 1) * 100))} % Prämie)`;
     if (tier && goldCfg().chests) addChest(e, tier, `Turnier: ${tourPlaceTxt(p)}`, mult);
     if (p[0] < best && (S.tourLog || []).length) { e.best = true; if (goldCfg().chests) addChest(e, 1, "Turnier: neue Bestplatzierung"); }
     const mk = monthKey(e.t); (LOGS[mk] = LOGS[mk] || []).push(e); saveLog(mk);
@@ -370,7 +372,9 @@ function tourTick(now = Date.now()) {
     const bets = betSettle(T, p); if (bets.length) setTimeout(() => toast(bets.map(b => b.win ? `💰 Einsatz gewonnen: ${esc(betGoalTxt(b))} ${goldTxt(b.paid || 0, true)}` : `💰 Einsatz verloren: ${esc(betGoalTxt(b))} (${betValTxt(b)})`).join("<br>")), 1500);   // Einsatz (2.92)
     const Tb = tourClsNext().T;   // 3.169: Klassen-Zuschlag vorher
     const c0 = tourClassOf(S.tourBest); S.tourBest = Math.min(S.tourBest || 999, p[0]); const c1 = tourClassOf(S.tourBest);
-    if (p[0] === 1) { S.tourWins = tourWinsNow() + 1; const st = tourStarsOf(S.tourWins); if (st > 0) { e.name += ` · Meister-Stern ★${st}`; e.star = st; const nc = tourClsNext(); setTimeout(() => toast(`🏆 Meister-Stern <b>★${st}</b> – ab dem nächsten Turnier sind die Gegner +${nc.T} stärker, die Prämien +${Math.round((nc.prize - 1) * 100)} %.`), 900); } }   // Endlos-Modus (2.89)
+    if (p[0] === 1) { const pr0 = prestNow(); S.tourWins = tourWinsNow() + 1; relGrant(T.id); const st = tourStarsOf(S.tourWins), pr1 = prestNow();   // 3.183: Relikt, +10 Fähigkeitspunkte, Meister-Erfahrung, Prestige
+      setTimeout(() => toast(`🏺 <b>Relikt wählen</b> (Schatz → Waffenkammer) · <b>+${ARENA.skWin} Fähigkeitspunkte</b> im freien Topf${st > 0 ? ` · Meister-Erfahrung jetzt <b>+${fmt1(starKw())} Kampfwert</b>` : ""}${sk1 >= 2 ? ` · 🔥 Siegesserie ×${sk1}: +${fmt(Math.round((skM - 1) * 100))} % Siegprämie` : ""}`), 2700);
+      if (pr1 && pr1 !== pr0) { e.name += ` · 👑 ${pr1[1]}`; setTimeout(() => toast(`👑 Neuer Titel: <b>${esc(pr1[1])}</b> – mit goldenem Rahmen ums Profilbild und in der Ruhmeshalle.`), 3900); } if (st > 0) { e.name += ` · Meister-Stern ★${st}`; e.star = st; const nc = tourClsNext(); setTimeout(() => toast(`🏆 Meister-Stern <b>★${st}</b> – ab dem nächsten Turnier sind die Gegner +${nc.T} stärker, die Prämien +${Math.round((nc.prize - 1) * 100)} %.`), 900); } }   // Endlos-Modus (2.89)
     { const ra = typeof skReAward === "function" ? skReAward(p[0], true) : null; if (ra && ra.add) { e.name += ` · ♻ Neuverteilung +${ra.add}`; setTimeout(() => toast(`♻ <b>Neuverteilung +${ra.add}</b> (${ra.out.map(x => esc(x[0])).join(", ")}) – du darfst gelernte Fähigkeits-Ränge zurückgeben und neu verteilen.`), 2100); } }   // 3.162
     if (c1 > c0) { e.name += ` · neue Turnierklasse: ${TOUR_CLS[c1].name}`; e.cls = c1; const nc = tourClsNext(); setTimeout(() => toast(`⚔ Neue Turnierklasse: <b>${TOUR_CLS[c1].name}</b> – ab dem nächsten Turnier sind die Gegner +${nc.T} stärker, die Prämien +${Math.round((nc.prize - 1) * 100)} %.`), 900); }
     else if (p[0] > 1 && p[0] <= TOUR_REP.place) { S.tourRep = tourRepNow() + 1; const n = S.tourRep, pr = Math.round((tourClsNext().prize - 1) * 100); e.name += ` · Stammgast ×${n}`; e.rep = n; setTimeout(() => toast(`🎟 <b>Stammgast im Gold-K.-o. ×${n}</b> – ab dem nächsten Turnier gibt es insgesamt +${pr} % Turnier-Gold. Die Gegner bleiben gleich stark.`), 900); }   // 3.175
@@ -563,7 +567,7 @@ function tourGoalTxt() { const best = S.tourBest || 999, k = tourClassOf(best), 
 /* Titel im Charakter-Kopf ab dem ersten Turniersieg (2.89) */
 function tourTitleHtml() { const x = hofStats("me"), hl = x.n ? `<div class="small muted bonusline">🏛 ${x.n} ${x.n === 1 ? "Turnier" : "Turniere"} · Bestplatz ${x.best} · Ø Platz ${fmt(x.avg)}${x.g ? ` · Gold-K.-o. ${x.g}×` : ""}${x.sw ? ` · 🏅 Silber-Sieg ${x.sw}×` : ""}</div>` : "";   // Hall of Fame (3.21)
   return tourTitleHtml0() + hl; }
-function tourTitleHtml0() { const w = tourWinsNow(); if (!w) return ""; const st = tourStarsOf(w); return `<div class="small bonusline" style="color:var(--gold)">🏆 Turniermeister${st ? ` ★${st}` : ""} · ${w} ${w === 1 ? "Turniersieg" : "Turniersiege"}</div>`; }
+function tourTitleHtml0() { const w = tourWinsNow(); if (!w) return ""; const st = tourStarsOf(w), pr = prestNow(), sc = S.tourStreak || 0; return `<div class="small bonusline" style="color:var(--gold)">${pr ? `👑 <b>${esc(pr[1])}</b> · ` : ""}🏆 Turniermeister${st ? ` ★${st}` : ""} · ${w} ${w === 1 ? "Turniersieg" : "Turniersiege"}${sc >= 2 ? ` · 🔥 Serie ×${sc}` : ""}</div>`; }   // 3.183: Prestige, Serie
 
 /* ---------- Einsatz auf dich selbst (2.92, Pauls Wunsch; Quoten nach Wahrscheinlichkeit ab 2.94) ----------
    Bis Ende Tag 2 eines Turniers Gold auf ein eigenes Ziel setzen (höchstens 50 % des Golds, je Art ein Einsatz pro Turnier).
@@ -670,7 +674,7 @@ function tourBetLine(T, now = Date.now()) {
 const HALL_LV = [["Holzregal", 0, "#B08A5E"], ["Glasvitrine", 10000, "#7FD6FF"], ["Goldene Vitrine", 40000, "#E3AE4A"], ["Marmorsaal", 120000, "#ECE6D8"], ["Kristallhalle", 300000, "#C9A2FF"]];
 const hallKind = p => p === 1 ? ["🏆", "Turniersieg"] : p === 2 ? ["🥈", "Finale"] : p <= 4 ? ["🥉", "Halbfinale"] : p === 33 ? ["🏅", "Silber-Sieg"] : null;
 const hallLv = () => clamp((S && S.hallLv) || 0, 0, HALL_LV.length - 1);
-function hallAdd(T, p, opp) { if (!hallKind(p) || (S.hallLog || []).some(x => x.id === T.id)) return; S.hallLog = (S.hallLog || []).concat([{ id: T.id, start: T.start, place: p, cls: tourCls(T).name, opp: opp || null }]); }
+function hallAdd(T, p, opp) { if (!hallKind(p) || (S.hallLog || []).some(x => x.id === T.id)) return; S.hallLog = (S.hallLog || []).concat([Object.assign({ id: T.id, start: T.start, place: p, cls: tourCls(T).name, opp: opp || null }, p === 1 && (S.tourStreak || 0) >= 2 ? { streak: S.tourStreak } : {})]); }   // 3.183: Serie
 function buyHall() {
   const lv = hallLv() + 1, d = HALL_LV[lv]; if (!d || goldBalance() < d[1]) return null;
   S.hallLv = lv; const now = Date.now(), e = { id: uid(), t: now, k: "gear", kind: "hall", lv, name: `Ruhmeshalle: ${d[0]}`, g: -d[1], his: true };
@@ -678,8 +682,8 @@ function buyHall() {
 }
 function tourHallHtml() {
   const L = hallLv(), [nm, , col] = HALL_LV[L], items = (S.hallLog || []).slice().sort((a, b) => a.place - b.place || b.start - a.start), nx = HALL_LV[L + 1], bal = goldBalance();
-  const cards = items.map(x => { const k = hallKind(x.place); return `<div style="display:grid;gap:2px;justify-items:center;text-align:center;padding:8px 4px;border-radius:10px;border:1px solid ${col};background:rgba(255,255,255,.03);${L >= 2 ? `box-shadow:0 0 ${4 + L * 3}px ${col}55;` : ""}min-width:0"><span style="font-size:${x.place === 1 ? 30 : 24}px">${k[0]}</span><b class="small">${k[1]}</b><span class="small muted num" style="font-size:11px">${esc(new Date(x.start).toLocaleDateString("de-DE", { month: "short", year: "numeric" }))} · ${esc(x.cls || "")}</span>${x.opp ? `<span class="small muted" style="font-size:11px;overflow-wrap:anywhere">gegen ${esc(tourName(x.opp))}</span>` : ""}</div>`; }).join("");
-  return `<details class="duelhow"><summary class="small"><b>🏆 Ruhmeshalle</b> <span class="muted">· ${esc(nm)} · ${items.length} ${items.length === 1 ? "Trophäe" : "Trophäen"}</span></summary>
+  const cards = items.map(x => { const k = hallKind(x.place); return `<div style="display:grid;gap:2px;justify-items:center;text-align:center;padding:8px 4px;border-radius:10px;border:1px solid ${col};background:rgba(255,255,255,.03);${L >= 2 ? `box-shadow:0 0 ${4 + L * 3}px ${col}55;` : ""}min-width:0"><span style="font-size:${x.place === 1 ? 30 : 24}px">${k[0]}</span><b class="small">${k[1]}</b><span class="small muted num" style="font-size:11px">${esc(new Date(x.start).toLocaleDateString("de-DE", { month: "short", year: "numeric" }))} · ${esc(x.cls || "")}</span>${x.opp ? `<span class="small muted" style="font-size:11px;overflow-wrap:anywhere">gegen ${esc(tourName(x.opp))}</span>` : ""}${x.streak ? `<span class="small" style="font-size:11px;color:#FF8A3D">🔥 Serie ×${x.streak}</span>` : ""}</div>`; }).join("");
+  return `<details class="duelhow"><summary class="small"><b>🏆 Ruhmeshalle</b> <span class="muted">· ${esc(nm)} · ${items.length} ${items.length === 1 ? "Trophäe" : "Trophäen"}</span></summary>${arenaHallHead()}
     ${items.length ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:6px;margin:8px 0;padding:8px;border-radius:12px;border:2px solid ${col}">${cards}</div>` : `<div class="small muted" style="margin:8px 0">Noch leer. Trophäen gibt es für Turniersieg 🏆, Finale 🥈, Halbfinale 🥉 und Silber-Sieg 🏅.</div>`}
     ${nx ? `<div style="display:flex;align-items:center;gap:10px"><div class="small muted" style="flex:1;min-width:0">Ausbauen zu <b style="color:${nx[2]}">${esc(nx[0])}</b> · ${goldTxt(nx[1])} · reine Zierde, kein Vorteil im Kampf</div><button class="btn${bal >= nx[1] ? " gold" : ""}" style="width:auto;padding:8px 12px;font-size:14px;flex:none" data-act="hallbuy" ${bal >= nx[1] ? "" : "disabled"}>Ausbauen</button></div>` : `<div class="small muted">Höchste Ausbaustufe.</div>`}</details>`;
 }

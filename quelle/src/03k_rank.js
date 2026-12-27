@@ -1103,7 +1103,7 @@ function duelFight1(A, B, rnd, log, sk) {
   const w = hp[0] / H[0] > hp[1] / H[1]; if (log) log.push({ k: "time", t: w ? 0 : 1 }); return w;
 }
 /* 3.40: Fähigkeiten und Kampfwirkung von Rüstung/Stiefel zusammenführen (null, wenn keins von beiden) */
-const fightSk = (a, g) => !a && !g ? null : Object.assign({}, a || {}, g || {});
+const fightSk = (a, g) => { if (!a && !g) return null; const o = Object.assign({}, a || {}); for (const k in g || {}) o[k] = k === "lastHp" ? Math.max(o[k] || 0, g[k]) : (o[k] || 0) + g[k]; return o; };   // 3.183: Ausrüstung/Relikte addieren sich zu den Fähigkeiten
 function duelChance(A, B, seed, n = DUEL_P.n, sk, dv, skB) { const rnd = duelRng(seed), v = dv || duelVer(); let w = 0; for (let k = 0; k < n; k++) if (duelFight(A, B, rnd, null, sk, v, skB)) w++; return w / n; }
 function duelVec(d, key) { const hi = duelVer() === 2 ? 200 : 100; return DUEL_ORDER.map(ab => { const x = d.rows.find(y => y.ab === ab); return x ? clamp(x[key], 1, hi) : 1; }); }
 /* 3.55 (Duell 2.0): Rivalen-Attribute über 100 (keine Grenze mehr, die Spitzen-Profile abschneidet – z. B. Urahara INT 114, Aizen 107).
