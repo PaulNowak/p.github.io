@@ -98,7 +98,7 @@ const revokeChestsOf = id => revokeChestWhere(c => c.src === id);
    erfüllt), geht die Truhe samt Gold zurück und der Erfolg wird wieder freigegeben. Erreichtes bleibt. */
 function chestRecheck(since) {
   if (!S || !S.ch || !S.ch.length) return [];
-  touch(); const L = model().level, now = Date.now(), A = S.rivals && S.rivals.arch; let st = null;
+  touch(); const now = Date.now(), A = S.rivals && S.rivals.arch, L = archRef(now); let st = null;   // 3.184: Rangliste nach Duelllevel
   const lost = c => { const re = c.re; if (!re || c.src || (c.t || 0) < since) return false;
     try { switch (re.k) {
       case "rv": return (re.ids || []).length > 0 && re.ids.every(id => { const r = RIVALS.find(x => x[0] === id); return !!r && rivalLevel(r, now) >= L; });

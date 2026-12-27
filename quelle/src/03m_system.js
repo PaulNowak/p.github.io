@@ -35,7 +35,7 @@ function sysStatsHtml() {
 
 /* ---------- Statusfenster ---------- */
 function openStatus() {
-  const m = model(), L = m.level, lg = leagueOf(L), mod = leagueMod(L), title = S.character.title || rankFor(L)[1], now = Date.now();
+  const m = model(), L = m.level, R = archRef(), lg = leagueOf(R), mod = leagueMod(R), title = S.character.title || rankFor(L)[1], now = Date.now();
   const row = (k, v) => `<dt>${esc(k)}</dt><dd style="margin:0">${v}</dd>`, jt = slOn("job") ? jobTitle() : null, J = S.job && S.job.act;
   let rows2 = "";
   if (slOn("army")) { const sh = shadowInfo(); rows2 += row("Schatten", `${sh.n}${sh.cand ? ` · <span style="color:#7fd6ff">${sh.cand} warten</span>` : ""}`); }

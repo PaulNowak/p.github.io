@@ -1,6 +1,6 @@
 /* ========== Waffenkammer (2.48, Pauls Wunsch; Konzept grind-konzept-turnier-belohnungen.md) ==========
    Gold-Shop für Ausrüstung, Tränke und dauerhafte Stärkung. Grundsatz: wirkt nur im Kampf (Turnier und Rivalen-Duelle),
-   nie auf Level oder XP; die Rangliste bleibt nach Level. Tränke nur im Turnier, höchstens einer pro Tag.
+   nie auf Level oder XP; die Rangliste zählt seit 3.184 nach Duelllevel, also mit Ausrüstung. Tränke nur im Turnier, höchstens einer pro Tag.
    Bewusst klein gehalten (Pauls Vorgabe „strenger“): Szenario Silber-Mittelfeld → +2,5 Level, Form +3 %, 1–2 Teile
    ≈ +4–5 Plätze, davon die Teile ≈ 1 Platz.
    - Ausrüstung: 5 Plätze, je ein Attribut. Seltenheit Gewöhnlich +1 (1.500) · Selten +2 (4.500) · Episch +4 (9.000, ab einmal

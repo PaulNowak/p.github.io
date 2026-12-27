@@ -451,7 +451,7 @@ function archLevel(id, t) {
   const pick = h => h && h[i] != null ? h[i] : i === 2 ? DEKU.start : cur;
   return v ? pick(v) : ks.length ? pick(A.h[ks[0]]) : cur;
 }
-/* ---------- Ligen (ab 1.95, nach Level) ---------- */
+/* ---------- Ligen (ab 1.95, seit 3.184 nach Duelllevel) ---------- */
 /* 2.06 (Pauls Wunsch „Level 10 ist der niedrigste Rang, Level 50 noch kein B“): E-Liga unter 20, D 20–40 (Ø Mann ≈ 38), C 40–55, B 55–65;
    A, S und Legenden unverändert. Alte Liga-Indizes werden einmalig umgerechnet (lgMigrate), damit kein falscher Aufstieg gemeldet wird. */
 const LEAGUES = [["E", "Liga E", 0, 20, "#6E7681"], ["D", "Liga D", 20, 40, "#95A1AF"], ["C", "Liga C", 40, 55, "#C8874A"], ["B", "Liga B", 55, 65, "#5DBE8B"], ["A", "Liga A", 65, 80, "#4DA8FF"], ["S", "Liga S", 80, 90, "#A98BFF"], ["L", "Legenden", 90, 101, "#E3AE4A"]];
@@ -521,8 +521,11 @@ function lgMigrate() {
 const leagueIdx = L => L >= 90 ? LEAGUES.length - 1 : Math.max(0, LEAGUES.findIndex(g => L >= g[2] && L < g[3]));   // 3.177: auch über 101 Legende
 const leagueOf = L => LEAGUES[leagueIdx(L)];
 
+/* 3.184 (Pauls Zustimmung 27.12.): Die Rangliste zählt nach Duelllevel – Reihenfolge, Liga, Aufstieg, Überholen, Wochenrennen und Rang. Bis 3.183 stand Paul
+   mit seinem Level zwischen Rivalen, deren Level praktisch ihr Duelllevel ist. Maßstab ist archRef (Durchschnittsform der letzten 4 Wochen, gezählt 50–70 %),
+   damit der Platz nicht mit der Tagesform springt; derselbe Wert gilt für die Erzrivalen (3.177). */
 function rankBoard(t = Date.now()) {
-  const me = { id: "me", name: S.character.name || "Du", nick: (S.character.title || rankFor(model().level)[1]), L: model().level, me: true, tcL: duelVer() === 2 ? myDuelLevel() : null };   // 3.167: Rang nach Duelllevel
+  const me = { id: "me", name: S.character.name || "Du", nick: (S.character.title || rankFor(model().level)[1]), L: archRef(t), lv: model().level, me: true };
   const list = RIVALS.map(r => ({ id: r[0], name: rivalName(r), nick: rivalNick(r), L: rivalLevel(r, t), r })).concat([me]).sort((a, b) => b.L - a.L);
   list.forEach((x, i) => x.pos = i + 1);
   return list;
@@ -546,8 +549,8 @@ function rivalWeekXp(id, ws, base, t) {
   return Math.round(W * s / tot + grow);
 }
 function weekSetup(ws) {
-  const L = model().level, li = leagueIdx(L), base = weekBase(ws), A = S.rivals && S.rivals.arch, off = A && A.mv === RVG.v ? A.P - L : 0;
-  const lv = {}; for (const r of RIVALS) lv[r[0]] = rivalLevel(r, ws) - (isArch(r) ? off : 0);   // 3.177: Erzrivalen nach dem Abstand zu dir, denn sie stehen auf deinem Duelllevel
+  const L = archRef(), li = leagueIdx(L), base = weekBase(ws);
+  const lv = {}; for (const r of RIVALS) lv[r[0]] = rivalLevel(r, ws);
   const near = l => l.sort((a, b) => Math.abs(lv[a[0]] - L) - Math.abs(lv[b[0]] - L)).map(r => r[0]);
   let ids = near(RIVALS.filter(r => leagueIdx(lv[r[0]]) === li || (isArch(r) && Math.abs(lv[r[0]] - L) <= 5))).slice(0, 24);
   if (ids.length < 8) ids = near(RIVALS.slice()).slice(0, 12);
@@ -574,6 +577,7 @@ function weekTick(now = Date.now()) {
   return msg;
 }
 
+const rvTier = L => L >= 80 ? 3 : L >= 55 ? 2 : 1;   // Truhe fürs erste Überholen
 /* Überholen und Ligen: beim ersten Mal still einordnen; danach je neu überholtem Rivalen Truhe + Meldung, Aufstieg in eine neue Liga = epische Truhe */
 function rankTick() {
   if (!S || !S.createdAt || !S.rulesV) return null;   // erst nach den Migrationen (sonst falsches Startlevel)
@@ -586,7 +590,7 @@ function rankTick() {
   let changed = false;
   /* Erzrivalen (2.02): eigene Fortschreibung und eigene Meldungen, nicht in „passed“ (man kann sie mehrmals überholen) */
   const A0 = S.rivals.arch, prev = A0 ? { bk: A0.bk, jw: A0.jw, dk: A0.dk ?? DEKU.start, P: A0.mv === RVG.v ? A0.P : null, day: !!(A0.h && A0.h[dayKey(now)]) } : null, A = archTick(now), R = A.P;   // R: dein Duelllevel bei Durchschnittsform (3.177)
-  if (prev && !fresh) { try { const sg = archSaga(prev, A, L, now, R); if (sg.length) { changed = true; for (const e of sg.slice().sort((a, b) => (b.w === "sh") - (a.w === "sh")).slice(0, 4)) out.msgs.push("📖 " + e.tx); } } catch (e) { console.error(e); } }
+  if (prev && !fresh) { try { const sg = archSaga(prev, A, R, now, R); if (sg.length) { changed = true; for (const e of sg.slice().sort((a, b) => (b.w === "sh") - (a.w === "sh")).slice(0, 4)) out.msgs.push("📖 " + e.tx); } } catch (e) { console.error(e); } }
   if (!prev || !prev.day || Math.abs(prev.bk - A.bk) >= 0.005 || Math.abs(prev.jw - A.jw) >= 0.005) changed = true;
   /* 3.177: verglichen wird mit deinem Duelllevel. Ein Wechsel zählt erst ab 0,5 Leveln Abstand, damit es bei Gleichstand nicht hin und her springt. */
   const ah = A.ahead = A.ahead || {}, set0 = (id, x, P) => { if (ah[id] == null) { ah[id] = x > P ? 1 : 0; changed = true; } };
@@ -602,18 +606,27 @@ function rankTick() {
       out.msgs.push(`⚔ Du hast ${nm} überholt!${id === "rvA1" ? " Er bleibt an Deku dran – halte dein Tempo." : " Er braucht jetzt einige Wochen, um nachzuziehen."}${gift ? `<br>${tier === 3 ? "Epische Truhe" : "Truhe"} gefunden.` : ""}`);
     } else out.msgs.push(id === "rvA1" ? `⚔ ${nm} ist wieder vor dir. Hol ihn dir zurück!` : `⚔ ${nm} hat dich überholt. ${id === "rv41" ? "Er wird mit jeder Woche stärker." : "Er misst sich an deinem Duelllevel."} Ein Schub bei Werten, Fähigkeiten oder Ausrüstung bringt dich wieder vorbei.`);
   }
+  /* 3.184: einmaliger Wechsel von Level auf Duelllevel. Wer dadurch neu unter dir steht, gilt als überholt (Zeit = Start der Rangliste, damit Historie und
+     Geheime Quests nichts davon merken) und wartet aufs Erwecken. Dafür eine Sammeltruhe im Wert der einzelnen Truhen. */
+  if (S.rivals.dlV !== 1) { S.rivals.dlV = 1; changed = true;
+    const nw = fresh ? [] : RIVALS.filter(r => !isArch(r) && S.rivals.known.includes(r[0]) && !S.rivals.passed[r[0]] && R > rivalLevel(r, now));
+    if (nw.length) { const pl = x => 1 + RIVALS.filter(r => rivalLevel(r, now) > x).length, mid = t => (CHEST_TIERS[t].loot[0] + CHEST_TIERS[t].loot[1]) / 2;
+      for (const r of nw) { S.rivals.passed[r[0]] = S.rivals.init; shadowCand(r[0], now); }
+      const V = nw.reduce((a, r) => a + mid(rvTier(rivalLevel(r, now))), 0), tier = [5, 4, 3, 2, 1].find(t => mid(t) <= V + 1e-9) || 1; let c = null;
+      if (goldCfg().on) { c = addChest(S, tier, `Rangliste nach Duelllevel: ${nw.length} ${nw.length === 1 ? "Rivale" : "Rivalen"} überholt`, V / mid(tier)); c.re = { k: "rv", ids: nw.map(r => r[0]) }; delete c.src; }
+      out.msgs.push(`⚔ Die Rangliste zählt jetzt nach deinem <b>Duelllevel</b>: Platz <b>${pl(R)}</b> statt ${pl(L)}. Damit hast du ${nw.length === 1 ? "einen weiteren Rivalen" : `${nw.length} weitere Rivalen`} überholt.${c ? `<br>${esc(chestName(c))} gefunden.` : ""}${slOn("army") ? "<br>Bereit zum Erwecken: Rangliste → Armee" : ""}`); } }
   for (const r of RIVALS) { if (isArch(r)) continue; const isNew = !S.rivals.known.includes(r[0]); if (isNew) { S.rivals.known.push(r[0]); changed = true; }
-    if (S.rivals.passed[r[0]]) continue; if (L > rivalLevel(r, now)) { S.rivals.passed[r[0]] = isNew && !fresh ? (S.rivals.init || now) : now; changed = true; if (!fresh && !isNew) { got.push(r); shadowCand(r[0], now); } } }   // Schatten-Kandidat (2.23)
-  const li = leagueIdx(L);
+    if (S.rivals.passed[r[0]]) continue; if (R > rivalLevel(r, now)) { S.rivals.passed[r[0]] = isNew && !fresh ? (S.rivals.init || now) : now; changed = true; if (!fresh && !isNew) { got.push(r); shadowCand(r[0], now); } } }   // Schatten-Kandidat (2.23)
+  const li = leagueIdx(R);
   if (S.rivals.league == null) { S.rivals.league = li; changed = true; }
   else if (li > S.rivals.league) { S.rivals.league = li; changed = true; if (!fresh) { if (goldCfg().on) addChest(S, 3, `Aufstieg: ${LEAGUES[li][1]}`).re = { k: "lg", li }; out.msgs.push(`⬆ Aufstieg in die ${LEAGUES[li][1]}!${goldCfg().on ? "<br>Epische Truhe gefunden." : ""}`); } }
-  try { shadowSeed(L, now); } catch (e) {}   // 2.23: bereits überholte Rivalen einmalig zum Erwecken anbieten
+  try { shadowSeed(R, now); } catch (e) {}   // 2.23: bereits überholte Rivalen einmalig zum Erwecken anbieten
   const wm = weekTick(now); if (wm && !fresh) out.msgs.push(wm);
   if (fresh) { S.rivals.init = now; saveState(); return null; }
-  if (got.length > 5) got.length = 0;   // Sprung (z. B. Backup geladen, Umbau): still einordnen statt Truhenflut
-  if (got.length) { const top = got.slice().sort((a, b) => b[3] - a[3])[0], tL = rivalLevel(top, now), tier = tL >= 80 ? 3 : tL >= 55 ? 2 : 1;
+  if (got.length > 25) got.length = 0;   // Umbau der Rivalen: still einordnen. Bis 3.183 schon ab 6, aber nach Duelllevel sind solche Sprünge echt (neue Waffe, Fähigkeit): eine Truhe für alle
+  if (got.length) { const top = got.slice().sort((a, b) => b[3] - a[3])[0], tier = rvTier(rivalLevel(top, now)), nms = got.map(r => esc(rivalName(r)));
     if (goldCfg().on) addChest(S, tier, `Rivale überholt: ${rivalName(top)}`).re = { k: "rv", ids: got.map(r => r[0]) };
-    out.msgs.push(`⚔ Du hast ${got.map(r => esc(rivalName(r))).join(", ")} überholt!${goldCfg().on ? "<br>Truhe gefunden." : ""}${slOn("army") ? "<br>Bereit zum Erwecken: Rangliste → Armee" : ""}`); }
+    out.msgs.push(`⚔ Du hast ${nms.length > 5 ? `${nms.slice(0, 4).join(", ")} und ${nms.length - 4} weitere` : nms.join(", ")} überholt!${goldCfg().on ? "<br>Truhe gefunden." : ""}${slOn("army") ? "<br>Bereit zum Erwecken: Rangliste → Armee" : ""}`); }
   if (changed || out.msgs.length) saveState();
   return out.msgs.length ? out : null;
 }
@@ -623,45 +636,62 @@ function rankTickToast() { const m = []; try { const o = rankTick(); if (o) m.pu
 function rrowHtml(x, extra, now) {
   const tr = tierOf(x.tcL != null ? x.tcL : x.L != null ? x.L : model().level), img = x.me ? null : rivalImg(x.r), tag = x.me ? "div" : "button";
   return `<${tag} class="rrow${x.me ? " me" : ""}"${x.me ? "" : ` data-act="duel" data-id="${x.id}" aria-label="Duell gegen ${esc(x.name)}"`} style="--tc:${tr[1]}"><span class="rpos num">${x.pos}</span><span class="ravatar" aria-hidden="true">${x.me ? avatarHtml() : img ? `<img src="${img}" alt="">` : rivalSvg(x.id, tr[1])}</span>
-    <span class="rmain"><b>${esc(x.name)}${x.me ? " (Du)" : ""}</b><span class="small muted">${!x.me && isArch(x.r) ? `<span class="rarch">⚔ Erzrivale</span> · ` : ""}${esc(x.nick)}${x.L != null ? ` · <span style="color:${tr[1]}">${tr[0]}</span>${x.me && x.tcL != null && !x.sim ? ` <span class="num">(Duelllevel ${fmt1(x.tcL)})</span>` : ""}` : ""}</span></span>${extra}</${tag}>`;
+    <span class="rmain"><b>${esc(x.name)}${x.me ? " (Du)" : ""}</b><span class="small muted">${!x.me && isArch(x.r) ? `<span class="rarch">⚔ Erzrivale</span> · ` : ""}${esc(x.nick)}${x.L != null ? ` · <span style="color:${tr[1]};white-space:nowrap">${tr[0]}</span>${x.me && x.lv != null && !x.sim ? ` <span class="num">(Level ${fmt1(x.lv)})</span>` : ""}` : ""}</span></span>${extra}</${tag}>`;
 }
 function lvExtra(x, now, L7) {
   const d7 = x.me ? (L7 == null ? null : x.L - L7) : x.L - rivalLevel(x.r, now - 7 * DAY);
   return `<span class="rlv"><b class="num">${fmt1(x.L)}</b>${d7 == null || Math.abs(d7) < 0.05 ? `<span class="small muted num">±0</span>` : `<span class="small num" style="color:${d7 > 0 ? "var(--ok)" : "var(--warn)"}">${d7 > 0 ? "▲" : "▼"}${fmt1(Math.abs(d7))}</span>`}</span>`;
 }
-const rankSeg = cur => `<div class="seg" role="group" aria-label="Rangliste" style="margin-bottom:14px">${[["liga", "Liga"], ["woche", "Woche"], ["alle", `Alle ${RIVALS.length + 1}`], ...(slOn("army") ? [["armee", "Armee"]] : [])].map(([k, l]) => `<button type="button" data-act="rankview" data-id="${k}" aria-pressed="${k === cur}">${l}</button>`).join("")}</div>`;
+const rankSeg = cur => `<div class="seg" role="group" aria-label="Rangliste" style="margin-bottom:14px">${[["liga", "Übersicht"], ["woche", "Woche"], ["alle", `Alle ${RIVALS.length + 1}`], ...(slOn("army") ? [["armee", "Armee"]] : [])].map(([k, l]) => `<button type="button" data-act="rankview" data-id="${k}" aria-pressed="${k === cur}">${l}</button>`).join("")}</div>`;
 function viewRank() {
   weekTick();
   const view = ["liga", "woche", "alle", ...(slOn("army") ? ["armee"] : [])].includes(UI.rankView) ? UI.rankView : "liga";
   let h = viewHeldSub(`<span style="font-size:14px;letter-spacing:0">Rangliste</span>`, () => rankSeg(view), true);   // 3.174: eigener Umschalter genügt
   const now = Date.now(), list = rankBoard(now), me = list.find(x => x.me), L = me.L, li = leagueIdx(L), lg = LEAGUES[li];
-  const H = S.hist || {}, L7 = H[toDateInput(now - 7 * DAY)] ? H[toDateInput(now - 7 * DAY)].c : null;
+  const L7 = ((S.rivals.arch && S.rivals.arch.h || {})[dayKey(now - 7 * DAY)] || [])[3] ?? null, top = `Top ${fmt1(100 - menPct(model().level))} %`;   // Duelllevel vor 7 Tagen (aufgezeichnet seit 3.177); Männer-Vergleich weiter nach Level
   if (view === "woche") return h + viewWeek(now);
   if (view === "armee") return h + viewArmy();   // Schattenarmee (2.23)
-  if (view === "alle") {
-    h += `<div class="small muted" style="margin-bottom:10px">Platz ${me.pos} von ${list.length} · Top ${fmt1(100 - menPct(L))} % aller Männer (Schätzung). Antippen öffnet das Duell.</div><div class="rlist">`;
-    let cur = null, median = false;
-    for (const x of list) { const g = leagueOf(x.L); if (g !== cur) { cur = g; h += `<div class="rleague" style="--lc:${g[4]}"><b>${esc(g[1])}</b><span class="small muted">Level ${g[2]}${g[3] > 100 ? "+" : "–" + g[3]}</span></div>`; }
-      if (!median && x.L < 38) { median = true; h += `<div class="rmedian"><span>Ø Mann (Median) ≈ Level 38</span></div>`; }
-      h += rrowHtml(x, lvExtra(x, now, L7), now); }
-    return h + `</div>`;
+  const range = g => `Duelllevel ${g[2]}${g[3] > 100 ? "+" : "–" + g[3]}`;
+  if (view === "alle") {   // 3.184: je Liga zum Aufklappen, nur deine ist offen
+    h += `<div class="small muted" style="margin-bottom:10px"><b style="color:var(--ink)">Platz ${me.pos} von ${list.length}</b> nach Duelllevel · nach Level ${top} aller Männer (Schätzung). Liga antippen zum Auf- und Zuklappen, Rivale antippen zum Duell.</div>`;
+    for (let gi = LEAGUES.length - 1; gi >= 0; gi--) { const g = LEAGUES[gi], xs = list.filter(x => leagueIdx(x.L) === gi); if (!xs.length) continue; const key = "rg" + g[0], n = xs.filter(x => !x.me).length; let b = "", med = false;
+      for (const x of xs) { if (!med && x.L < 38 && g[2] < 38 && g[3] > 38) { med = true; b += `<div class="rmedian"><span>Ø Mann (Median) ≈ Level 38</span></div>`; } b += rrowHtml(x, lvExtra(x, now, L7), now); }
+      h += `<details class="rgrp" data-ui="${key}"${(UI[key] ?? gi === li) ? " open" : ""}><summary class="rleague" style="--lc:${g[4]}"><b>${esc(g[1])}</b><span class="small muted">${g[2]}${g[3] > 100 ? "+" : "–" + g[3]} · ${n} ${n === 1 ? "Rivale" : "Rivalen"}${gi === li ? " und du" : ""}</span></summary><div class="rlist">${b}</div></details>`; }
+    return h;
   }
-  /* Liga */
-  const mates = list.filter(x => leagueIdx(x.L) === li), myPos = mates.findIndex(x => x.me) + 1, above = mates[myPos - 2] || list[me.pos - 2], below = mates[myPos] || list[me.pos];
+  /* Übersicht (bis 3.183 „Liga“ mit der ganzen Liga darunter) */
+  const mates = list.filter(x => leagueIdx(x.L) === li), myPos = mates.findIndex(x => x.me) + 1, above = list[me.pos - 2], below = list[me.pos];
   const up = li < LEAGUES.length - 1 ? lg[3] - L : null;
   h += `<div class="sheetcard" style="gap:12px;border-color:color-mix(in srgb,${lg[4]} 50%,var(--line))">
-    <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:10px"><div><div class="eyebrow" style="color:${lg[4]}">${esc(lg[1])} · nach Level</div><div class="bignum num" style="font-size:44px;white-space:nowrap">#${myPos}<small style="font-size:18px"> von ${mates.length}</small></div></div>
-      <div style="text-align:right"><div class="num" style="font-size:18px;font-weight:800">#${me.pos} von ${list.length}</div><div class="small muted">gesamt · Top ${fmt1(100 - menPct(L))} % der Männer</div></div></div>
-    ${up != null ? `<div class="rivalnext"><span class="small muted">Aufstieg in die ${esc(LEAGUES[li + 1][1])} ab Level ${lg[3]}</span><b class="num">noch ${fmt1(up)} Level ≈ ${fmt(Math.ceil(up * XP_PER_LEVEL))} XP</b>${bar(clamp((L - lg[2]) / (lg[3] - lg[2]), 0, 1), "thin xp")}</div>` : `<div class="rivalnext"><b>Du bist bei den Legenden.</b><span class="small muted">Level 100 bleibt das Ziel.</span></div>`}
-    ${above && !above.me ? `<div class="small muted">Nächster Gegner: <b style="color:var(--ink)">${esc(above.name)}</b>, noch ${fmt1(above.L - L)} Level${below && !below.me ? ` · hinter dir: <b style="color:var(--ink)">${esc(below.name)}</b> (${fmt1(L - below.L)})` : ""}</div>` : ""}
-  </div>` + archCardHtml(list, L);
+    <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:10px"><div><div class="eyebrow" style="color:${lg[4]}">Platz nach Duelllevel</div><div class="bignum num" style="font-size:44px;white-space:nowrap">#${me.pos}<small style="font-size:18px"> von ${list.length}</small></div></div>
+      <div style="text-align:right"><div style="font-size:18px;font-weight:800;color:${lg[4]}">${esc(lg[1])}</div><div class="small muted num">#${myPos} von ${mates.length} · ${top} der Männer</div></div></div>
+    ${up != null ? `<div class="rivalnext"><span class="small muted">Aufstieg in die ${esc(LEAGUES[li + 1][1])} ab Duelllevel ${lg[3]}</span><b class="num">noch ${fmt1(up)} (du: ${fmt1(L)})</b>${bar(clamp((L - lg[2]) / (lg[3] - lg[2]), 0, 1), "thin xp")}</div>` : `<div class="rivalnext"><b>Du bist bei den Legenden.</b><span class="small muted">Dein Duelllevel: ${fmt1(L)}</span></div>`}
+    ${above ? `<div class="small muted">Nächster Gegner: <b style="color:var(--ink)">${esc(above.name)}</b>, noch ${fmt1(above.L - L)}${below ? ` · hinter dir: <b style="color:var(--ink)">${esc(below.name)}</b> (${fmt1(L - below.L)})` : ""}</div>` : ""}
+  </div>`;
+  /* In deiner Nähe: 5 über dir, 3 unter dir. Siegchancen wie im Liga-Duell, nach dem Rendern gerechnet (nearRun) */
+  const near = list.slice(Math.max(0, me.pos - 6), me.pos + 3);
+  h += `<section><div class="sechead"><h3>In deiner Nähe</h3><span class="small muted">Siegchance heute</span></div><div class="rlist">${near.map(x => rrowHtml(x, x.me ? `<span class="rlv"><b class="num">${fmt1(x.L)}</b></span>` : `<span class="rlv"><b class="num">${fmt1(x.L)}</b><span class="small num" id="nr-${x.id}">${nearTxt(nearP(x.id))}</span></span>`, now)).join("")}</div>
+    <button class="btn" style="margin-top:10px" data-act="rankview" data-id="alle">Alle ${list.length} ansehen</button></section>`;
+  setTimeout(() => nearRun(near.filter(x => !x.me).map(x => x.id)), 60);
+  h += archCardHtml(list, L);
   const top3 = list.slice(0, 3);
-  h += `<section><div class="sechead"><h3>Die Spitze</h3><span class="small muted">Level 100 = Lebensziel</span></div><div class="rtop3">${top3.map(x => { const tr = tierOf(x.L), img = rivalImg(x.r); return `<button class="rtop" data-act="${x.me ? "" : "duel"}" data-id="${x.id}" style="--tc:${tr[1]}"><span class="ravatar">${img ? `<img src="${img}" alt="">` : rivalSvg(x.id, tr[1])}</span><b>${esc(x.name)}</b><span class="small num" style="color:${tr[1]}">#${x.pos} · ${fmt1(x.L)}</span></button>`; }).join("")}</div></section>`;
-  h += `<section><div class="sechead"><h3>${esc(lg[1])}</h3><span class="small muted">Level ${lg[2]}${lg[3] > 100 ? "+" : "–" + lg[3]}</span></div><div class="rlist">`;
-  if (up != null) h += `<div class="rzone up"><span>▲ Aufstieg ab Level ${lg[3]}</span></div>`;
-  mates.forEach((x, i) => { h += rrowHtml(Object.assign({}, x, { pos: i + 1 }), lvExtra(x, now, L7), now); });
-  if (li > 0) h += `<div class="rzone down"><span>▼ darunter ${esc(LEAGUES[li - 1][1])} (unter Level ${lg[2]})</span></div>`;
-  return h + `</div><div class="small muted" style="margin-top:10px">Die Rivalen bewegen sich mit der Zeit. Überholst du einen zum ersten Mal, gibt es eine Truhe; der Aufstieg in eine neue Liga bringt eine epische Truhe. Antippen öffnet das Duell (dort auch Name und Bild ändern).</div></section>`;
+  h += `<section><div class="sechead"><h3>Die Spitze</h3><span class="small muted">Duelllevel</span></div><div class="rtop3">${top3.map(x => { const tr = tierOf(x.L), img = x.me ? null : rivalImg(x.r); return `<button class="rtop" data-act="${x.me ? "" : "duel"}" data-id="${x.id}" style="--tc:${tr[1]}"><span class="ravatar">${x.me ? avatarHtml() : img ? `<img src="${img}" alt="">` : rivalSvg(x.id, tr[1])}</span><b>${esc(x.name)}</b><span class="small num" style="color:${tr[1]}">#${x.pos} · ${fmt1(x.L)}</span></button>`; }).join("")}</div></section>`;
+  return h + `<details class="small"${UI.rankHow ? " open" : ""} data-ui="rankHow" style="margin-top:14px"><summary class="muted" style="cursor:pointer">So zählt die Rangliste</summary><div class="muted" style="display:grid;gap:6px;margin-top:6px">
+    <span>Dein Platz richtet sich nach deinem <b>Duelllevel</b>: Werte, Ausrüstung, Fähigkeiten und deine Durchschnittsform der letzten 4 Wochen (${fmt(archForm() * 100)} %). Gezählt wird die Form nur zwischen ${fmt(RVG.w[0] * 100)} und ${fmt(RVG.w[1] * 100)} %, damit dein Platz nicht mit der Tagesform springt. Im Duell zählt die Form von heute, darum kann das Duelllevel dort etwas anders sein.</span>
+    <span>Bei den Rivalen liegt das Duelllevel praktisch auf ihrem Level. Sie bewegen sich mit der Zeit.</span>
+    <span>Überholst du einen zum ersten Mal, gibt es eine Truhe. Der Aufstieg in eine neue Liga bringt eine epische Truhe.</span></div></details>`;
+}
+/* Siegchancen „In deiner Nähe“: dieselbe Rechnung wie duelSim, ohne Hebel. Zwischengespeichert, solange Kampfprofil (Rk), Form und Stunde gleich bleiben */
+let nearMem = { k: "", p: {} };
+function nearP(id) { const k = [((S.rivals || {}).arch || {}).Rk, Math.round(duelW() * 500), Math.floor(Date.now() / 3600e3), duelVer()].join("|"); if (nearMem.k !== k || nearMem.S !== S) nearMem = { k, S, p: {} }; return nearMem.p[id]; }
+const nearTxt = p => p == null ? "…" : `<span style="color:${p >= 0.5 ? "var(--ok)" : "var(--muted)"}">Sieg ${p > 0 && p < 0.005 ? "<1" : p < 1 && p > 0.995 ? ">99" : Math.round(p * 100)} %</span>`;
+function nearRun(ids) {
+  const id = ids.find(x => nearP(x) == null && document.getElementById("nr-" + x)); if (!id) return;
+  try { const r = RIVALS.find(x => x[0] === id), now = Date.now(), d = duelStats(r, now), B = duelVec(d, "rv"); nearP(id);
+    nearMem.p[id] = duelOdds(duelVec(d, "me"), B, d.L, duelSeed(r, now), { W: duelW(now), skO: typeof skParams === "function" ? skParams(now) : null, gs: typeof gearSk === "function" ? gearSk() : null, skB: typeof rivalSk === "function" ? rivalSk(B, d.L, id) : null }).p;
+  } catch (e) { return; }
+  const el = document.getElementById("nr-" + id); if (el) el.innerHTML = nearTxt(nearMem.p[id]);
+  setTimeout(() => nearRun(ids), 15);
 }
 function viewWeek(now) {
   const wk = S.rivals.wk, b = weekBoard(wk, now), me = b.find(x => x.me), n = b.length, end = wk.ws + 7 * DAY, left = end - now;
@@ -669,12 +699,12 @@ function viewWeek(now) {
   let h = `<div class="sheetcard" style="gap:12px"><div style="display:flex;justify-content:space-between;align-items:flex-end;gap:10px"><div><div class="eyebrow">Wochenrennen · nach XP dieser Woche</div><div class="bignum num" style="font-size:44px;white-space:nowrap">#${me.pos}<small style="font-size:18px"> von ${n}</small></div></div>
     <div style="text-align:right"><div class="num" style="font-size:18px;font-weight:800">${fmt(me.xp)} XP</div><div class="small muted">endet in ${dd ? `${dd} T ` : ""}${hh} h</div></div></div>
     ${above ? `<div class="rivalnext"><span class="small muted">Nächster Platz</span><b>${esc(above.name)}</b><span class="small">noch <b class="num">${fmt(above.xp - me.xp + 1)}</b> XP</span></div>` : `<div class="rivalnext"><b>Du führst diese Woche!</b><span class="small muted">Halte den Vorsprung bis Sonntag.</span></div>`}
-    <div class="small muted">Nicht zu verwechseln mit deinem Liga-Platz (nach Level, Reiter „Liga“). Preise am Sonntagabend: Platz 1 epische Truhe, Platz 2–3 seltene, obere Hälfte gewöhnliche. Gezählt werden die XP dieser Woche. Montag beginnt ein neues Rennen mit den Rivalen deiner Liga.</div></div>`;
+    <div class="small muted">Nicht zu verwechseln mit deinem Liga-Platz (nach Duelllevel, Reiter „Übersicht“). Preise am Sonntagabend: Platz 1 epische Truhe, Platz 2–3 seltene, obere Hälfte gewöhnliche. Gezählt werden die XP dieser Woche. Montag beginnt ein neues Rennen mit den Rivalen deiner Liga.</div></div>`;
   h += `<section><div class="sechead"><h3>Diese Woche</h3><span class="small muted">Mo–So</span></div><div class="rlist">`;
   b.forEach(x => {
     if (x.pos === 4) h += `<div class="rzone up"><span>Plätze 1–3: seltene und epische Truhe</span></div>`;
     if (x.pos === Math.ceil(n / 2) + 1) h += `<div class="rzone down"><span>Bis hier: gewöhnliche Truhe</span></div>`;
-    const xr = Object.assign({}, x, { L: null, tcL: x.me ? model().level : rivalLevel(x.r, now) });
+    const xr = Object.assign({}, x, { L: null, tcL: x.me ? archRef(now) : rivalLevel(x.r, now) });
     h += rrowHtml(xr, `<span class="rlv"><b class="num" style="font-size:17px">${fmt(x.xp)}</b><span class="small muted">XP</span></span>`, now);
   });
   h += `</div></section>`;
@@ -748,7 +778,7 @@ function leagueNow() {
 function leagueLineHtml() {
   if (!S || !S.createdAt || !S.rulesV) return "";
   const k = leagueNow();
-  return `<button class="lgline" data-act="rankopen" data-id="liga" style="--lc:${k.lg[4]}" aria-label="${esc(k.lg[1])}${leagueMod(k.L) ? (leagueMod(k.L) === "+" ? ", kurz vor dem Aufstieg" : ", frisch aufgestiegen") : ""}, Platz ${k.pos} von ${k.mates.length}, Rangliste öffnen">${leagueEmblem(k.lg, 40, leagueMod(k.L))}<span class="lgline-txt"><span class="lgline-name">${esc(k.lg[1])}<span class="lgline-sub"> · nach Level</span></span><span class="lgline-pos num">#${k.pos}<small> von ${k.mates.length}</small></span></span></button>`;
+  return `<button class="lgline" data-act="rankopen" data-id="liga" style="--lc:${k.lg[4]}" aria-label="${esc(k.lg[1])}${leagueMod(k.L) ? (leagueMod(k.L) === "+" ? ", kurz vor dem Aufstieg" : ", frisch aufgestiegen") : ""}, Platz ${k.pos} von ${k.mates.length}, Rangliste öffnen">${leagueEmblem(k.lg, 40, leagueMod(k.L))}<span class="lgline-txt"><span class="lgline-name">${esc(k.lg[1])}<span class="lgline-sub"> · Duelllevel ${fmt1(k.L)}</span></span><span class="lgline-pos num">#${k.pos}<small> von ${k.mates.length}</small></span></span></button>`;
 }
 function leagueHeroHtml() {
   if (!S || !S.createdAt || !S.rulesV) return "";
@@ -760,7 +790,7 @@ function leagueHeroHtml() {
     ${dqLineHtml()}
     ${jobLineHtml()}
     ${gateLineHtml()}
-    ${up != null ? `<div class="lgup"><div class="small" style="display:flex;justify-content:space-between;gap:8px"><span class="muted">Aufstieg in die ${esc(LEAGUES[k.li + 1][1])}</span><b class="num">noch ${fmt1(up)} Level</b></div>${bar(prog, "thin xp")}</div>` : `<div class="small muted">Höchste Liga erreicht – Level 100 bleibt das Ziel.</div>`}
+    ${up != null ? `<div class="lgup"><div class="small" style="display:flex;justify-content:space-between;gap:8px"><span class="muted">Aufstieg in die ${esc(LEAGUES[k.li + 1][1])}</span><b class="num">noch ${fmt1(up)} Duelllevel</b></div>${bar(prog, "thin xp")}</div>` : `<div class="small muted">Höchste Liga erreicht – Level 100 bleibt das Ziel.</div>`}
     ${wme ? `<button class="lgweek" data-act="rankopen" data-id="woche"><span class="lgweek-pos num">#${wme.pos}</span><span class="lgweek-main"><b>Wochenrennen</b><span class="small muted num">${wab ? `noch ${fmt(wab.xp - wme.xp + 1)} XP bis #${wme.pos - 1}` : "Du führst!"}</span></span><span class="lgweek-prize small${wme.pos > half ? " muted" : ""}">${prize}</span></button>` : ""}
     ${archLineHtml(k.L)}
     ${shadowLineHtml()}
@@ -1180,11 +1210,6 @@ function duelSim(r, d, now = Date.now(), sc = null) {
   for (let k = 0; k < 40; k++) { const l = []; if (duelFight(A, B, rnd, l, sk, undefined, skB) === want) { log = l; break; } if (!k) log = l; }
   return { p, p0, sk, skO, gs, skB, A, B, K: c.Tp, KW: c.KW, W, lever, log };
 }
-/* 3.167 (Pauls Hinweis): Dein Rang (E … S, Legende) richtet sich nach deinem Duelllevel wie im Liga-Duell (Attribute, Form, Fähigkeiten,
-   Ausrüstung), nicht nach dem Charakter-Level. Bei den Rivalen liegt das Duelllevel im Schnitt auf ihrem Level, dort bleibt es beim Level. */
-function myDuelLevel(now = Date.now()) {
-  try { const A = tourMyVec(), Tp = tourTp(duelF(A), tourWb(duelW(now), 0), 0); return duelRate(tourShift(A, Tp), Tp, typeof skParams === "function" ? skParams(now) : null, typeof gearSk === "function" ? gearSk() : null).L; } catch (e) { return null; }
-}
 const duelW = (now = Date.now()) => { try { if (S.tour && typeof tourWAt === "function") return tourWAt(now).W; } catch (e) {} return 0.5; };   // Form im Liga-Duell
 const DUEL_HOW = ["mit voller Wucht", "mit Tempo", "mit Dauerdruck", "mit einem taktischen Zug", "aus dem Instinkt"];
 function duelReport(log, rows, rname) {
@@ -1216,21 +1241,22 @@ function duelReport(log, rows, rname) {
   else if (end) out.push([99, `Nach 30 Zügen ${winner === 0 ? "stehst du besser da und gewinnst" : "steht " + R + " besser da und gewinnt"} nach Punkten.`]);
   return out.sort((a, b) => a[0] - b[0]).map(x => x[1]);
 }
+/* Tempo je Woche: dein Duelllevel (Tagesstände seit 3.177, mindestens 7, höchstens 28 Tage) gegen das des Rivalen im selben Zeitraum */
 function duelTrend(r, now = Date.now()) {
-  const H = S.hist || {}, old = H[toDateInput(now - 28 * DAY)], my = old ? (model().level - old.c) / 4 : null;
-  return { my, rv: (rivalLv(r, now) - rivalLv(r, now - 28 * DAY)) / 4 };
+  const H = (S.rivals && S.rivals.arch && S.rivals.arch.h) || {}; let d = 0; for (let k = 28; k >= 7; k--) if (((H[dayKey(now - k * DAY)] || [])[3]) != null) { d = k; break; }
+  return { my: d ? (archRef(now) - H[dayKey(now - d * DAY)][3]) / d * 7 : null, rv: (rivalLv(r, now) - rivalLv(r, now - 28 * DAY)) / 4 };
 }
 function openDuel(id, sc = null) {   // sc: Simulation (3.151)
   const r = RIVALS.find(x => x[0] === id); if (!r) return;
   const now = Date.now(), m = model(), L = sc ? sc.L : m.level, d = duelStats(r, now, sc), tr = tierOf(sc ? simRvRate(sc, r) : d.L), img = rivalImg(r), w = rivalEditLoad()[id] || {};
-  const gap = d.L - L, t = duelTrend(r, now), sim = duelSim(r, d, now, sc), pc = Math.round(sim.p * 100), rn = rivalName(r);
+  const gap = d.L - (sc ? L : archRef(now)), t = duelTrend(r, now), sim = duelSim(r, d, now, sc), pc = Math.round(sim.p * 100), rn = rivalName(r);
   const pTxt = pc < 1 && sim.p > 0 ? "<1" : pc > 99 && sim.p < 1 ? ">99" : String(pc), pCol = sim.p >= 0.5 ? "var(--ok)" : "var(--ink)";
   let fc = "";
   if (sc) fc = simDuelTxt(r, sc, sim, d);
   else if (gap > 0) { const rel = t.my == null ? null : t.my - t.rv;
-    fc = rel != null && rel > 0.005 ? `Bei deinem Tempo der letzten 4 Wochen (${t.my >= 0 ? "+" : "−"}${fmt1(Math.abs(t.my))} Level/Woche) holst du ${esc(rn)} in der Rangliste in etwa <b class="num">${fmt(Math.ceil(gap / rel))} ${Math.ceil(gap / rel) === 1 ? "Woche" : "Wochen"}</b> ein.`
-      : t.my == null ? `In der Rangliste fehlen dir <b class="num">${fmt1(gap)} Level</b> ≈ ${fmt(Math.ceil(gap * XP_PER_LEVEL))} XP.` : `Bei deinem Tempo der letzten 4 Wochen holst du ${esc(rn)} in der Rangliste nicht ein. Dir fehlen <b class="num">${fmt1(gap)} Level</b> ≈ ${fmt(Math.ceil(gap * XP_PER_LEVEL))} XP.`; }
-  else fc = `In der Rangliste liegst du <b class="num">${fmt1(-gap)} Level</b> vorn${t.my != null && t.rv > t.my + 0.005 ? `, aber ${esc(rn)} ist gerade schneller (${fmt1(t.rv)} gegen ${fmt1(Math.max(0, t.my))} Level/Woche)` : ""}.`;
+    fc = rel != null && rel > 0.005 ? `Bei deinem Tempo der letzten Wochen (${t.my >= 0 ? "+" : "−"}${fmt1(Math.abs(t.my))} Duelllevel pro Woche) holst du ${esc(rn)} in der Rangliste in etwa <b class="num">${fmt(Math.ceil(gap / rel))} ${Math.ceil(gap / rel) === 1 ? "Woche" : "Wochen"}</b> ein.`
+      : t.my == null ? `In der Rangliste fehlen dir <b class="num">${fmt1(gap)} Duelllevel</b>.` : `Bei deinem Tempo der letzten Wochen holst du ${esc(rn)} in der Rangliste nicht ein. Dir fehlen <b class="num">${fmt1(gap)} Duelllevel</b>.`; }
+  else fc = `In der Rangliste liegst du <b class="num">${fmt1(-gap)} Duelllevel</b> vorn${t.my != null && t.rv > t.my + 0.005 ? `, aber ${esc(rn)} ist gerade schneller (${fmt1(t.rv)} gegen ${fmt1(Math.max(0, t.my))} pro Woche)` : ""}.`;
   const lv = sim.lever, dMe = duelRate(sim.A, sim.K, sim.skO, sim.gs), dRv = duelRate(sim.B, d.L, sim.skB, null), stTxt = dlStyleTxt(sim.p, dMe, dRv, esc(rn));   // 3.166
   const lvTxt = lv ? `Bester Hebel: <b style="color:var(--ink)">${esc(lv.ab)} +5</b> → Siegchance <b class="num" style="color:var(--ink)">${Math.round(lv.q * 100)} %</b> (${DUEL_ROLE[lv.i]}).` : sim.p < 0.995 ? "Kein einzelnes Attribut +5 bringt hier spürbar mehr – hier zählt dein Gesamtlevel." : "";
   const rep = duelReport(sim.log, d.rows, rn), tcT = (sc && sc.tcT) || 0, skPc = sim.sk ? Math.round((sim.p - sim.p0) * 100) : 0;
@@ -1251,7 +1277,7 @@ function openDuel(id, sc = null) {   // sc: Simulation (3.151)
         <p class="small muted">Ihr kämpft Zug um Zug, 1.000-mal – daraus kommt die Siegchance (am selben Tag gleich). Beide kämpfen mit ihren Stärken: das beste Attribut kommt in 35 % der Aktionen zum Einsatz, dann 25, 18, 12 und 10 %. Nach derselben Gewichtung entsteht der Kampfwert.</p>
         <p class="small muted"><b>Duelllevel</b> = Kampfwert + Form + alles, was der Kampfwert nicht zeigt: Fähigkeiten, Waffe, Rüstung und wie gut die Werte zusammenspielen. Gemessen wird für euch beide gleich: Auf welchem Level steht es gegen 25 echte Rivalen mit ihren Fähigkeiten 50 : 50? Gleiches Duelllevel heißt also im Schnitt 50 : 50. Je nach Kampfstil des Gegners sind es ein paar Punkte mehr oder weniger.</p>
         <p class="small muted">${duelVer() === 2 ? `Duell 2.0 – jedes Attribut wirkt über seine Rolle: STR = Wucht (mehr Schaden) · AGI = Tempo (öfter und meist zuerst handeln) · VIT = Härte (mehr Lebenspunkte) · INT = Taktik (Lücken finden, besser treffen) · PER = Instinkt (Volltreffer, ausweichen). Jeder Angriff trifft auf den passenden Gegenwert. Nach 30 Zügen entscheiden die verbliebenen Lebenspunkte.` : `Klassisches Duell (Backup): STR = Wucht (gegen Härte) · AGI = Tempo (erster Schlag, gegen Tempo) · VIT = Härte (Lebenspunkte, Druck gegen Wucht) · INT = Taktik (sucht die größte Lücke, gegen Instinkt) · PER = Instinkt (Volltreffer, gegen Taktik).`} Waffe: fester Schaden auf jeden Treffer · Rüstung: feste Lebenspunkte.</p>
-        <p class="small muted">Die Skala endet bei 100 – niemand ist „doppelt so gut“. Entscheidend ist der Abstand: etwa 15 Level trennen den Durchschnitt von den besten 12 %. Ein Treffer gelingt eher und trifft härter, je weiter Angriff über der Abwehr liegt (Kampfwert plus 40 % der Stärke oder Schwäche im eingesetzten Wert). Faustregel: 5 Duelllevel dahinter ≈ 25 %, 10 ≈ 8 %, 20 ≈ 1 %, ab 30 praktisch chancenlos. Die Rangliste zählt weiter nach Level.</p></details>
+        <p class="small muted">Die Skala endet bei 100 – niemand ist „doppelt so gut“. Entscheidend ist der Abstand: etwa 15 Level trennen den Durchschnitt von den besten 12 %. Ein Treffer gelingt eher und trifft härter, je weiter Angriff über der Abwehr liegt (Kampfwert plus 40 % der Stärke oder Schwäche im eingesetzten Wert). Faustregel: 5 Duelllevel dahinter ≈ 25 %, 10 ≈ 8 %, 20 ≈ 1 %, ab 30 praktisch chancenlos. Die Rangliste zählt nach deinem Duelllevel mit Durchschnittsform.</p></details>
       <div class="btnrow">${sc ? `<button class="btn" data-act="close" style="flex:1">Schließen</button>` : `<button class="btn" data-act="simrival" data-id="${esc(id)}" style="flex:1">In der Simulation</button><button class="btn" data-act="rivaledit" data-id="${esc(id)}" style="flex:1">Name und Bild ändern</button>`}</div>
     </div>`, { kind: "duel", id });
 }
