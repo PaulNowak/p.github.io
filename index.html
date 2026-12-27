@@ -507,7 +507,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.188";
+const APP_VERSION = "3.189";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -4914,13 +4914,14 @@ for (const r of RIVALS) if (RIVAL_LEGEND_296[r[0]] != null) { r[3] = RIVAL_LEGEN
    Eingeordnet nach den Leveln der jetzigen Spitze (Rivalen untereinander: Φ(Abstand / 7,5)):
    - Broly 93,5: überwältigt Vegeta (78) und Goku zugleich und schlägt Golden Frieza (85,5 → 86 %), verliert erst gegen eine Fusion. Patt mit Urahara, Meruem und
      Yujiro (94, nie besiegt, bleibt knapp davor); gegen Unendlichkeit und Hypnose (Gojō, Aizen) nur gut ein Drittel.
-   - Cell 86 (3.188, statt Makima 91 – Paul: „Alle in der Liste außer ihr sind wirklich Legenden“): besiegt Vegeta (78,4 → 84 %) klar, Goku gibt gegen ihn auf, erst Gohan
-     stoppt ihn. Etwa gleichauf mit Frieza (85,5: Namek-Form schlägt er, die goldene nicht), weit unter Broly.
+   - Cell 82 (3.188 mit 86 statt Makima 91 – Paul: „Alle in der Liste außer ihr sind wirklich Legenden“; 3.189 auf 82, Paul: „Cell sollte nicht über Frieza stehen“ –
+     perfekt heißt: er wächst nicht mehr, Frieza ist das Ausnahmetalent, das nach wenigen Monaten Training golden wurde): besiegt Vegeta (78,4 → 68 %), Goku gibt gegen ihn auf,
+     erst Gohan stoppt ihn. Klar unter Frieza (85,5 → 32 %: die Namek-Form schlägt er, die goldene nicht), weit unter Broly.
    - Escanor 90: mittags „The One“ (ein Hieb gegen Meliodas), nachts schwach – der Schnitt liegt knapp unter All Might. Größere Schwankung (±1,8).
    - Star and Stripe 88: Nummer 1 der USA, New Order; an rohe Kraft von All Might kommt sie nicht heran (35 %), klar über Endeavor (91 %).
    - Akainu 86,5: hält im Werk gegen Whitebeard (87,8) mit, bleibt knapp dahinter (43 %); klar über Zoro (91 %).
    Legenden wachsen wie die übrigen (+0,25 im Jahr, höchstens +5), Star and Stripe, Akainu und Cell bleiben gleich. */
-const RIVAL_NEW_187 = { rv95: [93.5, 1], rv93: [86, 0.8], rv04: [90, 1.8], rv44: [88, 0.8], rv43: [86.5, 0.7] };   // Level, Schwankung
+const RIVAL_NEW_187 = { rv95: [93.5, 1], rv93: [82, 0.8], rv04: [90, 1.8], rv44: [88, 0.8], rv43: [86.5, 0.7] };   // Level, Schwankung
 for (const r of RIVALS) { const x = RIVAL_NEW_187[r[0]]; if (!x) continue; r[3] = x[0]; r[5] = x[1]; r[4] = x[0] >= 90 ? 0.25 / 52 : 0; r[7] = x[0] >= 90 ? x[0] + 5 : undefined; }
 /* 3.188 (Paul: „Nach den bisherigen Änderungen sollte Yuta etwas höher bewertet werden“): 89 statt 86,6. Zweitstärkster heutiger Jujuzist hinter Gojō (96,4 → 16 % für Yuta),
    vor Netero (87,5), Whitebeard (87,8) und Star and Stripe (88), knapp unter den Legenden Escanor (90) und All Might (90,8). */
