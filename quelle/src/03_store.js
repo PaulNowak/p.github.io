@@ -385,6 +385,10 @@ function migrate() {
       const pl = (S.tourLog || []).map(x => x.place || (x.pl || [])[0]); let cur = 0, best = 0; for (const q of pl) { cur = q === 1 ? cur + 1 : 0; best = Math.max(best, cur); } S.tourStreak = cur; S.tourStreakBest = Math.max(best, S.tourStreakBest || 0); } catch (e) {}
     S.rulesV = 86; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
+  if ((S.rulesV || 0) < 87) {   // 3.187: Broly, Makima, Escanor, Star and Stripe und Akainu ersetzen fünf schwache Rivalen
+    try { rivalSwap187(); } catch (e) { console.error(e); }
+    S.rulesV = 87; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
+  }
 
 
 
@@ -704,6 +708,6 @@ function restoreBackup(obj) {
   const rv0 = st.rulesV || 0; S = st; LOGS = logs; migrate(); AVATAR = av;   // 2.60: Einträge vor der Migration, damit Migrationen mit Einträgen (z. B. rulesV 49) die richtigen sehen
   if (!S.decayAt || obj.format === "grind-1") S.decayAt = Date.now();
   saveState(); for (const mk in LOGS) saveLog(mk); saveAvatar();
-  if (obj && obj.rivals && typeof obj.rivals === "object") { rivalEditSave(obj.rivals); if (rv0 < 73) dropRv41Edit(); if (rv0 < 79) { const E = rivalEditLoad(); if (E && E.rv96) { delete E.rv96; rivalEditSave(); } } if (rv0 < 82) { const E = rivalEditLoad(); if (E && E.rv98) { delete E.rv98; rivalEditSave(); } } if (rv0 < 75) { const E = rivalEditLoad(); if (E && (E.rv81 || E.rv86)) { delete E.rv81; delete E.rv86; rivalEditSave(); } } }   // 3.104   // 1.92; 3.54 Zushi-Bild nicht auf Deku
+  if (obj && obj.rivals && typeof obj.rivals === "object") { rivalEditSave(obj.rivals); if (rv0 < 87) rivalSwapEdits(); if (rv0 < 73) dropRv41Edit(); if (rv0 < 79) { const E = rivalEditLoad(); if (E && E.rv96) { delete E.rv96; rivalEditSave(); } } if (rv0 < 82) { const E = rivalEditLoad(); if (E && E.rv98) { delete E.rv98; rivalEditSave(); } } if (rv0 < 75) { const E = rivalEditLoad(); if (E && (E.rv81 || E.rv86)) { delete E.rv81; delete E.rv86; rivalEditSave(); } } }   // 3.104   // 1.92; 3.54 Zushi-Bild nicht auf Deku
 }
 

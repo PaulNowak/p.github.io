@@ -101,7 +101,7 @@ function chestRecheck(since) {
   touch(); const now = Date.now(), A = S.rivals && S.rivals.arch, L = archRef(now); let st = null;   // 3.184: Rangliste nach Duelllevel
   const lost = c => { const re = c.re; if (!re || c.src || (c.t || 0) < since) return false;
     try { switch (re.k) {
-      case "rv": return (re.ids || []).length > 0 && re.ids.every(id => { const r = RIVALS.find(x => x[0] === id); return !!r && rivalLevel(r, now) >= L; });
+      case "rv": return (re.ids || []).length > 0 && re.ids.every(id => { const r = rvAny(id); return !!r && rivalLevel(r, now) >= L; });
       case "arch": return !!A && (re.id === "rvA1" ? A.bk : re.id === "rv41" ? (A.dk ?? DEKU.start) : A.jw) > archRef();   // 3.177: gegen dein Duelllevel
       case "lg": return leagueIdx(L) < re.li;
       case "badge": { const b = BADGES.find(x => x.id === re.id); st = st || badgeStats(); return !!b && !badgeDone(b, st); }

@@ -83,8 +83,9 @@ const tourHash = (...a) => hashStr(a.join(":"));
 const tourAt = (T, day, slot) => dayAdd(T.start, day - 1) + TOUR.slots[slot] * 3600e3;
 const tourDayOf = (T, t) => Math.floor((dayStart(t) - T.start) / DAY + 0.5) + 1;
 const tourPhi = x => { const t = 1 / (1 + 0.2316419 * Math.abs(x)), d = 0.3989423 * Math.exp(-x * x / 2), p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274)))); return x > 0 ? 1 - p : p; };
-const tourName = id => id === "me" ? "Du" : (r => r ? rivalName(r) : id)(RIVALS.find(x => x[0] === id));
-const tourRival = id => RIVALS.find(x => x[0] === id);
+/* 3.187: Wurde ein Platz während des Turniers neu besetzt (T.alt), kämpft dort bis zum Ende die alte Figur */
+const tourTid = (T, id) => T && T.alt && T.alt[id] ? id + "_alt" : id, tourRival = id => rvAny(tourTid(S && S.tour, id));
+const tourName = id => id === "me" ? "Du" : (r => r ? rivalName(r) : id)(tourRival(id));
 const tourTimeTxt = t => `${WD[wdOf(t)]} ${new Date(t).getDate()}.${new Date(t).getMonth() + 1}. ${fmtClock(hourOf(t))}`;
 
 /* ---------- Anlegen und Auslosung ---------- */
@@ -244,7 +245,7 @@ function tourChance(T, key, opp, day, W, t, dL) {
   const bo = typeof tourBoosts === "function" && t ? tourBoosts(t, /^k/.test(key), key) : { gap: 0, dT: 0 };   // Waffenkammer (2.48)
   const v = tourMyVec(dL), KW = duelF(v), Wb = typeof tourWb === "function" ? tourWb(W, bo.gap) : W, Tp = tourTp(KW, Wb, bo.dT), To = tourNpcT(T, opp, day);
   bo.dW = Wb - W;
-  const A = tourShift(v, Tp), B = duelVer() === 2 ? rivalFitVec(opp, RIVAL_PROFILE[opp] || [6, 6, 6, 6, 6], To) : duelFit(RIVAL_PROFILE[opp] || [6, 6, 6, 6, 6], To, 200), skB = typeof rivalSk === "function" ? rivalSk(B, To, opp) : null;   // 3.55: Rivalen-Fähigkeiten
+  const tid = tourTid(T, opp), A = tourShift(v, Tp), B = duelVer() === 2 ? rivalFitVec(tid, rvProf(tid) || [6, 6, 6, 6, 6], To) : duelFit(rvProf(tid) || [6, 6, 6, 6, 6], To, 200), skB = typeof rivalSk === "function" ? rivalSk(B, To, tid) : null;   // 3.55: Rivalen-Fähigkeiten
   /* 3.20 (Pauls Entscheidung nach Simulation): Pauls Siegchance = ⅔ Rundenkampf + ⅓ Rivalen-Formel Φ(Abstand/7,5). Der Rundenkampf war steiler
      als die Kämpfe der Rivalen untereinander (−5 Level: 12 % statt 25 %). Mit ⅓: −10 → 4 %, −5 → 16 %, gleich → 47 %, +5 → 80 %, +10 → 95 %.
      Turnierplätze im Schnitt unverändert, Einzelkämpfe etwas offener; Profil und Lücken zählen weiter zu zwei Dritteln. */
@@ -529,7 +530,7 @@ function openTourDuel(k) {
   const r = m.r || T.res[k], rn = tourName(m.opp), rv = tourRival(m.opp), img = rv ? rivalImg(rv) : null, tr = tierOf(T.lv[m.opp] || 0), pic = img ? `<img src="${img}" alt="">` : rivalSvg(m.opp, tr[1]), nick = rv ? esc(rivalNick(rv)) : "";
   let body = "";
   if (r) {
-    const lost = !r.dv && !r.sk && r.skD != null, rdv = r.dv || (lost ? 2 : 1), rskB = r.skB || (lost && typeof rivalSk === "function" ? rivalSk(r.B, r.To, m.opp) : null), dl = r.dl ? tourResDl(r) : null;   // lost: Kämpfe seit 3.128 ohne gespeicherte Fähigkeiten (3.166)
+    const lost = !r.dv && !r.sk && r.skD != null, rdv = r.dv || (lost ? 2 : 1), rskB = r.skB || (lost && typeof rivalSk === "function" ? rivalSk(r.B, r.To, tourTid(T, m.opp)) : null), dl = r.dl ? tourResDl(r) : null;   // lost: Kämpfe seit 3.128 ohne gespeicherte Fähigkeiten (3.166)
     const st = sysStats(), rows = DUEL_ORDER.map((ab, i) => ({ ab, name: (st.find(y => y.ab === ab) || {}).name || ab, me: r.A[i], rv: r.B[i] }));
     const rnd = duelRng(Math.floor(tourHash("rep", k, T.seed) * 4294967296)); let log = []; for (let j = 0; j < 400; j++) { const l = []; if (duelFight(r.A, r.B, rnd, l, r.sk, rdv, rskB) === r.win) { log = l; break; } if (!j) log = l; }
     const rep = duelReport(log, rows, rn);
@@ -537,9 +538,9 @@ function openTourDuel(k) {
     body = `${vsHtml({ me: { pic: avatarHtml(), name: "Du", tr: tierOf(dl ? dl.me : r.Tp), sub: `Form ${fmt(r.W * 100)} %` }, rv: { pic, name: esc(rn), tr, sub: nick },
         big: r.win ? "Sieg" : "Niederlage", word: 1, col: tourResCol(r), cap: `Chance war ${Math.round(r.p * 100)} %`, p: r.p, note,
         dl: dl ? [dl.me, dl.rv] : [r.Tp, r.To], dlName: dl ? "" : "Kampfwert", rows: dl ? [["Kampfwert mit Form", fmt1(vsR(r.Tp)), fmt1(vsR(r.To))], ["Fähigkeiten & Stil", vsD(dl.me - vsR(r.Tp)), vsD(dl.rv - vsR(r.To))]] : [] })}
-      ${rskB ? vsSkills(r.B, r.To || T.lv[m.opp] || 0, m.opp, rn, true) : ""}
+      ${rskB ? vsSkills(r.B, r.To || T.lv[m.opp] || 0, tourTid(T, m.opp), rn, true) : ""}
       ${rep.length ? `<div class="sheetcard duelrep" style="gap:6px"><b class="small" style="color:var(--ink)">Kampfbericht</b>${rep.map(x => `<span class="small">${x}</span>`).join("")}</div>` : ""}
-      ${hofCardHtml(m.opp)}
+      ${hofCardHtml(m.opp, true)}
       <div class="small muted">Tageswertung bis ${fmtClock(hourOf(m.t))} Uhr: Tagesziele ${fmt(r.sc[0] * 100)} % · Training ${fmt(r.sc[1] * 100)} % · Haus ${fmt(r.sc[2] * 100)} %${r.sc[3] ? ` · Erfolge +${fmt(r.sc[3] * 100)} %` : ""}</div>`;
   } else {
     const lv = tourLive(T, m), now = Date.now(), nx2 = c.mine.filter(x => !x.x && x.t > now - 60000).sort((a, b) => a.t - b.t).slice(0, 2), today = nx2.includes(m) || dayStart(m.t) === dayStart(now);   // 3.03: die nächsten zwei Kämpfe mit Schritten
@@ -551,7 +552,7 @@ function openTourDuel(k) {
         note: `${lv.fut ? "Wenn der heutige Tag so endet" : "Stand jetzt"}${skPc ? ` · Fähigkeiten <b style="color:var(--${skPc > 0 ? "ok" : "warn"})">${skPc > 0 ? "+" : "−"}${Math.abs(skPc)}</b> Prozentpunkte` : ""}`,
         dl: [dl.me, dl.rv], rows: [["Kampfwert", fmt1(vsR(q.KW)), fmt1(Lr)], ["Form", `${vsD(vsR(q.Tp) - dT - vsR(q.KW))} <span class="small muted">${fmt(q.W * 100)} %</span>`, `${vsD(vsR(q.To) - cl - Lr)} <span class="small muted">${ar}</span>`],
           Math.abs(dT) >= 0.05 ? ["Trank & Vorteile", vsD(dT), ""] : null, cl ? ["Klasse", "", vsD(cl)] : null, ["Fähigkeiten & Stil", vsD(dl.me - vsR(q.Tp)), vsD(dl.rv - vsR(q.To))]] })}
-      ${q.skB ? vsSkills(q.B, q.To, m.opp, rn) : ""}
+      ${q.skB ? vsSkills(q.B, q.To, tourTid(T, m.opp), rn) : ""}
       ${today ? tourStepsHtml(T, m, lv) + (lv.fut ? `<div class="small muted">Für diesen Kampf zählt der heutige Tag voll in die Form (etwa ein Fünftel, um Mitternacht abgerechnet) – auch nach unten, wenn er schwächer ist als deine Form.${gapD > 1 ? " Die Tage bis dahin sind als gleichbleibend angenommen." : ""} Am Kampftag zählt der Tag bis ${fmtClock(hourOf(m.t))} Uhr nur, wenn er die Form hebt. Die Chance hängt auch vom Kampfstil des Gegners ab.</div>` : `<div class="small muted">Der heutige Tag zählt etwa ein Fünftel in die Form und nur, wenn er sie hebt. Die Chance hängt auch vom Kampfstil des Gegners ab.</div>`) : `<div class="small muted">Tagesziele, Training (Wochendosis) und ein ordentliches Haus heben am Kampftag die Form, ein neuer Rekord gibt +25 % Tageswertung.</div>`}`;
   }
   openSheet(`${sheetHead("Turnier-Duell", `${esc(m.label)} · ${tourTimeTxt(m.t)}`)}<div class="duel">${body}</div>`, { kind: "tourduel", id: k });
@@ -674,7 +675,7 @@ function tourBetLine(T, now = Date.now()) {
 const HALL_LV = [["Holzregal", 0, "#B08A5E"], ["Glasvitrine", 10000, "#7FD6FF"], ["Goldene Vitrine", 40000, "#E3AE4A"], ["Marmorsaal", 120000, "#ECE6D8"], ["Kristallhalle", 300000, "#C9A2FF"]];
 const hallKind = p => p === 1 ? ["🏆", "Turniersieg"] : p === 2 ? ["🥈", "Finale"] : p <= 4 ? ["🥉", "Halbfinale"] : p === 33 ? ["🏅", "Silber-Sieg"] : null;
 const hallLv = () => clamp((S && S.hallLv) || 0, 0, HALL_LV.length - 1);
-function hallAdd(T, p, opp) { if (!hallKind(p) || (S.hallLog || []).some(x => x.id === T.id)) return; S.hallLog = (S.hallLog || []).concat([Object.assign({ id: T.id, start: T.start, place: p, cls: tourCls(T).name, opp: opp || null }, p === 1 && (S.tourStreak || 0) >= 2 ? { streak: S.tourStreak } : {})]); }   // 3.183: Serie
+function hallAdd(T, p, opp) { if (!hallKind(p) || (S.hallLog || []).some(x => x.id === T.id)) return; S.hallLog = (S.hallLog || []).concat([Object.assign({ id: T.id, start: T.start, place: p, cls: tourCls(T).name, opp: opp ? tourTid(T, opp) : null }, p === 1 && (S.tourStreak || 0) >= 2 ? { streak: S.tourStreak } : {})]); }   // 3.183: Serie
 function buyHall() {
   const lv = hallLv() + 1, d = HALL_LV[lv]; if (!d || goldBalance() < d[1]) return null;
   S.hallLv = lv; const now = Date.now(), e = { id: uid(), t: now, k: "gear", kind: "hall", lv, name: `Ruhmeshalle: ${d[0]}`, g: -d[1], his: true };
@@ -707,7 +708,7 @@ function tourRageLine(now = Date.now()) {
    ewige Tabelle (Titel, Finale, Halbfinale, Viertelfinale, Gold-K.-o., Silber-Sieg, Bestplatz) und die Erfolge am Profil (Rivale und du). */
 function hofAdd(T, c) {
   if (!c || !c.placeOf || (S.hof || []).some(x => x.id === T.id)) return;
-  const pl = {}; for (const id of Object.keys(T.lv).concat(["me"])) { const p = c.placeOf(id); if (p) pl[id] = p[0]; }
+  const pl = {}; for (const id of Object.keys(T.lv).concat(["me"])) { const p = c.placeOf(id); if (p) pl[tourTid(T, id)] = p[0]; }
   S.hof = (S.hof || []).concat([{ id: T.id, start: T.start, cls: tourCls(T).name, pl }]);
 }
 function hofStats(id) {
@@ -756,8 +757,8 @@ function hofLiveTxt(id) {
     for (let gi = 0; gi < c.groups.length; gi++) { const i = c.groups[gi].findIndex(x => x.id === id); if (i >= 0) { const g = c.groups[gi][i]; return `Laufendes Turnier: Gruppe ${TOUR_GN[gi]} · Platz ${i + 1} (${g.w}–${g.l})${pl ? ` · ${tourPlaceTxt(pl)}` : ""}`; } } } catch (e) { }
   return "";
 }
-function hofCardHtml(id) {
-  const x = hofStats(id), live = hofLiveTxt(id); if (!x.n && !live) return "";
+function hofCardHtml(id, inTour) {
+  const alt = S.tour && S.tour.alt && S.tour.alt[id], x = hofStats(alt && inTour ? id + "_alt" : id), live = alt && !inTour ? "" : hofLiveTxt(id); if (!x.n && !live) return "";
   return `<div class="sheetcard" style="gap:6px"><b class="small" style="color:var(--ink)">🏛 Turnier-Erfolge</b>${x.n ? `<span class="small">${x.n} ${x.n === 1 ? "Turnier" : "Turniere"} · ${hofLineTxt(x)}</span>` : `<span class="small muted">Noch kein Turnier beendet.</span>`}${live ? `<span class="small muted">${esc(live)}</span>` : ""}</div>`;
 }
 function tourHofHtml() {

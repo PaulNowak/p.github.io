@@ -74,10 +74,10 @@ function shadowSeed(L, now = Date.now()) {
   for (const r of RIVALS) if (!isArch(r) && S.rivals && S.rivals.passed && S.rivals.passed[r[0]] && rivalLevel(r, now) < L) shadowCand(r[0], now);
 }
 function shadowGold() { if (!slOn("army")) return 0; const X = S && S.shadow; if (!X || !X.s) return 0; let g = 0; for (const id in X.s) g += (SHADOW_GRADES[X.s[id].g] || SHADOW_GRADES[0])[2]; return Math.min(SHADOW_CAP, g); }
-function shadowInfo() { const X = S.shadow || { c: {}, s: {} }; return { n: Object.keys(X.s || {}).length, cand: Object.keys(X.c || {}).filter(id => RIVALS.some(r => r[0] === id)).length, gold: shadowGold() }; }
+function shadowInfo() { const X = S.shadow || { c: {}, s: {} }; return { n: Object.keys(X.s || {}).length, cand: Object.keys(X.c || {}).filter(id => rvAny(id)).length, gold: shadowGold() }; }
 function arise(ids) {
   const X = shadowEnsure(), now = Date.now(), done = [];
-  for (const id of ids) { const r = RIVALS.find(x => x[0] === id); if (!r || X.s[id]) { delete X.c[id]; continue; }
+  for (const id of ids) { const r = rvAny(id); if (!r || X.s[id]) { delete X.c[id]; continue; }
     const L = rivalLevel(r, now), g = shadowGradeIdx(L); X.s[id] = { t: now, g, L: Math.round(L * 10) / 10 }; delete X.c[id]; done.push([r, g]); }
   if (!done.length) return;
   saveState(); render();
@@ -93,8 +93,8 @@ function arise(ids) {
 function shadowPic(r) { const img = rivalImg(r); return `<span class="ravatar shadowpic" aria-hidden="true">${img ? `<img src="${img}" alt="">` : rivalSvg(r[0], "#45c4ff")}</span>`; }
 function viewArmy() {
   const X = shadowEnsure(), now = Date.now(), info = shadowInfo();
-  const cands = Object.keys(X.c).map(id => RIVALS.find(r => r[0] === id)).filter(Boolean).sort((a, b) => rivalLevel(b, now) - rivalLevel(a, now));
-  const mine = Object.keys(X.s).map(id => [RIVALS.find(r => r[0] === id), X.s[id]]).filter(x => x[0]).sort((a, b) => b[1].g - a[1].g || b[1].L - a[1].L);
+  const cands = Object.keys(X.c).map(rvAny).filter(Boolean).sort((a, b) => rivalLevel(b, now) - rivalLevel(a, now));
+  const mine = Object.keys(X.s).map(id => [rvAny(id), X.s[id]]).filter(x => x[0]).sort((a, b) => b[1].g - a[1].g || b[1].L - a[1].L);
   const counts = SHADOW_GRADES.map((g, i) => [g[1], mine.filter(x => x[1].g === i).length]).filter(x => x[1]).reverse();
   let h = `<div class="syswin">${sysHead("Schattenarmee", false)}
     <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px"><div><div class="sysbig" style="font-size:44px;text-align:left">${info.n}</div><div class="small muted">Schatten</div></div>

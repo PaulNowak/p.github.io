@@ -242,18 +242,18 @@ const RIVAL_NAMES_232 = {
   rv41: ["Izuku Midoriya", "Deku", "K", "My Hero Academia"],   // 3.54: ersetzt Zushi – dritter Erzrivale (wächst aktiv, Bakugo folgt ihm)
   rv19: ["Denki Kaminari", "Chargebolt", "A", "My Hero Academia"],
   rv42: ["Kyoka Jiro", "Earphone Jack", "P", "My Hero Academia"],
-  rv43: ["Ponzu", "Die Bienenhüterin", "I", "Hunter x Hunter"],
-  rv44: ["Junpei Yoshino", "Der Außenseiter", "I", "Jujutsu Kaisen"],
+  rv43: ["Akainu", "Absolute Justice", "K", "One Piece"],
+  rv44: ["Star and Stripe", "America's Number One", "K", "My Hero Academia"],
   rv91: ["Lee Joohee", "Die Heilerin", "I", "Solo Leveling"],
-  rv04: ["Tonpa", "Der Neulingsbrecher", "I", "Hunter x Hunter"],
+  rv04: ["Escanor", "The Lion's Sin of Pride", "K", "Seven Deadly Sins"],
   rv92: ["Yoo Jinho", "Der treue Freund", "I", "Solo Leveling"],
   rv45: ["Minoru Mineta", "Grape Juice", "P", "My Hero Academia"],
-  rv93: ["Kiyotaka Ijichi", "Der Assistent", "I", "Jujutsu Kaisen"],
+  rv93: ["Makima", "The Control Devil", "I", "Chainsaw Man"],
   rv20: ["Mina Ashido", "Pinky", "A", "My Hero Academia"],
   rv94: ["Song Chiyul", "Der alte Kampflehrer", "I", "Solo Leveling"],
   rv46: ["Hanta Sero", "Cellophane", "A", "My Hero Academia"],
   rv69: ["Mashirao Ojiro", "Tailman", "K", "My Hero Academia"],
-  rv95: ["Kim Sangshik", "Der E-Rang-Veteran", "I", "Solo Leveling"],
+  rv95: ["Broly", "The Legendary Super Saiyan", "K", "Dragon Ball"],
   rv21: ["Yuga Aoyama", "Can't Stop Twinkling", "P", "My Hero Academia"],
   rv96: ["Gon Freecss", "Der Junge von Whale Island", "K", "Hunter x Hunter"],   // 3.131: ersetzt Goreinu (Pauls Wunsch)
   rv47: ["Toru Hagakure", "Invisible Girl", "P", "My Hero Academia"],
@@ -355,6 +355,35 @@ function pathAt(P, t) { if (t <= rpT(P[0][0])) return P[0][1];
 function rivalPathL(id, t) { const P = RIVAL_PATH[id]; return P ? pathAt(P, t) : null; }
 for (const r of RIVALS) if (RIVAL_PATH[r[0]]) { r[4] = 0; r[7] = 120; }
 for (const r of RIVALS) if (RIVAL_LEGEND_296[r[0]] != null) { r[3] = RIVAL_LEGEND_296[r[0]]; r[4] = 0.25 / 52; r[7] = r[3] + 5; }   // 3.55: Deckel +5 statt +1 – die Größten wachsen langsam über 100 (Gojō in etwa 15 Jahren)
+/* 3.187 (Pauls Auswahl 27.12.): Fünf starke Gegner für die Spitze statt Kim Sangshik, Ijichi, Tonpa, Junpei und Ponzu, die für ihn kein Ziel mehr waren.
+   Eingeordnet nach den Leveln der jetzigen Spitze (Rivalen untereinander: Φ(Abstand / 7,5)):
+   - Broly 93,5: überwältigt Vegeta (78) und Goku zugleich und schlägt Golden Frieza (85,5 → 86 %), verliert erst gegen eine Fusion. Patt mit Urahara, Meruem und
+     Yujiro (94, nie besiegt, bleibt knapp davor); gegen Unendlichkeit und Hypnose (Gojō, Aizen) nur gut ein Drittel.
+   - Makima 91: Tödliche Treffer gehen auf andere über, Kontrolle über alle, die sie für schwächer hält. Gleichauf mit All Might, vor allen S-Rängen.
+   - Escanor 90: mittags „The One“ (ein Hieb gegen Meliodas), nachts schwach – der Schnitt liegt knapp unter All Might. Größere Schwankung (±1,8).
+   - Star and Stripe 88: Nummer 1 der USA, New Order; an rohe Kraft von All Might kommt sie nicht heran (35 %), klar über Endeavor (91 %).
+   - Akainu 86,5: hält im Werk gegen Whitebeard (87,8) mit, bleibt knapp dahinter (43 %); klar über Zoro (91 %).
+   Legenden wachsen wie die übrigen (+0,25 im Jahr, höchstens +5), Star and Stripe und Akainu bleiben gleich. */
+const RIVAL_NEW_187 = { rv95: [93.5, 1], rv93: [91, 0.5], rv04: [90, 1.8], rv44: [88, 0.8], rv43: [86.5, 0.7] };   // Level, Schwankung
+for (const r of RIVALS) { const x = RIVAL_NEW_187[r[0]]; if (!x) continue; r[3] = x[0]; r[5] = x[1]; r[4] = x[0] >= 90 ? 0.25 / 52 : 0; r[7] = x[0] >= 90 ? x[0] + 5 : undefined; }
+/* Die fünf Ausgeschiedenen leben unter eigener Kennung weiter: im laufenden Turnier (T.alt), in der Schattenarmee, in Historie und Hall of Fame.
+   [Kennung, Name, Beiname, Level, Trend, Schwankung, , , Typ, Werk] */
+const RIVAL_GONE = [["rv95_alt", "Kim Sangshik", "Der E-Rang-Veteran", 18.5, 0, 1, , , "I", "Solo Leveling"], ["rv93_alt", "Kiyotaka Ijichi", "Der Assistent", 22, 0, 1, , , "I", "Jujutsu Kaisen"],
+  ["rv04_alt", "Tonpa", "Der Neulingsbrecher", 22.5, 0, 0.7, , , "I", "Hunter x Hunter"], ["rv44_alt", "Junpei Yoshino", "Der Außenseiter", 38, 0, 1.4, , , "I", "Jujutsu Kaisen"], ["rv43_alt", "Ponzu", "Die Bienenhüterin", 42, 0, 0.9, , , "I", "Hunter x Hunter"]];
+const RIVAL_PROF_ALT = { rv95_alt: [3,3,4,5,4], rv93_alt: [1,2,2,6,4], rv04_alt: [3,4,5,6,5], rv44_alt: [2,3,3,5,5], rv43_alt: [3,5,3,7,6] };
+const RIVAL_SWAP_187 = Object.keys(RIVAL_NEW_187), rvAny = id => RIVALS.find(x => x[0] === id) || RIVAL_GONE.find(x => x[0] === id);
+/* Eigene Namen und Bilder der alten Figuren ziehen mit um */
+function rivalSwapEdits() { try { const E = rivalEditLoad(); let ch = false; for (const id of RIVAL_SWAP_187) if (E && E[id]) { if (!E[id + "_alt"]) E[id + "_alt"] = E[id]; delete E[id]; ch = true; } if (ch) rivalEditSave(); } catch (e) {} }
+function rivalSwap187() {   // Migration rulesV 87
+  rivalSwapEdits(); const mv = o => { if (o) for (const id of RIVAL_SWAP_187) if (o[id] != null) { o[id + "_alt"] = o[id]; delete o[id]; } }, R = S.rivals, X = S.shadow;
+  if (R) { mv(R.passed); const A = R.arch, out = l => Array.isArray(l) ? l.filter(id => !RIVAL_SWAP_187.includes(id)) : l;
+    if (A) { if (A.dkPass) A.dkPass = out(A.dkPass); if (A.jwPass) A.jwPass = out(A.jwPass); for (const k in A.grPass || {}) A.grPass[k] = out(A.grPass[k]); } }
+  if (X) { mv(X.s); mv(X.c); }
+  for (const h of S.hof || []) mv(h.pl);   // Hall of Fame: frühere Plätze bleiben bei den alten Figuren
+  for (const h of S.hallLog || []) if (RIVAL_SWAP_187.includes(h.opp)) h.opp += "_alt";
+  for (const c of S.ch || []) if (c.re && c.re.k === "rv" && c.re.ids) c.re.ids = c.re.ids.map(id => RIVAL_SWAP_187.includes(id) ? id + "_alt" : id);
+  const T = S.tour; if (T && T.lv) T.alt = Object.fromEntries(RIVAL_SWAP_187.filter(id => T.lv[id] != null).map(id => [id, 1]));   // laufendes Turnier: alte Figuren kämpfen zu Ende
+}
 
 /* ---------- Erzrivalen: Wachstumsmodell (3.177, Pauls Wunsch „von der Logik nochmal neu anfangen“) ----------
    Anlass: Bis 3.176 richteten sie sich nach dem Charakter-Level und der besten Woche der letzten 4 Wochen. Gekämpft wird aber mit dem Duelllevel, und das
@@ -974,9 +1003,9 @@ document.addEventListener("change", ev => {
    (Profil × 10 + Abstand, 1–100), dass diese Formel genau das Level des Rivalen ergibt. Ohne Profil: alte Regel (feste Abweichung + Typ). */
 const DUEL_TYPE = { K: "STR", A: "AGI", V: "VIT", I: "INT", P: "PER" };
 const DUEL_ORDER = ["STR", "AGI", "VIT", "INT", "PER"], DUEL_W = [0.35, 0.25, 0.18, 0.12, 0.10];
-const RIVAL_PROFILE = { rv52: [8,9,8,9,10], rv01: [8,8,8,10,10], rv53: [10,9,10,6,9], rv02: [6,7,7,10,9], rv57: [10,9,9,10,8], rv59: [10,9,7,6,7], rv60: [8,10,7,8,9], rv61: [10,6,10,6,7], rv62: [8,8,9,7,7], rv51: [9,9,8,8,6], rv63: [8,10,7,7,9], rv64: [10,8,10,2,6], rv66: [8,10,7,6,9], rv65: [6,7,6,10,9], rv67: [9,10,9,6,8], rv68: [6,10,6,7,9], rv50: [10,6,7,7,6], rv71: [9,5,10,5,5], rv70: [9,8,8,6,6], rv75: [7,10,6,6,8], rv05: [9,7,9,2,6], rv72: [6,8,8,9,9], rv79: [9,6,7,5,6], rv73: [6,9,6,8,8], rv74: [8,10,6,5,7], rv76: [7,6,7,9,7], rv06: [8,5,8,8,6], rv77: [10,4,9,5,4], rv48: [6,9,5,6,8], rv78: [9,8,9,7,8], rv07: [5,5,5,9,7], rv80: [6,5,6,8,7], rv25: [8,7,8,4,7], rv81: [6,10,5,8,10], rv23: [8,7,10,5,6], rv10: [9,6,7,3,5], rv82: [6,8,6,8,8], rv24: [9,10,7,3,8], rv49: [9,5,9,4,6], rv08: [6,7,5,9,8], rv83: [6,10,6,8,8], rv54: [8,6,6,7,6], rv26: [6,4,8,4,5], rv27: [6,6,9,6,7], rv09: [7,9,7,6,9], rv84: [7,5,8,3,5], rv55: [5,6,8,8,6], rv28: [5,6,5,8,8], rv85: [4,7,5,8,9], rv29: [6,7,6,7,8], rv86: [10,7,9,7,7], rv11: [6,9,5,6,7], rv30: [5,6,5,9,8], rv12: [5,6,5,8,8], rv56: [7,5,8,4,6], rv31: [6,5,8,4,6], rv87: [4,8,3,5,7], rv13: [6,10,5,6,8], rv32: [3,5,4,6,8], rv14: [4,6,5,8,7], rv33: [5,6,6,6,7], rv34: [5,6,5,6,8], rv15: [4,5,4,10,6], rv88: [7,5,9,3,4], rv35: [8,5,8,4,5], rv58: [4,8,4,6,7], rv36: [5,6,5,6,8], rv16: [5,9,5,6,5], rv37: [6,6,6,7,7], rv38: [4,5,4,8,6], rv03: [4,5,5,6,6], rv89: [3,8,3,6,7], rv17: [5,6,4,5,9], rv39: [5,4,5,7,5], rv40: [4,7,4,4,6], rv90: [5,4,5,6,8], rv18: [3,5,3,5,7], rv41: [9,9,7,9,7], rv19: [6,7,4,2,5], rv42: [4,5,4,6,9], rv43: [3,5,3,7,6], rv44: [2,3,3,5,5], rv91: [2,3,4,6,6], rv04: [3,4,5,6,5], rv92: [2,3,4,6,4], rv45: [2,4,3,4,5], rv93: [1,2,2,6,4], rv20: [5,7,5,3,5], rv94: [5,3,4,7,6], rv46: [4,6,4,5,5], rv69: [6,5,5,4,4], rv95: [3,3,4,5,4], rv21: [4,4,3,4,5], rv96: [9,8,9,4,9], rv47: [2,5,3,4,6], rv22: [3,6,4,8,6], rv98: [2,5,5,7,5], rvA1: [8,9,7,7,7], rvA2: [9,9,8,7,9] };
+const RIVAL_PROFILE = { rv52: [8,9,8,9,10], rv01: [8,8,8,10,10], rv53: [10,9,10,6,9], rv02: [6,7,7,10,9], rv57: [10,9,9,10,8], rv59: [10,9,7,6,7], rv60: [8,10,7,8,9], rv61: [10,6,10,6,7], rv62: [8,8,9,7,7], rv51: [9,9,8,8,6], rv63: [8,10,7,7,9], rv64: [10,8,10,2,6], rv66: [8,10,7,6,9], rv65: [6,7,6,10,9], rv67: [9,10,9,6,8], rv68: [6,10,6,7,9], rv50: [10,6,7,7,6], rv71: [9,5,10,5,5], rv70: [9,8,8,6,6], rv75: [7,10,6,6,8], rv05: [9,7,9,2,6], rv72: [6,8,8,9,9], rv79: [9,6,7,5,6], rv73: [6,9,6,8,8], rv74: [8,10,6,5,7], rv76: [7,6,7,9,7], rv06: [8,5,8,8,6], rv77: [10,4,9,5,4], rv48: [6,9,5,6,8], rv78: [9,8,9,7,8], rv07: [5,5,5,9,7], rv80: [6,5,6,8,7], rv25: [8,7,8,4,7], rv81: [6,10,5,8,10], rv23: [8,7,10,5,6], rv10: [9,6,7,3,5], rv82: [6,8,6,8,8], rv24: [9,10,7,3,8], rv49: [9,5,9,4,6], rv08: [6,7,5,9,8], rv83: [6,10,6,8,8], rv54: [8,6,6,7,6], rv26: [6,4,8,4,5], rv27: [6,6,9,6,7], rv09: [7,9,7,6,9], rv84: [7,5,8,3,5], rv55: [5,6,8,8,6], rv28: [5,6,5,8,8], rv85: [4,7,5,8,9], rv29: [6,7,6,7,8], rv86: [10,7,9,7,7], rv11: [6,9,5,6,7], rv30: [5,6,5,9,8], rv12: [5,6,5,8,8], rv56: [7,5,8,4,6], rv31: [6,5,8,4,6], rv87: [4,8,3,5,7], rv13: [6,10,5,6,8], rv32: [3,5,4,6,8], rv14: [4,6,5,8,7], rv33: [5,6,6,6,7], rv34: [5,6,5,6,8], rv15: [4,5,4,10,6], rv88: [7,5,9,3,4], rv35: [8,5,8,4,5], rv58: [4,8,4,6,7], rv36: [5,6,5,6,8], rv16: [5,9,5,6,5], rv37: [6,6,6,7,7], rv38: [4,5,4,8,6], rv03: [4,5,5,6,6], rv89: [3,8,3,6,7], rv17: [5,6,4,5,9], rv39: [5,4,5,7,5], rv40: [4,7,4,4,6], rv90: [5,4,5,6,8], rv18: [3,5,3,5,7], rv41: [9,9,7,9,7], rv19: [6,7,4,2,5], rv42: [4,5,4,6,9], rv43: [10,6,9,6,7], rv44: [9,8,8,9,7], rv91: [2,3,4,6,6], rv04: [10,5,9,5,6], rv92: [2,3,4,6,4], rv45: [2,4,3,4,5], rv93: [6,7,9,10,9], rv20: [5,7,5,3,5], rv94: [5,3,4,7,6], rv46: [4,6,4,5,5], rv69: [6,5,5,4,4], rv95: [10,9,10,4,7], rv21: [4,4,3,4,5], rv96: [9,8,9,4,9], rv47: [2,5,3,4,6], rv22: [3,6,4,8,6], rv98: [2,5,5,7,5], rvA1: [8,9,7,7,7], rvA2: [9,9,8,7,9] };
 /* 3.55: Verschiebung (Level) je Profil, damit die Kampfstärke in Duell 2.0 dem Level entspricht – gemessen gegen das Referenzfeld, Stand 20.12.2026 (Rivalen ab Level 72) */
-const RIVAL_FIT2 = {rv01: 3.3, rv02: 4.9, rv05: 10.7, rv06: 4.6, rv07: 4.4, rv51: 5.1, rv50: 4.5, rv48: 6.3, rv23: 6.3, rv52: 3.5, rv53: 7.5, rv57: 2.7, rv59: 6.1, rv60: 4.6, rv61: 6.6, rv62: 3.2, rv63: 5.6, rv64: 13.3, rv65: 5.6, rv66: 7.1, rv67: 6.4, rv68: 7.1, rv70: 5.3, rv71: 7.3, rv72: 4, rv73: 4.9, rv74: 7.1, rv75: 6.1, rv78: 3.2, rv79: 4.9};
+const RIVAL_FIT2 = {rv01: 3.3, rv02: 4.9, rv05: 10.7, rv06: 4.6, rv07: 4.4, rv51: 5.1, rv50: 4.5, rv48: 6.3, rv23: 6.3, rv52: 3.5, rv53: 7.5, rv57: 2.7, rv59: 6.1, rv60: 4.6, rv61: 6.6, rv62: 3.2, rv63: 5.6, rv64: 13.3, rv65: 5.6, rv66: 7.1, rv67: 6.4, rv68: 7.1, rv70: 5.3, rv71: 7.3, rv72: 4, rv73: 4.9, rv74: 7.1, rv75: 6.1, rv78: 3.2, rv79: 4.9, rv95: 9.4, rv93: 4.1, rv04: 9.6, rv44: 2.5, rv43: 6.1};   // die letzten fünf: 3.187
 const duelF = v => [...v].sort((a, b) => b - a).reduce((a, x, i) => a + x * DUEL_W[i], 0);
 function duelFit(prof, L, cap = 100) { const raw = prof.map(x => x * 10); let sh = 0, v = raw;   // cap > 100 nur im Turnier (Turnierklassen, 2.89)
   for (let k = 0; k < 14; k++) { v = raw.map(x => clamp(x + sh, 1, cap)); sh += L - duelF(v); }
@@ -1167,13 +1196,14 @@ function duelOddsT(A, Tp, B, To, seed, o, n) {   // A: Kampfprofil mit Form, Tp:
    Gerechnet mit derselben Siegchance wie im Duell (duelOddsT) und für beide Seiten gleich; über alle Rivalen liegt es im Schnitt auf ihrem Level.
    Die Siegchancen selbst ändern sich dadurch nicht. s: wie viele Duelllevel Abstand einer Streuung entsprechen (für die Erwartung im Duell-Blatt). */
 const DL_N = 60, dlMem = new Map();
-const dlRefs = () => Object.keys(RIVAL_PROFILE).filter((_, i) => i % 4 === 0);
+const rvProf = id => RIVAL_PROF_ALT[id] || RIVAL_PROFILE[id];
+const dlRefs = () => Object.keys(RIVAL_PROFILE).filter((_, i) => i % 4 === 0).map(id => RIVAL_PROF_ALT[id + "_alt"] ? id + "_alt" : id);   // 3.187: die Messlatte bleibt dieselbe
 const phiInv = p => { p = clamp(p, 0.002, 0.998); let a = -4, b = 4; for (let i = 0; i < 34; i++) { const m = (a + b) / 2; if (tourPhi(m) < p) a = m; else b = m; } return (a + b) / 2; };
 const dlKey = (A, Tp, skO, gs) => JSON.stringify([duelVer(), A.map(x => Math.round(x * 10)), Math.round(Tp * 10), skO || 0, gs || 0]);
 function duelRate(A, Tp, skO, gs) {
   const key = dlKey(A, Tp, skO, gs), hit = dlMem.get(key); if (hit) return hit;
   A = A.map(x => Math.round(x * 10) / 10); Tp = Math.round(Tp * 10) / 10; const refs = dlRefs();
-  const z = X => { let s = 0; refs.forEach((id, j) => { const B = rivalFitVec(id, RIVAL_PROFILE[id], X); s += duelOddsT(A, Tp, B, X, 7919 * (j + 1), { skO, gs, skB: typeof rivalSk === "function" ? rivalSk(B, X, id) : null }, DL_N).p; }); return phiInv(s / refs.length); };
+  const z = X => { let s = 0; refs.forEach((id, j) => { const B = rivalFitVec(id, rvProf(id), X); s += duelOddsT(A, Tp, B, X, 7919 * (j + 1), { skO, gs, skB: typeof rivalSk === "function" ? rivalSk(B, X, id) : null }, DL_N).p; }); return phiInv(s / refs.length); };
   let x0 = clamp(Tp, 3, 190), z0 = z(x0), sl = -0.14, x1 = clamp(x0 + z0 * 7, 3, 190);
   for (let i = 0; i < 4 && Math.abs(x1 - x0) > 0.08; i++) { const z1 = z(x1), q = (z1 - z0) / (x1 - x0); if (q < -0.05 && q > -0.4) sl = q; x0 = x1; z0 = z1; x1 = clamp(x1 - z1 / sl, 3, 190); }
   const v = { L: Math.round(x1 * 10) / 10, s: clamp(-1 / sl, 4, 12) }; dlMem.set(key, v); while (dlMem.size > 700) dlMem.delete(dlMem.keys().next().value); return v;
