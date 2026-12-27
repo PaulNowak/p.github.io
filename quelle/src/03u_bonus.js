@@ -11,7 +11,8 @@
    Gold kauft nie Level: ohne Übung bleibt der Bonus 0. */
 const BA = {
   unlock: 20000,
-  R: [10, 20, 30, 40, 50, 60, 70, 80, 90, 100], RP: [0, 4000, 8000, 14000, 22000, 35000, 50000, 70000, 95000, 125000],
+  /* 3.199 (Pauls Wunsch): auch über Level 100, neue Stufen 25 % aufwändiger – Reife 110–150, jede Stufe ×1,25 teurer als die vorige */
+  R: [10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150], RP: [0, 4000, 8000, 14000, 22000, 35000, 50000, 70000, 95000, 125000, 156000, 195000, 244000, 305000, 381000],
   /* 3.154 (Pauls Hinweis „doppelter Debuff“): Wertung fest 20 % – kein Ausbau mehr. Vorher 1 % → 20 % für 465.000 Gold; mit kleinem Level
      und kleinem Anteil kam am Anfang fast nichts an. Jetzt bringt jedes geübte Level sofort 0,2 Bonus-Level; Gold geht in Reife und Ruhegrenze. */
   W: [20], WP: [0],
@@ -36,15 +37,18 @@ const baXpOf = e => baIsEntry(e) ? Math.max(0, +e.a || 0) * baPerUnit() * (e.m |
    u = 10⁶ ÷ BA_K. Oben bringt jede Verdopplung der Übung gleich viel (≈ 20 Level wie beim Vermögen), am Anfang geht es schnell,
    bei 0 beginnt es bei Level 0. Meisterschaft (Level 100) bleibt bei der eingestellten Menge. */
 const BA_K = 31, BA_U = 1e6 / BA_K, BA_LN = Math.log(1 + BA_K);
-const baLvOfXp = x => 100 * Math.log(1 + Math.max(0, x) / BA_U) / BA_LN;
-const baXpOfLv = L => BA_U * (Math.exp(L / 100 * BA_LN) - 1);
+/* 3.199 (Pauls Wunsch): über Level 100 bis 150 (LV_MAX) weiter auf derselben Kurve, jedes Level darüber braucht aber 25 % mehr XP */
+const BA_MAX = 150, BA_UP = 1.25;
+const baLv0 = x => 100 * Math.log(1 + Math.max(0, x) / BA_U) / BA_LN, baXp0 = L => BA_U * (Math.exp(L / 100 * BA_LN) - 1);
+const baLvOfXp = x => x <= 1e6 ? baLv0(x) : baLv0(1e6 + (x - 1e6) / BA_UP);
+const baXpOfLv = L => L <= 100 ? baXp0(L) : 1e6 + BA_UP * (baXp0(L) - 1e6);
 /* Summen aus dem Verlauf (zwischengespeichert bis zur nächsten Änderung) */
 let baMem = { ver: -1 };
 function baStats() {
   if (baMem.ver === ver && baMem.S === S) return baMem.v;
   const v = { xp: 0, amt: 0, n: 0, last: null };
   if (baCfg()) for (const mk in LOGS) for (const e of LOGS[mk]) if (baIsEntry(e)) { v.xp += baXpOf(e); v.amt += +e.a || 0; v.n++; if (v.last == null || e.t > v.last) v.last = e.t; }
-  v.L = Math.min(100, baLvOfXp(v.xp));
+  v.L = Math.min(BA_MAX, baLvOfXp(v.xp));
   baMem = { ver, S, v }; return v;
 }
 const baLevel = () => baStats().L;
@@ -233,10 +237,10 @@ function viewBonusAttr() {
   baSyncStrong();
   let h = "";
   if (baPre()) {   // 3.138: vorbereitet
-    const st = baStats(), L = st.L, tk = baTask(), p = baPrice(BA.unlock), can = goldBalance() >= p, per = baPerUnit(), Lf = Math.floor(L), toNext = Lf < 100 ? baXpOfLv(Lf + 1) - st.xp : 0;
+    const st = baStats(), L = st.L, tk = baTask(), p = baPrice(BA.unlock), can = goldBalance() >= p, per = baPerUnit(), Lf = Math.floor(L), toNext = Lf < BA_MAX ? baXpOfLv(Lf + 1) - st.xp : 0;
     h += `<section class="sheetcard" style="gap:8px"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><div><div class="eyebrow">★ Bonus-Attribut · vorbereitet</div><h3 style="margin:0">${esc(S.ba.name)} <span class="muted small">${esc(S.ba.ab)}</span></h3></div><b class="num" style="font-size:28px;color:var(--muted)">${Lf}</b></div>
       ${baBarHtml(L, BA.R[0])}
-      <div class="small muted" style="margin-top:4px">${Lf < 100 ? `noch ${fmt(toNext)} XP bis Level ${Lf + 1} · ≈ ${fmtAmt(Math.ceil(toNext / per * 10) / 10)} ${esc(tk ? tk.unit : "")}` : "Meisterschaft erreicht"} · insgesamt ${fmtAmt(st.amt)} ${esc(tk ? tk.unit : "")}</div>
+      <div class="small muted" style="margin-top:4px">${Lf < BA_MAX ? `noch ${fmt(toNext)} XP bis Level ${Lf + 1} · ≈ ${fmtAmt(Math.ceil(toNext / per * 10) / 10)} ${esc(tk ? tk.unit : "")}` : "Höchststufe 150 erreicht"} · insgesamt ${fmtAmt(st.amt)} ${esc(tk ? tk.unit : "")}</div>
       <div class="small">Dein Fortschritt wird <b>vorgemerkt</b>: Das Level wächst schon mit, zählt aber erst, wenn du freischaltest. Dann zählt Level ${fmt1(L)} sofort, mit Wertung 20 % bis zur Reife-Grenze ${BA.R[0]}, und die Fähigkeitspunkte kommen in den freien Topf (jetzt ${fmt(typeof baSkAt === "function" ? baSkAt(L) : 0)}).</div>
       <div class="btnrow">${tk ? `<button class="btn" data-act="logsheet" data-id="${esc(tk.id)}" style="flex:1">Eintragen</button>` : ""}<button class="btn" data-act="basetup">Bearbeiten</button></div>
       ${baDiscHtml()}
@@ -256,10 +260,10 @@ function viewBonusAttr() {
     return h;
   }
   const st = baStats(), L = st.L, c = baCap(), B = baBonus(), rs = baRest(), t = baTarget(), nx = baNext(), tk = baTask(), tt = baTitle(L);
-  const xpNow = st.xp, Lf = Math.floor(L), toNext = Lf < 100 ? baXpOfLv(Lf + 1) - xpNow : 0, per = baPerUnit(), m = model(), share = t ? (t.i.share || 0) : 0;
+  const xpNow = st.xp, Lf = Math.floor(L), toNext = Lf < BA_MAX ? baXpOfLv(Lf + 1) - xpNow : 0, per = baPerUnit(), m = model(), share = t ? (t.i.share || 0) : 0;
   h += `<section class="sheetcard" style="gap:8px"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><div><div class="eyebrow">★ Bonus-Attribut${tt ? " · " + esc(tt) : ""}</div><h3 style="margin:0">${esc(S.ba.name)} <span class="muted small">${esc(S.ba.ab)}</span></h3></div><b class="num" style="font-size:30px;color:var(--gold)">${Math.floor(L)}</b></div>
     ${baBarHtml(L, c)}
-    <div class="small muted" style="margin-top:4px">${Lf < 100 ? `noch ${fmt(toNext)} XP bis Level ${Lf + 1} · ≈ ${fmtAmt(Math.ceil(toNext / per * 10) / 10)} ${esc(tk ? tk.unit : "")}` : "Meisterschaft erreicht"} · insgesamt ${fmtAmt(st.amt)} ${esc(tk ? tk.unit : "")} · je ${esc(tk ? tk.unit : "Einheit")} ${fmt1(per)} XP</div>
+    <div class="small muted" style="margin-top:4px">${Lf < BA_MAX ? `noch ${fmt(toNext)} XP bis Level ${Lf + 1} · ≈ ${fmtAmt(Math.ceil(toNext / per * 10) / 10)} ${esc(tk ? tk.unit : "")}` : "Höchststufe 150 erreicht"} · insgesamt ${fmtAmt(st.amt)} ${esc(tk ? tk.unit : "")} · je ${esc(tk ? tk.unit : "Einheit")} ${fmt1(per)} XP</div>
     <div class="small">${rs.rest ? `💤 <b>Ruht</b> seit ${fmt(rs.days - rs.lim)} Tagen – ein Eintrag weckt den Bonus wieder.` : B > 0 ? `Bonus <b class="num" style="color:var(--gold)">+${baF(B)}</b> Level${t ? ` auf <b>${esc(t.r.name)}</b>` : ""} → Charakter ≈ +${baF(B * share)}` : st.n ? "Noch kein Bonus." : "Trag deine erste Einheit ein – dann wächst das Level."}</div>
     ${L > c + 1e-9 ? `<div class="small" style="color:var(--gold)">${fmt(L - c)} Level warten über der Grenze ${c}${nx.r ? ` · Durchbruch für ${fmt(nx.r.price)} Gold: +${baF(nx.r.gain)} Bonus` : ""}</div>` : ""}
     <div class="small muted">${!rs.rest && st.n ? `ruht nach ${fmt(rs.lim)} Tagen ohne Eintrag (noch ${fmt(Math.ceil(rs.left))})` : `Ruhegrenze ${fmt(rs.lim)} Tage`}</div>

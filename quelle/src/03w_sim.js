@@ -88,7 +88,7 @@ function simAttrRaw(D, ab, t, shift = 0) {
    Bonus = Wertung × min(Level, Reife-Grenze) aufs gewählte Attribut (ohne Wahl aufs stärkste, 3.168), 0 wenn es ruht (Pause länger als die Ruhegrenze) oder nicht freigeschaltet ist.
    Fähigkeitspunkte hängen nur am Level, nicht an Wertung, Reife oder Ruhen. */
 function simBa(D) {
-  const g = k => +simGet(D, "ba:" + k) || 0, on = !!g("on"), L = clamp(g("L"), 0, 100), r = clamp(g("r"), 0, BA.R.length - 1), w = clamp(g("w"), 0, BA.W.length - 1), z = clamp(g("z"), 0, BA.Z.length - 1), pause = g("p");
+  const g = k => +simGet(D, "ba:" + k) || 0, on = !!g("on"), L = clamp(g("L"), 0, BA_MAX), r = clamp(g("r"), 0, BA.R.length - 1), w = clamp(g("w"), 0, BA.W.length - 1), z = clamp(g("z"), 0, BA.Z.length - 1), pause = g("p");
   const rest = L > 0 && pause > BA.Z[z] + 1e-9, cap = BA.R[r];
   return { on, L, r, w, z, pause, rest, cap, to: String(simGet(D, "ba:to") || ""), B: on && !rest ? BA.W[w] / 100 * Math.min(L, cap) : 0, pts: on ? Math.max((S.ba && S.ba.skp) || 0, baSkAt(L)) : 0, sd: g("sd") };
 }
@@ -224,7 +224,7 @@ function simKind(k) {
   if (k.startsWith("ch:")) return { u: "%", f: 100, lo: 0.3, hi: 1, st: 0.1 };
   if (k === "fast") return { u: "Level", lo: 0, hi: FAST.max, st: 1 };
   if (k === "heat") return { u: "Level", lo: 0, hi: HEAT.max, st: 1 };
-  if (k === "ba:L") return { u: "Level", lo: 0, hi: 100, st: 1 };
+  if (k === "ba:L") return { u: "Level", lo: 0, hi: BA_MAX, st: 1 };   // 3.199: bis 150
   if (k === "ba:p") return { u: "Tage", lo: 0, hi: 999, st: 5, dec: 0 };
   if (k === "ba:sd") return { u: "Tage", lo: 0, hi: 5000, st: 10, dec: 0 };
   if (k.startsWith("plus:")) return { u: "", lo: 0, hi: 99, st: 1, dec: 0 };
