@@ -8,12 +8,12 @@
       damit er wie gewünscht etwa einmal im Jahr das Turnier gewinnt (mit 50 % ginge das nicht: selbst immer als The One nur 1,5 % der Turniere).
    3. Broly – Wachsender Zorn und Kampfrausch (Pauls Vorgaben): Jede Niederlage im Turnier macht ihn stärker – 3.193: +2 Level, ohne Obergrenze –,
       nach drei Siegen in Folge verfliegt der Zorn. In Grundform nur noch S-Rang (86 statt 93,5), Legende erst als Legendärer Super-Saiyajin (ab Level 90 mit Zorn).
-      3.195 (Pauls Wunsch „lass Broly wachsen, sodass er etwa einmal im Jahr gewinnt“): Im K.-o. stachelt ihn jeder Sieg weiter an (+2,75, dort verfliegt nichts) –
-      600 Turniere: Titel 0,2 % → 8,2 %. Im Rundenkampf trifft er mit jedem Zug 10 % härter (rage in duelFight2, gilt auch in Duellen).
+      3.197 (Pauls Wunsch „er soll nur stärker werden, wenn er verliert, sodass er aus der Gruppenphase ggf. als Monster rauskommt“): Der Zorn verfliegt nicht mehr
+      und wächst im K.-o. nicht durch Siege (3.195 verworfen). Grundform 84,5 statt 86, damit er öfter verliert – 400 Turniere: etwa 8 % Titel (≈ 1 im Jahr). Im Rundenkampf trifft er mit jedem Zug 10 % härter (rage in duelFight2, gilt auch in Duellen).
    Beide gelten erst, wenn die Figur im Turnier wirklich kämpft (nicht für alte Figuren auf ihrem Platz, T.alt). */
 const RV_ESC = "rv04", RV_BROLY = "rv95";
 const ESC_FX = { lo: 2, one: 10, oneP: 0.1, min: 0.75, ref: 5, koNoon: 0.875 };
-const BROLY_FX = { rage: 0.1, step: 2, max: Infinity, calm: 3, lssj: 90, ko: 2.75 };
+const BROLY_FX = { rage: 0.1, step: 2, lssj: 90 };
 const sunOf = h => (1 + Math.cos(Math.PI * (h - 12) / 12)) / 2;   // 12 Uhr = 1, Mitternacht = 0
 const tourFxOn = (T, id) => !!T && !(T.alt && T.alt[id]);
 const escU = (T, k) => tourHash(T.seed, "sun", k);
@@ -37,9 +37,7 @@ function rageDone() { BRZ.run = false; }
 function rageHook(T, k, a, b, t, x) {
   if (!BRZ.run || BRZ.id !== T.id || (a !== RV_BROLY && b !== RV_BROLY) || !tourFxOn(T, RV_BROLY) || !x) return;
   const before = BRZ.lv;
-  if (x.w === RV_BROLY && /^k/.test(k)) { BRZ.lv += BROLY_FX.ko; BRZ.st = 0; }   // K.-o.: jeder Sieg stachelt ihn weiter an
-  else if (x.w === RV_BROLY) { if (++BRZ.st >= BROLY_FX.calm) { BRZ.lv = 0; BRZ.st = 0; } }
-  else { BRZ.lv = Math.min(BROLY_FX.max, BRZ.lv + BROLY_FX.step); BRZ.st = 0; }
+  if (x.w !== RV_BROLY) BRZ.lv += BROLY_FX.step;   // 3.197: nur Niederlagen zählen, der Zorn bleibt bis zum Turnierende
   BRZ.tl.push({ t, k, before, after: BRZ.lv });
 }
 function rageAt(T, t) {
@@ -96,7 +94,7 @@ function rivalFormsHtml(id) {
 /* Erklärung der Eigenheiten (Bearbeiten-Blatt, Duell) */
 function rivalFxNote(id) {
   if (id === RV_ESC) return "☀ Sonnenstand: Im Turnier folgt seine Stärke der Sonne – mittags +2 bis +10 Level, mit 10 % Chance wird er zu „The One“ (Grundlevel 100), abends nur etwa 80 % seines Levels. Im K.-o. verlangt er meist ein Mittagsduell (87,5 %).";
-  if (id === RV_BROLY) return "🔥 Wachsender Zorn: In Grundform S-Rang. Jede Niederlage im Turnier macht ihn +2 Level stärker, ohne Obergrenze – ab Level 90 kämpft er als Legendärer Super-Saiyajin. Nach drei Siegen in Folge ist der Zorn verflogen – außer im K.-o.: Dort macht ihn jeder Sieg +2,75 stärker. Kampfrausch: Im Rundenkampf trifft er mit jedem Zug 10 % härter – schnelle Siege zählen.";
+  if (id === RV_BROLY) return "🔥 Wachsender Zorn: In Grundform S-Rang. Jede Niederlage im Turnier macht ihn +2 Level stärker, ohne Obergrenze, und der Zorn bleibt bis zum Turnierende – ab Level 90 kämpft er als Legendärer Super-Saiyajin. Wer ihn in der Gruppe schlägt, macht ihn für den K.-o. gefährlicher. Kampfrausch: Im Rundenkampf trifft er mit jedem Zug 10 % härter – schnelle Siege zählen.";
   return "";
 }
 document.addEventListener("change", ev => {

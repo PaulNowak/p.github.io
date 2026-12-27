@@ -381,7 +381,7 @@ const RIVAL_NEW_187 = { rv95: [93.5, 1], rv93: [82, 0.8], rv04: [90, 1.8], rv44:
 for (const r of RIVALS) { const x = RIVAL_NEW_187[r[0]]; if (!x) continue; r[3] = x[0]; r[5] = x[1]; r[4] = x[0] >= 90 ? 0.25 / 52 : 0; r[7] = x[0] >= 90 ? x[0] + 5 : undefined; }
 /* 3.193 (Pauls Wunsch): Broly in Grundform „etwas schwächer, sodass er nur als Legendärer Super-Saiyajin Legende ist und sonst S oder sogar A“ – 86 statt 93,5,
    wächst wie die Legenden (+0,25 im Jahr), bleibt in Grundform aber unter 90. Legende wird er nur mit Zorn im Turnier (+2 je Niederlage, 03z_formen.js). */
-for (const r of RIVALS) if (r[0] === "rv95") { r[3] = 86; r[4] = 0.25 / 52; r[7] = 89.5; }
+for (const r of RIVALS) if (r[0] === "rv95") { r[3] = 84.5; r[4] = 0.25 / 52; r[7] = 89.5; }   // 3.197: 84,5 statt 86 (öfter Niederlagen → mehr Zorn)
 /* 3.188 (Paul: „Nach den bisherigen Änderungen sollte Yuta etwas höher bewertet werden“): 89 statt 86,6. Zweitstärkster heutiger Jujuzist hinter Gojō (96,4 → 16 % für Yuta),
    vor Netero (87,5), Whitebeard (87,8) und Star and Stripe (88), knapp unter den Legenden Escanor (90) und All Might (90,8). */
 for (const r of RIVALS) if (r[0] === "rv62") { r[3] = 89; r[4] = 0; }
