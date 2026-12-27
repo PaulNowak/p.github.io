@@ -507,7 +507,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.185";
+const APP_VERSION = "3.186";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -10300,22 +10300,22 @@ const prestNow = () => (S ? prestOf(tourStarsOf(tourWinsNow())) : null);
 const arenaSkPts = () => ARENA.skWin * tourWinsNow();
 const prestCls = () => { const p = prestNow(); return p ? ` prest${p[2]}` : ""; };
 
-/* Relikte – 3.185 halbiert (Pauls Entscheidung nach Rechnung): Stufe 1 bringt im engen Kampf etwa +1 bis +2,5 Prozentpunkte, drei Relikte auf Stufe 3 zusammen etwa +19
-   (vorher +37 ≈ 7–8 Gegner-Level). Ein Turniersieg macht die Gegner +1 Level (−7 Prozentpunkte im engen Kampf) – die Relikte gleichen davon nur einen Teil aus. */
+/* Relikte – 3.185 halbiert, 3.186 auf 80 % der Werte von 3.183 (Pauls Entscheidung nach Rechnung). Drei Relikte auf Stufe 3 brachten in 3.183 zusammen +37 Prozentpunkte
+   (≈ 7–8 Gegner-Level). Ein Turniersieg macht die Gegner +1 Level (−7 Prozentpunkte im engen Kampf) – die Relikte gleichen davon nur einen Teil aus. */
 const RELICS = [
-  { id: "sturm", ic: "⚡", name: "Sturmband", k: "ini", v: 0.1, t: v => `+${fmt(v * 100)} % Chance auf den ersten Schlag` },
-  { id: "nebel", ic: "🌫", name: "Nebelschleier", k: "decoy", v: 0.03, t: v => `${fmt(v * 100)} % der gegnerischen Treffer gehen ins Leere` },
-  { id: "spiegel", ic: "🪞", name: "Spiegelscherbe", k: "dfb", v: 0.035, t: v => `${fmt1(v * 100)} % der Angriffe wehrst du mit deinem besten Wert ab` },
-  { id: "karte", ic: "🗺", name: "Kriegskarte", k: "tac", v: 0.04, t: v => `+${fmt(v * 100)} Prozentpunkte Taktik` },
-  { id: "schuppe", ic: "🐉", name: "Drachenschuppe", k: "haut", v: 0.03, t: v => `${fmt(v * 100)} % weniger Schaden` },
-  { id: "henker", ic: "🗡", name: "Henkersklinge", k: "ko", v: 0.01, t: v => `${fmt(v * 100)} % je Treffer sofort K.o.` },
-  { id: "konter", ic: "🔁", name: "Konterring", k: "counter", v: 0.05, t: v => `${fmt(v * 100)} % Konter nach gegnerischem Treffer` },
-  { id: "wind", ic: "💨", name: "Windschritt", k: "extra", v: 0.05, t: v => `${fmt(v * 100)} % Chance nachzusetzen` },
-  { id: "phoenix", ic: "🔥", name: "Phönixfeder", k: "last", v: 0.1, t: v => `${fmt(v * 100)} % Chance, einen K.o. mit 15 % Lebenspunkten zu überstehen` },
-  { id: "falke", ic: "🎯", name: "Falkenauge", k: "crit", v: 0.035, t: v => `+${fmt1(v * 100)} Prozentpunkte Volltreffer` },
-  { id: "leben", ic: "💎", name: "Lebensstein", k: "hpA", v: 2, t: v => `+${fmt1(v * (duelVer() === 2 ? DUEL2_P.gh : 1))} Lebenspunkte` },
-  { id: "klinge", ic: "⚔", name: "Meisterklinge", k: "dmgA", v: 0.5, t: v => `+${fmt1(v * (duelVer() === 2 ? DUEL2_P.gd : 1))} Schaden je Treffer` },
-  { id: "feder", ic: "🪶", name: "Leichte Feder", k: "agiA", v: 2, t: v => `+${fmt(v)} Tempo` }
+  { id: "sturm", ic: "⚡", name: "Sturmband", k: "ini", v: 0.16, t: v => `+${fmt1(v * 100)} % Chance auf den ersten Schlag` },
+  { id: "nebel", ic: "🌫", name: "Nebelschleier", k: "decoy", v: 0.048, t: v => `${fmt1(v * 100)} % der gegnerischen Treffer gehen ins Leere` },
+  { id: "spiegel", ic: "🪞", name: "Spiegelscherbe", k: "dfb", v: 0.056, t: v => `${fmt1(v * 100)} % der Angriffe wehrst du mit deinem besten Wert ab` },
+  { id: "karte", ic: "🗺", name: "Kriegskarte", k: "tac", v: 0.064, t: v => `+${fmt1(v * 100)} Prozentpunkte Taktik` },
+  { id: "schuppe", ic: "🐉", name: "Drachenschuppe", k: "haut", v: 0.048, t: v => `${fmt1(v * 100)} % weniger Schaden` },
+  { id: "henker", ic: "🗡", name: "Henkersklinge", k: "ko", v: 0.016, t: v => `${fmt1(v * 100)} % je Treffer sofort K.o.` },
+  { id: "konter", ic: "🔁", name: "Konterring", k: "counter", v: 0.08, t: v => `${fmt1(v * 100)} % Konter nach gegnerischem Treffer` },
+  { id: "wind", ic: "💨", name: "Windschritt", k: "extra", v: 0.08, t: v => `${fmt1(v * 100)} % Chance nachzusetzen` },
+  { id: "phoenix", ic: "🔥", name: "Phönixfeder", k: "last", v: 0.16, t: v => `${fmt1(v * 100)} % Chance, einen K.o. mit 15 % Lebenspunkten zu überstehen` },
+  { id: "falke", ic: "🎯", name: "Falkenauge", k: "crit", v: 0.056, t: v => `+${fmt1(v * 100)} Prozentpunkte Volltreffer` },
+  { id: "leben", ic: "💎", name: "Lebensstein", k: "hpA", v: 3.2, t: v => `+${fmt1(v * (duelVer() === 2 ? DUEL2_P.gh : 1))} Lebenspunkte` },
+  { id: "klinge", ic: "⚔", name: "Meisterklinge", k: "dmgA", v: 0.8, t: v => `+${fmt1(v * (duelVer() === 2 ? DUEL2_P.gd : 1))} Schaden je Treffer` },
+  { id: "feder", ic: "🪶", name: "Leichte Feder", k: "agiA", v: 3.2, t: v => `+${fmt1(v)} Tempo` }
 ];
 const relDef = id => RELICS.find(r => r.id === id);
 const relState = () => { S.relic = S.relic || { own: {}, eq: [], pend: [] }; const R = S.relic; R.own = R.own || {}; R.eq = (R.eq || []).filter(id => R.own[id]); R.pend = R.pend || []; return R; };
