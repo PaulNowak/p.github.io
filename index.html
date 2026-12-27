@@ -507,7 +507,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.195";
+const APP_VERSION = "3.196";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -4688,8 +4688,9 @@ const rivalImg = (r, ctx) => { const E = rivalEditLoad()[r[0]] || {}; if (E.form
    keine neuen Level bekommen, sondern die Grenzen passend verschoben werden“): B ab 60 statt 55, S ab 78 statt 80. Prüfstein ist die Regel aus 2.43 (eine Liga unter dem
    Rang im Werk): Nationale Jäger und Sondergrad (Reed 79,6, Yuki 78,6) → S; S-Rang-Jäger (schwächster Lim Tae-Gyu 65,5) → A, die Grenze 65 passt also weiter;
    A-Rang-Jäger (Woo Jinchul 64,8, Kim Chul Grundlevel 60) → B; B-Rang-Jäger (Kang Taeshik 54,6) standen teils schon in B und gehören nach C.
+   3.196 (Paul: „Ja, das ist noch besser“): C ab 50 statt 40 – C war mit 40 Rivalen sonst mit Abstand die größte Liga. Schwächere (Shinso, Sero, Mineta, vorerst Deku) stehen in D.
    Eine Quelle für tierOf und LEAGUES. Nicht betroffen: Schattengrade, Prüfungen, Stufen von Jinwoo und Deku, Truhen fürs Überholen ab 55. */
-const RANG_AB = [0, 20, 40, 60, 65, 78, 90], RANG_ALT = [0, 20, 40, 55, 65, 80, 90];   // E D C B A S Legende
+const RANG_AB = [0, 20, 50, 60, 65, 78, 90], RANG_ALT = [0, 20, 40, 55, 65, 80, 90];   // E D C B A S Legende
 const RANG_TX = [["E-Rang", "#6E7681"], ["D-Rang", "#95A1AF"], ["C-Rang", "#C8874A"], ["B-Rang", "#5DBE8B"], ["A-Rang", "#4DA8FF"], ["S-Rang", "#A98BFF"], ["Legende", "#E3AE4A"]];
 const tierOf = L => { let k = 0; while (k < 6 && L >= RANG_AB[k + 1]) k++; return RANG_TX[k]; };
 
@@ -5061,7 +5062,7 @@ function archLevel(id, t) {
 }
 /* ---------- Ligen (ab 1.95, seit 3.184 nach Duelllevel) ---------- */
 /* 2.06 (Pauls Wunsch „Level 10 ist der niedrigste Rang, Level 50 noch kein B“): E-Liga unter 20, D 20–40 (Ø Mann ≈ 38), C 40–55, B 55–65;
-   3.194: B ab 60, S ab 78 (RANG_AB). Alte Liga-Indizes werden einmalig umgerechnet (lgMigrate), damit kein falscher Aufstieg gemeldet wird. */
+   3.194/3.196: C ab 50, B ab 60, S ab 78 (RANG_AB). Alte Liga-Indizes werden einmalig umgerechnet (lgMigrate), damit kein falscher Aufstieg gemeldet wird. */
 const LEAGUES = ["E", "D", "C", "B", "A", "S", "L"].map((k, i) => [k, k === "L" ? "Legenden" : "Liga " + k, RANG_AB[i], RANG_AB[i + 1] ?? 101, RANG_TX[i][1]]);
 const RV_MOVED_209 = ["rv03", "rv04", "rv54", "rv55", "rv56", "rv58", "rv69"];
 function lgMigrate() {
@@ -5228,10 +5229,11 @@ function rankTick() {
   const li = leagueIdx(R);
   /* 3.194: neue Grenzen – Liga still neu einordnen. lgTop = höchste Liga, für die es schon eine Aufstiegstruhe gab (keine zweite beim Wiederaufstieg);
      vorhandene Aufstiegstruhen werden weiter an der alten Grenze gemessen (chestRecheck). */
-  if (S.rivals.lgAb !== 1) { S.rivals.lgAb = 1; changed = true; const old = S.rivals.league;
+  if (S.rivals.lgAb !== 2) { const war = S.rivals.lgAb, old = S.rivals.league; S.rivals.lgAb = 2; changed = true;   // 1: B und S (3.194) · 2: dazu C (3.196)
     for (const c of S.ch || []) if (c.re && c.re.k === "lg" && c.re.ab == null) c.re.ab = RANG_ALT[c.re.li];
-    if (old != null && !fresh) { S.rivals.lgTop = old; if (li < old) S.rivals.league = li;
-      out.msgs.push(`⚖ Neue Liga-Grenzen: <b>B ab ${RANG_AB[3]}</b> (vorher ${RANG_ALT[3]}), <b>S ab ${RANG_AB[5]}</b> (vorher ${RANG_ALT[5]}).<br>Du stehst mit Duelllevel ${fmt1(R)} in ${li === 6 ? "den Legenden" : `<b>${LEAGUES[li][1]}${leagueMod(R)}</b>, noch ${fmt1(LEAGUES[li][3] - R)} bis ${li === 5 ? "zu den Legenden" : LEAGUES[li + 1][1]}`}.`); } }
+    if (old != null && !fresh) { S.rivals.lgTop = Math.max(old, S.rivals.lgTop ?? -1); if (li < old) S.rivals.league = li;
+      const neu = [2, 3, 5].filter(i => war === 1 ? i === 2 : true).map(i => `<b>${LEAGUES[i][0]} ab ${RANG_AB[i]}</b> (vorher ${RANG_ALT[i]})`).join(", ");
+      out.msgs.push(`⚖ Neue Liga-Grenzen: ${neu}.<br>Du stehst mit Duelllevel ${fmt1(R)} in ${li === 6 ? "den Legenden" : `<b>${LEAGUES[li][1]}${leagueMod(R)}</b>, noch ${fmt1(LEAGUES[li][3] - R)} bis ${li === 5 ? "zu den Legenden" : LEAGUES[li + 1][1]}`}.`); } }
   if (S.rivals.league == null) { S.rivals.league = li; changed = true; }
   else if (li > S.rivals.league) { S.rivals.league = li; changed = true; if (!fresh) { const neu = goldCfg().on && li > (S.rivals.lgTop ?? -1); if (neu) { addChest(S, 3, `Aufstieg: ${LEAGUES[li][1]}`).re = { k: "lg", li, ab: LEAGUES[li][2] }; S.rivals.lgTop = li; } out.msgs.push(`⬆ Aufstieg in die ${LEAGUES[li][1]}!${neu ? "<br>Epische Truhe gefunden." : ""}`); } }
   try { shadowSeed(R, now); } catch (e) {}   // 2.23: bereits überholte Rivalen einmalig zum Erwecken anbieten
