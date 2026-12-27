@@ -369,6 +369,10 @@ for (const r of RIVALS) if (RIVAL_LEGEND_296[r[0]] != null) { r[3] = RIVAL_LEGEN
    Die Zeit-Schranken (90 nicht vor Ende Februar 2028 …), Stagnations-Regeln und die beste Woche entfallen: über 90 kommen sie nur, wenn du dort ankommst.
    Zustand S.rivals.arch = {t, P = R zuletzt, R = geglättet, Rn/Rk = Zwischenspeicher, bk, jw, dk, h: {Tag: [bk, jw, dk, R]}, msg, chest, ahead, mv}. */
 const ARCH = { gap: 1.5, start: 10 }, DEKU = { start: 46.4 };
+/* 3.182 (Pauls Wahl: harte Obergrenzen nach dem Potenzial der Figuren): Jinwoo als Schattenmonarch fast an der Spitze (118, klar über Gojō 97,5),
+   Deku mit One For All 100 % / Symbol of Peace knapp über Gojō (100), Bakugo knapp darunter (97). Jeweils + fester Klassen-Zuschlag (clsBoost),
+   damit sie mit allen anderen Rivalen mitwachsen. Darunter folgen sie wie seit 3.177 deinem Duelllevel; liegst du darüber, gewinnst du die Duelle klar. */
+const ARCH_CAP = { jw: 118, dk: 100, bk: 97 };
 const RVG = { v: 177, w: [0.5, 0.7], sm: 1, tau: 2, max: 120, bkHi: 3, hys: 0.5,
   jw: { sp: 2.1, a: 0.4, hi: 2.7, lo: 3, path: [["2026-12-26", 70], ["2027-12-31", 90], ["2028-12-31", 96], ["2029-12-31", 100.5], ["2030-12-31", 104], ["2032-12-31", 109]] },
   dk: { sp: 1.7, a: 0.35, hi: 2, lo: 3.5, path: [["2026-12-26", 66], ["2027-12-31", 87], ["2028-12-31", 93], ["2029-12-31", 97], ["2030-12-31", 100], ["2032-12-31", 104]] } };
@@ -430,6 +434,8 @@ function archStep(A, R, now) {
   if (span > 0) for (let i = 1; i <= n; i++) {
     A.R += (R - A.R) * (1 - Math.exp(-dw / RVG.sm)); const t = A.t + span * i / n, g = rvGoals(A.R, t, A.dk);
     A.jw = rvMove(A.jw, g.jw, RVG.jw, dw); A.dk = rvMove(A.dk, g.dk, RVG.dk, dw); A.bk = bkStep(A.bk, rvGoals(A.R, t, A.dk).bk, dw);
+    const cb = typeof clsBoost === "function" ? clsBoost(t) : 0;   // 3.182: Obergrenzen wachsen mit dem Klassen-Zuschlag wie alle Rivalen
+    A.jw = Math.min(A.jw, ARCH_CAP.jw + cb); A.dk = Math.min(A.dk, ARCH_CAP.dk + cb); A.bk = Math.min(A.bk, ARCH_CAP.bk + cb);
   }
   if (!A.dkLead && A.dk >= BK_LEAD) A.dkLead = now;   // nur für die Saga-Meldung „One For All 100 %“
   A.P = R; A.t = Math.max(A.t, now);
