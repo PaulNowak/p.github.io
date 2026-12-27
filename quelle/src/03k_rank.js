@@ -338,7 +338,10 @@ for (const r of RIVALS) if (r[0] === "rv81") r[3] = 70; else if (r[0] === "rv86"
 const RIVAL_PATH = { rv09: [["2026-12-22", 63], ["2028-12-31", 75], ["2030-12-31", 85], ["2032-12-31", 89]], rv54: [["2026-12-22", 55.5], ["2028-12-31", 74], ["2030-12-31", 80], ["2032-12-31", 84]],
   /* 3.131 (Pauls Wunsch): Gon und Killua wachsen als Hauptfiguren unabhängig von dir – beide um 2030/31 an Silva, Chrollo und Neferpitou vorbei,
      Gon 2032 knapp unter Netero (87), Killua dicht dahinter; Meruem (93) bleibt der Stärkste in Hunter x Hunter. */
-  rv96: [["2026-12-24", 62], ["2028-12-31", 72], ["2030-12-31", 82], ["2032-12-31", 88]], rv83: [["2026-12-24", 64], ["2028-12-31", 73], ["2030-12-31", 81], ["2032-12-31", 86]] };
+  rv96: [["2026-12-24", 62], ["2028-12-31", 72], ["2030-12-31", 82], ["2032-12-31", 88]], rv83: [["2026-12-24", 64], ["2028-12-31", 73], ["2030-12-31", 81], ["2032-12-31", 86]],
+  /* 3.191 (Pauls Wunsch „Frieza ist ein absolutes Ausnahmetalent“): wurde nach wenigen Monaten Training golden und wächst weiter Richtung Black Frieza –
+     85,5 heute → 87,5 Ende 2028 → 89 Ende 2030 → 90 Ende 2032 (Legende, weiter unter Broly). Cell (82) bleibt als „perfekte“ Form stehen. */
+  rv51: [["2026-12-27", 85.5], ["2028-12-31", 87.5], ["2030-12-31", 89], ["2032-12-31", 90]] };
 /* 3.131 Gon-san (Pauls Wunsch): Irgendwann in den nächsten 12 Monaten (zufällig, gespeichert in S.rivals.gon) rutscht Gon in den Gon-san-Zustand –
    Level 99, niemand kennt sein Limit. Er bleibt so lange darin, dass er ein ganzes Turnier bestreiten kann (bis zum Ende des ersten Turniers,
    das nach dem Beginn ausgelost wird). Danach hat er sein Nen verloren: Level 45, in 18 Monaten zurück auf seinem Pfad. */

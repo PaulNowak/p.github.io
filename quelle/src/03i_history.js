@@ -204,7 +204,7 @@ function viewHistAttr(id) {
 /* Du und deine Erzrivalen (2.04, Pauls Wunsch): Tagesstände aus S.rivals.arch.h (seit 2.02) neben deiner Kurve.
    3.144 (Pauls Wunsch): dazu die wachsenden Hauptfiguren mit festem Pfad (Mirio, Shoto, Gon, Killua) – ihre Werte kommen aus dem Pfad
    (rivalLevel für jeden Tag, ab Pfadbeginn). Chips wählen, wer in der Grafik steht (S.settings.growSel, Standard: die drei Erzrivalen). */
-const GROW_CHARS = [["meDL", "var(--ink)", "Du (Duelllevel)"], ["rvA1", "#E8743B", "Bakugo"], ["rvA2", "#8E7CFF", "Jinwoo"], ["rv41", "#2FA36B", "Deku"], ["rv09", "#F2C94C", "Mirio"], ["rv54", "#E0607E", "Shoto"], ["rv96", "#9BD34A", "Gon"], ["rv83", "#56CCF2", "Killua"]];
+const GROW_CHARS = [["meDL", "var(--ink)", "Du (Duelllevel)"], ["rvA1", "#E8743B", "Bakugo"], ["rvA2", "#8E7CFF", "Jinwoo"], ["rv41", "#2FA36B", "Deku"], ["rv09", "#F2C94C", "Mirio"], ["rv54", "#E0607E", "Shoto"], ["rv96", "#9BD34A", "Gon"], ["rv83", "#56CCF2", "Killua"], ["rv51", "#B04FD8", "Frieza"]];
 const GROW_DEF = ["meDL", "rvA1", "rvA2", "rv41"];
 const growSel = () => { const g = S.settings && S.settings.growSel; return Array.isArray(g) ? g : GROW_DEF; };
 function archHistHtml(list, L) {
