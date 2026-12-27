@@ -503,7 +503,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.180";
+const APP_VERSION = "3.181";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -10038,10 +10038,12 @@ const MB = { days: 14, wDays: 28, wSpan: 14, wMin: 4, cap: 11, base: 0.4, crea: 
   kgFat: [[-1, 10], [-0.5, 45], [-0.25, 75], [0, 100], [0.25, 100], [0.5, 85], [1, 60]],
   alc: [[0, 100], [3, 95], [7, 80], [14, 50], [21, 25], [30, 0]],
   w: { prot: 35, kg: 25, sleep: 25, alc: 8, crea: 7 } };
-/* Muskel, Icon, Name, Anteil (grob nach Muskelmasse), Gruppe der Hauptübung */
-const MB_REG = [["quad", "🦵", "Oberschenkel vorn", 22, "beine"], ["hint", "🏋️", "Gesäß & Beinrückseite", 22, "heben"], ["rueck", "🧗", "Rücken", 22, "ziehen"], ["brust", "🤜", "Brust & vordere Schulter", 18, "druecken"], ["arme", "💪", "Arme", 10, "iso"], ["seitl", "🪽", "Seitliche Schulter", 6, "seit"]];
+/* Muskel, Icon, Name, Anteil (grob nach Muskelmasse), Gruppe der Hauptübung.
+   3.181 (Pauls Frage: „Zählen Kniebeugen da nur zu Oberschenkel vorn?“): Gesäß und Beinrückseite getrennt, vorher zusammen 22 mit ½ je Kniebeugen-Satz.
+   Kniebeugen lassen das Gesäß etwa so wachsen wie Hip Thrusts (Plotkin 2023), die Beinrückseite praktisch nicht (Kubo 2019: < 1 % in 10 Wochen). */
+const MB_REG = [["quad", "🦵", "Oberschenkel vorn", 22, "beine"], ["glut", "🍑", "Gesäß", 11, "beine"], ["hams", "🏋️", "Beinrückseite", 11, "heben"], ["rueck", "🧗", "Rücken", 22, "ziehen"], ["brust", "🤜", "Brust & vordere Schulter", 18, "druecken"], ["arme", "💪", "Arme", 10, "iso"], ["seitl", "🪽", "Seitliche Schulter", 6, "seit"]];
 /* Wirkung eines Satzes je Gruppe. 💪 und 🪽 stehen im Satzwert der App schon mit ×0,5, darum hier doppelt; ein Armsatz trifft Bizeps ODER Trizeps, also ½ je Muskel */
-const MB_MAP = { beine: { quad: 1, hint: 0.5 }, heben: { hint: 1, quad: 0.5, rueck: 0.5 }, ziehen: { rueck: 1, arme: 0.25 }, druecken: { brust: 1, seitl: 0.5, arme: 0.25 }, tragen: { rueck: 0.5, hint: 0.25 }, iso: { arme: 1 }, seit: { seitl: 2 } };
+const MB_MAP = { beine: { quad: 1, glut: 1 }, heben: { glut: 1, hams: 1, quad: 0.5, rueck: 0.5 }, ziehen: { rueck: 1, arme: 0.25 }, druecken: { brust: 1, seitl: 0.5, arme: 0.25 }, tragen: { rueck: 0.5, glut: 0.25, hams: 0.25 }, iso: { arme: 1 }, seit: { seitl: 2 } };
 const MB_NONE = 0.25;   // Satz ohne Muskelgruppe: gleichmäßig auf alle
 let mbMem = { v: -1 };
 function mbCache(k, f) { if (mbMem.v !== ver || mbMem.S !== S) mbMem = { v: ver, S, m: {} }; return k in mbMem.m ? mbMem.m[k] : mbMem.m[k] = f(); }
@@ -10056,7 +10058,7 @@ function mbSets(now) {
   for (const [r] of MB_REG) reg[r] = 0;
   for (const [t, v, g] of mbList()) {
     if (t > now) continue; const m = g ? MB_MAP[g] : null, d = dayStart(t);
-    if (g) for (const [r, , , , mg] of MB_REG) if (mg === g && !(last[r] > t)) last[r] = t;
+    if (m) for (const [r] of MB_REG) if (m[r] >= 1 && !(last[r] > t)) last[r] = t;   // zuletzt voll trainiert
     if (t < from) continue;
     total += v; if (!m) none += v;
     for (const [r] of MB_REG) { const w = m ? m[r] || 0 : MB_NONE; if (w) day[r + d] = [r, (day[r + d] ? day[r + d][1] : 0) + v * w]; }
@@ -10126,7 +10128,7 @@ const mbLv = s => MB_LV.findIndex(l => Math.round(s) >= l[0]), mbWord = s => MB_
 /* Hebel: jeder Schritt einzeln durchgerechnet, sortiert nach Gewinn. Höchstens zwei aus dem Training, damit die Liste nicht nur aus Sätzen besteht */
 function mbLevers(M) {
   const tr = [], ba = [], up = p => mbMix(M.T, mbBase(Object.assign({}, M.pts, p))) - M.score;
-  for (const [r, ic, nm, , g] of MB_REG) tr.push({ d: mbMix(mbStim(M.tr.reg, { g, n: 3 }), M.G) - M.score, t: `${ic} 3 Sätze mehr pro Woche: ${setGroup(g)[2]}`, s: setGroup(g)[3].replace(/ · zählt.*/, "") });
+  for (const g of new Set(MB_REG.map(x => x[4]))) tr.push({ d: mbMix(mbStim(M.tr.reg, { g, n: 3 }), M.G) - M.score, t: `${setGroup(g)[1]} 3 Sätze mehr pro Woche: ${setGroup(g)[2]}`, s: setGroup(g)[3].replace(/ · zählt.*/, "") });
   const goal = Math.round(PROT.opt * bodyW());
   if (M.pts.prot != null && M.pts.prot < 97) ba.push({ d: up({ prot: 100 }), t: `🥩 Eiweiß auf ${fmt(goal)} g am Tag`, s: `bisher Ø ${fmt(M.pr.v)} g, es fehlen ${fmt(goal - M.pr.v)} g` });
   if (M.pts.sleep != null && M.sl.v < 8.5) { const h = Math.min(9, M.sl.v + 1); ba.push({ d: up({ sleep: healthForm(healthItem("ghSchDau"), h) }), t: `😴 1 Stunde mehr Schlaf`, s: `von Ø ${fmt1(M.sl.v)} auf ${fmt1(h)} h` }); }
@@ -10206,7 +10208,7 @@ function viewMuskel() {
   h += `<section><div class="sechead"><h3>Trainingsreiz</h3><span class="small muted">Sätze pro Woche je Muskel</span></div><div class="sheetcard" style="gap:14px">`;
   for (const [r, ic, nm] of MB_REG) { const x = M.tr.reg[r], st = mbState(x);
     h += goalRow(`${ic} ${esc(nm)}`, `<b>${mbRound(x)}</b> Sätze · <span style="color:${st[1]}">${st[0]}</span> · ${mbAgo(M.tr.last[r])}`, mbP(x) / 100, ""); }
-  h += `<div class="small muted">${S.settings.mbLow ? "Ab etwa 3 Sätzen pro Woche baut ein Muskel auf, mit 6–8 bist du nah am Optimum" : "Ab etwa 4 Sätzen pro Woche baut ein Muskel auf, mit 9–12 bist du nah am Optimum"}. Mitbeteiligte Muskeln zählen halb, z. B. Arme beim Rudern.${M.tr.none >= 0.5 ? ` ${mbRound(M.tr.none)} Sätze pro Woche hatten keine Muskelgruppe und sind gleichmäßig verteilt.` : ""}</div>${mbVolHtml()}</div></section>`;
+  h += `<div class="small muted">${S.settings.mbLow ? "Ab etwa 3 Sätzen pro Woche baut ein Muskel auf, mit 6–8 bist du nah am Optimum" : "Ab etwa 4 Sätzen pro Woche baut ein Muskel auf, mit 9–12 bist du nah am Optimum"}. Mitbeteiligte Muskeln zählen halb, z. B. Arme beim Rudern.</div><div class="small muted">Kniebeugen zählen voll für Oberschenkel vorn und Gesäß, für die Beinrückseite nicht. Dafür brauchst du Kreuzheben, am besten rumänisch, oder Beinbeuger (unter ${setGroup("heben")[1]} eintragen).${M.tr.none >= 0.5 ? ` ${mbRound(M.tr.none)} Sätze pro Woche hatten keine Muskelgruppe und sind gleichmäßig verteilt.` : ""}</div>${mbVolHtml()}</div></section>`;
   h += `<section><div class="sechead"><h3>Grundlagen</h3><span class="small muted">Anteil</span></div><div class="sheetcard" style="gap:14px">`;
   const sw = Object.keys(MB.w).reduce((a, k) => a + (M.pts[k] == null ? 0 : MB.w[k]), 0), share = k => M.pts[k] == null ? 0 : 100 * MB.w[k] / sw;   // wirklicher Anteil: fehlt etwas, zählen die anderen mehr (3.173)
   const row = (k, nm, sub) => goalRow(`${nm} <span class="small muted" style="font-weight:400">${M.pts[k] == null ? "zählt nicht mit" : `${fmt(share(k))} %`}</span>`, sub, M.pts[k] == null ? null : M.pts[k] / 100, M.pts[k] == null ? "" : `<b class="num" style="flex:none">${fmt(M.pts[k])}</b>`);
@@ -10222,7 +10224,7 @@ function viewMuskel() {
   if (H.length > 1) h += `<section><div class="sechead"><h3>Verlauf</h3><span class="small muted">je 14 Tage, wöchentlich</span></div><div class="sheetcard" style="gap:8px"><div class="htip small muted num" aria-live="polite">Antippen zeigt den Stand einer Woche.</div>${lineChart(H, { label: `Muskelaufbau-Score von ${fmt(H[0].v)} auf ${fmt(M.score)}`, unit: "Score", area: true, minSpan: 20, guides: [{ v: 70, label: "sehr gut" }] })}</div></section>`;
   h += `<details${UI.mbInfo ? " open" : ""} data-ui="mbInfo" style="margin-top:14px"><summary class="small muted" style="cursor:pointer">So wird gerechnet</summary><div class="small muted" style="display:grid;gap:8px;margin-top:8px">
     <div><b>Score = Trainingsreiz × (40 % + 60 % × Grundlagen).</b> Ohne Reiz baut auch perfektes Essen keinen Muskel auf, darum wird malgenommen. Der Score ändert keine Level, keine XP und kein Gold.</div>
-    <div><b>Training:</b> Jeder Muskel hat eine Kurve mit abnehmendem Zuwachs: ${(S.settings.mbLow ? [3, 4, 6, 8, 11] : [4, 6, 9, 12, 16]).map((n, i) => `${n}${i ? "" : " Sätze pro Woche"} = ${fmt(mbP(n))}`).join(", ")} Punkte (angelehnt an Pelland, 67 Studien)${S.settings.mbLow ? ", umgerechnet auf geringen Volumenbedarf" : ""}. Nicht jeder profitiert von mehr Sätzen: In einer Studie mit 34 Untrainierten war der Vorteil beim Muskelwachstum nur bei 13 klar (Hammarström 2020). Große Muskeln wiegen mehr. Überkopfdrücken zählt unter „Brust & vordere Schulter“, Waden werden nicht getrennt erfasst.</div>
+    <div><b>Training:</b> Jeder Muskel hat eine Kurve mit abnehmendem Zuwachs: ${(S.settings.mbLow ? [3, 4, 6, 8, 11] : [4, 6, 9, 12, 16]).map((n, i) => `${n}${i ? "" : " Sätze pro Woche"} = ${fmt(mbP(n))}`).join(", ")} Punkte (angelehnt an Pelland, 67 Studien)${S.settings.mbLow ? ", umgerechnet auf geringen Volumenbedarf" : ""}. Nicht jeder profitiert von mehr Sätzen: In einer Studie mit 34 Untrainierten war der Vorteil beim Muskelwachstum nur bei 13 klar (Hammarström 2020). Große Muskeln wiegen mehr. Tiefe Kniebeugen lassen das Gesäß etwa so wachsen wie Hip Thrusts (Plotkin 2023), die Beinrückseite kaum (Kubo 2019). Überkopfdrücken zählt unter „Brust & vordere Schulter“, Waden werden nicht getrennt erfasst.</div>
     <div><b>Anteile der Grundlagen,</b> wenn alles erfasst ist: Eiweiß ${MB.w.prot} %, Gewichtstrend ${MB.w.kg} %, Schlaf ${MB.w.sleep} %, Alkohol ${MB.w.alc} %, Creatin ${MB.w.crea} %. Fehlt etwas, verteilt sich sein Anteil auf die anderen.</div>
     <div><b>Eiweiß:</b> voll ab 1,6 g/kg (Morton 2018). Fastentage zählen mit, denn dem Muskel fehlt an diesem Tag der Baustoff. In „Ernährung“ ruhen sie weiterhin.</div>
     <div><b>Energie:</b> Bei etwa 500 kcal Defizit am Tag bleibt der Zuwachs im Schnitt aus (Murphy & Koehler 2022). Mehr als etwa 0,5 % Zunahme pro Woche bringt vor allem Fett (Helms 2023). In den ersten Wochen mit Creatin kommen oft 1–2 kg Wasser dazu, dann sieht der Trend besser aus, als er ist.</div>
