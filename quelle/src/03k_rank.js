@@ -124,7 +124,7 @@ function rivalEditSave(obj) { if (obj) RIVAL_EDIT = obj; const ok = store.set(KE
 const rivalName = r => (rivalEditLoad()[r[0]] || {}).name || r[1];
 const rivalNick = r => (rivalEditLoad()[r[0]] || {}).nick || rivalNickDefault(r);
 const rivalNickDefault = r => r[0] === "rvA2" ? archStage(rivalLevel(r)) : r[0] === "rv41" ? dekuStage(rivalLevel(r)) : r[2];
-const rivalImg = r => (rivalEditLoad()[r[0]] || {}).img || null;
+const rivalImg = (r, ctx) => { const E = rivalEditLoad()[r[0]] || {}; if (E.forms && typeof rivalFormKey === "function") { const k = rivalFormKey(r, ctx); if (k && E.forms[k]) return E.forms[k]; } return E.img || null; };   // 3.192: Bilder je Form
 const tierOf = L => L >= 90 ? ["Legende", "#E3AE4A"] : L >= 80 ? ["S-Rang", "#A98BFF"] : L >= 65 ? ["A-Rang", "#4DA8FF"] : L >= 55 ? ["B-Rang", "#5DBE8B"] : L >= 40 ? ["C-Rang", "#C8874A"] : L >= 20 ? ["D-Rang", "#95A1AF"] : ["E-Rang", "#6E7681"];   // 2.06: E-Rang neu, C/B später (Pauls Wunsch)
 
 /* ---------- Erweiterung 1.95 auf 99 Rivalen + Du = 100 (Pauls Wunsch) ----------
@@ -762,18 +762,19 @@ function openRivalEdit(id) {
     <form data-form="rival" style="display:grid;gap:14px">
       <div style="display:flex;align-items:center;gap:14px"><span class="ravatar" style="width:72px;height:72px;font-size:22px;--tc:${tierOf(rivalLevel(r))[1]}">${img ? `<img src="${img}" alt="">` : rivalSvg(id, tierOf(rivalLevel(r))[1])}</span>
         <div style="display:grid;gap:8px"><label class="btn" style="width:auto;padding:9px 14px">Bild wählen<input type="file" accept="image/*" id="rv-file" style="display:none"></label>${img ? `<button type="button" class="link small" data-act="rivalimgdel" data-id="${id}">Bild entfernen</button>` : ""}</div></div>
+      ${typeof rivalFormsHtml === "function" ? rivalFormsHtml(id) : ""}
       <div class="field"><label for="rv-name">Name</label><input class="input" id="rv-name" value="${esc(rivalName(r))}"></div>
       <div class="field"><label for="rv-nick">Beiname</label><input class="input" id="rv-nick" value="${esc(rivalNick(r))}"></div>
-      <div class="small muted">${isArch(r) ? `Erzrivale: Sein Level richtet sich nach deinem Duelllevel. ${id === "rvA1" ? "Er ist Dekus Rivale, die Führung zwischen den beiden wechselt." : id === "rvA2" ? "Er klettert von ganz unten nach oben und misst sich dann dauerhaft mit dir." : "Bakugo ist sein Rivale; Mirio, Shoto, Killua und Gon lassen sich von ihm mitziehen."}` : `Level und Entwicklung bleiben wie sie sind (Grundlevel ${fmt1(r[3])}).`} Name und Bild speichert nur dein Handy, im Backup sind sie enthalten.</div>
-      <div class="btnrow"><button class="btn primary" type="submit" style="flex:1">Speichern</button>${ed.name || ed.nick || ed.img ? `<button class="btn" type="button" data-act="rivalreset" data-id="${id}">Original</button>` : ""}</div>
+      <div class="small muted">${isArch(r) ? `Erzrivale: Sein Level richtet sich nach deinem Duelllevel. ${id === "rvA1" ? "Er ist Dekus Rivale, die Führung zwischen den beiden wechselt." : id === "rvA2" ? "Er klettert von ganz unten nach oben und misst sich dann dauerhaft mit dir." : "Bakugo ist sein Rivale; Mirio, Shoto, Killua und Gon lassen sich von ihm mitziehen."}` : `Level und Entwicklung bleiben wie sie sind (Grundlevel ${fmt1(r[3])}).${typeof rivalFxNote === "function" && rivalFxNote(id) ? " " + rivalFxNote(id) : ""}`} Name und Bild speichert nur dein Handy, im Backup sind sie enthalten.</div>
+      <div class="btnrow"><button class="btn primary" type="submit" style="flex:1">Speichern</button>${ed.name || ed.nick || ed.img || ed.forms ? `<button class="btn" type="button" data-act="rivalreset" data-id="${id}">Original</button>` : ""}</div>
     </form>`, { kind: "rival", id });
 }
-function readRivalImg(file, id) {
+function readRivalImg(file, id, fk) {   // fk: Form (3.192)
   const fr = new FileReader();
   fr.onload = () => { const im = new Image(); im.onload = () => {
     const s = Math.min(im.width, im.height), c = document.createElement("canvas"); c.width = c.height = 128;
     c.getContext("2d").drawImage(im, (im.width - s) / 2, (im.height - s) / 2, s, s, 0, 0, 128, 128);
-    const E = rivalEditLoad(); E[id] = Object.assign({}, E[id], { img: c.toDataURL("image/jpeg", 0.8) });
+    const E = rivalEditLoad(), u = c.toDataURL("image/jpeg", 0.8); E[id] = Object.assign({}, E[id], fk ? { forms: Object.assign({}, (E[id] || {}).forms, { [fk]: u }) } : { img: u });
     if (rivalEditSave()) { render(); openRivalEdit(id); toast("Bild gespeichert"); } };
     im.onerror = () => toast("Dieses Bildformat kann der Browser nicht lesen. Versuche JPG oder PNG.");
     im.src = fr.result; };
@@ -791,7 +792,7 @@ document.addEventListener("submit", ev => {
   const f = ev.target.closest('form[data-form="rival"]'); if (!f) return; ev.preventDefault();
   const id = sheetCtx.id, r = RIVALS.find(x => x[0] === id), name = $("#rv-name").value.trim(), nick = $("#rv-nick").value.trim(), E = rivalEditLoad();
   E[id] = Object.assign({}, E[id], { name: name && name !== r[1] ? name : undefined, nick: nick && nick !== rivalNickDefault(r) ? nick : undefined });
-  if (!E[id].name && !E[id].nick && !E[id].img) delete E[id];
+  if (!E[id].name && !E[id].nick && !E[id].img && !E[id].forms) delete E[id];
   rivalEditSave(); render(); closeSheet(); toast("Gespeichert");
 });
 
@@ -1140,6 +1141,7 @@ function duelFight2(A, B, rnd, log, sk, skB) {
       const crit = rnd() < cb[t] + (a.crit || 0);
       if (crit) dm *= 2 + (a.weak || 0); if (crit && a.weak) mark("weak", r, t);
       if (a.bers) { const f = 1 + a.bers * (1 - Math.max(0, hp[t]) / H[t]); dm *= f; if (f >= 1.5) mark("bers", r, t); }
+      if (a.rage) { const f = 1 + a.rage * (r - 1); dm *= f; if (f >= 1.3) mark("rage", r, t); }   // 3.192 Brolys Kampfrausch: jeder Zug härter
       if (d.haut) dm *= 1 - d.haut;
       let ko1 = false; if ((a.ko || a.koS) && (!a.koStr || i === 0) && rnd() < Math.min(0.75, (a.ko || 0) + (i === 0 ? a.koS || 0 : 0))) { dm = 1e9; ko1 = true; mark("ko", r, t); }
       hp[o] -= dm; if (log) log.push({ k: "hit", t, i, p: Math.min(1, dm / H[o]), crit, tac, r, sk: ko1 ? "ko" : undefined });
@@ -1273,9 +1275,10 @@ function duelReport(log, rows, rname) {
   const SKO = { ko: "vern", bers: "bers", extra: "blitz", zerm: "zerm", decoy: "vorb", dfb: "ana", last: "unv", counter: "sinn", weak: "schw" };   // 3.55: Fähigkeiten des Gegners
   /* 3.94 (Pauls Hinweis): Fähigkeiten, die einen Treffer verstärken oder auslösen (Schwachstelle, Berserker, Vernichtungsschlag, Analyse,
      Vorbereitet), stehen VOR dem Treffer ihres Zugs; Folgen eines Treffers (Zermürben, Unverwüstlich, Blitzstart, Konter) danach. */
-  const SK_PRE = { weak: 1, bers: 1, ko: 1, dfb: 1, ana: 1 }, skAt = e => { const i = log.indexOf(e);
+  const SK_PRE = { weak: 1, bers: 1, ko: 1, dfb: 1, ana: 1, rage: 1 }, skAt = e => { const i = log.indexOf(e);
     if (SK_PRE[e.s]) { const j = log.findIndex((h, k) => k > i && h.k === "hit" && h.t === e.t && h.r === e.r); if (j >= 0) return e.r + (j + 0.5) / 1e5; }   // direkt vor dem eigenen Treffer
     return e.r + (i + 1) / 1e5; };
+  for (const e of log) if (e.k === "sk" && e.o && e.s === "rage") out.push([skAt(e), `Zug ${e.r}: ${R} gerät in 🔥 Kampfrausch – jeder Schlag trifft härter.`]);   // 3.192
   for (const e of log) if (e.k === "sk" && e.o && SKO[e.s]) { const d = skDef(SKO[e.s]); out.push([skAt(e), `Zug ${e.r}: ${R} setzt ${d.ic} ${esc(d.name)} ein.`]); }
   for (const e of log) if (e.k === "sk" && !e.o && SKL[e.s]) out.push([skAt(e), `Zug ${e.r}: ${SKL[e.s]}`]);   // Fähigkeiten (3.23)
   if (end && end.k === "ko") out.push([end.r + 0.9, `Zug ${end.r}: K.o. – ${winner === 0 ? "du gewinnst" : R + " gewinnt"}.`]);
@@ -1310,6 +1313,7 @@ function openDuel(id, sc = null) {   // sc: Simulation (3.151)
         big: `${pTxt}<small>%</small>`, col: pCol, cap: "Siegchance", p: sim.p, note: skPc ? `Deine Fähigkeiten bringen <b style="color:var(--${skPc > 0 ? "ok" : "warn"})">${skPc > 0 ? "+" : "−"}${Math.abs(skPc)}</b> Prozentpunkte` : "",
         dl: [dMe.L, dRv.L], rows: [["Kampfwert", fmt1(vsR(sim.KW)), fmt1(vsR(d.L) - vsR(tcT))], ["Form", `${vsD(vsR(sim.K) - vsR(sim.KW))} <span class="small muted">${fmt(sim.W * 100)} %</span>`, ""], Math.abs(tcT) >= 0.05 ? ["Klasse", "", vsD(tcT)] : null, ["Fähigkeiten & Stil", vsD(dMe.L - vsR(sim.K)), vsD(dRv.L - vsR(d.L))]] })}
       ${sim.skB ? vsSkills(sim.B, d.L, r[0], rn) : ""}
+      ${typeof rivalFxNote === "function" && rivalFxNote(id) ? `<div class="sheetcard small" style="gap:4px">${rivalFxNote(id)}</div>` : ""}
       ${rep.length ? `<div class="sheetcard duelrep" style="gap:6px"><b class="small" style="color:var(--ink)">Kampfbericht</b>${rep.map(x => `<span class="small">${x}</span>`).join("")}</div>` : ""}
       <div class="sheetcard" style="gap:12px">${d.rows.map(bars).join("")}</div>
       ${!sc && typeof hofCardHtml === "function" ? hofCardHtml(id) : ""}

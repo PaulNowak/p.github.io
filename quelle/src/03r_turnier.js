@@ -132,7 +132,7 @@ function tourNpcG(T, id, day) {
 const tourLvAt = (T, id, day) => { const f = T.lvNew && T.lvNew[id], r = id !== "me" && RIVALS.find(x => x[0] === id), arch = r && isArch(r);
   if (f && day >= f && r) { const t = Math.min(Date.now(), dayAdd(T.start, day - 1) + 12 * 3600e3); return rivalLv(r, t) - (arch ? 0 : clsBoost(t)); }
   return (T.lv[id] ?? 50) - (r && !arch ? (T.bst || 0) : 0); };
-const tourNpcT = (T, id, day) => { const L = tourLvAt(T, id, day); return (L >= 100 ? L : Math.min(100, L + (100 - L) * tourNpcG(T, id, day))) + tourCls(T).T; };   // 3.177: wer über 100 ist, bleibt es   // + Turnierklasse (2.49), ab 2.89 ohne Deckel bei 100
+const tourNpcT = (T, id, day, slot, k) => { let L = tourLvAt(T, id, day); if (slot != null && typeof tourFxL === "function") L = tourFxL(T, id, L, day, slot, k); /* 3.192: Escanor, Broly */ return (L >= 100 ? L : Math.min(100, L + (100 - L) * tourNpcG(T, id, day))) + tourCls(T).T; };   // 3.177: wer über 100 ist, bleibt es   // + Turnierklasse (2.49), ab 2.89 ohne Deckel bei 100
 const tourArrow = (T, id, day) => { const g = tourNpcG(T, id, day); return g > 0.03 ? "↑" : g < -0.03 ? "↓" : "→"; };
 
 /* ---------- Pauls Form ---------- */
@@ -243,7 +243,7 @@ const tourTp = (KW, Wb, dT) => tourT(Math.min(100, KW), Wb) + Math.max(0, KW - 1
    Gegner-Fähigkeiten gleich). Im Turnier zählt dieser Unterschied voll auf die Siegchance. Anzeige im Duell-Kopf (vsHtml). */
 function tourChance(T, key, opp, day, W, t, dL) {
   const bo = typeof tourBoosts === "function" && t ? tourBoosts(t, /^k/.test(key), key) : { gap: 0, dT: 0 };   // Waffenkammer (2.48)
-  const v = tourMyVec(dL), KW = duelF(v), Wb = typeof tourWb === "function" ? tourWb(W, bo.gap) : W, Tp = tourTp(KW, Wb, bo.dT), To = tourNpcT(T, opp, day);
+  const v = tourMyVec(dL), KW = duelF(v), Wb = typeof tourWb === "function" ? tourWb(W, bo.gap) : W, Tp = tourTp(KW, Wb, bo.dT), To = tourNpcT(T, opp, day, t != null ? (hourOf(t) < 17 ? 0 : 1) : null, key);   // 3.192: Uhrzeit für Escanor/Broly
   bo.dW = Wb - W;
   const tid = tourTid(T, opp), A = tourShift(v, Tp), B = duelVer() === 2 ? rivalFitVec(tid, rvProf(tid) || [6, 6, 6, 6, 6], To) : duelFit(rvProf(tid) || [6, 6, 6, 6, 6], To, 200), skB = typeof rivalSk === "function" ? rivalSk(B, To, tid) : null;   // 3.55: Rivalen-Fähigkeiten
   /* 3.20 (Pauls Entscheidung nach Simulation): Pauls Siegchance = ⅔ Rundenkampf + ⅓ Rivalen-Formel Φ(Abstand/7,5). Der Rundenkampf war steiler
@@ -285,14 +285,17 @@ function tourPairs(grp, r) { const n = grp.length, m = n - 1, rr = r % m, rot = 
 let tourCMem = { k: "" };
 function tourCalc(T, now = Date.now()) {
   const key = `${T.id}|${ver}|${Math.floor(now / 60000)}`; if (tourCMem.k === key && tourCMem.S === S) return tourCMem.v;
+  if (typeof rageStart === "function") rageStart(T);   // 3.192: Brolys Zorn in zeitlicher Reihenfolge
   const out = { mine: [], groups: [], pi: null, gold: null, silver: null, place: null, done: false, gIdx: {} };
   const grpOf = {}; T.groups.forEach((g, i) => g.forEach(id => grpOf[id] = i)); out.grpOf = grpOf;
   const duel = (k, a, b, day, slot, kind, label) => {
+    if (typeof escNoonSlot === "function") slot = escNoonSlot(T, k, a, b, slot);   // 3.192: Escanors Mittagsduell im K.-o.
     const t = tourAt(T, day, slot), mine = a === "me" || b === "me", opp = a === "me" ? b : a;
     let x = null;
     if (t <= now) {
       if (mine) { const r = T.res[k] || tourResolve(T, k, opp, t, day, kind); x = { w: r.win ? "me" : opp, pa: a === "me" ? r.p : 1 - r.p }; }
-      else { const p = tourPhi((tourNpcT(T, a, day) - tourNpcT(T, b, day)) / TOUR.npcSd); x = { w: tourHash(T.seed, "u", k) < p ? a : b, pa: p }; }
+      else { const p = tourPhi((tourNpcT(T, a, day, slot, k) - tourNpcT(T, b, day, slot, k)) / TOUR.npcSd); x = { w: tourHash(T.seed, "u", k) < p ? a : b, pa: p }; }
+      if (typeof rageHook === "function") rageHook(T, k, a, b, t, x);   // 3.192: Brolys Zorn
     }
     if (mine) out.mine.push({ k, opp, day, slot, t, kind, label, x, r: T.res[k] || null });
     return x;
@@ -310,7 +313,7 @@ function tourCalc(T, now = Date.now()) {
   out.groups = T.groups.map(g => g.map(id => st[id]).sort(cmp));
   out.st = st;
   const gEnd = tourAt(T, Math.ceil(rounds / 2), (rounds - 1) % 2);
-  if (now < gEnd) { tourCMem = { k: key, S, v: out }; return out; }
+  if (now < gEnd) { tourCMem = { k: key, S, v: out }; if (typeof rageDone === "function") rageDone(); return out; }
   /* Entscheidungsduelle: die Siebten um 2 Plätze im Gold-K.-o., die Dreizehnten um 4 Plätze im Silber-K.-o. (2.47) – jeder gegen jeden, 5 Runden */
   const playIn = (place, tag, label) => {
     const list = out.groups.map(g => g[place]).filter(Boolean).sort(cmp), ps = {}; for (const x of list) ps[x.id] = { id: x.id, w: 0, sp: 0, base: x };
@@ -320,7 +323,7 @@ function tourCalc(T, now = Date.now()) {
   out.pi = playIn(TOUR.direct, "p", "Entscheidungsduell · Gold");
   out.pi13 = playIn(TOUR.silver, "q", "Entscheidungsduell · Silber");
   const piRank = out.pi.list, ps = out.pi.ids, qRank = out.pi13.list;
-  if (!out.pi.done) { tourCMem = { k: key, S, v: out }; return out; }
+  if (!out.pi.done) { tourCMem = { k: key, S, v: out }; if (typeof rageDone === "function") rageDone(); return out; }
   /* K.-o.: Setzliste */
   const direct = []; for (let p = 0; p < TOUR.direct; p++) direct.push(...out.groups.map(g => g[p]).filter(Boolean).sort(cmp));
   const goldIds = direct.map(x => x.id).concat(piRank.slice(0, 2).map(x => x.id));
@@ -351,7 +354,7 @@ function tourCalc(T, now = Date.now()) {
   const pl = id => out.gold.place[id] || out.silver.place[id] || (outIds.includes(id) ? [65 + outIds.indexOf(id), 65 + outIds.indexOf(id)] : null);
   out.placeOf = pl; out.place = pl("me");
   out.done = now >= tourAt(T, TOUR.days, 1);
-  tourCMem = { k: key, S, v: out }; return out;
+  tourCMem = { k: key, S, v: out }; if (typeof rageDone === "function") rageDone(); return out;
 }
 
 /* ---------- Tick: auflösen, Endabrechnung, Meldungen ---------- */
@@ -527,7 +530,8 @@ function viewTour() {
 }
 function openTourDuel(k) {
   const T = S.tour; if (!T) return; const c = tourCalc(T), m = c.mine.find(x => x.k === k); if (!m) return;
-  const r = m.r || T.res[k], rn = tourName(m.opp), rv = tourRival(m.opp), img = rv ? rivalImg(rv) : null, tr = tierOf(T.lv[m.opp] || 0), pic = img ? `<img src="${img}" alt="">` : rivalSvg(m.opp, tr[1]), nick = rv ? esc(rivalNick(rv)) : "";
+  const fxT = typeof tourFxTag === "function" ? tourFxTag(T, m.opp, m.day, m.slot, k) : "";   // 3.192: Escanor nach Uhrzeit, Broly nach Zorn
+  const r = m.r || T.res[k], rn = tourName(m.opp), rv = tourRival(m.opp), img = rv ? rivalImg(rv, { T, t: m.t, day: m.day, slot: m.slot, k }) : null, tr = tierOf(T.lv[m.opp] || 0), pic = img ? `<img src="${img}" alt="">` : rivalSvg(m.opp, tr[1]), nick = rv ? esc(rivalNick(rv)) + (fxT ? ` · ${fxT}` : "") : "";
   let body = "";
   if (r) {
     const lost = !r.dv && !r.sk && r.skD != null, rdv = r.dv || (lost ? 2 : 1), rskB = r.skB || (lost && typeof rivalSk === "function" ? rivalSk(r.B, r.To, tourTid(T, m.opp)) : null), dl = r.dl ? tourResDl(r) : null;   // lost: Kämpfe seit 3.128 ohne gespeicherte Fähigkeiten (3.166)
@@ -730,7 +734,7 @@ function tourGroupRes(T, gi, r) {   // Ergebnisse einer Gruppenrunde: [a, b, Sie
   const grp = T.groups[gi], day = Math.floor(r / 2) + 1, slot = r % 2, t = tourAt(T, day, slot); if (t > Date.now()) return null;
   return tourPairs(grp, r).map(([a, b]) => { const k = `g${r}:${a}:${b}`;
     if (a === "me" || b === "me") { const x = T.res[k]; if (!x) return [a, b, null]; return [a, b, x.win ? "me" : (a === "me" ? b : a)]; }
-    const p = tourPhi((tourNpcT(T, a, day) - tourNpcT(T, b, day)) / TOUR.npcSd); return [a, b, tourHash(T.seed, "u", k) < p ? a : b]; });
+    const p = tourPhi((tourNpcT(T, a, day, slot, k) - tourNpcT(T, b, day, slot, k)) / TOUR.npcSd); return [a, b, tourHash(T.seed, "u", k) < p ? a : b]; });
 }
 function openTourGroups(gi) {
   const T = S.tour; if (!T) return; const c = tourCalc(T), now = Date.now(), g = c.groups[gi]; if (!g) return;

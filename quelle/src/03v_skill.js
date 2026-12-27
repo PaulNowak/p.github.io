@@ -124,7 +124,9 @@ function rivalSkList(v, L, id) { const r = rivalSkRank(L); if (!r || duelVer() !
   const o = [0, 1, 2, 3, 4].sort((a, b) => v[b] - v[a]); return [[skDef(SK_SPEC[o[0]]), r, 1], [skDef(SK_ALLR[o[1]]), r, 0.5]]; }
 function rivalSk(v, L, id) { const l = rivalSkList(v, L, id); if (!l.length) return null; const out = {};
   for (const [d, r, f] of l) { const p = skP(d, r, v); for (const k in p) out[k] = (out[k] || 0) + (k === "lastHp" ? p[k] : p[k] * f); }
-  for (const k in SK_CAP) if (out[k]) out[k] = Math.min(SK_CAP[k], out[k]); return out; }
+  for (const k in SK_CAP) if (out[k]) out[k] = Math.min(SK_CAP[k], out[k]);
+  if (id === "rv95" && typeof BROLY_FX !== "undefined") out.rage = BROLY_FX.rage;   // 3.192: Brolys Kampfrausch
+  return out; }
 /* Text der Wirkung (Sechster Sinn hat in 2.0 eine eigene Mechanik) */
 const skTxt = (d, x) => d.id === "sinn" && x.eva != null ? `${pct0(x.counter)} Konter · weicht aus: gegnerische Treffer ≈ −${fmt(x.eva * 25)} Prozentpunkte`
   : d.id === "vern" && x.koS != null ? `${pct0(x.ko)} je Treffer sofort K.o., bei Wucht-Treffern ${pct0(Math.min(0.75, x.ko + x.koS))}` : d.txt(x);
