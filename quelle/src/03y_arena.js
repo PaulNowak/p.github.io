@@ -1,34 +1,34 @@
 /* ========== 3.183 Lategame-Belohnungen für Turniersiege (Pauls Wunsch, 27.12.2026) ==========
    Anlass: Jeder Turniersieg macht ab „Meister“ alle Gegner dauerhaft stärker (Meister-Stern +1). Gold allein gleicht das irgendwann nicht mehr aus.
-   1. Meister-Erfahrung: je Meister-Stern +0,5 Kampfwert (in combatBase, wie Kampferfahrung) – die Gegner wachsen +1, du +0,5.
+   1. Meister-Erfahrung (+0,5 Kampfwert je Stern) – 3.185 auf Pauls Wunsch wieder entfernt: Mit allen Boni zusammen wurden Siege kaum noch schwerer.
    2. Relikte: Für jeden Turniersieg wählst du eins aus drei zufälligen (nicht kaufbar). Höchstens 3 ausgerüstet, gleiche Relikte steigen bis Stufe 3.
       Sie wirken wie Ausrüstung voll im Kampf (über gearSk) und zählen ins Duelllevel.
    3. Fähigkeitspunkte: je Turniersieg +10 in den freien Topf (skPoints).
    4. Siegesserie: jeder Sieg in Folge +10 % Siegprämie (2. Sieg in Folge +10 %, 3. +20 % …), Seriensieger-Titel in der Ruhmeshalle.
    5. Prestige: ab Meister ★5 / ★10 / ★20 Titel und goldener Rahmen ums Profilbild, auch in der Ruhmeshalle. Kein Kampfvorteil. */
-const ARENA = { kwStar: 0.5, skWin: 10, streak: 0.1, relEq: 3, relMax: 3, relLastHp: 0.15 };
+const ARENA = { skWin: 10, streak: 0.1, relEq: 3, relMax: 3, relLastHp: 0.15 };
 const PREST = [[20, "Unsterblicher Champion", 3], [10, "Legende der Arena", 2], [5, "Großmeister", 1]];
-const starKw = (st = tourStarsOf(tourWinsNow())) => ARENA.kwStar * st;
 const prestOf = st => PREST.find(x => st >= x[0]) || null;
 const prestNow = () => (S ? prestOf(tourStarsOf(tourWinsNow())) : null);
 const arenaSkPts = () => ARENA.skWin * tourWinsNow();
 const prestCls = () => { const p = prestNow(); return p ? ` prest${p[2]}` : ""; };
 
-/* Relikte – Werte je Stufe so abgestimmt, dass Stufe 1 im engen Kampf etwa +2 Prozentpunkte bringt (wie ein halber Seltenheits-Schritt der Ausrüstung) */
+/* Relikte – 3.185 halbiert (Pauls Entscheidung nach Rechnung): Stufe 1 bringt im engen Kampf etwa +1 bis +2,5 Prozentpunkte, drei Relikte auf Stufe 3 zusammen etwa +19
+   (vorher +37 ≈ 7–8 Gegner-Level). Ein Turniersieg macht die Gegner +1 Level (−7 Prozentpunkte im engen Kampf) – die Relikte gleichen davon nur einen Teil aus. */
 const RELICS = [
-  { id: "sturm", ic: "⚡", name: "Sturmband", k: "ini", v: 0.2, t: v => `+${fmt(v * 100)} % Chance auf den ersten Schlag` },
-  { id: "nebel", ic: "🌫", name: "Nebelschleier", k: "decoy", v: 0.06, t: v => `${fmt(v * 100)} % der gegnerischen Treffer gehen ins Leere` },
-  { id: "spiegel", ic: "🪞", name: "Spiegelscherbe", k: "dfb", v: 0.07, t: v => `${fmt(v * 100)} % der Angriffe wehrst du mit deinem besten Wert ab` },
-  { id: "karte", ic: "🗺", name: "Kriegskarte", k: "tac", v: 0.08, t: v => `+${fmt(v * 100)} Prozentpunkte Taktik` },
-  { id: "schuppe", ic: "🐉", name: "Drachenschuppe", k: "haut", v: 0.06, t: v => `${fmt(v * 100)} % weniger Schaden` },
-  { id: "henker", ic: "🗡", name: "Henkersklinge", k: "ko", v: 0.02, t: v => `${fmt(v * 100)} % je Treffer sofort K.o.` },
-  { id: "konter", ic: "🔁", name: "Konterring", k: "counter", v: 0.1, t: v => `${fmt(v * 100)} % Konter nach gegnerischem Treffer` },
-  { id: "wind", ic: "💨", name: "Windschritt", k: "extra", v: 0.1, t: v => `${fmt(v * 100)} % Chance nachzusetzen` },
-  { id: "phoenix", ic: "🔥", name: "Phönixfeder", k: "last", v: 0.2, t: v => `${fmt(v * 100)} % Chance, einen K.o. mit 15 % Lebenspunkten zu überstehen` },
-  { id: "falke", ic: "🎯", name: "Falkenauge", k: "crit", v: 0.07, t: v => `+${fmt(v * 100)} Prozentpunkte Volltreffer` },
-  { id: "leben", ic: "💎", name: "Lebensstein", k: "hpA", v: 4, t: v => `+${fmt1(v * (duelVer() === 2 ? DUEL2_P.gh : 1))} Lebenspunkte` },
-  { id: "klinge", ic: "⚔", name: "Meisterklinge", k: "dmgA", v: 1, t: v => `+${fmt1(v * (duelVer() === 2 ? DUEL2_P.gd : 1))} Schaden je Treffer` },
-  { id: "feder", ic: "🪶", name: "Leichte Feder", k: "agiA", v: 4, t: v => `+${fmt(v)} Tempo` }
+  { id: "sturm", ic: "⚡", name: "Sturmband", k: "ini", v: 0.1, t: v => `+${fmt(v * 100)} % Chance auf den ersten Schlag` },
+  { id: "nebel", ic: "🌫", name: "Nebelschleier", k: "decoy", v: 0.03, t: v => `${fmt(v * 100)} % der gegnerischen Treffer gehen ins Leere` },
+  { id: "spiegel", ic: "🪞", name: "Spiegelscherbe", k: "dfb", v: 0.035, t: v => `${fmt1(v * 100)} % der Angriffe wehrst du mit deinem besten Wert ab` },
+  { id: "karte", ic: "🗺", name: "Kriegskarte", k: "tac", v: 0.04, t: v => `+${fmt(v * 100)} Prozentpunkte Taktik` },
+  { id: "schuppe", ic: "🐉", name: "Drachenschuppe", k: "haut", v: 0.03, t: v => `${fmt(v * 100)} % weniger Schaden` },
+  { id: "henker", ic: "🗡", name: "Henkersklinge", k: "ko", v: 0.01, t: v => `${fmt(v * 100)} % je Treffer sofort K.o.` },
+  { id: "konter", ic: "🔁", name: "Konterring", k: "counter", v: 0.05, t: v => `${fmt(v * 100)} % Konter nach gegnerischem Treffer` },
+  { id: "wind", ic: "💨", name: "Windschritt", k: "extra", v: 0.05, t: v => `${fmt(v * 100)} % Chance nachzusetzen` },
+  { id: "phoenix", ic: "🔥", name: "Phönixfeder", k: "last", v: 0.1, t: v => `${fmt(v * 100)} % Chance, einen K.o. mit 15 % Lebenspunkten zu überstehen` },
+  { id: "falke", ic: "🎯", name: "Falkenauge", k: "crit", v: 0.035, t: v => `+${fmt1(v * 100)} Prozentpunkte Volltreffer` },
+  { id: "leben", ic: "💎", name: "Lebensstein", k: "hpA", v: 2, t: v => `+${fmt1(v * (duelVer() === 2 ? DUEL2_P.gh : 1))} Lebenspunkte` },
+  { id: "klinge", ic: "⚔", name: "Meisterklinge", k: "dmgA", v: 0.5, t: v => `+${fmt1(v * (duelVer() === 2 ? DUEL2_P.gd : 1))} Schaden je Treffer` },
+  { id: "feder", ic: "🪶", name: "Leichte Feder", k: "agiA", v: 2, t: v => `+${fmt(v)} Tempo` }
 ];
 const relDef = id => RELICS.find(r => r.id === id);
 const relState = () => { S.relic = S.relic || { own: {}, eq: [], pend: [] }; const R = S.relic; R.own = R.own || {}; R.eq = (R.eq || []).filter(id => R.own[id]); R.pend = R.pend || []; return R; };

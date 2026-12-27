@@ -62,9 +62,8 @@ function simLive() {
 }
 /* 3.159 (Pauls Wunsch): Turnierklassen – im Turnier sind die Gegner je Klasse stärker (seit 3.175 Herausforderer +1, Elite +2, Meister +3, je Meister-Stern +1).
    „tc“: −1 = Liga-Duell ohne Zuschlag, 0–3 = Klasse, ab 4 = Meister mit (tc − 3) Sternen. Standard: deine Klasse fürs nächste Turnier. */
-/* 3.183: Siege und Meister-Sterne, die zur gewählten Turnierklasse gehören (mindestens die heutigen) */
+/* 3.183: Siege, die zur gewählten Turnierklasse gehören (mindestens die heutigen) */
 const simTWins = D => { const k = Math.round(+simGet(D, "tc")); return Math.max(tourWinsNow(), k >= 3 ? k - 2 : 0); };
-const simStars = D => tourStarsOf(simTWins(D));
 const simTcNow = () => { const k = tourClassOf(S.tourBest); return k === 3 ? 3 + tourStarsOf(tourWinsNow()) : k; };
 const simTcT = k => k < 0 ? 0 : k <= 3 ? TOUR_CLS[k].T : TOUR_CLS[3].T + (k - 3) * TOUR_STAR.T;
 const simTcName = k => k < 0 ? "Liga-Duell" : k <= 3 ? TOUR_CLS[k].name : `Meister ★${k - 3}`;
@@ -105,8 +104,7 @@ function simRes(ab) {
 function simFight(D, attrs) {
   const gb = slot => { const g = +simGet(D, "gear:" + slot); return g >= 0 ? GEAR_TIERS[g].b + (g === GEAR_MAX ? +simGet(D, "plus:" + slot) || 0 : 0) : 0; };
   const pv = id => { const l = +simGet(D, "perk:" + id) || 0; return l ? perkDef(id).tiers[l - 1][0] : 0; };
-  const sx = starKw(simStars(D));   // 3.183: Meister-Erfahrung nach der gewählten Klasse
-  const v = DUEL_ORDER.map(ab => { const a = attrs[ab], g = gearOfAb(ab); return a ? a.L + (g && !gearFx(g.id) ? gb(g.id) : 0) + pv("erfahrung") + sx : 1; }), lu = pv("luecke"); let low = null;
+  const v = DUEL_ORDER.map(ab => { const a = attrs[ab], g = gearOfAb(ab); return a ? a.L + (g && !gearFx(g.id) ? gb(g.id) : 0) + pv("erfahrung") : 1; }), lu = pv("luecke"); let low = null;
   if (lu) { let j = -1; DUEL_ORDER.forEach((ab, i) => { if (attrs[ab] && (j < 0 || v[i] < v[j])) j = i; }); if (j >= 0) { v[j] += lu; low = DUEL_ORDER[j]; } }
   let gs = null; for (const slot in GEAR_FX) { const b = gb(slot); if (b > 0) (gs = gs || {})[GEAR_FX[slot].k] = b * GEAR_FX[slot].per; }
   const rs = relicSk(); if (rs) { gs = gs || {}; for (const k in rs) gs[k] = k === "lastHp" ? Math.max(gs[k] || 0, rs[k]) : (gs[k] || 0) + rs[k]; }   // 3.183: deine Relikte

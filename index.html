@@ -507,7 +507,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.184";
+const APP_VERSION = "3.185";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -7552,8 +7552,8 @@ function tourTick(now = Date.now()) {
     const bets = betSettle(T, p); if (bets.length) setTimeout(() => toast(bets.map(b => b.win ? `💰 Einsatz gewonnen: ${esc(betGoalTxt(b))} ${goldTxt(b.paid || 0, true)}` : `💰 Einsatz verloren: ${esc(betGoalTxt(b))} (${betValTxt(b)})`).join("<br>")), 1500);   // Einsatz (2.92)
     const Tb = tourClsNext().T;   // 3.169: Klassen-Zuschlag vorher
     const c0 = tourClassOf(S.tourBest); S.tourBest = Math.min(S.tourBest || 999, p[0]); const c1 = tourClassOf(S.tourBest);
-    if (p[0] === 1) { const pr0 = prestNow(); S.tourWins = tourWinsNow() + 1; relGrant(T.id); const st = tourStarsOf(S.tourWins), pr1 = prestNow();   // 3.183: Relikt, +10 Fähigkeitspunkte, Meister-Erfahrung, Prestige
-      setTimeout(() => toast(`🏺 <b>Relikt wählen</b> (Schatz → Waffenkammer) · <b>+${ARENA.skWin} Fähigkeitspunkte</b> im freien Topf${st > 0 ? ` · Meister-Erfahrung jetzt <b>+${fmt1(starKw())} Kampfwert</b>` : ""}${sk1 >= 2 ? ` · 🔥 Siegesserie ×${sk1}: +${fmt(Math.round((skM - 1) * 100))} % Siegprämie` : ""}`), 2700);
+    if (p[0] === 1) { const pr0 = prestNow(); S.tourWins = tourWinsNow() + 1; relGrant(T.id); const st = tourStarsOf(S.tourWins), pr1 = prestNow();   // 3.183: Relikt, +10 Fähigkeitspunkte, Prestige (Meister-Erfahrung 3.185 entfernt)
+      setTimeout(() => toast(`🏺 <b>Relikt wählen</b> (Schatz → Waffenkammer) · <b>+${ARENA.skWin} Fähigkeitspunkte</b> im freien Topf${sk1 >= 2 ? ` · 🔥 Siegesserie ×${sk1}: +${fmt(Math.round((skM - 1) * 100))} % Siegprämie` : ""}`), 2700);
       if (pr1 && pr1 !== pr0) { e.name += ` · 👑 ${pr1[1]}`; setTimeout(() => toast(`👑 Neuer Titel: <b>${esc(pr1[1])}</b> – mit goldenem Rahmen ums Profilbild und in der Ruhmeshalle.`), 3900); } if (st > 0) { e.name += ` · Meister-Stern ★${st}`; e.star = st; const nc = tourClsNext(); setTimeout(() => toast(`🏆 Meister-Stern <b>★${st}</b> – ab dem nächsten Turnier sind die Gegner +${nc.T} stärker, die Prämien +${Math.round((nc.prize - 1) * 100)} %.`), 900); } }   // Endlos-Modus (2.89)
     { const ra = typeof skReAward === "function" ? skReAward(p[0], true) : null; if (ra && ra.add) { e.name += ` · ♻ Neuverteilung +${ra.add}`; setTimeout(() => toast(`♻ <b>Neuverteilung +${ra.add}</b> (${ra.out.map(x => esc(x[0])).join(", ")}) – du darfst gelernte Fähigkeits-Ränge zurückgeben und neu verteilen.`), 2100); } }   // 3.162
     if (c1 > c0) { e.name += ` · neue Turnierklasse: ${TOUR_CLS[c1].name}`; e.cls = c1; const nc = tourClsNext(); setTimeout(() => toast(`⚔ Neue Turnierklasse: <b>${TOUR_CLS[c1].name}</b> – ab dem nächsten Turnier sind die Gegner +${nc.T} stärker, die Prämien +${Math.round((nc.prize - 1) * 100)} %.`), 900); }
@@ -8416,7 +8416,7 @@ const boostV = id => perkV(id);
 const tourBestPlace = () => (S && S.tourBest) || 999;
 const tierOpen = need => !need || tourBestPlace() <= need;
 /* Kampf-Attribut mit Ausrüstung und Kampferfahrung (für Rivalen-Duell und Turnier) */
-const combatBase = (ab, L) => L + gearBonus(ab) + boostV("erfahrung") + (typeof starKw === "function" && S ? starKw() : 0);   // 3.183: Meister-Erfahrung
+const combatBase = (ab, L) => L + gearBonus(ab) + boostV("erfahrung");
 /* Lückenschluss (2.92): schwächstes Kampf-Attribut (vor dem Talent), zwischengespeichert je Datenstand */
 let lueckeMem = { k: null };
 function lueckeAb() {
@@ -8478,7 +8478,6 @@ function viewArmory() {
   const st = sysStats(), base = DUEL_ORDER.map(ab => { const x = st.find(y => y.ab === ab); return x ? x.L : 1; }), kw0 = duelF(base.map(x => clamp(x, 1, 100))), kw1 = duelF(DUEL_ORDER.map((ab, i) => combatL(ab, base[i])));
   let h = `<div class="sheetcard goldcard"><div class="goldhead"><div><div class="eyebrow">Dein Gold</div><div class="goldbig num">${coin}${fmt(bal)}</div></div>
     <div class="small muted num" style="text-align:right">Ø ${fmt(D)} pro Tag<br>Kampfwert ${fmt1(kw0)} → <b style="color:var(--ink)">${fmt1(kw1)}</b></div></div>
-    ${starKw() ? `<div class="small" style="color:var(--gold)">🏆 Meister-Erfahrung: +${fmt1(starKw())} Kampfwert (${fmt(tourStarsOf(tourWinsNow()))} Meister-${tourStarsOf(tourWinsNow()) === 1 ? "Stern" : "Sterne"})</div>` : ""}
     <div class="small muted">Wirkt nur im Kampf (Turnier und Rivalen-Duelle), nie auf Level oder XP. Höhere Seltenheiten gibt es erst nach Turnier-Erfolgen${tourBestPlace() < 999 ? ` (deine Bestplatzierung: Platz ${tourBestPlace()})` : ""}.</div></div>`;
   /* Ausrüstung */
   /* 3.43 (Pauls Wunsch): vergleichbar machen – was jedes Teil jetzt bringt, und welcher Kauf am meisten Siegchance je Gold bringt */
@@ -9595,9 +9594,8 @@ function simLive() {
 }
 /* 3.159 (Pauls Wunsch): Turnierklassen – im Turnier sind die Gegner je Klasse stärker (seit 3.175 Herausforderer +1, Elite +2, Meister +3, je Meister-Stern +1).
    „tc“: −1 = Liga-Duell ohne Zuschlag, 0–3 = Klasse, ab 4 = Meister mit (tc − 3) Sternen. Standard: deine Klasse fürs nächste Turnier. */
-/* 3.183: Siege und Meister-Sterne, die zur gewählten Turnierklasse gehören (mindestens die heutigen) */
+/* 3.183: Siege, die zur gewählten Turnierklasse gehören (mindestens die heutigen) */
 const simTWins = D => { const k = Math.round(+simGet(D, "tc")); return Math.max(tourWinsNow(), k >= 3 ? k - 2 : 0); };
-const simStars = D => tourStarsOf(simTWins(D));
 const simTcNow = () => { const k = tourClassOf(S.tourBest); return k === 3 ? 3 + tourStarsOf(tourWinsNow()) : k; };
 const simTcT = k => k < 0 ? 0 : k <= 3 ? TOUR_CLS[k].T : TOUR_CLS[3].T + (k - 3) * TOUR_STAR.T;
 const simTcName = k => k < 0 ? "Liga-Duell" : k <= 3 ? TOUR_CLS[k].name : `Meister ★${k - 3}`;
@@ -9638,8 +9636,7 @@ function simRes(ab) {
 function simFight(D, attrs) {
   const gb = slot => { const g = +simGet(D, "gear:" + slot); return g >= 0 ? GEAR_TIERS[g].b + (g === GEAR_MAX ? +simGet(D, "plus:" + slot) || 0 : 0) : 0; };
   const pv = id => { const l = +simGet(D, "perk:" + id) || 0; return l ? perkDef(id).tiers[l - 1][0] : 0; };
-  const sx = starKw(simStars(D));   // 3.183: Meister-Erfahrung nach der gewählten Klasse
-  const v = DUEL_ORDER.map(ab => { const a = attrs[ab], g = gearOfAb(ab); return a ? a.L + (g && !gearFx(g.id) ? gb(g.id) : 0) + pv("erfahrung") + sx : 1; }), lu = pv("luecke"); let low = null;
+  const v = DUEL_ORDER.map(ab => { const a = attrs[ab], g = gearOfAb(ab); return a ? a.L + (g && !gearFx(g.id) ? gb(g.id) : 0) + pv("erfahrung") : 1; }), lu = pv("luecke"); let low = null;
   if (lu) { let j = -1; DUEL_ORDER.forEach((ab, i) => { if (attrs[ab] && (j < 0 || v[i] < v[j])) j = i; }); if (j >= 0) { v[j] += lu; low = DUEL_ORDER[j]; } }
   let gs = null; for (const slot in GEAR_FX) { const b = gb(slot); if (b > 0) (gs = gs || {})[GEAR_FX[slot].k] = b * GEAR_FX[slot].per; }
   const rs = relicSk(); if (rs) { gs = gs || {}; for (const k in rs) gs[k] = k === "lastHp" ? Math.max(gs[k] || 0, rs[k]) : (gs[k] || 0) + rs[k]; }   // 3.183: deine Relikte
@@ -10290,35 +10287,35 @@ function viewMuskel() {
 
 /* ========== 3.183 Lategame-Belohnungen für Turniersiege (Pauls Wunsch, 27.12.2026) ==========
    Anlass: Jeder Turniersieg macht ab „Meister“ alle Gegner dauerhaft stärker (Meister-Stern +1). Gold allein gleicht das irgendwann nicht mehr aus.
-   1. Meister-Erfahrung: je Meister-Stern +0,5 Kampfwert (in combatBase, wie Kampferfahrung) – die Gegner wachsen +1, du +0,5.
+   1. Meister-Erfahrung (+0,5 Kampfwert je Stern) – 3.185 auf Pauls Wunsch wieder entfernt: Mit allen Boni zusammen wurden Siege kaum noch schwerer.
    2. Relikte: Für jeden Turniersieg wählst du eins aus drei zufälligen (nicht kaufbar). Höchstens 3 ausgerüstet, gleiche Relikte steigen bis Stufe 3.
       Sie wirken wie Ausrüstung voll im Kampf (über gearSk) und zählen ins Duelllevel.
    3. Fähigkeitspunkte: je Turniersieg +10 in den freien Topf (skPoints).
    4. Siegesserie: jeder Sieg in Folge +10 % Siegprämie (2. Sieg in Folge +10 %, 3. +20 % …), Seriensieger-Titel in der Ruhmeshalle.
    5. Prestige: ab Meister ★5 / ★10 / ★20 Titel und goldener Rahmen ums Profilbild, auch in der Ruhmeshalle. Kein Kampfvorteil. */
-const ARENA = { kwStar: 0.5, skWin: 10, streak: 0.1, relEq: 3, relMax: 3, relLastHp: 0.15 };
+const ARENA = { skWin: 10, streak: 0.1, relEq: 3, relMax: 3, relLastHp: 0.15 };
 const PREST = [[20, "Unsterblicher Champion", 3], [10, "Legende der Arena", 2], [5, "Großmeister", 1]];
-const starKw = (st = tourStarsOf(tourWinsNow())) => ARENA.kwStar * st;
 const prestOf = st => PREST.find(x => st >= x[0]) || null;
 const prestNow = () => (S ? prestOf(tourStarsOf(tourWinsNow())) : null);
 const arenaSkPts = () => ARENA.skWin * tourWinsNow();
 const prestCls = () => { const p = prestNow(); return p ? ` prest${p[2]}` : ""; };
 
-/* Relikte – Werte je Stufe so abgestimmt, dass Stufe 1 im engen Kampf etwa +2 Prozentpunkte bringt (wie ein halber Seltenheits-Schritt der Ausrüstung) */
+/* Relikte – 3.185 halbiert (Pauls Entscheidung nach Rechnung): Stufe 1 bringt im engen Kampf etwa +1 bis +2,5 Prozentpunkte, drei Relikte auf Stufe 3 zusammen etwa +19
+   (vorher +37 ≈ 7–8 Gegner-Level). Ein Turniersieg macht die Gegner +1 Level (−7 Prozentpunkte im engen Kampf) – die Relikte gleichen davon nur einen Teil aus. */
 const RELICS = [
-  { id: "sturm", ic: "⚡", name: "Sturmband", k: "ini", v: 0.2, t: v => `+${fmt(v * 100)} % Chance auf den ersten Schlag` },
-  { id: "nebel", ic: "🌫", name: "Nebelschleier", k: "decoy", v: 0.06, t: v => `${fmt(v * 100)} % der gegnerischen Treffer gehen ins Leere` },
-  { id: "spiegel", ic: "🪞", name: "Spiegelscherbe", k: "dfb", v: 0.07, t: v => `${fmt(v * 100)} % der Angriffe wehrst du mit deinem besten Wert ab` },
-  { id: "karte", ic: "🗺", name: "Kriegskarte", k: "tac", v: 0.08, t: v => `+${fmt(v * 100)} Prozentpunkte Taktik` },
-  { id: "schuppe", ic: "🐉", name: "Drachenschuppe", k: "haut", v: 0.06, t: v => `${fmt(v * 100)} % weniger Schaden` },
-  { id: "henker", ic: "🗡", name: "Henkersklinge", k: "ko", v: 0.02, t: v => `${fmt(v * 100)} % je Treffer sofort K.o.` },
-  { id: "konter", ic: "🔁", name: "Konterring", k: "counter", v: 0.1, t: v => `${fmt(v * 100)} % Konter nach gegnerischem Treffer` },
-  { id: "wind", ic: "💨", name: "Windschritt", k: "extra", v: 0.1, t: v => `${fmt(v * 100)} % Chance nachzusetzen` },
-  { id: "phoenix", ic: "🔥", name: "Phönixfeder", k: "last", v: 0.2, t: v => `${fmt(v * 100)} % Chance, einen K.o. mit 15 % Lebenspunkten zu überstehen` },
-  { id: "falke", ic: "🎯", name: "Falkenauge", k: "crit", v: 0.07, t: v => `+${fmt(v * 100)} Prozentpunkte Volltreffer` },
-  { id: "leben", ic: "💎", name: "Lebensstein", k: "hpA", v: 4, t: v => `+${fmt1(v * (duelVer() === 2 ? DUEL2_P.gh : 1))} Lebenspunkte` },
-  { id: "klinge", ic: "⚔", name: "Meisterklinge", k: "dmgA", v: 1, t: v => `+${fmt1(v * (duelVer() === 2 ? DUEL2_P.gd : 1))} Schaden je Treffer` },
-  { id: "feder", ic: "🪶", name: "Leichte Feder", k: "agiA", v: 4, t: v => `+${fmt(v)} Tempo` }
+  { id: "sturm", ic: "⚡", name: "Sturmband", k: "ini", v: 0.1, t: v => `+${fmt(v * 100)} % Chance auf den ersten Schlag` },
+  { id: "nebel", ic: "🌫", name: "Nebelschleier", k: "decoy", v: 0.03, t: v => `${fmt(v * 100)} % der gegnerischen Treffer gehen ins Leere` },
+  { id: "spiegel", ic: "🪞", name: "Spiegelscherbe", k: "dfb", v: 0.035, t: v => `${fmt1(v * 100)} % der Angriffe wehrst du mit deinem besten Wert ab` },
+  { id: "karte", ic: "🗺", name: "Kriegskarte", k: "tac", v: 0.04, t: v => `+${fmt(v * 100)} Prozentpunkte Taktik` },
+  { id: "schuppe", ic: "🐉", name: "Drachenschuppe", k: "haut", v: 0.03, t: v => `${fmt(v * 100)} % weniger Schaden` },
+  { id: "henker", ic: "🗡", name: "Henkersklinge", k: "ko", v: 0.01, t: v => `${fmt(v * 100)} % je Treffer sofort K.o.` },
+  { id: "konter", ic: "🔁", name: "Konterring", k: "counter", v: 0.05, t: v => `${fmt(v * 100)} % Konter nach gegnerischem Treffer` },
+  { id: "wind", ic: "💨", name: "Windschritt", k: "extra", v: 0.05, t: v => `${fmt(v * 100)} % Chance nachzusetzen` },
+  { id: "phoenix", ic: "🔥", name: "Phönixfeder", k: "last", v: 0.1, t: v => `${fmt(v * 100)} % Chance, einen K.o. mit 15 % Lebenspunkten zu überstehen` },
+  { id: "falke", ic: "🎯", name: "Falkenauge", k: "crit", v: 0.035, t: v => `+${fmt1(v * 100)} Prozentpunkte Volltreffer` },
+  { id: "leben", ic: "💎", name: "Lebensstein", k: "hpA", v: 2, t: v => `+${fmt1(v * (duelVer() === 2 ? DUEL2_P.gh : 1))} Lebenspunkte` },
+  { id: "klinge", ic: "⚔", name: "Meisterklinge", k: "dmgA", v: 0.5, t: v => `+${fmt1(v * (duelVer() === 2 ? DUEL2_P.gd : 1))} Schaden je Treffer` },
+  { id: "feder", ic: "🪶", name: "Leichte Feder", k: "agiA", v: 2, t: v => `+${fmt(v)} Tempo` }
 ];
 const relDef = id => RELICS.find(r => r.id === id);
 const relState = () => { S.relic = S.relic || { own: {}, eq: [], pend: [] }; const R = S.relic; R.own = R.own || {}; R.eq = (R.eq || []).filter(id => R.own[id]); R.pend = R.pend || []; return R; };
