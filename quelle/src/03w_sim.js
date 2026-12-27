@@ -426,7 +426,8 @@ function simRkTxt(D, E, d) { const r = +simGet(D, "rk:" + d.id), n = simLive()["
 function simSlotTxt(D, E, i, nx) { const T = simPoints(D, E).total, up = +simGet(D, "sl:" + i) > simLive()["sl:" + i]; return up ? `Braucht ${fmt(nx[2])} verdiente Punkte${T >= nx[2] ? " ✓" : ` (hier ${fmt(T)})`} und ${fmt(SK_SLOTS[i].slice(simLive()["sl:" + i], +simGet(D, "sl:" + i)).reduce((a, s) => a + s[1], 0))} Gold.` : ""; }
 
 const SIM_F = [["nah", "In deiner Nähe"], ["haupt", "Hauptfiguren"], ["alle", "Alle"]];
-function simRivalList(D, E, N) {
+function simRivalList(D, E, N) { const o = RANG_SIM; RANG_SIM = simTcT(E.tc); try { return simRivalList0(D, E, N); } finally { RANG_SIM = o; } }   // 3.200: Grenzen + Zuschlag der Klasse
+function simRivalList0(D, E, N) {
   const pe = simPs(E.key), pn = simPs(N.key), me = { id: "me", me: true, L: E.L, sim: 1, name: S.character.name || "Du", nick: "in der Simulation", dl: E.dl() };
   const all = RIVALS.map(r => { const L = E.rivalL(r); return { id: r[0], r, L, sim: 1, name: rivalName(r), nick: simNick(r, L), L0: N.rivalL(r), dl: simRvDl(E, r) }; }).concat([me]);
   /* 3.170: Reihenfolge und Rang nach Duelllevel; was noch rechnet, steht vorläufig nach Level (mit Klassen-Zuschlag) */
