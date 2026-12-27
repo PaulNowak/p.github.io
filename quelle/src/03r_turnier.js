@@ -531,7 +531,7 @@ function viewTour() {
 function openTourDuel(k) {
   const T = S.tour; if (!T) return; const c = tourCalc(T), m = c.mine.find(x => x.k === k); if (!m) return;
   const fxT = typeof tourFxTag === "function" ? tourFxTag(T, m.opp, m.day, m.slot, k) : "";   // 3.192: Escanor nach Uhrzeit, Broly nach Zorn
-  const r = m.r || T.res[k], rn = tourName(m.opp), rv = tourRival(m.opp), img = rv ? rivalImg(rv, { T, t: m.t, day: m.day, slot: m.slot, k }) : null, tr = tierOf(T.lv[m.opp] || 0), pic = img ? `<img src="${img}" alt="">` : rivalSvg(m.opp, tr[1]), nick = rv ? esc(rivalNick(rv)) + (fxT ? ` · ${fxT}` : "") : "";
+  const r = m.r || T.res[k], rn = tourName(m.opp), rv = tourRival(m.opp), img = rv ? rivalImg(rv, { T, t: m.t, day: m.day, slot: m.slot, k }) : null, tr = tierOf(fxT && typeof tourFxL === "function" ? tourFxL(T, m.opp, tourLvAt(T, m.opp, m.day), m.day, m.slot, k) + (T.bst || 0) : T.lv[m.opp] || 0), pic = img ? `<img src="${img}" alt="">` : rivalSvg(m.opp, tr[1]), nick = rv ? esc(rivalNick(rv)) + (fxT ? ` · ${fxT}` : "") : "";
   let body = "";
   if (r) {
     const lost = !r.dv && !r.sk && r.skD != null, rdv = r.dv || (lost ? 2 : 1), rskB = r.skB || (lost && typeof rivalSk === "function" ? rivalSk(r.B, r.To, tourTid(T, m.opp)) : null), dl = r.dl ? tourResDl(r) : null;   // lost: Kämpfe seit 3.128 ohne gespeicherte Fähigkeiten (3.166)

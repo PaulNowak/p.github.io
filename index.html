@@ -507,7 +507,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.192";
+const APP_VERSION = "3.193";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -4930,6 +4930,9 @@ for (const r of RIVALS) if (RIVAL_LEGEND_296[r[0]] != null) { r[3] = RIVAL_LEGEN
    Legenden wachsen wie die übrigen (+0,25 im Jahr, höchstens +5), Star and Stripe, Akainu und Cell bleiben gleich. */
 const RIVAL_NEW_187 = { rv95: [93.5, 1], rv93: [82, 0.8], rv04: [90, 1.8], rv44: [88, 0.8], rv43: [86.5, 0.7] };   // Level, Schwankung
 for (const r of RIVALS) { const x = RIVAL_NEW_187[r[0]]; if (!x) continue; r[3] = x[0]; r[5] = x[1]; r[4] = x[0] >= 90 ? 0.25 / 52 : 0; r[7] = x[0] >= 90 ? x[0] + 5 : undefined; }
+/* 3.193 (Pauls Wunsch): Broly in Grundform „etwas schwächer, sodass er nur als Legendärer Super-Saiyajin Legende ist und sonst S oder sogar A“ – 86 statt 93,5,
+   wächst wie die Legenden (+0,25 im Jahr), bleibt in Grundform aber unter 90. Legende wird er nur mit Zorn im Turnier (+2 je Niederlage, 03z_formen.js). */
+for (const r of RIVALS) if (r[0] === "rv95") { r[3] = 86; r[4] = 0.25 / 52; r[7] = 89.5; }
 /* 3.188 (Paul: „Nach den bisherigen Änderungen sollte Yuta etwas höher bewertet werden“): 89 statt 86,6. Zweitstärkster heutiger Jujuzist hinter Gojō (96,4 → 16 % für Yuta),
    vor Netero (87,5), Whitebeard (87,8) und Star and Stripe (88), knapp unter den Legenden Escanor (90) und All Might (90,8). */
 for (const r of RIVALS) if (r[0] === "rv62") { r[3] = 89; r[4] = 0; }
@@ -7804,7 +7807,7 @@ function viewTour() {
 function openTourDuel(k) {
   const T = S.tour; if (!T) return; const c = tourCalc(T), m = c.mine.find(x => x.k === k); if (!m) return;
   const fxT = typeof tourFxTag === "function" ? tourFxTag(T, m.opp, m.day, m.slot, k) : "";   // 3.192: Escanor nach Uhrzeit, Broly nach Zorn
-  const r = m.r || T.res[k], rn = tourName(m.opp), rv = tourRival(m.opp), img = rv ? rivalImg(rv, { T, t: m.t, day: m.day, slot: m.slot, k }) : null, tr = tierOf(T.lv[m.opp] || 0), pic = img ? `<img src="${img}" alt="">` : rivalSvg(m.opp, tr[1]), nick = rv ? esc(rivalNick(rv)) + (fxT ? ` · ${fxT}` : "") : "";
+  const r = m.r || T.res[k], rn = tourName(m.opp), rv = tourRival(m.opp), img = rv ? rivalImg(rv, { T, t: m.t, day: m.day, slot: m.slot, k }) : null, tr = tierOf(fxT && typeof tourFxL === "function" ? tourFxL(T, m.opp, tourLvAt(T, m.opp, m.day), m.day, m.slot, k) + (T.bst || 0) : T.lv[m.opp] || 0), pic = img ? `<img src="${img}" alt="">` : rivalSvg(m.opp, tr[1]), nick = rv ? esc(rivalNick(rv)) + (fxT ? ` · ${fxT}` : "") : "";
   let body = "";
   if (r) {
     const lost = !r.dv && !r.sk && r.skD != null, rdv = r.dv || (lost ? 2 : 1), rskB = r.skB || (lost && typeof rivalSk === "function" ? rivalSk(r.B, r.To, tourTid(T, m.opp)) : null), dl = r.dl ? tourResDl(r) : null;   // lost: Kämpfe seit 3.128 ohne gespeicherte Fähigkeiten (3.166)
@@ -10481,25 +10484,30 @@ document.addEventListener("click", ev => {
    1. Bilder je Form: Für Figuren, die sich sichtbar verändern, kann Paul auf dem Gerät eigene Bilder je Form hinterlegen
       (im Bearbeiten-Blatt des Rivalen, gespeichert in KEY_RIVALS unter forms, also auch im Backup). Fehlt ein Formbild, gilt das Standardbild.
       Jinwoo und Deku je Entwicklungsstufe, Gon (Gon-san, ohne Nen), Frieza (Black Frieza ab 89), Escanor (Nacht, The One), Broly (Zorn, Legendär).
-   2. Escanor – Sonnenstand (Pauls Vorgaben): Seine Stärke folgt der Sonne, ein Spektrum von 75 % seines Levels (Mitternacht) bis +5 (Mittag).
-      12-Uhr-Kämpfe: +5, mit 10 % Chance wird er zu „The One“ – Grundlevel 100 statt 90, alle übrigen Zuschläge (Wachstum, Klasse) kommen dazu.
-      21-Uhr-Kämpfe: Nacht, etwa 71,5 statt 90. Im K.-o. (sonst immer 21 Uhr) verlangt sein Stolz mit 50 % Chance ein Mittagsduell um 12 Uhr.
-   3. Broly – Wachsender Zorn und Kampfrausch (Pauls Vorgaben): Jede Niederlage im Turnier macht ihn +1 Level stärker (höchstens +5),
-      nach drei Siegen in Folge verfliegt der Zorn. Im Rundenkampf trifft er mit jedem Zug 10 % härter (rage in duelFight2, gilt auch in Duellen).
+   2. Escanor – Sonnenstand (Pauls Vorgaben): Seine Stärke folgt der Sonne, ein Spektrum von 75 % seines Levels (Mitternacht) bis „The One“.
+      12-Uhr-Kämpfe (3.193): je Kampf zufällig +2 bis +10, mit 10 % Chance „The One“ – Grundlevel 100 statt 90, alle übrigen Zuschläge (Wachstum, Klasse) kommen dazu.
+      21-Uhr-Kämpfe: Nacht, etwa 71,5 statt 90. Im K.-o. (sonst immer 21 Uhr) verlangt sein Stolz ein Mittagsduell um 12 Uhr – 3.193 mit 87,5 % statt 50 % Chance,
+      damit er wie gewünscht etwa einmal im Jahr das Turnier gewinnt (mit 50 % ginge das nicht: selbst immer als The One nur 1,5 % der Turniere).
+   3. Broly – Wachsender Zorn und Kampfrausch (Pauls Vorgaben): Jede Niederlage im Turnier macht ihn stärker – 3.193: +2 Level, ohne Obergrenze –,
+      nach drei Siegen in Folge verfliegt der Zorn. In Grundform nur noch S-Rang (86 statt 93,5), Legende erst als Legendärer Super-Saiyajin (ab Level 90 mit Zorn).
+      Im Rundenkampf trifft er mit jedem Zug 10 % härter (rage in duelFight2, gilt auch in Duellen).
    Beide gelten erst, wenn die Figur im Turnier wirklich kämpft (nicht für alte Figuren auf ihrem Platz, T.alt). */
 const RV_ESC = "rv04", RV_BROLY = "rv95";
-const ESC_FX = { noon: 5, one: 10, oneP: 0.1, min: 0.75, koNoon: 0.5 };
-const BROLY_FX = { rage: 0.1, step: 1, max: 5, calm: 3 };
+const ESC_FX = { lo: 2, one: 10, oneP: 0.1, min: 0.75, ref: 5, koNoon: 0.875 };
+const BROLY_FX = { rage: 0.1, step: 2, max: Infinity, calm: 3, lssj: 90 };
 const sunOf = h => (1 + Math.cos(Math.PI * (h - 12) / 12)) / 2;   // 12 Uhr = 1, Mitternacht = 0
 const tourFxOn = (T, id) => !!T && !(T.alt && T.alt[id]);
-const escOne = (T, k) => !!k && tourHash(T.seed, "one", k) < ESC_FX.oneP;
-const escL = (L, h, one) => one ? L + ESC_FX.one : ESC_FX.min * L + sunOf(h) * ((1 - ESC_FX.min) * L + ESC_FX.noon);
+const escU = (T, k) => tourHash(T.seed, "sun", k);
+const escOne = (T, k) => !!k && escU(T, k) < ESC_FX.oneP;
+/* Mittag: The One (+10) oder gleichmäßig +2 bis +10 */
+const escNoonB = (T, k) => { const u = k ? escU(T, k) : 0.5; return u < ESC_FX.oneP ? ESC_FX.one : ESC_FX.lo + (ESC_FX.one - ESC_FX.lo) * (u - ESC_FX.oneP) / (1 - ESC_FX.oneP); };
+const escNight = (L, h) => ESC_FX.min * L + sunOf(h) * ((1 - ESC_FX.min) * L + ESC_FX.ref);
 /* K.-o.-Kämpfe mit Escanor: mit 50 % Chance mittags statt abends */
 function escNoonSlot(T, k, a, b, slot) { return /^k/.test(k) && (a === RV_ESC || b === RV_ESC) && tourFxOn(T, RV_ESC) && tourHash(T.seed, "noon", k) < ESC_FX.koNoon ? 0 : slot; }
 /* Level eines Turnier-Rivalen im Kampf (vor Form und Klasse) */
 function tourFxL(T, id, L, day, slot, k) {
   if (slot == null || !tourFxOn(T, id)) return L;
-  if (id === RV_ESC) return escL(L, TOUR.slots[slot], slot === 0 && escOne(T, k));
+  if (id === RV_ESC) return slot === 0 ? L + escNoonB(T, k) : escNight(L, TOUR.slots[slot]);
   if (id === RV_BROLY) return L + rageAt(T, tourAt(T, day, slot));
   return L;
 }
@@ -10525,7 +10533,7 @@ function rageAt(T, t) {
 /* Kurzer Zustand für Kampfkarten: Escanor nach Uhrzeit, Broly nach Zorn */
 function tourFxTag(T, id, day, slot, k) {
   if (!tourFxOn(T, id) || slot == null) return "";
-  if (id === RV_ESC) return slot === 0 ? (escOne(T, k) ? "☀ The One" : "☀ Mittag") : "🌙 Nacht";
+  if (id === RV_ESC) return slot === 0 ? (escOne(T, k) ? "☀ The One" : `☀ Mittag +${fmt1(escNoonB(T, k))}`) : "🌙 Nacht";
   if (id === RV_BROLY) { const z = rageAt(T, tourAt(T, day, slot)); return z ? `🔥 Zorn +${z}` : ""; }
   return "";
 }
@@ -10537,7 +10545,7 @@ const RIVAL_FORMS = {
   rv96: { main: "Gon, wie man ihn kennt", list: () => [["san", "Gon-san", "solange Gon-san anhält (Level 99)"], ["nonen", "Ohne Nen", "nach Gon-san, bis er zurück auf seinem Weg ist"]] },
   rv51: { main: "Golden Frieza", list: () => [["black", "Black Frieza", "ab Level 89 (etwa 2030)"]] },
   rv04: { main: "tagsüber und in 12-Uhr-Kämpfen", list: () => [["night", "Nacht", "18–6 Uhr und in 21-Uhr-Kämpfen"], ["one", "The One", "wenn er mittags zu The One wird (10 %)"]] },
-  rv95: { main: "ohne Zorn", list: () => [["zorn", "Zorn", "im Turnier bei Zorn +1"], ["lssj", "Legendärer Super-Saiyajin", "im Turnier ab Zorn +2"]] }
+  rv95: { main: "Grundform ohne Zorn (S-Rang)", list: () => [["zorn", "Zorn", "im Turnier mit Zorn, solange er unter Level 90 bleibt"], ["lssj", "Legendärer Super-Saiyajin", "im Turnier mit Zorn ab Level 90 – nur so ist er Legende"]] }
 };
 /* Welche Form gerade gilt. ctx (optional): { T, t, day, slot, k } für einen Turnierkampf */
 function rivalFormKey(r, ctx) {
@@ -10549,7 +10557,8 @@ function rivalFormKey(r, ctx) {
     if (id === "rv51") return rivalLevel(r, Math.min(t, Date.now())) >= 89 ? "black" : null;
     if (id === RV_ESC) { if (ctx && ctx.T && ctx.slot != null && tourFxOn(ctx.T, id)) return ctx.slot === 0 ? (escOne(ctx.T, ctx.k) ? "one" : null) : "night"; const h = hourOf(t); return h >= 6 && h < 18 ? null : "night"; }
     if (id === RV_BROLY) { const T = ctx && ctx.T ? ctx.T : S && S.tour && typeof tourRunning === "function" && tourRunning(Date.now()) ? S.tour : null;
-      const z = T ? rageAt(T, ctx && ctx.T ? tourAt(T, ctx.day, ctx.slot) : t) : 0; return z >= 2 ? "lssj" : z >= 1 ? "zorn" : null; }
+      const z = T ? rageAt(T, ctx && ctx.T ? tourAt(T, ctx.day, ctx.slot) : t) : 0; if (!z) return null;
+      const L = (ctx && ctx.T ? tourLvAt(T, id, ctx.day) + (T.bst || 0) : rivalLevel(r, Math.min(t, Date.now()))) + z; return L >= BROLY_FX.lssj ? "lssj" : "zorn"; }
   } catch (e) {}
   return null;
 }
@@ -10566,8 +10575,8 @@ function rivalFormsHtml(id) {
 }
 /* Erklärung der Eigenheiten (Bearbeiten-Blatt, Duell) */
 function rivalFxNote(id) {
-  if (id === RV_ESC) return "☀ Sonnenstand: Im Turnier folgt seine Stärke der Sonne – mittags +5 Level, mit 10 % Chance wird er zu „The One“ (Grundlevel 100), abends nur etwa 75–80 % seines Levels. Im K.-o. verlangt er mit 50 % Chance ein Mittagsduell.";
-  if (id === RV_BROLY) return "🔥 Wachsender Zorn: Jede Niederlage im Turnier macht ihn +1 Level stärker (höchstens +5), nach drei Siegen in Folge ist der Zorn verflogen. Kampfrausch: Im Rundenkampf trifft er mit jedem Zug 10 % härter – schnelle Siege zählen.";
+  if (id === RV_ESC) return "☀ Sonnenstand: Im Turnier folgt seine Stärke der Sonne – mittags +2 bis +10 Level, mit 10 % Chance wird er zu „The One“ (Grundlevel 100), abends nur etwa 80 % seines Levels. Im K.-o. verlangt er meist ein Mittagsduell (87,5 %).";
+  if (id === RV_BROLY) return "🔥 Wachsender Zorn: In Grundform S-Rang. Jede Niederlage im Turnier macht ihn +2 Level stärker, ohne Obergrenze – ab Level 90 kämpft er als Legendärer Super-Saiyajin. Nach drei Siegen in Folge ist der Zorn verflogen. Kampfrausch: Im Rundenkampf trifft er mit jedem Zug 10 % härter – schnelle Siege zählen.";
   return "";
 }
 document.addEventListener("change", ev => {
