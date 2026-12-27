@@ -79,7 +79,7 @@ function chestRearm(re, day) {
     case "badge": if (S.badges) delete S.badges[re.id]; break;
     case "dq": if (S.dq) { delete S.dq.won[re.day]; if (S.dq.sd === re.day) { S.dq.sn = re.sn0; S.dq.sd = re.sd0; } } break;
     case "rv": if (S.rivals && S.rivals.passed) for (const id of re.ids || []) delete S.rivals.passed[id]; break;
-    case "lg": if (S.rivals && S.rivals.league === re.li) S.rivals.league = re.li - 1; break;
+    case "lg": if (S.rivals && S.rivals.league === re.li) S.rivals.league = re.li - 1; if (S.rivals && S.rivals.lgTop === re.li) S.rivals.lgTop = re.li - 1; break;
     case "arch": if (S.rivals && S.rivals.arch && S.rivals.arch.chest && S.rivals.arch.chest[re.id] === re.ws) delete S.rivals.arch.chest[re.id]; break;
     case "sec": if (S.secret) delete S.secret[re.id]; if (typeof secretVer !== "undefined") secretVer = ""; break;
     case "gate": { const G = S.gate; if (G && !G.cur && re.cur) { G.cur = re.cur; G.n = Math.max(0, (G.n || 1) - 1); if (re.cur.red) G.red = Math.max(0, (G.red || 1) - 1); const k = (G.log || []).map(l => l.res).lastIndexOf("ok"); if (k >= 0) G.log.splice(k, 1); } break; }
@@ -103,7 +103,7 @@ function chestRecheck(since) {
     try { switch (re.k) {
       case "rv": return (re.ids || []).length > 0 && re.ids.every(id => { const r = rvAny(id); return !!r && rivalLevel(r, now) >= L; });
       case "arch": return !!A && (re.id === "rvA1" ? A.bk : re.id === "rv41" ? (A.dk ?? DEKU.start) : A.jw) > archRef();   // 3.177: gegen dein Duelllevel
-      case "lg": return leagueIdx(L) < re.li;
+      case "lg": return L < (re.ab ?? RANG_ALT[re.li]);   // 3.194: Grenze, die beim Aufstieg galt (ohne Angabe: die alte)
       case "badge": { const b = BADGES.find(x => x.id === re.id); st = st || badgeStats(); return !!b && !badgeDone(b, st); }
     } } catch (e) { } return false; };
   return revokeChestWhere(lost);
