@@ -34,15 +34,20 @@ function raidCalc(R, now = Date.now()) {
   const healOf = s => { const hf = B.h != null ? B.h : 1; if (s < RAID.bad) return RAID.heal * hf; if (B.bad2 && s < B.bad2) return RAID.heal; return 0; };
   let hp = hp0, lives = RAID.lives, won = null, lost = null; const days = [];
   const ill = B.ill && ss.length ? ss.indexOf(Math.min(...ss)) : -1;
-  ss.forEach((s, i) => { if (won != null || lost != null) return;
-    const dm = i === ill ? 0 : dmgOf(i, s), he = healOf(s); if (s < RAID.bad) lives--;
-    hp = clamp(hp - dm + he, 0, hp0); days.push({ i, s, dm, he, ill: i === ill });
+  ss.forEach((s0, i) => { if (won != null || lost != null) return;
+    const pt = raidPot(ds[i]), s = pt.gap ? s0 + pt.gap * (1 - s0) : s0, save = pt.life && s < RAID.bad;
+    const dm = i === ill ? 0 : dmgOf(i, s) * (pt.x || 1), he = save ? 0 : healOf(s); if (s < RAID.bad && !save) lives--;
+    hp = clamp(hp - dm + he, 0, hp0); days.push({ i, s, dm, he, ill: i === ill, pot: pt.id, save });
     if (hp <= 0.0001) won = i; else if (lives <= 0) lost = i; });
   if (won == null && lost == null && ss.length >= 7) lost = 6;
   let today = null;
-  if (won == null && lost == null && now < dayAdd(R.ws, 7)) { const i = ss.length, d0 = dayAdd(R.ws, i); const s = tourScore(d0, now).s; today = { i, s, dm: dmgOf(i, s), he: healOf(s), need: need(i) }; }
+  if (won == null && lost == null && now < dayAdd(R.ws, 7)) { const i = ss.length, d0 = dayAdd(R.ws, i), pt = raidPot(d0), s0 = tourScore(d0, now).s, s = pt.gap ? s0 + pt.gap * (1 - s0) : s0, save = pt.life && s < RAID.bad;
+    today = { i, s, dm: dmgOf(i, s) * (pt.x || 1), he: save ? 0 : healOf(s), need: need(i), pot: pt.id, save }; }
   return { B, hp0, hp, lives, won, lost, days, today, need: need(Math.min(6, ss.length)) };
 }
+/* 3.205: Tränke im Raid – Kampfelixier +15 % Schaden, Konzentrationstrank hebt die Tageswertung um 12 % des Abstands zu 100, Trank der Meisterschaft schützt ein Leben */
+function raidPot(d) { const p = ((S && S.potions) || []).find(x => x.day === d), D = p && POTIONS.find(x => x.id === p.id); if (!D || D.ko) return {};
+  return { id: D.id, x: D.raidX || 1, gap: D.gap || 0, life: !!D.raidLife }; }
 function raidTick(now = Date.now()) {
   if (!S || !S.createdAt) return; const st = raidState(), ws = weekStart(now), idx = raidIdx(ws);
   if (st.cur && !st.cur.res) { const c = raidCalc(st.cur, now); if (c.won != null || c.lost != null) raidFinish(st.cur, c); }
@@ -73,17 +78,41 @@ function raidCardHtml() {
   const hearts = "❤️".repeat(Math.max(0, c.lives)) + "🖤".repeat(RAID.lives - Math.max(0, c.lives));
   const chips = WD.map((w, i) => { const d = c.days[i]; const tx = d ? (d.ill ? "Illusion" : `−${fmt(d.dm)}${d.he ? ` +${fmt(d.he)}` : ""}`) : c.today && c.today.i === i ? "heute" : "";
     return `<span class="small" style="display:grid;justify-items:center;gap:1px;min-width:0"><b>${w}</b><span class="num ${d ? "" : "muted"}" style="font-size:11px;color:${d ? (d.he ? "var(--bad)" : d.dm >= 100 / 7 ? "var(--ok)" : "var(--ink)") : ""}">${tx || "·"}</span></span>`; }).join("");
-  let body = `<div style="display:flex;align-items:center;gap:10px">${wdAvatar(R.id, 56)}<div style="flex:1;min-width:0"><b style="font-size:17px">${esc(nm)}</b> <span class="small">${hearts}</span>
+  let body = `<div style="display:flex;align-items:center;gap:10px" data-act="raidinfo" role="button">${wdAvatar(R.id, 56)}<div style="flex:1;min-width:0"><b style="font-size:17px">${esc(nm)}</b> <span class="small">${hearts}</span>
     <div class="small muted">${esc(c.B.tr)}: ${esc(c.B.tx)}</div></div></div>
     <div><div style="display:flex;justify-content:space-between" class="small"><span>Lebenspunkte</span><b class="num">${fmt(Math.max(0, c.hp))} %</b></div><div style="height:10px;border-radius:6px;background:var(--line);overflow:hidden"><div style="height:100%;width:${Math.round(pct * 100)}%;background:linear-gradient(90deg,#B3261E,#FF5A4E)"></div></div></div>
     <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:2px">${chips}</div>`;
   if (R.res) body += R.res.win ? `<div class="small">🏆 <b>Bezwungen am ${WD[R.res.day]}</b>${R.res.g ? ` · +${fmt(R.res.g)} Gold` : ""} · legendäre Truhe · Eintrag in der Ruhmeshalle</div>` : `<div class="small">💨 <b>${esc(nm)} ist entkommen</b> – noch ${fmt(R.res.hp)} % Lebenspunkte. Beim nächsten Raid gibt es eine neue Chance.</div>`;
   else {
     body += `<div class="small muted">Ziel je Tag: Tageswertung <b class="num" style="color:var(--ink)">${fmt(c.need * 100)} %</b> (deine Form der 28 Tage davor ${fmt(R.ref * 100)} % + 6). Genau auf dem Ziel fällt er am Sonntag, unter 40 % heilt er und du verlierst ein Leben.</div>`;
-    if (c.today) body += `<div class="small">Heute bisher ${fmt(c.today.s * 100)} % → <b class="num">${c.today.dm > 0 ? `−${fmt(c.today.dm)} %` : "kein Schaden"}</b>${c.today.he ? ` · er heilt +${fmt(c.today.he)} % und du verlierst ein Leben` : ""}, wenn der Tag so endet.</div>`;
+    if (c.today) body += `<div class="small">Heute bisher ${fmt(c.today.s * 100)} %${c.today.pot ? " (mit Trank)" : ""} → <b class="num">${c.today.dm > 0 ? `−${fmt(c.today.dm)} %` : "kein Schaden"}</b>${c.today.he ? ` · er heilt +${fmt(c.today.he)} % und du verlierst ein Leben` : c.today.save ? " · der Trank der Meisterschaft schützt dein Leben" : ""}, wenn der Tag so endet.</div>`;
+    body += `<button type="button" class="link small" style="text-align:left" data-act="raidinfo">Was bringt heute am meisten? ›</button>`;
   }
   body += `<details class="small muted"><summary>So funktioniert's</summary>Jede 4. Woche greift eine Legende an. Jeder Tag wird um Mitternacht abgerechnet: Schaden = 100/7 × (Tageswertung − 30 %) ÷ (Ziel − 30 %), höchstens das 1,5-Fache. Ziel = deine Ø-Tageswertung der 28 Tage davor + 6 Punkte. Unter 40 % heilt der Boss 5 % und du verlierst eines von drei Leben. Sieg: 3 Ø-Tage Gold + ½ je übrigem Leben, legendäre Truhe und ein Eintrag in der Ruhmeshalle. Entkommt er, gibt es nichts.</details>`;
   return `<section class="sheetcard" style="gap:8px;border-color:#B3261E"><div class="eyebrow">🐉 Raid · ${fmtDate(R.ws)} – ${fmtDate(dayAdd(R.ws, 6))}</div>${body}</section>`;
 }
 function raidHallLine() { const st = S && S.raid; if (!st || !Object.keys(st.won || {}).length) return "";
   return `<div class="small" style="margin:6px 0 0">🐉 Raids bezwungen: ${Object.entries(st.won).map(([id, n]) => { const r = RIVALS.find(x => x[0] === id); return `<b>${esc(r ? rivalName(r) : id)}</b>${n > 1 ? ` ×${n}` : ""}`; }).join(" · ")}</div>`; }
+/* 3.205 (Pauls Wunsch „sehen, was ich verbessern muss“): Boss antippen – Tageswertung heute nach Teilen, größte Hebel, was die restlichen Tage brauchen */
+function raidInfo() {
+  const st = raidState(), R = st.cur; if (!R) return; const now = Date.now(), c = raidCalc(R, now), r = RIVALS.find(x => x[0] === R.id), nm = r ? rivalName(r) : "?";
+  const d0 = dayStart(now), sc = tourScoreBase(d0, now), s = tourSOf(sc), pt = raidPot(d0), adj = x => pt.gap ? x + pt.gap * (1 - x) : x;
+  const nd = c.today ? c.today.need : c.need, dmgOf = x => 100 / 7 * clamp((adj(x) - RAID.base) / (nd - RAID.base), 0, RAID.maxDay) * (pt.x || 1);
+  const parts = [["g", "Tagesziele", TOUR.w.g], ["tr", "Training (letzte 7 Tage)", TOUR.w.tr], ["ha", "Haus", TOUR.w.ha]];
+  if (sc.wm === "work" || sc.wm === "opt") parts.push(["wk", "Softwareanalyse", typeof DEV !== "undefined" ? DEV.w : 0]);
+  const rows = parts.map(([k, n, w]) => { const s2 = tourSOf(Object.assign({}, sc, { [k]: 1 })); return { k, n, w, v: sc[k] || 0, gain: s2 - s, dm: dmgOf(s2) - dmgOf(s) }; });
+  const best = rows.filter(x => x.gain > 0.005).sort((a, b) => b.gain - a.gain);
+  const leftD = c.today ? 7 - c.today.i : 0, needShare = leftD ? Math.max(0, c.hp) / leftD / (100 / 7) : 0, needS = RAID.base + needShare * (nd - RAID.base);
+  const trTip = (() => { const it = typeof healthItem === "function" ? healthItem("ghTraini") : null, N = S.nodes.ghTraini; if (!it || !N || sc.tr >= 0.999) return ""; const miss = 1 - trainCov(N, now).cov; return ` – noch ${Math.max(1, Math.ceil(miss * it.parts[0].dose))} harte Sätze oder ${Math.max(1, Math.ceil(miss * it.parts[1].dose))} min Zone 2`; })();
+  openSheet(`${sheetHead("Raid", `${esc(nm)} · ${fmtDate(R.ws)} – ${fmtDate(dayAdd(R.ws, 6))}`)}
+    <div style="display:flex;align-items:center;gap:10px">${wdAvatar(R.id, 56)}<div style="flex:1;min-width:0"><b>${esc(nm)}</b> · ${fmt(Math.max(0, c.hp))} % Lebenspunkte · ${"❤️".repeat(Math.max(0, c.lives))}<div class="small muted">${esc(c.B.tr)}: ${esc(c.B.tx)}</div></div></div>
+    <div class="sheetcard" style="gap:6px"><b class="small" style="color:var(--ink)">Heute bisher: Tageswertung ${fmt(s * 100)} %${pt.id ? " (mit Trank)" : ""} → ${dmgOf(s) > 0 ? `−${fmt(dmgOf(s))} %` : "kein Schaden"}</b>
+      ${rows.map(x => `<span class="small" style="display:flex;justify-content:space-between;gap:8px"><span>${esc(x.n)} <span class="muted">(${fmt((x.k === "wk" ? x.w : x.w * (sc.wm === "work" && typeof DEV !== "undefined" ? 1 - DEV.w : 1)) * 100)} % der Wertung)</span></span><b class="num">${fmt(x.v * 100)} %</b></span>`).join("")}
+      ${sc.b ? `<span class="small" style="display:flex;justify-content:space-between"><span>Rekorde und Bestätigungen</span><b class="num">+${fmt(sc.b * 100)} %</b></span>` : ""}</div>
+    <div class="sheetcard" style="gap:6px"><b class="small" style="color:var(--ink)">Größte Hebel heute</b>
+      ${best.length ? best.slice(0, 3).map(x => `<span class="small">${esc(x.n)} auf 100 %${x.k === "tr" ? trTip : ""}: Tageswertung +${fmt(x.gain * 100)} → Schaden +${fmt1(x.dm)} %</span>`).join("") : `<span class="small">Alles auf 100 % – mehr geht heute nur noch über einen Rekord oder eine Bestätigung (+5 bis +25 %).</span>`}
+      <span class="small muted">Ziel je Tag ${fmt(nd * 100)} % = ein Siebtel seiner Lebenspunkte. ${leftD ? `Für die restlichen ${leftD} Tage (mit heute) brauchst du im Schnitt <b class="num" style="color:var(--ink)">${fmt(Math.min(1.5, needS) * 100)} %</b>${needS > RAID.base + RAID.maxDay * (nd - RAID.base) ? " – das reicht selbst mit Höchstschaden nicht mehr" : ""}.` : ""}</span></div>
+    <div class="sheetcard small muted" style="gap:4px">Tränke im Raid: Kampfelixier +15 % Schaden, Konzentrationstrank hebt die Tageswertung um 12 % des Abstands zu 100, Trank der Meisterschaft schützt an einem Tag unter 40 % ein Leben. Höchstens ein Trank pro Tag, er gilt auch fürs Turnier und das Wochenduell.</div>
+    <div class="btnrow"><button class="btn" data-act="close" style="flex:1">Schließen</button></div>`, { kind: "raid" });
+}
+document.addEventListener("click", ev => { const b = ev.target.closest("[data-act='raidinfo']"); if (!b || !S) return; raidInfo(); });

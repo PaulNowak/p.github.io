@@ -1054,8 +1054,8 @@ function duelFit(prof, L, cap = 100) { const raw = prof.map(x => x * 10); let sh
   for (let k = 0; k < 14; k++) { v = raw.map(x => clamp(x + sh, 1, cap)); sh += L - duelF(v); }
   return raw.map(x => clamp(x + sh, 1, cap)); }
 function rivalLv(r, t = Date.now()) { return isArch(r) ? archLevel(r[0], t) : rivalLevel(r, t); }
-function duelStats(r, now = Date.now(), sc = null) {   // sc: Simulation (3.151) – eigenes Kampfprofil und Level des Rivalen am gewählten Tag
-  const m = model(), me = sysStats(now), L = (sc ? sc.rivalL(r) + (sc.tcT || 0) : rivalLv(r, now)), prof = RIVAL_PROFILE[r[0]];   // 3.159: Simulation mit Turnierklasse (Gegner +T)
+function duelStats(r, now = Date.now(), sc = null, wd = null) {   // sc: Simulation (3.151) – eigenes Kampfprofil und Level des Rivalen am gewählten Tag; wd: Wochenduell (3.205, Gegner mit Wochenform)
+  const m = model(), me = sysStats(now), L = wd ? wd.To : (sc ? sc.rivalL(r) + (sc.tcT || 0) : rivalLv(r, now)), prof = RIVAL_PROFILE[r[0]];   // 3.159: Simulation mit Turnierklasse (Gegner +T)
   const cl = s => sc ? sc.vec[Math.max(0, DUEL_ORDER.indexOf(s.ab))] : typeof combatL === "function" ? combatL(s.ab, s.L) : s.L;   // Ausrüstung und Kampferfahrung (2.48)
   if (prof) { const v = rivalFitVec(r[0], prof, L); return { L, prof: true, rows: me.map(s => ({ ab: s.ab, name: s.name, me: cl(s), rv: v[Math.max(0, DUEL_ORDER.indexOf(s.ab))] })) }; }
   const typ = DUEL_TYPE[(rivalEditLoad()[r[0]] || {}).t || r[8]] || null;
@@ -1226,7 +1226,7 @@ function duelParts(A, B, seed, n, skO, gs, skB) {
   return { pR0, gD: pG0 - pR0, bD: SK_W * (pGB - pG0), skD: SK_W * (pAll - pGB) };
 }
 function duelOdds(Av, B, To, seed, o, n = DUEL_P.n) {   // o: {W Form, skO Fähigkeiten, gs Rüstung/Waffe, skB Fähigkeiten des Gegners}
-  const tour = typeof tourTp === "function" && typeof tourShift === "function", KW = duelF(Av), Tp = tour ? tourTp(KW, tourWb(o.W, 0), 0) : KW, A = tour ? tourShift(Av, Tp) : Av;
+  const tour = typeof tourTp === "function" && typeof tourShift === "function", KW = duelF(Av), Tp = tour ? tourTp(KW, tourWb(o.W, o.gap || 0), o.dT || 0) : KW, A = tour ? tourShift(Av, Tp) : Av;   // 3.205: Tränke (gap, dT) fürs Wochenduell
   return Object.assign(duelOddsT(A, Tp, B, To, seed, o, n), { A, KW, Tp });
 }
 function duelOddsT(A, Tp, B, To, seed, o, n) {   // A: Kampfprofil mit Form, Tp: Kampfwert dazu
@@ -1271,9 +1271,9 @@ function vsSkills(v, L, id, name, was) { const l = typeof rivalSkList === "funct
   return `<div class="vssk"><span class="small muted">${esc(name)} ${was ? "kämpfte" : "kämpft"} mit Fähigkeiten auf <b>Rang\u00a0${l[0][1]}</b></span><div>${l.map(([d, , f]) => `<span class="skch"><span aria-hidden="true">${d.ic}</span> ${esc(d.name)} <span class="muted num">${fmt(f * 100)} %</span></span>`).join("")}</div></div>`; }
 /* Passt die Siegchance nicht zum Abstand der Duelllevel, liegt es am Zusammenspiel der Kampfstile */
 function dlStyleTxt(p, me, rv, rn) { const e = tourPhi((me.L - rv.L) / me.s), d = Math.round((p - e) * 100); return Math.abs(d) < 8 ? "" : `${d > 0 ? `Der Kampfstil von ${rn} liegt dir` : `Der Kampfstil von ${rn} liegt dir nicht`}: Nach Duelllevel wären es etwa ${fmt(e * 100)} %.`; }
-function duelSim(r, d, now = Date.now(), sc = null) {
-  const A0 = duelVec(d, "me"), B = duelVec(d, "rv"), seed = duelSeed(r, now), skO = sc ? sc.skO : typeof skParams === "function" ? skParams(now) : null, gs = sc ? sc.gs : typeof gearSk === "function" ? gearSk() : null, sk = fightSk(skO, gs), skB = typeof rivalSk === "function" ? rivalSk(B, d.L, r[0]) : null;
-  const W = sc ? sc.W : duelW(now), o = { W, skO, gs, skB }, calc = Av => duelOdds(Av, B, d.L, seed, o);
+function duelSim(r, d, now = Date.now(), sc = null, wd = null) {
+  const A0 = duelVec(d, "me"), B = duelVec(d, "rv"), seed = duelSeed(r, now), skO = sc ? sc.skO : typeof skParams === "function" ? (wd ? skParams(wd.t, true) : skParams(now)) : null, gs = sc ? sc.gs : typeof gearSk === "function" ? gearSk() : null, sk = fightSk(skO, gs), skB = typeof rivalSk === "function" ? rivalSk(B, d.L, r[0]) : null;
+  const W = wd ? wd.W : sc ? sc.W : duelW(now), o = { W, skO, gs, skB, gap: wd ? wd.gap : 0, dT: wd ? wd.dT : 0 }, calc = Av => duelOdds(Av, B, d.L, seed, o);
   const c = calc(A0), p = c.p, p0 = skO ? c.p0 : p, A = c.A;
   // bester Hebel: welches eigene Attribut +5 bringt am meisten (gleicher Zufall → fairer Vergleich)
   let lever = null;
@@ -1321,14 +1321,17 @@ function duelTrend(r, now = Date.now()) {
   const H = (S.rivals && S.rivals.arch && S.rivals.arch.h) || {}; let d = 0; for (let k = 28; k >= 7; k--) if (((H[dayKey(now - k * DAY)] || [])[3]) != null) { d = k; break; }
   return { my: d ? (archRef(now) - H[dayKey(now - d * DAY)][3]) / d * 7 : null, rv: (rivalLv(r, now) - rivalLv(r, now - 28 * DAY)) / 4 };
 }
-function openDuel(id, sc = null) {   // sc: Simulation (3.151); 3.200: Rang-Grenzen der simulierten Klasse
+function openDuel(id, sc = null, wd = null) {   // sc: Simulation (3.151); 3.200: Rang-Grenzen der simulierten Klasse; wd: Wochenduell (3.205)
   if (sc && RANG_SIM == null && typeof simTcT === "function") { RANG_SIM = simTcT(sc.tc); try { return openDuel(id, sc); } finally { RANG_SIM = null; } }
   const r = RIVALS.find(x => x[0] === id); if (!r) return;
-  const now = Date.now(), m = model(), L = sc ? sc.L : m.level, d = duelStats(r, now, sc), tr = tierOf(sc ? simRvRate(sc, r) : d.L), img = rivalImg(r), w = rivalEditLoad()[id] || {};
-  const gap = d.L - (sc ? L : archRef(now)), t = duelTrend(r, now), sim = duelSim(r, d, now, sc), pc = Math.round(sim.p * 100), rn = rivalName(r);
+  const now = Date.now(), m = model(), L = sc ? sc.L : m.level, d = duelStats(r, now, sc, wd), tr = tierOf(sc ? simRvRate(sc, r) : d.L), img = rivalImg(r), w = rivalEditLoad()[id] || {};
+  const gap = d.L - (sc ? L : archRef(now)), t = duelTrend(r, now), sim = duelSim(r, d, now, sc, wd), rn = rivalName(r);
+  if (wd && wd.p != null) { const dl = wd.p - sim.p; sim.p = clamp(sim.p + dl, 0, 1); sim.p0 = clamp(sim.p0 + dl, 0, 1); if (sim.lever) sim.lever.q = clamp(sim.lever.q + dl, 0, 1); }   // gleiche Zahl wie auf der Karte
+  const pc = Math.round(sim.p * 100);
   const pTxt = pc < 1 && sim.p > 0 ? "<1" : pc > 99 && sim.p < 1 ? ">99" : String(pc), pCol = sim.p >= 0.5 ? "var(--ok)" : "var(--ink)";
   let fc = "";
-  if (sc) fc = simDuelTxt(r, sc, sim, d);
+  if (wd) fc = wd.fc || "";
+  else if (sc) fc = simDuelTxt(r, sc, sim, d);
   else if (gap > 0) { const rel = t.my == null ? null : t.my - t.rv;
     fc = rel != null && rel > 0.005 ? `Bei deinem Tempo der letzten Wochen (${t.my >= 0 ? "+" : "−"}${fmt1(Math.abs(t.my))} Duelllevel pro Woche) holst du ${esc(rn)} in der Rangliste in etwa <b class="num">${fmt(Math.ceil(gap / rel))} ${Math.ceil(gap / rel) === 1 ? "Woche" : "Wochen"}</b> ein.`
       : t.my == null ? `In der Rangliste fehlen dir <b class="num">${fmt1(gap)} Duelllevel</b>.` : `Bei deinem Tempo der letzten Wochen holst du ${esc(rn)} in der Rangliste nicht ein. Dir fehlen <b class="num">${fmt1(gap)} Duelllevel</b>.`; }
@@ -1339,7 +1342,7 @@ function openDuel(id, sc = null) {   // sc: Simulation (3.151); 3.200: Rang-Gren
   const bars = x => { const mc = x.me >= x.rv ? "var(--ok)" : "var(--muted)", rc = x.rv > x.me ? tr[1] : "var(--muted)", role = DUEL_ROLE[DUEL_ORDER.indexOf(x.ab)];
     return `<div class="duelrow"><span class="duelname"><b style="color:var(--ink)">${esc(x.ab)}</b><span>${role}</span></span><span class="num" style="color:${x.me >= x.rv ? "var(--ok)" : "inherit"}">${Math.floor(x.me)}</span>
       <span class="duelbars"><i class="l"><b style="width:${Math.min(100, x.me).toFixed(1)}%;background:${mc}"></b></i><i><b style="width:${Math.min(100, x.rv).toFixed(1)}%;background:${rc}"></b></i></span><span class="num r" style="color:${x.rv > x.me ? tr[1] : "inherit"}">${Math.floor(x.rv)}</span></div>`; };
-  openSheet(`${sheetHead(sc ? "Duell simuliert" : "Duell", `${sc ? simDateTxt(sc.t) + " · " : ""}${tr[0]}${w.w || r[9] ? " · " + (w.w || r[9]) : ""}`)}
+  openSheet(`${sheetHead(wd ? "Wochenduell" : sc ? "Duell simuliert" : "Duell", `${wd ? esc(wd.when) + " · " : sc ? simDateTxt(sc.t) + " · " : ""}${tr[0]}${w.w || r[9] ? " · " + (w.w || r[9]) : ""}`)}
     <div class="duel">
       ${vsHtml({ me: { pic: avatarHtml(), name: "Du", tr: tierOf(dMe.L), sub: `Level ${fmt1(L)}` }, rv: { pic: img ? `<img src="${img}" alt="">` : rivalSvg(id, tr[1]), name: esc(rn), tr, sub: esc(sc ? simNick(r, d.L) : rivalNick(r)) },
         big: `${pTxt}<small>%</small>`, col: pCol, cap: "Siegchance", p: sim.p, note: skPc ? `Deine Fähigkeiten bringen <b style="color:var(--${skPc > 0 ? "ok" : "warn"})">${skPc > 0 ? "+" : "−"}${Math.abs(skPc)}</b> Prozentpunkte` : "",
@@ -1348,6 +1351,7 @@ function openDuel(id, sc = null) {   // sc: Simulation (3.151); 3.200: Rang-Gren
       ${typeof rivalFxNote === "function" && rivalFxNote(id) ? `<div class="sheetcard small" style="gap:4px">${rivalFxNote(id)}</div>` : ""}
       ${rep.length ? `<div class="sheetcard duelrep" style="gap:6px"><b class="small" style="color:var(--ink)">Kampfbericht</b>${rep.map(x => `<span class="small">${x}</span>`).join("")}</div>` : ""}
       <div class="sheetcard" style="gap:12px">${d.rows.map(bars).join("")}</div>
+      ${wd && wd.extra ? wd.extra : ""}
       ${!sc && typeof hofCardHtml === "function" ? hofCardHtml(id) : ""}
       <div class="sheetcard duelfc" style="gap:6px">${stTxt ? `<span class="small">${stTxt}</span>` : ""}${lvTxt ? `<span class="small">${lvTxt}</span>` : ""}<span class="small muted">${fc}</span></div>
       <details class="duelhow"><summary class="small muted">So wird gerechnet</summary>
@@ -1355,7 +1359,7 @@ function openDuel(id, sc = null) {   // sc: Simulation (3.151); 3.200: Rang-Gren
         <p class="small muted"><b>Duelllevel</b> = Kampfwert + Form + alles, was der Kampfwert nicht zeigt: Fähigkeiten, Waffe, Rüstung und wie gut die Werte zusammenspielen. Gemessen wird für euch beide gleich: Auf welchem Level steht es gegen 25 echte Rivalen mit ihren Fähigkeiten 50 : 50? Gleiches Duelllevel heißt also im Schnitt 50 : 50. Je nach Kampfstil des Gegners sind es ein paar Punkte mehr oder weniger.</p>
         <p class="small muted">${duelVer() === 2 ? `Duell 2.0 – jedes Attribut wirkt über seine Rolle: STR = Wucht (mehr Schaden) · AGI = Tempo (öfter und meist zuerst handeln) · VIT = Härte (mehr Lebenspunkte) · INT = Taktik (Lücken finden, besser treffen) · PER = Instinkt (Volltreffer, ausweichen). Jeder Angriff trifft auf den passenden Gegenwert. Nach 30 Zügen entscheiden die verbliebenen Lebenspunkte.` : `Klassisches Duell (Backup): STR = Wucht (gegen Härte) · AGI = Tempo (erster Schlag, gegen Tempo) · VIT = Härte (Lebenspunkte, Druck gegen Wucht) · INT = Taktik (sucht die größte Lücke, gegen Instinkt) · PER = Instinkt (Volltreffer, gegen Taktik).`} Waffe: fester Schaden auf jeden Treffer · Rüstung: feste Lebenspunkte.</p>
         <p class="small muted">Die Skala endet bei 100 – niemand ist „doppelt so gut“. Entscheidend ist der Abstand: etwa 15 Level trennen den Durchschnitt von den besten 12 %. Ein Treffer gelingt eher und trifft härter, je weiter Angriff über der Abwehr liegt (Kampfwert plus 40 % der Stärke oder Schwäche im eingesetzten Wert). Faustregel: 5 Duelllevel dahinter ≈ 25 %, 10 ≈ 8 %, 20 ≈ 1 %, ab 30 praktisch chancenlos. Die Rangliste zählt nach deinem Duelllevel mit Durchschnittsform.</p></details>
-      <div class="btnrow">${sc ? `<button class="btn" data-act="close" style="flex:1">Schließen</button>` : `<button class="btn" data-act="simrival" data-id="${esc(id)}" style="flex:1">In der Simulation</button><button class="btn" data-act="rivaledit" data-id="${esc(id)}" style="flex:1">Name und Bild ändern</button>`}</div>
+      <div class="btnrow">${sc || wd ? `<button class="btn" data-act="close" style="flex:1">Schließen</button>` : `<button class="btn" data-act="simrival" data-id="${esc(id)}" style="flex:1">In der Simulation</button><button class="btn" data-act="rivaledit" data-id="${esc(id)}" style="flex:1">Name und Bild ändern</button>`}</div>
     </div>`, { kind: "duel", id });
 }
 document.addEventListener("click", ev => { const b = ev.target.closest("[data-act='duel']"); if (!b || !S) return; openDuel(b.dataset.id); });
