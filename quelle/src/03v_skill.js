@@ -281,6 +281,7 @@ function skPoints() {
   v.ba = baSkPts(); v.total += v.ba; v.pool += v.ba; v.poolFree += v.ba;
   v.tw = typeof arenaSkPts === "function" ? arenaSkPts() : 0; v.total += v.tw; v.pool += v.tw; v.poolFree += v.tw;   // 3.183: +10 je Turniersieg
   v.rd = typeof raidSkPts === "function" ? raidSkPts() : 0; v.total += v.rd; v.pool += v.rd; v.poolFree += v.rd;   // 3.211: Raid-Hauptpreis
+  v.wdp = typeof wdSkPts === "function" ? wdSkPts() : 0; v.total += v.wdp; v.pool += v.wdp; v.poolFree += v.wdp;   // 3.211: jeder 5. Außenseiter-Sieg im Wochenduell
   skPtsMem = { k, S, v }; return v;
 }
 /* 3.179: einmalige Meldung, wie viele Punkte die neue Kurve auf das bisher Verdiente dazugibt */

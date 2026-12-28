@@ -111,6 +111,8 @@ function wdTick(now = Date.now()) {
   if (c && c.pick && !c.res && now >= wdFight(c.ws)) wdResolve(c);
   if (!st.cur || st.cur.ws < ws) { if (st.cur && st.cur.res) { st.hist.push(st.cur); st.hist = st.hist.slice(-52); } st.cur = { ws, offers: null }; touch(); }
 }
+/* 3.211 (Pauls Wunsch): Jeder 5. Sieg als Außenseiter bringt zusätzlich 1 Fähigkeitspunkt in den freien Topf (≈ 3 im Jahr) */
+const WD_SK_EVERY = 5, wdSkPts = () => (S && S.wd && S.wd.skp) || 0, wdAuLeft = () => WD_SK_EVERY - (((S && S.wd && S.wd.au) || 0) % WD_SK_EVERY);
 function wdResolve(c) {
   const st = wdState(), t = wdFight(c.ws), wf = wdWeekForm(c.ws, t), bo = wdBoosts(t, wdKey(c)), o = wdOdds(c.pick.id, c.pick.To, wf.W, t, 1000, bo, undefined, c.W0 ?? null), r = RIVALS.find(x => x[0] === c.pick.id);
   if (bo.held && !bo.held.used) bo.held.used = wdKey(c);   // Heldentrank verbraucht
@@ -124,15 +126,16 @@ function wdResolve(c) {
     addChest(S, tier[2], `Wochenduell: Sieg gegen ${nm}`);
     st.beaten[c.pick.id] = (st.beaten[c.pick.id] || 0) + 1; st.streak = (st.streak || 0) + 1; st.best = Math.max(st.best || 0, st.streak); delete st.bounty[c.pick.id];
     c.res.g = e.g;
+    if (c.pick.tier === 2) { st.au = (st.au || 0) + 1; if (st.au % WD_SK_EVERY === 0) { st.skp = (st.skp || 0) + 1; c.res.sk = 1; e.name += " · ✨ +1 Fähigkeitspunkt (5. Außenseiter-Sieg)"; } }
   } else {
     st.bounty[c.pick.id] = Math.min(WDU.bountyMax, (st.bounty[c.pick.id] || 0) + 1); st.streak = 0;
     e.name = `Wochenduell: Niederlage gegen ${nm} (${tier[1]}) · Kopfgeld steigt auf ×${fmt1(1 + WDU.bountyX * st.bounty[c.pick.id])}`;
   }
   const mk = monthKey(e.t); (LOGS[mk] = LOGS[mk] || []).push(e); saveLog(mk); touch();
-  setTimeout(() => toast(win ? `🗡 <b>Wochenduell gewonnen</b> gegen ${esc(nm)}${e.g ? ` · +${fmt(e.g)} Gold` : ""} · ${WD_TIER_N[tier[2] - 1]} Truhe${st.streak >= 2 ? ` · Serie ×${st.streak}` : ""}` : `🗡 Wochenduell verloren gegen ${esc(nm)} (Chance ${Math.round(o.p * 100)} %) · Kopfgeld ×${fmt1(1 + WDU.bountyX * st.bounty[c.pick.id])} für die Revanche`), 900);
+  setTimeout(() => toast(win ? `🗡 <b>Wochenduell gewonnen</b> gegen ${esc(nm)}${e.g ? ` · +${fmt(e.g)} Gold` : ""} · ${WD_TIER_N[tier[2] - 1]} Truhe${c.res.sk ? " · ✨ +1 Fähigkeitspunkt" : ""}${st.streak >= 2 ? ` · Serie ×${st.streak}` : ""}` : `🗡 Wochenduell verloren gegen ${esc(nm)} (Chance ${Math.round(o.p * 100)} %) · Kopfgeld ×${fmt1(1 + WDU.bountyX * st.bounty[c.pick.id])} für die Revanche`), 900);
 }
 function wdReward(o) { const D = Math.max(10, rewardStats().avgDay || 0), tier = WDU.tiers[o.tier], bx = 1 + WDU.bountyX * (o.bounty || 0);
-  return `${goldCfg().on && tier[3] ? `+${fmt(Math.round(D * tier[3] * bx))} Gold · ` : tier[3] ? "" : "nur "}${WD_TIER_N[tier[2] - 1]} Truhe${o.bounty && tier[3] ? ` · 🎯 Kopfgeld ×${fmt1(bx)}` : ""}`; }
+  return `${goldCfg().on && tier[3] ? `+${fmt(Math.round(D * tier[3] * bx))} Gold · ` : tier[3] ? "" : "nur "}${WD_TIER_N[tier[2] - 1]} Truhe${o.bounty && tier[3] ? ` · 🎯 Kopfgeld ×${fmt1(bx)}` : ""}${o.tier === 2 ? ` · ✨ ${wdAuLeft() === 1 ? "+1 Fähigkeitspunkt" : `noch ${wdAuLeft()} Siege bis +1 Fähigkeitspunkt`}` : ""}`; }
 function wdAvatar(id, size = 40) { const r = RIVALS.find(x => x[0] === id); if (!r) return ""; const img = rivalImg(r), tc = tierOf(rivalLevel(r))[1];
   return `<span class="ravatar" style="width:${size}px;height:${size}px;flex:none;--tc:${tc}">${img ? `<img src="${img}" alt="">` : rivalSvg(id, tc)}</span>`; }
 let wdBusy = false;
@@ -143,7 +146,7 @@ function wdCardHtml() {
   let body = "";
   const last = !c.offers && st.hist.length ? st.hist[st.hist.length - 1] : null;
   if (last && last.res && now - last.res.t < 2 * DAY) { const r = RIVALS.find(x => x[0] === last.pick.id);
-    body += `<div class="small">${last.res.win ? "✅" : "❌"} Letzten Sonntag: <b>${last.res.win ? "Sieg" : "Niederlage"}</b> gegen ${esc(r ? rivalName(r) : "?")} · Chance war ${Math.round(last.res.p * 100)} %${last.res.g ? ` · +${fmt(last.res.g)} Gold` : ""}</div>`; }
+    body += `<div class="small">${last.res.win ? "✅" : "❌"} Letzten Sonntag: <b>${last.res.win ? "Sieg" : "Niederlage"}</b> gegen ${esc(r ? rivalName(r) : "?")} · Chance war ${Math.round(last.res.p * 100)} %${last.res.g ? ` · +${fmt(last.res.g)} Gold` : ""}${last.res.sk ? " · ✨ +1 Fähigkeitspunkt" : ""}</div>`; }
   if (!c.offers) {
     body += `<div class="small muted">Die Herausforderer der Woche werden ausgelost …</div>`;
     if (!wdBusy) { wdBusy = true; setTimeout(() => { try { const x = wdMakeOffers(c.ws); c.offers = x.offers; c.W0 = Math.round(x.W * 1000) / 1000; c.WG = Math.round(x.WG * 1000) / 1000; c.v = 4; touch(); } catch (e) { console.error(e); c.offers = []; } wdBusy = false; render(); }, 60); }
@@ -158,7 +161,7 @@ function wdCardHtml() {
     body += `</div>`;
   } else {
     const r = RIVALS.find(x => x[0] === c.pick.id), nm = r ? rivalName(r) : "?";
-    if (c.res) body += `<div style="display:flex;align-items:center;gap:10px" data-act="wdinfo" data-id="p" role="button">${wdAvatar(c.pick.id)}<div style="flex:1;min-width:0"><b>${c.res.win ? "✅ Sieg" : "❌ Niederlage"} gegen ${esc(nm)}</b><div class="small muted">Chance war ${Math.round(c.res.p * 100)} % · Wochenform ${fmt(c.res.W * 100)} %${c.res.g ? ` · +${fmt(c.res.g)} Gold` : ""}${!c.res.win && st.bounty[c.pick.id] ? ` · 🎯 Kopfgeld ×${fmt1(1 + WDU.bountyX * st.bounty[c.pick.id])}` : ""}</div><div class="small muted">Neue Herausforderer ab Montag.</div></div></div>`;
+    if (c.res) body += `<div style="display:flex;align-items:center;gap:10px" data-act="wdinfo" data-id="p" role="button">${wdAvatar(c.pick.id)}<div style="flex:1;min-width:0"><b>${c.res.win ? "✅ Sieg" : "❌ Niederlage"} gegen ${esc(nm)}</b><div class="small muted">Chance war ${Math.round(c.res.p * 100)} % · Wochenform ${fmt(c.res.W * 100)} %${c.res.g ? ` · +${fmt(c.res.g)} Gold` : ""}${c.res.sk ? " · ✨ +1 Fähigkeitspunkt" : ""}${!c.res.win && st.bounty[c.pick.id] ? ` · 🎯 Kopfgeld ×${fmt1(1 + WDU.bountyX * st.bounty[c.pick.id])}` : ""}</div><div class="small muted">Neue Herausforderer ab Montag.</div></div></div>`;
     else {
       const wf = wdWeekForm(c.ws, now), bo = wdBoosts(t, wdKey(c)), o = wdOdds(c.pick.id, c.pick.To, wf.W, t, 600, bo, undefined, c.W0 ?? null), rest = 7 - wf.n;   // heute bis Sonntag
       let pr = ""; if (rest > 0) { const Wg = Math.max(wf.W, (wf.sum + WDU.good * rest) / 7), og = wdOdds(c.pick.id, c.pick.To, Wg, t, 600, bo, undefined, c.W0 ?? null); if (og.p > o.p + 0.01) pr = ` · mit guten Tagen (80 %) bis Sonntag <b class="num">${Math.round(og.p * 100)} %</b>`; }
@@ -169,7 +172,7 @@ function wdCardHtml() {
   }
   body += `<div class="small muted">Bezwungen ${nB} von ${nP}${st.streak >= 2 ? ` · Serie ×${st.streak}` : ""}${st.best >= 2 ? ` · beste Serie ×${st.best}` : ""}${Object.keys(st.bounty || {}).length ? ` · offene Rechnungen ${Object.keys(st.bounty).length}` : ""}</div>`;
   return `<section class="sheetcard" style="gap:8px"><div class="eyebrow">🗡 Wochenduell · ${fmtDate(c.ws)} – ${fmtDate(dayAdd(c.ws, 6))}</div>${body}
-    <details class="small muted"><summary>So funktioniert's</summary>Montags werden drei Herausforderer ausgelost, gemessen an deiner Form der letzten 14 Tage: als Favorit gewinnst du bei dieser Form ≈ 65 %, im offenen Kampf ≈ 45 %, als Außenseiter höchstens ≈ 36 % – mit einer sehr guten Woche (knapp die Hälfte des Abstands zu 100 % aufgeholt) ≈ 55 %. Ist deine Form niedriger, sind auch die Gegner schwächer. Am Sonntag um 18 Uhr entscheidet deine Wochenform – der Schnitt deiner Tageswertungen von Montag bis zum Kampf, wie im Turnier; was sie über oder unter deiner normalen Form liegt, zählt im Wochenduell 1,5-fach. Der Gegner hat seine eigene Wochenform. Sieg als Favorit: eine gewöhnliche Truhe, im offenen Kampf 2 Ø-Tage Gold und eine seltene Truhe, als Außenseiter 4 Ø-Tage Gold und eine epische Truhe. Wer dich besiegt, bekommt ein Kopfgeld (+50 % Gold je Niederlage, höchstens ×2,5) und taucht bevorzugt wieder auf.</details></section>`;
+    <details class="small muted"><summary>So funktioniert's</summary>Montags werden drei Herausforderer ausgelost, gemessen an deiner Form der letzten 14 Tage: als Favorit gewinnst du bei dieser Form ≈ 65 %, im offenen Kampf ≈ 45 %, als Außenseiter höchstens ≈ 36 % – mit einer sehr guten Woche (knapp die Hälfte des Abstands zu 100 % aufgeholt) ≈ 55 %. Ist deine Form niedriger, sind auch die Gegner schwächer. Am Sonntag um 18 Uhr entscheidet deine Wochenform – der Schnitt deiner Tageswertungen von Montag bis zum Kampf, wie im Turnier; was sie über oder unter deiner normalen Form liegt, zählt im Wochenduell 1,5-fach. Der Gegner hat seine eigene Wochenform. Sieg als Favorit: eine gewöhnliche Truhe, im offenen Kampf 2 Ø-Tage Gold und eine seltene Truhe, als Außenseiter 4 Ø-Tage Gold und eine epische Truhe. Wer dich besiegt, bekommt ein Kopfgeld (+50 % Gold je Niederlage, höchstens ×2,5) und taucht bevorzugt wieder auf. Jeder 5. Sieg als Außenseiter bringt zusätzlich 1 Fähigkeitspunkt in den freien Topf.</details></section>`;
 }
 /* Zeile in der Ruhmeshalle */
 function wdHallLine() { const st = S && S.wd; if (!st) return ""; const n = Object.keys(st.beaten || {}).length; if (!n && !(st.best >= 2)) return "";
