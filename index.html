@@ -507,7 +507,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.210";
+const APP_VERSION = "3.211";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -9382,6 +9382,7 @@ function skPoints() {
      Zählt die Übung, nicht Wertung/Reife/Ruhen. Nach „Neu ausrichten“ bleibt der Höchststand (S.ba.skp), neue Punkte erst darüber. */
   v.ba = baSkPts(); v.total += v.ba; v.pool += v.ba; v.poolFree += v.ba;
   v.tw = typeof arenaSkPts === "function" ? arenaSkPts() : 0; v.total += v.tw; v.pool += v.tw; v.poolFree += v.tw;   // 3.183: +10 je Turniersieg
+  v.rd = typeof raidSkPts === "function" ? raidSkPts() : 0; v.total += v.rd; v.pool += v.rd; v.poolFree += v.rd;   // 3.211: Raid-Hauptpreis
   skPtsMem = { k, S, v }; return v;
 }
 /* 3.179: einmalige Meldung, wie viele Punkte die neue Kurve auf das bisher Verdiente dazugibt */
@@ -10886,7 +10887,12 @@ document.addEventListener("click", ev => {
    - Unter 40 % Tageswertung heilt der Boss 5 % und du verlierst eines von drei Leben. Ohne Leben ist der Raid verloren.
    - Jeder Boss hat eine Eigenheit (RAID_BOSS). Sieg: 3 Ø-Tage Gold + ½ je übrigem Leben, legendäre Truhe, Eintrag in der Ruhmeshalle. Niederlage: nichts.
    - Abgeschlossene Tage werden mit ihrem Duelllevel festgehalten (R.dl), damit spätere Änderungen sie nicht verschieben. */
-const RAID = { every: 4, lives: 3, bad: 0.4, heal: 5, band: 15, maxDay: 1.5, gold: 3, lifeGold: 0.5, ref: 28, over: 0.06, win: 2, lose: 1 };
+/* 3.211 (Pauls Wunsch „optional als Hauptbelohnung einen Fähigkeitspunkt erkämpfen“): Bis Dienstag 23:59 wählbar – Gold (wie bisher) oder
+   1 Fähigkeitspunkt in den freien Topf, 2 ohne verlorenes Leben. Truhe und Ruhmeshalle gibt es bei beiden. Kleiner als ein Turniersieg (+10),
+   weil ein Raid viel leichter zu gewinnen ist: 3–4,5 Ø-Tage Gold ≈ 1,5–2,5 Punkte zum Neuverteilen (300 Gold je Punkt). */
+const RAID = { every: 4, lives: 3, bad: 0.4, heal: 5, band: 15, maxDay: 1.5, gold: 3, lifeGold: 0.5, ref: 28, over: 0.06, win: 2, lose: 1, sk: 1, skPerfect: 2 };
+const raidPickEnd = R => dayAdd(R.ws, 2) + DAY - 1;   // Dienstag 23:59
+const raidSkPts = () => (S && S.raid && S.raid.skp) || 0;
 const RAID_FIRST = () => RAID.first || weekStart(new Date(2027, 0, 4, 12).getTime());
 /* Eigenheiten: m(i, dl, req) = Faktor auf den Schaden des Tages i (0 = Montag), h = Faktor aufs Heilen, hp = Lebenspunkte, up(i) = Stärke-Zuschlag */
 const RAID_BOSS = [
@@ -10948,12 +10954,13 @@ function raidFinish(R, c) {
   st.lvl = r1((R.B || 0) + (win ? RAID.win : -RAID.lose));   // Stärke des nächsten Raids
   const e = { id: uid(), t, k: "tour", raid: true, his: true, name: "", g: 0 };
   if (win) {
-    const D = Math.max(10, rewardStats().avgDay || 0); e.g = goldCfg().on ? Math.round(D * (RAID.gold + RAID.lifeGold * c.lives)) : 0; R.res.g = e.g;
-    e.name = `Raid: ${nm} bezwungen am ${WD[di]} · ${c.lives} Leben übrig`;
+    const D = Math.max(10, rewardStats().avgDay || 0); e.g = R.prize !== "sk" && goldCfg().on ? Math.round(D * (RAID.gold + RAID.lifeGold * c.lives)) : 0; R.res.g = e.g;
+    if (R.prize === "sk") { const n = c.lives >= RAID.lives ? RAID.skPerfect : RAID.sk; e.g = 0; R.res.g = 0; R.res.sk = n; st.skp = (st.skp || 0) + n; }
+    e.name = `Raid: ${nm} bezwungen am ${WD[di]} · ${c.lives} Leben übrig${R.res.sk ? ` · +${R.res.sk} ${R.res.sk === 1 ? "Fähigkeitspunkt" : "Fähigkeitspunkte"}` : ""}`;
     addChest(S, 4, `Raid: ${nm} bezwungen`); st.won[R.id] = (st.won[R.id] || 0) + 1;
   } else e.name = `Raid: ${nm} ist entkommen (noch ${fmt(c.hp)} % Lebenspunkte${c.lives <= 0 ? ", keine Leben mehr" : ""})`;
   const mk = monthKey(e.t); (LOGS[mk] = LOGS[mk] || []).push(e); saveLog(mk); touch();
-  setTimeout(() => toast(win ? `🐉 <b>${esc(nm)} bezwungen!</b>${e.g ? ` +${fmt(e.g)} Gold ·` : ""} Legendäre Truhe · Ruhmeshalle · der nächste Boss ist ${RAID.win} Duelllevel stärker` : `🐉 ${esc(nm)} ist entkommen – noch ${fmt(c.hp)} % Lebenspunkte. Der nächste Boss ist ${RAID.lose} Duelllevel schwächer.`), 1200);
+  setTimeout(() => toast(win ? `🐉 <b>${esc(nm)} bezwungen!</b>${e.g ? ` +${fmt(e.g)} Gold ·` : ""}${R.res.sk ? ` ✨ +${R.res.sk} ${R.res.sk === 1 ? "Fähigkeitspunkt" : "Fähigkeitspunkte"} im freien Topf ·` : ""} Legendäre Truhe · Ruhmeshalle · der nächste Boss ist ${RAID.win} Duelllevel stärker` : `🐉 ${esc(nm)} ist entkommen – noch ${fmt(c.hp)} % Lebenspunkte. Der nächste Boss ist ${RAID.lose} Duelllevel schwächer.`), 1200);
 }
 function raidCardHtml() {
   if (!S || !S.createdAt) return ""; let st;
@@ -10971,13 +10978,18 @@ function raidCardHtml() {
     <div class="small muted">Stärke Duelllevel <b class="num" style="color:var(--ink)">${fmt1(c.req)}</b> · ${esc(c.B.tr)}: ${esc(c.B.tx)}</div></div></div>
     <div><div style="display:flex;justify-content:space-between" class="small"><span>Lebenspunkte</span><b class="num">${fmt(Math.max(0, c.hp))} %</b></div><div style="height:10px;border-radius:6px;background:var(--line);overflow:hidden"><div style="height:100%;width:${Math.round(pct * 100)}%;background:linear-gradient(90deg,#B3261E,#FF5A4E)"></div></div></div>
     <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:2px">${chips}</div>`;
-  if (R.res) body += R.res.win ? `<div class="small">🏆 <b>Bezwungen am ${WD[R.res.day]}</b>${R.res.g ? ` · +${fmt(R.res.g)} Gold` : ""} · legendäre Truhe · Eintrag in der Ruhmeshalle</div>` : `<div class="small">💨 <b>${esc(nm)} ist entkommen</b> – noch ${fmt(R.res.hp)} % Lebenspunkte. Beim nächsten Raid gibt es eine neue Chance.</div>`;
+  if (R.res) body += R.res.win ? `<div class="small">🏆 <b>Bezwungen am ${WD[R.res.day]}</b>${R.res.g ? ` · +${fmt(R.res.g)} Gold` : ""}${R.res.sk ? ` · ✨ +${R.res.sk} ${R.res.sk === 1 ? "Fähigkeitspunkt" : "Fähigkeitspunkte"}` : ""} · legendäre Truhe · Eintrag in der Ruhmeshalle</div>` : `<div class="small">💨 <b>${esc(nm)} ist entkommen</b> – noch ${fmt(R.res.hp)} % Lebenspunkte. Beim nächsten Raid gibt es eine neue Chance.</div>`;
   else {
     if (c.today) body += `<div class="small">Dein Angriff heute: Duelllevel <b class="num">${fmt1(c.today.dl)}</b> (Tageswertung ${fmt(c.today.s * 100)} %${c.today.pot ? ", mit Trank" : ""}) → <b class="num">${c.today.dm > 0 ? `−${fmt(c.today.dm)} %` : "kein Schaden"}</b>${c.today.he ? ` · er heilt +${fmt(c.today.he)} % und du verlierst ein Leben` : ""}, wenn der Tag so endet.</div>`;
     body += `<div class="small muted">Mit Duelllevel ${fmt1(c.req)} verliert er ein Siebtel, jeder Punkt mehr ≈ +1 %. Unter 40 % Tageswertung heilt er, und du verlierst ein Leben.</div>`;
+    const D = Math.max(10, rewardStats().avgDay || 0), gTx = goldCfg().on ? `${fmt(Math.round(D * RAID.gold))}–${fmt(Math.round(D * (RAID.gold + RAID.lifeGold * RAID.lives)))} Gold` : "Gold", sk = R.prize === "sk";
+    if (now <= raidPickEnd(R)) body += `<div style="display:grid;gap:4px"><span class="small muted">Hauptpreis bei Sieg (wählbar bis Dienstag 23:59, Truhe und Ruhmeshalle immer):</span><div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+      <button type="button" class="btn${sk ? "" : " gold"}" data-act="raidprize" data-v="gold" style="font-size:13px;padding:8px 6px">${sk ? "" : "✓ "}💰 ${gTx}</button>
+      <button type="button" class="btn${sk ? " gold" : ""}" data-act="raidprize" data-v="sk" style="font-size:13px;padding:8px 6px">${sk ? "✓ " : ""}✨ ${RAID.sk} Fähigkeitspunkt<span class="small" style="display:block;font-weight:400">${RAID.skPerfect} ohne verlorenes Leben</span></button></div></div>`;
+    else body += `<div class="small muted">Hauptpreis: <b style="color:var(--ink)">${sk ? `✨ ${RAID.sk} Fähigkeitspunkt (${RAID.skPerfect} ohne verlorenes Leben)` : `💰 ${gTx}`}</b> · dazu legendäre Truhe und Ruhmeshalle</div>`;
     body += `<button type="button" class="link small" style="text-align:left" data-act="raidinfo">Was bringt heute am meisten? ›</button>`;
   }
-  body += `<details class="small muted"><summary>So funktioniert's</summary>Jede 4. Woche greift eine Legende an. Jeden Tag greifst du mit deinem Duelllevel an: Kampfwert aus Attributen und Ausrüstung, die Tageswertung als Form, dazu Fähigkeiten, Waffe, Rüstung, Relikte und der Trank des Tages. Abgerechnet wird um Mitternacht: Erreichst du die Stärke des Bosses, verliert er ein Siebtel seiner Lebenspunkte, je Duelllevel mehr oder weniger ≈ 1 % (höchstens das 1,5-Fache). Die Stärke des ersten Raids ist dein Duelllevel bei deiner normalen Form + 6 Punkte; nach einem Sieg kommt der nächste Boss 2 Duelllevel stärker, nach einer Niederlage 1 schwächer – wer wächst, macht mehr Schaden. Unter 40 % Tageswertung heilt der Boss 5 % und du verlierst eines von drei Leben. Sieg: 3 Ø-Tage Gold + ½ je übrigem Leben, legendäre Truhe und ein Eintrag in der Ruhmeshalle. Entkommt er, gibt es nichts.</details>`;
+  body += `<details class="small muted"><summary>So funktioniert's</summary>Jede 4. Woche greift eine Legende an. Jeden Tag greifst du mit deinem Duelllevel an: Kampfwert aus Attributen und Ausrüstung, die Tageswertung als Form, dazu Fähigkeiten, Waffe, Rüstung, Relikte und der Trank des Tages. Abgerechnet wird um Mitternacht: Erreichst du die Stärke des Bosses, verliert er ein Siebtel seiner Lebenspunkte, je Duelllevel mehr oder weniger ≈ 1 % (höchstens das 1,5-Fache). Die Stärke des ersten Raids ist dein Duelllevel bei deiner normalen Form + 6 Punkte; nach einem Sieg kommt der nächste Boss 2 Duelllevel stärker, nach einer Niederlage 1 schwächer – wer wächst, macht mehr Schaden. Unter 40 % Tageswertung heilt der Boss 5 % und du verlierst eines von drei Leben. Sieg: 3 Ø-Tage Gold + ½ je übrigem Leben – oder, bis Dienstag gewählt, 1 Fähigkeitspunkt (2 ohne verlorenes Leben) –, dazu legendäre Truhe und ein Eintrag in der Ruhmeshalle. Entkommt er, gibt es nichts.</details>`;
   return `<section class="sheetcard" style="gap:8px;border-color:#B3261E"><div class="eyebrow">🐉 Raid · ${fmtDate(R.ws)} – ${fmtDate(dayAdd(R.ws, 6))}</div>${body}</section>`;
 }
 function raidHallLine() { const st = S && S.raid; if (!st || !Object.keys(st.won || {}).length) return "";
@@ -11011,6 +11023,8 @@ function raidInfo() {
     <div class="btnrow"><button class="btn" data-act="close" style="flex:1">Schließen</button></div>`, { kind: "raid" });
 }
 document.addEventListener("click", ev => { const b = ev.target.closest("[data-act='raidinfo']"); if (!b || !S) return; raidInfo(); });
+document.addEventListener("click", ev => { const b = ev.target.closest("[data-act='raidprize']"); if (!b || !S) return; const R = raidState().cur; if (!R || R.res || Date.now() > raidPickEnd(R)) return;
+  const v = b.dataset.v === "sk" ? "sk" : "gold"; if ((R.prize || "gold") === v) return; R.prize = v; touch(); saveState(); render(); toast(v === "sk" ? `✨ Hauptpreis: ${RAID.sk} Fähigkeitspunkt (${RAID.skPerfect} ohne verlorenes Leben)` : "💰 Hauptpreis: Gold"); });
 
 /* ========== Ansichten ========== */
 const UI = { histRange: "30", sort: "group", profileOpen: false, tab: "held", stack: [], q: "", lq: "", cat: "prio", showDone: false, logLimit: 60 };
