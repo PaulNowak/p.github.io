@@ -22,7 +22,7 @@ const RAID_FIRST = () => RAID.first || weekStart(new Date(2027, 0, 4, 12).getTim
 const RAID_BOSS = [
   { id: "rv57", tr: "Lernt dazu", tx: "Meruem passt sich an: Er wird jeden Tag um 1 Duelllevel stärker.", up: i => i },
   { id: "rv52", tr: "Unendlichkeit", tx: "Gojō lässt nur volle Treffer durch: Tage unter seiner Stärke machen halben Schaden.", m: (i, dl, req) => dl < req ? 0.5 : 1 },
-  { id: "rv95", tr: "Wachsender Zorn", tx: "Broly heilt an schwachen Tagen doppelt (10 %), aber Tage mit 3 Duelllevel über seiner Stärke treffen ×1,3.", h: 2, m: (i, dl, req) => dl >= req + 3 ? 1.3 : 1 },
+  { id: "rv95", tr: "Wachsender Zorn", tx: "Broly heilt an schwachen Tagen doppelt (10 %), aber Tage mit 3 Duelllevel über seiner Stärke treffen ×1,3. Steht er am Sonntag noch, ist er zum Legendären Super-Saiyajin erwacht – du musst ihn bis Samstag besiegen.", days: 6, h: 2, m: (i, dl, req) => dl >= req + 3 ? 1.3 : 1 },
   { id: "rv01", tr: "Kyōka Suigetsu", tx: "Aizens Illusion: Dein schwächster Tag der Woche zählt nicht.", ill: true },
   { id: "rv04", tr: "Sonnenstand", tx: "Escanor ist zur Wochenmitte am stärksten: Mittwoch und Donnerstag machen halben Schaden, das Wochenende ×1,25.", m: i => i === 2 || i === 3 ? 0.5 : i >= 5 ? 1.25 : 1 },
   { id: "rv53", tr: "Der Oger", tx: "Yujiro bestraft Schwäche: Unter 50 % Tageswertung heilt er schon 5 %, unter 40 % doppelt.", bad2: 0.5, h: 2 },
@@ -54,15 +54,16 @@ function raidCalc(R, now = Date.now()) {
   const dls = ss.map((s, i) => { if (R.dl[i] != null) return R.dl[i]; const v = raidDayDL(s, dayAdd(ds[i], 1) - 1); R.dl[i] = r1(v); return v; });
   let hp = hp0, lives = RAID.lives, won = null, lost = null; const days = [];
   const dms = dls.map((dl, i) => dmgOf(i, dl)), ill = B.ill && dms.length ? dms.indexOf(Math.min(...dms)) : -1;
-  ss.forEach((s, i) => { if (won != null || lost != null) return;
+  const maxD = B.days || 7;   // 3.213: Broly muss in den ersten 6 Tagen fallen
+  ss.forEach((s, i) => { if (won != null || lost != null || i >= maxD) return;
     const dm = i === ill ? 0 : dms[i], he = healOf(s); if (s < RAID.bad) lives--;
     hp = clamp(hp - dm + he, 0, hp0); days.push({ i, s, dl: dls[i], dm, he, ill: i === ill, pot: raidPot(ds[i]) ? 1 : 0 });
     if (hp <= 0.0001) won = i; else if (lives <= 0) lost = i; });
-  if (won == null && lost == null && ss.length >= 7) lost = 6;
+  if (won == null && lost == null && ss.length >= maxD) lost = maxD - 1;
   let today = null;
-  if (won == null && lost == null && now < dayAdd(R.ws, 7)) { const i = ss.length, d0 = dayAdd(R.ws, i), s = tourScore(d0, now).s, dl = raidDayDL(s, now);
+  if (won == null && lost == null && now < dayAdd(R.ws, maxD)) { const i = ss.length, d0 = dayAdd(R.ws, i), s = tourScore(d0, now).s, dl = raidDayDL(s, now);
     today = { i, s, dl, dm: dmgOf(i, dl), he: healOf(s), req: req(i), pot: raidPot(d0) ? 1 : 0 }; }
-  return { B, hp0, hp, lives, won, lost, days, today, req: req(Math.min(6, ss.length)), dmgOf, healOf };
+  return { B, hp0, hp, lives, won, lost, days, today, maxD, req: req(Math.min(maxD - 1, ss.length)), dmgOf, healOf };
 }
 function raidTick(now = Date.now()) {
   if (!S || !S.createdAt) return; const st = raidState(), ws = weekStart(now), idx = raidIdx(ws);
@@ -82,7 +83,7 @@ function raidFinish(R, c) {
     if (R.prize === "sk") { const n = c.lives >= RAID.lives ? RAID.skPerfect : RAID.sk; e.g = 0; R.res.g = 0; R.res.sk = n; st.skp = (st.skp || 0) + n; }
     e.name = `Raid: ${nm} bezwungen am ${WD[di]} · ${c.lives} Leben übrig${R.res.sk ? ` · +${R.res.sk} ${R.res.sk === 1 ? "Fähigkeitspunkt" : "Fähigkeitspunkte"}` : ""}`;
     addChest(S, 4, `Raid: ${nm} bezwungen`); st.won[R.id] = (st.won[R.id] || 0) + 1;
-  } else e.name = `Raid: ${nm} ist entkommen (noch ${fmt(c.hp)} % Lebenspunkte${c.lives <= 0 ? ", keine Leben mehr" : ""})`;
+  } else e.name = `Raid: ${nm} ${c.lives > 0 && c.B.days ? "ist am Sonntag zum Legendären Super-Saiyajin erwacht" : "ist entkommen"} (noch ${fmt(c.hp)} % Lebenspunkte${c.lives <= 0 ? ", keine Leben mehr" : ""})`;
   const mk = monthKey(e.t); (LOGS[mk] = LOGS[mk] || []).push(e); saveLog(mk); touch();
   setTimeout(() => toast(win ? `🐉 <b>${esc(nm)} bezwungen!</b>${e.g ? ` +${fmt(e.g)} Gold ·` : ""}${R.res.sk ? ` ✨ +${R.res.sk} ${R.res.sk === 1 ? "Fähigkeitspunkt" : "Fähigkeitspunkte"} im freien Topf ·` : ""} Legendäre Truhe · Ruhmeshalle · der nächste Boss ist ${RAID.win} Duelllevel stärker` : `🐉 ${esc(nm)} ist entkommen – noch ${fmt(c.hp)} % Lebenspunkte. Der nächste Boss ist ${RAID.lose} Duelllevel schwächer.`), 1200);
 }
@@ -96,7 +97,7 @@ function raidCardHtml() {
   }
   const c = raidCalc(R, now), r = RIVALS.find(x => x[0] === R.id), nm = r ? rivalName(r) : "?", pct = Math.max(0, c.hp) / c.hp0;
   const hearts = "❤️".repeat(Math.max(0, c.lives)) + "🖤".repeat(RAID.lives - Math.max(0, c.lives));
-  const chips = WD.map((w, i) => { const d = c.days[i]; const tx = d ? (d.ill ? "Illusion" : `−${fmt(d.dm)}${d.he ? ` +${fmt(d.he)}` : ""}`) : c.today && c.today.i === i ? "heute" : "";
+  const chips = WD.map((w, i) => { const d = c.days[i]; const tx = d ? (d.ill ? "Illusion" : `−${fmt(d.dm)}${d.he ? ` +${fmt(d.he)}` : ""}`) : c.today && c.today.i === i ? "heute" : i >= c.maxD ? "🔥" : "";
     return `<span class="small" style="display:grid;justify-items:center;gap:1px;min-width:0"><b>${w}</b><span class="num ${d ? "" : "muted"}" style="font-size:11px;color:${d ? (d.he ? "var(--bad)" : d.dm >= 100 / 7 ? "var(--ok)" : "var(--ink)") : ""}">${tx || "·"}</span></span>`; }).join("");
   let body = `<div style="display:flex;align-items:center;gap:10px" data-act="raidinfo" role="button">${wdAvatar(R.id, 56)}<div style="flex:1;min-width:0"><b style="font-size:17px">${esc(nm)} ›</b> <span class="small">${hearts}</span>
     <div class="small muted">Stärke Duelllevel <b class="num" style="color:var(--ink)">${fmt1(c.req)}</b> · ${esc(c.B.tr)}: ${esc(c.B.tx)}</div></div></div>
@@ -132,7 +133,7 @@ function raidInfo() {
     const at = (gap, dT, sk) => { const Tp = tourTp(KW, tourWb(s, gap), dT); return duelRate(tourShift(tourMyVec(), Tp), Tp, sk !== undefined ? sk : skParams(now, true), gearSk()).L; };
     const L = []; for (const d of POTIONS) { if (d.ko) continue; const v = d.id === "elixier" ? at(bo.gap, bo.dT + d.T) : d.id === "fokus" ? at(bo.gap + d.gap, bo.dT) : d.id === "meister" ? at(bo.gap, bo.dT, skParams(now, false, d)) : null; if (v != null && v - dl0 >= 0.05) L.push(`${esc(d.name)} ${v - dl0 >= 0 ? "+" : "−"}${fmt1(Math.abs(v - dl0))} Duelllevel → +${fmt1(Math.max(0, c.dmgOf(i, v) - dm0))} %`); }
     pots = L.length ? `<span class="small">Mit Trank heute: ${L.join(" · ")}</span>` : ""; }
-  const leftD = c.today ? 7 - c.today.i : 0, needDl = leftD ? c.req - RAID.band + RAID.band * Math.max(0, c.hp) / leftD / (100 / 7) : 0;
+  const leftD = c.today ? c.maxD - c.today.i : 0, needDl = leftD ? c.req - RAID.band + RAID.band * Math.max(0, c.hp) / leftD / (100 / 7) : 0;
   openSheet(`${sheetHead("Raid", `${esc(nm)} · ${fmtDate(R.ws)} – ${fmtDate(dayAdd(R.ws, 6))}`)}
     <div style="display:flex;align-items:center;gap:10px">${wdAvatar(R.id, 56)}<div style="flex:1;min-width:0"><b>${esc(nm)}</b> · ${fmt(Math.max(0, c.hp))} % Lebenspunkte · ${"❤️".repeat(Math.max(0, c.lives))}<div class="small muted">Stärke Duelllevel ${fmt1(c.req)} · ${esc(c.B.tr)}: ${esc(c.B.tx)}</div></div></div>
     <div class="sheetcard" style="gap:6px"><b class="small" style="color:var(--ink)">Dein Angriff heute: Duelllevel ${fmt1(dl0)} → ${dm0 > 0 ? `−${fmt(dm0)} %` : "kein Schaden"}</b>
