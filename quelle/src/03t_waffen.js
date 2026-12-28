@@ -40,14 +40,14 @@ function gearKwGain(slot, t) {
   nx[i] = clamp(cur[i] + d, 1, 200); return duelF(nx) - duelF(cur);
 }
 const POTIONS = [
-  { id: "elixier", name: "Kampfelixier", eff: "+2 Kampfwert in allen Turnierkämpfen und im Wochenduell heute · im Raid +15 % Schaden heute", price: 600, T: 2, raidX: 1.15 },
-  { id: "fokus", name: "Konzentrationstrank", eff: "Form holt heute in allen Turnierkämpfen und im Wochenduell 12 % des Abstands zu 100 % auf (z. B. 70 % → 73,6 %) · im Raid zählt die Tageswertung genauso", price: 800, gap: 0.12 },
+  { id: "elixier", name: "Kampfelixier", eff: "+2 Kampfwert heute – in allen Turnierkämpfen, im Wochenduell und im Raid-Angriff", price: 600, T: 2 },
+  { id: "fokus", name: "Konzentrationstrank", eff: "Form holt heute in allen Turnierkämpfen, im Wochenduell und im Raid-Angriff 12 % des Abstands zu 100 % auf (z. B. 70 % → 73,6 %)", price: 800, gap: 0.12 },
   { id: "held", name: "Heldentrank", eff: "+3 Kampfwert im nächsten K.-o.-Kampf oder Wochenduell (was zuerst kommt)", price: 1000, T: 3, ko: true },   // 3.141: 2.500 → 1.000 (vorher teurer als 4 Kampfelixiere, obwohl nur ein Kampf)
   /* 3.141 (Pauls Wunsch): Trank für die Fähigkeiten – aktive Fähigkeiten heute voll geladen und mit 1,5-facher Wirkung (Obergrenzen bleiben).
      Simulation mit Pauls Profil: Berserker 3 + Vorbereitet 3 (Platz 2 50 %) +13,5 → zusätzlich ≈ +4–5 Siegchance, mit höheren Rängen mehr. */
   /* 3.142 (Pauls Nachfrage „nicht zu stark?“): „voll geladen ×1,5“ brachte im engen Kampf +7 bis +28, gegen Stärkere bis +42 und umging die Ladung
      aus dem echten Leben. Jetzt Ladung ×2, höchstens 125 %: +3 bis +7 mit Pauls Rängen, später bis ≈ +15 – wer lädt, hat mehr davon. */
-  { id: "meister", name: "Trank der Meisterschaft", eff: "Die Ladung deiner aktiven Fähigkeiten zählt heute doppelt (höchstens 125 %) – im Turnier und im Wochenduell · im Raid schützt er heute ein Leben", price: 500, sk: 2, skMax: 1.25, raidLife: true }
+  { id: "meister", name: "Trank der Meisterschaft", eff: "Die Ladung deiner aktiven Fähigkeiten zählt heute doppelt (höchstens 125 %) – im Turnier, im Wochenduell und im Raid-Angriff", price: 500, sk: 2, skMax: 1.25 }
 ];
 /* 3.141: Wirkung eines Tranks in einem engen Kampf (gleich starker Gegner), gleiche Rechnung wie im Turnier */
 function potionOddsTxt(d) {
