@@ -249,7 +249,8 @@ function heatWeekMin(t = Date.now()) {   // aus dem Tages-Zwischenspeicher: schn
   for (const [d, min] of heatDays()) if (d >= w0 && d <= t) m += min;
   return m;
 }
-const heatZone = (t = Date.now()) => Math.min(HEAT.zoneCap, heatWeekMin(t));
+/* 3.202: als Zone 2 zählen die Wärme-Minuten der letzten 7 Tage (wie das Training) */
+const heatZone = (t = Date.now(), w0 = dayStart(t) - 6 * DAY) => { let m = 0; for (const [d, min] of heatDays()) if (d >= w0 && d <= t) m += min; return Math.min(HEAT.zoneCap, m); };
 /* Aufgabe anlegen, falls es noch keine gibt (Migration rulesV 48 und neue Charaktere) */
 function ensureHeatTask() {
   if (!S || !S.tasks || heatTid()) return;

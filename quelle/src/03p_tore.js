@@ -114,7 +114,7 @@ function secretTests() {
   out.perfect3 = [...perf].some(d => perf.has(d - DAY) && perf.has(d - 2 * DAY));
   const T = S.nodes.ghTraini; out.sets60 = false;
   if (T) { let w0 = Infinity; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && ((T.srcParts || [])[0] || []).includes(e.task) && e.t < w0) w0 = e.t;
-    if (w0 !== Infinity) for (let w = weekStart(w0); w <= now; w += 7 * DAY) if (trainCov(T, Math.min(now, w + 7 * DAY - 1)).sets >= 60) { out.sets60 = true; break; } }
+    if (w0 !== Infinity) for (let w = weekStart(w0); w <= now; w += 7 * DAY) if (trainCov(T, Math.min(now, w + 7 * DAY - 1), w).sets >= 60) { out.sets60 = true; break; } }
   const R = S.rivals || {}, pd = {}; for (const [id, t] of Object.entries(R.passed || {})) if (t > (R.init || 0)) pd[dayStart(t)] = (pd[dayStart(t)] || 0) + 1;
   out.double = Object.values(pd).some(n => n >= 2);
   out.arise10 = Object.keys((S.shadow && S.shadow.s) || {}).length >= 10;

@@ -93,10 +93,13 @@ function keepHoldLine(t = Date.now()) {
   if (!open.length) return `Kraft gehalten ✓ (alle ${ids.length} Tests, 7 Tage)`;
   return `Kraft verfällt: ${open.map(id => { const g = setGroup(Object.keys(KEEP_MAP[id])[0]); return `${g ? g[1] + " " : ""}${KEEP_SHORT[id]} ${fmtAmt(Math.floor(keepNodeSetsAt(gl, id, t) * 10) / 10)}/${KEEP_NODE_SETS}`; }).join(" · ")}`;
 }
-function setWeekSplit(t = Date.now()) { const z = setMainTid(), w0 = weekStart(t), out = {}; if (z) for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === z && e.t >= w0 && e.t <= t && e.mg) out[e.mg] = (out[e.mg] || 0) + (+e.a || 0);
+/* 3.202 (Pauls Wunsch): Training zählt die letzten 7 Tage (heute + 6 Tage davor) statt der Kalenderwoche – kein Sprung auf 0 am Montag.
+   Endet das Fenster an einem Sonntagabend, ist es genau die Kalenderwoche (Tore, Wochen-Zählungen und Rückblick bleiben so gleich). */
+const rollFrom = t => dayStart(t) - 6 * DAY;
+function setWeekSplit(t = Date.now()) { const z = setMainTid(), w0 = rollFrom(t), out = {}; if (z) for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === z && e.t >= w0 && e.t <= t && e.mg) out[e.mg] = (out[e.mg] || 0) + (+e.a || 0);
   if (typeof kraftSetList === "function") for (const [tt, v, g] of kraftSetList()) if (tt >= w0 && tt <= t && g) out[g] = (out[g] || 0) + v;   // 3.134: Kraft-Messungen zählen in der Aufteilung mit (Pauls Hinweis: Überkopfdrücken fehlte dort)
   return out; }
-function zoneWeekSplit(t = Date.now()) { const z = zoneMainTid(), w0 = weekStart(t); let run = 0, hi = 0; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === z && e.t >= w0 && e.t <= t) { if (e.run) run += +e.a || 0; if (e.hi) hi += +e.a || 0; } return { run, hi }; }
+function zoneWeekSplit(t = Date.now()) { const z = zoneMainTid(), w0 = rollFrom(t); let run = 0, hi = 0; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === z && e.t >= w0 && e.t <= t) { if (e.run) run += +e.a || 0; if (e.hi) hi += +e.a || 0; } return { run, hi }; }
 function mergeJogTasks() {
   const T = S.nodes.ghTraini, z = zoneMainTid(); if (!T || !z) return;
   const lymph = new Set((S.nodes.ghLymph1?.srcParts || []).flat());
@@ -410,12 +413,12 @@ function mealValue(now) {
 }
 function lastCaf(n, d0) { let last = null; for (const e of LOGS[monthKey(d0)] || []) if (e.k === "task" && (n?.src || []).includes(e.task) && e.t >= d0 && e.t < d0 + DAY && (last == null || e.t > last)) last = e.t; return last == null ? null : (last - d0) / 3600e3; }
 function partCount(tids, from, to) { let c = 0; for (const tid of tids || []) for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === tid && e.t >= from && e.t <= to) c += +e.a || 0; return c; }
-function partWeek(n, k, t) { const w0 = weekStart(t); let m = 0; for (const tid of ((n && n.srcParts) || [])[k] || []) for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === tid && e.t >= w0 && e.t <= t) m += (+e.a || 0) * unitScale(S.tasks[tid]) * (e.hi ? 2 : 1) * setMgFactor(e); return m; }   // 🔥 intensiv zählt doppelt (2.72), 💪 Arme & Rumpf ×0,5 (3.43)
-function trainCov(n, t) { const it = healthItem("ghTraini"), sets = partWeek(n, 0, t) + (typeof kraftSetsIn === "function" ? kraftSetsIn(weekStart(t), t) : 0), heat = typeof heatZone === "function" ? heatZone(t) : 0, zone = partWeek(n, 1, t) + heat; return { sets, zone, heat, cov: Math.min(1, sets / it.parts[0].dose + zone / it.parts[1].dose) }; }   // 2.57: Sauna/Bad bis 100 min als Zone 2
-function trainDoseAvg(n, now = Date.now()) {
-  const ws = weekStart(now), end = k => ws - k * 7 * DAY + 7 * DAY - 1, ben = c => 1 - (1 - c) * (1 - c);
-  const b = k => ben(trainCov(n, k === 0 ? now : end(k)).cov);
-  return weekAvg(now, b);
+function partWeek(n, k, t, w0 = rollFrom(t)) { let m = 0; for (const tid of ((n && n.srcParts) || [])[k] || []) for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === tid && e.t >= w0 && e.t <= t) m += (+e.a || 0) * unitScale(S.tasks[tid]) * (e.hi ? 2 : 1) * setMgFactor(e); return m; }   // 🔥 intensiv zählt doppelt (2.72), 💪 Arme & Rumpf ×0,5 (3.43)
+function trainCov(n, t, w0 = rollFrom(t)) { const it = healthItem("ghTraini"), sets = partWeek(n, 0, t, w0) + (typeof kraftSetsIn === "function" ? kraftSetsIn(w0, t) : 0), heat = typeof heatZone === "function" ? heatZone(t, w0) : 0, zone = partWeek(n, 1, t, w0) + heat; return { sets, zone, heat, cov: Math.min(1, sets / it.parts[0].dose + zone / it.parts[1].dose) }; }   // 2.57: Sauna/Bad bis 100 min als Zone 2
+function trainDoseAvg(n, now = Date.now()) {   // 3.202: vier aufeinanderfolgende 7-Tage-Fenster (die letzten 28 Tage), nur ab dem ersten Gesundheits-Eintrag
+  const ben = c => 1 - (1 - c) * (1 - c), f = firstEntry(healthSrc()); if (f === Infinity) return 0;
+  const ks = [0, 1, 2, 3].filter(k => k === 0 || now - k * 7 * DAY >= dayStart(f));
+  return ks.reduce((s, k) => s + ben(trainCov(n, now - k * 7 * DAY).cov), 0) / ks.length;
 }
 /* Trainingsreiz: Schnitt aller Muskel-Skills über 4 Wochen */
 function trainAvg(now = Date.now()) {
@@ -460,8 +463,8 @@ function healthSourceHtml(id) {
   const days = Math.round(healthDays(Date.now(), it.window || 28));
   if (it.agg === "wk") { const c = partCount(n.src, weekStart(Date.now()), Date.now()); return `<div class="small muted">Wochenziel: ${it.per}× pro Woche (Mo–So) mit „${esc(S.tasks[(n.src || [])[0]]?.name || it.name)}“. Wert = Anteil der erfüllten Wochen, Schnitt der letzten 4 Wochen (die laufende zählt, sobald sie erfüllt ist). Diese Woche: ${fmtAmt(c)}×. Erfüllte Woche = ${HEALTH_GOLD} Gold.</div>`; }
   if (it.agg === "tdose") { const c = trainCov(n, Date.now()), nm = k => ((n.srcParts || [])[k] || []).map(t => S.tasks[t]?.name).filter(Boolean).join(", ") || "keine Aufgabe";
-    return `<div class="small muted">Harte Sätze und Zone 2 ergänzen sich. Zusammen ergeben sie die Woche, zum Beispiel 20 Sätze und 150 min Zone 2 für 100 %. Verbundübungen zählen ×1, andere ×0,5. Wochenabdeckung = Sätze ÷ 40 + Minuten ÷ 300, höchstens 100 %; eines allein bringt höchstens 50 %. Nutzen = 1 − (1 − Abdeckung)², halbe Dosis = 75 %. Wert = Ø der letzten 4 Wochen. Sauna oder heißes Bad zählt bis 100 min pro Woche als Zone 2.</div>
-    <div class="small num">Diese Woche: ${fmtAmt(c.sets)} Sätze (${esc(nm(0))}) · Zone 2 ${fmtAmt(c.zone)} min (${esc(nm(1))}${c.heat ? `, davon ${fmtAmt(c.heat)} aus Sauna/Bad` : ""}) · Abdeckung ${fmt(c.cov * 100)} %</div>`; }
+    return `<div class="small muted">Harte Sätze und Zone 2 ergänzen sich, gezählt über die letzten 7 Tage (heute und die 6 Tage davor). Zusammen ergeben sie die Wochendosis, zum Beispiel 20 Sätze und 150 min Zone 2 für 100 %. Verbundübungen zählen ×1, andere ×0,5. Wochenabdeckung = Sätze ÷ 40 + Minuten ÷ 300, höchstens 100 %; eines allein bringt höchstens 50 %. Nutzen = 1 − (1 − Abdeckung)², halbe Dosis = 75 %. Wert = Ø der letzten 4 × 7 Tage. Sauna oder heißes Bad zählt bis 100 min in 7 Tagen als Zone 2.</div>
+    <div class="small num">Letzte 7 Tage: ${fmtAmt(c.sets)} Sätze (${esc(nm(0))}) · Zone 2 ${fmtAmt(c.zone)} min (${esc(nm(1))}${c.heat ? `, davon ${fmtAmt(c.heat)} aus Sauna/Bad` : ""}) · Abdeckung ${fmt(c.cov * 100)} %</div>`; }
   if (it.agg === "dose") return `<div class="small muted">Jede Aktivität deckt den Tagesbedarf allein, wenn du genug davon machst. Tagesabdeckung = Summe der Anteile; bis 200 % pro Tag. Tagesnutzen = Abdeckung ÷ 2: 100 % = 50, 150 % = 75, 200 % = 100 (volles Level nur mit doppelter Dosis). Gold: bis 100 % voll, darüber halb. Wert = Ø Tagesnutzen der letzten ${days} Tage, Tage ohne Eintrag zählen 0 %.</div>
     <div class="small" style="display:grid;gap:4px">${it.parts.map((p, k) => `<div style="display:flex;justify-content:space-between;gap:10px"><span>${esc(p.name)} <span class="muted">(${((n.srcParts || [])[k] || []).map(tid => S.tasks[tid] ? esc(S.tasks[tid].name) : "").filter(Boolean).join(", ") || "keine Aufgabe"})</span></span><b class="num" style="flex:none">${fmtAmt(p.dose)} ${esc(p.unit)} = 100 %</b></div>`).join("")}</div>
     <div class="small muted">Ein voll gedeckter Tag = ${HEALTH_GOLD} Gold.</div>`;
@@ -621,7 +624,7 @@ function healthBadgeStats() {
     if (f !== Infinity) for (let d = dayStart(f); d < today; d += DAY) { const v = mealDay(d); if (v == null) continue; if (v >= 60 - 1e-9) { run++; st.meal3 = Math.max(st.meal3, run); } else run = 0; if (v >= 75 - 1e-9) st.meal4++; } }
   const T = S.nodes.ghTraini;
   if (T) { const tf = firstEntry([...new Set((T.srcParts || []).flat())]);
-    if (tf !== Infinity) for (let w = weekStart(tf); w <= Date.now(); w += 7 * DAY) { if (trainCov(T, Math.min(Date.now(), w + 7 * DAY - 1)).cov >= 1 - 1e-9) st.train++; } }
+    if (tf !== Infinity) for (let w = weekStart(tf); w <= Date.now(); w += 7 * DAY) { if (trainCov(T, Math.min(Date.now(), w + 7 * DAY - 1), w).cov >= 1 - 1e-9) st.train++; } }
   return hbCache = st;
 }
 BADGES.push(
@@ -811,14 +814,14 @@ function viewTasks() {
       { const sm = setMode(), sp = setWeekSplit(), spl = SET_GROUPS.filter(g => sp[g[0]]).map(g => `${g[1]} ${fmtAmt(sp[g[0]])}`).join(" · "), sg = setGroup(sm.g);
         const chips = SET_GROUPS.map(([k, ic, nm, ex]) => `<button type="button" class="lchip" data-act="setgroup" data-k="${k}" aria-pressed="${sm.g === k}" aria-label="${esc(nm)}: ${esc(ex)}" title="${esc(nm)}">${ic}</button>`).join("");
         const kh = keepHoldLine();
-        b += goalRow("Harte Sätze", `diese Woche ${fmtAmt(c.sets)}${spl ? ` (${spl})` : ""} · Ziel 40, zusammen mit Zone 2 = 100 %${kh ? `<br>${kh}` : ""}<span class="lchips">${chips}<span>${sg ? `nächste Sätze: ${sg[1]} ${esc(sg[2])} · ${esc(sg[3])}` : "Muskelgruppe wählen, dann abhaken · 💪 Arme & Rumpf und 🪽 Seitheben zählen ×0,5"}</span></span>`, null, stid ? qBtn(stid, stepOf(stid), `+${fmtAmt(stepOf(stid))}`) + moreBtn(stid) : ""); }
+        b += goalRow("Harte Sätze", `letzte 7 Tage ${fmtAmt(c.sets)}${spl ? ` (${spl})` : ""} · Ziel 40, zusammen mit Zone 2 = 100 %${kh ? `<br>${kh}` : ""}<span class="lchips">${chips}<span>${sg ? `nächste Sätze: ${sg[1]} ${esc(sg[2])} · ${esc(sg[3])}` : "Muskelgruppe wählen, dann abhaken · 💪 Arme & Rumpf und 🪽 Seitheben zählen ×0,5"}</span></span>`, null, stid ? qBtn(stid, stepOf(stid), `+${fmtAmt(stepOf(stid))}`) + moreBtn(stid) : ""); }
       if (ztid) { const zm = zoneMode(), zs = zoneWeekSplit(), chip = (k, ic, lbl) => `<button type="button" class="lchip" data-act="zonemode" data-k="${k}" aria-pressed="${!!zm[k]}" aria-label="${lbl}" title="${lbl}">${ic}</button>`;
         const nx = zm.run || zm.hi ? `nächster Eintrag: ${[zm.run ? "Joggen" : "", zm.hi ? "intensiv, zählt doppelt" : ""].filter(Boolean).join(" · ")}` : "🏃 Joggen · 🔥 intensiv zählt doppelt";
         const parts = [c.heat ? `${fmtAmt(c.heat)} aus Sauna/Bad` : "", zs.run ? `${fmtAmt(zs.run)} Joggen` : "", zs.hi ? `${fmtAmt(zs.hi)} intensiv ×2` : ""].filter(Boolean);
-        b += goalRow("Zone 2", `diese Woche ${fmtAmt(c.zone)} min${parts.length ? ` (davon ${parts.join(", ")})` : ""} · Ziel 300, zusammen mit Sätzen = 100 %<span class="lchips">${chip("run", "🏃", "Joggen")}${chip("hi", "🔥", "Intensiv, zählt doppelt")}<span>${nx}</span></span>`, null, qBtn(ztid, stepOf(ztid), `+${fmtAmt(stepOf(ztid))}`) + moreBtn(ztid)); }
+        b += goalRow("Zone 2", `letzte 7 Tage ${fmtAmt(c.zone)} min${parts.length ? ` (davon ${parts.join(", ")})` : ""} · Ziel 300, zusammen mit Sätzen = 100 %<span class="lchips">${chip("run", "🏃", "Joggen")}${chip("hi", "🔥", "Intensiv, zählt doppelt")}<span>${nx}</span></span>`, null, qBtn(ztid, stepOf(ztid), `+${fmtAmt(stepOf(ztid))}`) + moreBtn(ztid)); }
       const lymph = new Set((S.nodes.ghLymph1?.srcParts || []).flat());   // Trampolin steht schon bei Lymphe
-      for (const jt of ((T.srcParts || [])[1] || []).slice(1)) if (S.tasks[jt] && !lymph.has(jt)) { const w = partCount([jt], weekStart(Date.now()), Date.now());
-        b += goalRow(esc(S.tasks[jt].name), `diese Woche ${fmtAmt(w)} ${esc(S.tasks[jt].unit || "min")} · zählt als Zone 2`, null, qBtn(jt, stepOf(jt), `+${fmtAmt(stepOf(jt))}`) + moreBtn(jt)); } }
+      for (const jt of ((T.srcParts || [])[1] || []).slice(1)) if (S.tasks[jt] && !lymph.has(jt)) { const w = partCount([jt], rollFrom(Date.now()), Date.now());
+        b += goalRow(esc(S.tasks[jt].name), `letzte 7 Tage ${fmtAmt(w)} ${esc(S.tasks[jt].unit || "min")} · zählt als Zone 2`, null, qBtn(jt, stepOf(jt), `+${fmtAmt(stepOf(jt))}`) + moreBtn(jt)); } }
     if (typeof mbRowHtml === "function") b += mbRowHtml();   // Muskelaufbau-Score (3.171)
     if (typeof heatRowHtml === "function") b += heatRowHtml();   // Sauna / heißes Bad (2.57)
     h += card("ghTraini", b);

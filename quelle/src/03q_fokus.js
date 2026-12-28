@@ -341,7 +341,7 @@ function weekReview(ws) {
   const avg = days.length ? days.reduce((a, b) => a + b, 0) / days.length : 0;
   const low = Object.entries(per).map(([id, v]) => [id, v.reduce((a, b) => a + b, 0) / v.length]).filter(x => x[0] !== "fast" && (x[0] !== "ghKoffe1" || x[1] < 0.9)).sort((a, b) => a[1] - b[1])[0];
   const h0 = histAt(ws - 1) || histAt(dayAdd(ws, 1)), h1 = histAt(Math.min(we, now) - 1);
-  const T = S.nodes.ghTraini, cov = T ? trainCov(T, Math.min(we, now) - 1).cov : null;
+  const T = S.nodes.ghTraini, cov = T ? trainCov(T, Math.min(we, now) - 1, ws).cov : null;
   return { ws, we, n: es.length, xp, xpPrev, top: top && top[1] > 0 ? { id: top[0], name: S.nodes[top[0]]?.name || "", xp: top[1] } : null,
     avg, perfect: days.filter(v => v >= 1 - 1e-9).length, serie: days.filter(v => v >= thr - 1e-9).length, nd: days.length,
     low: low ? { id: low[0], name: S.nodes[low[0]]?.name || low[0], v: low[1] } : null,

@@ -197,7 +197,7 @@ function tourScoreBase(d0, t) {
   const end = Math.min(t, d0 + DAY - 1, Date.now());
   const calc = () => {
     const gs = dayGoals(d0), g = gs.length ? gs.reduce((s, x) => s + x[1], 0) / gs.length : 0;
-    const n = S.nodes.ghTraini, wd = ((new Date(d0).getDay() + 6) % 7) + 1, tr = n ? Math.min(1, trainCov(n, end).cov / (wd / 7)) : 0;
+    const n = S.nodes.ghTraini, wd = ((new Date(d0).getDay() + 6) % 7) + 1, tr = n ? Math.min(1, trainCov(n, end).cov) : 0;   /* 3.202: volle Dosis der letzten 7 Tage statt Anteil der Kalenderwoche */
     const z = S.ord && typeof ordHouseZ === "function" ? ordHouseZ(end) : null, ha = z == null ? 0.5 : Math.min(1, z / ORD.full);
     let b = 0; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "wert" && e.t >= d0 && e.t <= end) b += e.pr ? TOUR.pr : e.cf ? TOUR.cf : e.fx ? TOUR.fx : 0;   // 3.17: 📈 Fortschritt +5 % (Pauls Wunsch), Bestätigung +10 %, Rekord +25 %
     b = Math.min(TOUR.bonusMax, b);
@@ -423,7 +423,7 @@ function tourSteps(T, n, lv) {
   let dL = null;
   const calc = () => { sc.s = tourSOf(sc); const c = tourChance(T, n.k, n.opp, n.day, lv.Wof ? lv.Wof(sc) : tourWAt(t, sc).W, n.t, dL); return { p: c.p, Tp: c.Tp }; };
   if (sc.g < 0.999) { const gs = dayGoals(dayStart(t)), open = gs.filter(g => g[1] < 1 - 1e-9).length; sc.g = 1; out.push(Object.assign({ label: "Alle Tagesziele", sub: `noch ${open} von ${gs.length} offen` }, calc())); }
-  if (sc.tr < 0.999) { const it = healthItem("ghTraini"), N = S.nodes.ghTraini, wd = ((new Date(dayStart(t)).getDay() + 6) % 7) + 1, miss = Math.max(0, wd / 7 - (N ? trainCov(N, t).cov : 0));
+  if (sc.tr < 0.999) { const it = healthItem("ghTraini"), N = S.nodes.ghTraini, wd = ((new Date(dayStart(t)).getDay() + 6) % 7) + 1, miss = Math.max(0, 1 - (N ? trainCov(N, t).cov : 0));
     sc.tr = 1; out.push(Object.assign({ label: "+ Training", sub: `noch ${Math.max(1, Math.ceil(miss * it.parts[0].dose))} harte Sätze oder ${Math.max(1, Math.ceil(miss * it.parts[1].dose))} min Zone 2` }, calc())); }
   if (sc.wm === "work" && sc.wk < 0.999) { const left = Math.max(0.5, Math.ceil((1 - sc.wk) * DEV.full * 2) / 2); sc.wk = 1; out.push(Object.assign({ label: "+ Softwareanalyse", sub: `noch ${fmtAmt(left)} h Softwareanalyse (7 h = 100 %)` }, calc())); }
   if (sc.ha < 0.999) { sc.ha = 1;
