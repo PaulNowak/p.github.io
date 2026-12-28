@@ -11,7 +11,9 @@
    - Kopfgeld: Wer Paul besiegt, bekommt ein Kopfgeld (×1,5 / ×2 / ×2,5 auf das Gold, höchstens 3 Stufen) und taucht bevorzugt wieder als Herausforderer auf.
    - Sammlung „Bezwungen x von y“, Siegesserie und beste Serie (Ruhmeshalle). Siegchance wie im Turnier (⅔ Rundenkampf + ⅓ Φ, Fähigkeiten, Ausrüstung),
      ohne Klassen-Zuschlag und ohne Tränke. */
-const WDU = { tiers: [[0.65, "Sicher", 1, 0], [0.45, "Ausgeglichen", 2, 2], [0.55, "Riskant", 3, 4]], /* Riskant: Ziel 55 % bei sehr guter Woche (3.206) */ form: 0.08, hour: 18, bountyMax: 3, bountyX: 0.5, good: 0.8, refDays: 14 };
+/* 3.208 (Pauls Wunsch): Stufen heißen nach deiner Rolle – Favorit, Offen, Außenseiter (vorher Sicher, Ausgeglichen, Riskant; 64 % sind nicht „sicher“).
+   amp: Im Wochenduell zählt die Abweichung der Wochenform von deiner normalen Form (der letzten 14 Tage) 1,5-fach – die Woche soll den Kampf entscheiden. */
+const WDU = { tiers: [[0.65, "Favorit", 1, 0], [0.45, "Offen", 2, 2], [0.55, "Außenseiter", 3, 4]], amp: 1.5, /* Außenseiter: Ziel 55 % bei sehr guter Woche (3.206) */ form: 0.08, hour: 18, bountyMax: 3, bountyX: 0.5, good: 0.8, refDays: 14 };
 const wdFight = ws => dayAdd(ws, 6) + WDU.hour * 3600e3;
 const wdDeadline = ws => dayAdd(ws, 2) - 1;
 const WD_TIER_N = ["gewöhnliche", "seltene", "epische"];
@@ -33,10 +35,10 @@ function wdBoosts(t, key) {
 const wdKey = c => `wd:${c.ws}`;
 /* Siegchance wie im Turnier; bo: Tränke {gap, dT}, skO: Fähigkeiten (Standard: am Kampftag, mit Trank der Meisterschaft, falls getrunken) */
 const wdMem = {};
-function wdOdds(id, To, W, t, n = 600, bo = null, skO0 = undefined) {
+function wdOdds(id, To, W, t, n = 600, bo = null, skO0 = undefined, W0 = null) {   // W0: normale Form (3.208, Wochenform zählt 1,5-fach um sie herum)
   const v = tourMyVec(), KW = duelF(v), gap = (bo && bo.gap) || 0, dT = (bo && bo.dT) || 0, skO = skO0 !== undefined ? skO0 : typeof skParams === "function" ? skParams(t, true) : null;
-  const key = `${ver}|${id}|${r1(To)}|${Math.round(W * 400)}|${r1(KW)}|${n}|${r3(gap)}|${dT}|${JSON.stringify(skO)}`; if (wdMem[key]) return wdMem[key];
-  const Tp = tourTp(KW, tourWb(W, gap), dT), A = tourShift(v, Tp), B = rivalFitVec(id, rvProf(id) || [6, 6, 6, 6, 6], To), skB = typeof rivalSk === "function" ? rivalSk(B, To, id) : null;
+  const key = `${ver}|${id}|${r1(To)}|${Math.round(W * 400)}|${r1(KW)}|${n}|${r3(gap)}|${dT}|${JSON.stringify(skO)}|${W0 == null ? "" : Math.round(W0 * 400)}`; if (wdMem[key]) return wdMem[key];
+  const Tw = tourTp(KW, tourWb(W, gap), 0), T0 = W0 == null ? Tw : tourTp(KW, W0, 0), Tp = T0 + (W0 == null ? 1 : WDU.amp) * (Tw - T0) + dT, A = tourShift(v, Tp), B = rivalFitVec(id, rvProf(id) || [6, 6, 6, 6, 6], To), skB = typeof rivalSk === "function" ? rivalSk(B, To, id) : null;
   const gs = typeof gearSk === "function" ? gearSk() : null;
   const seed = Math.floor(tourHash("wd", id, Math.round(To * 10)) * 4294967296), q = duelParts(A, B, seed, n, skO, gs, skB), pF = tourPhi((Tp - To) / TOUR.npcSd);
   return wdMem[key] = { p: clamp((1 - TOUR.mix) * q.pR0 + TOUR.mix * pF + q.gD + q.bD + q.skD, 0, 1), Tp, To, KW, W };
@@ -64,22 +66,22 @@ function wdMakeOffers(ws) {
   const st = wdState(), t = wdFight(ws), W = wdRefW(ws), WG = wdGoodW(W), Tp = tourTp(duelF(tourMyVec()), W, 0);
   let cands = wdPool().map(r => ({ id: r[0], To: wdTo(r, ws) })).filter(c => c.To > Tp - 12 && c.To < Tp + 20).sort((a, b) => Math.abs(a.To - Tp - 3) - Math.abs(b.To - Tp - 3)).slice(0, 36);
   if (cands.length < 3) cands = wdPool().map(r => ({ id: r[0], To: wdTo(r, ws) })).sort((a, b) => Math.abs(a.To - Tp - 3) - Math.abs(b.To - Tp - 3)).slice(0, 12);
-  for (const c of cands) { c.p = wdOdds(c.id, c.To, W, t, 300).p; c.pG = wdOdds(c.id, c.To, WG, t, 300).p; }
+  for (const c of cands) { c.p = wdOdds(c.id, c.To, W, t, 300, null, undefined, W).p; c.pG = wdOdds(c.id, c.To, WG, t, 300, null, undefined, W).p; }
   const used = new Set(), offers = [], cost = (c, i) => i === 2 ? Math.abs(c.pG - WDU.tiers[2][0]) + 2 * Math.max(0, c.p - 0.36) : Math.abs(c.p - WDU.tiers[i][0]);
   for (const i of [2, 1, 0]) {   // Riskant zuerst – dort sind die passenden Gegner am knappsten
     const tg = WDU.tiers[i][0], m = i === 2 ? "pG" : "p", Wm = i === 2 ? WG : W;
     let best = null; for (const c of cands) if (!used.has(c.id) && (!best || cost(c, i) < cost(best, i))) best = c;
     if (!best) continue; const o = { id: best.id, tier: i, To: best.To, p0: best.p, pG: best.pG };
     if (Math.abs(best[m] - tg) > 0.12) {   // ganz oben/unten: Gegner in Bestform bzw. geschwächt, bis die Stufe passt
-      let lo = best.To - 14, hi = best.To + 14; for (let k = 0; k < 9; k++) { const mid = (lo + hi) / 2, p = wdOdds(best.id, mid, Wm, t, 300).p; if (p > tg) lo = mid; else hi = mid; }
-      o.To = (lo + hi) / 2; o.p0 = wdOdds(best.id, o.To, W, t, 300).p; o.pG = wdOdds(best.id, o.To, WG, t, 300).p; o.adj = Math.sign(o.To - best.To);
+      let lo = best.To - 14, hi = best.To + 14; for (let k = 0; k < 9; k++) { const mid = (lo + hi) / 2, p = wdOdds(best.id, mid, Wm, t, 300, null, undefined, W).p; if (p > tg) lo = mid; else hi = mid; }
+      o.To = (lo + hi) / 2; o.p0 = wdOdds(best.id, o.To, W, t, 300, null, undefined, W).p; o.pG = wdOdds(best.id, o.To, WG, t, 300, null, undefined, W).p; o.adj = Math.sign(o.To - best.To);
     }
     used.add(best.id); offers[i] = o;
   }
   /* Kopfgeld: offene Rechnungen kommen bevorzugt wieder */
   for (const [id, n] of Object.entries(st.bounty || {}).sort((a, b) => b[1] - a[1])) {
     if (offers.some(o => o && o.id === id)) { offers.find(o => o && o.id === id).bounty = n; continue; }
-    const r = RIVALS.find(x => x[0] === id); if (!r) continue; const To = wdTo(r, ws), p = wdOdds(id, To, W, t, 300).p, pG = wdOdds(id, To, WG, t, 300).p; if (p < 0.1 || p > 0.8) continue;
+    const r = RIVALS.find(x => x[0] === id); if (!r) continue; const To = wdTo(r, ws), p = wdOdds(id, To, W, t, 300, null, undefined, W).p, pG = wdOdds(id, To, WG, t, 300, null, undefined, W).p; if (p < 0.1 || p > 0.8) continue;
     const k = p >= 0.55 ? 0 : p >= 0.37 ? 1 : 2;
     if (offers[k] && offers[k].bounty) continue; offers[k] = { id, tier: k, To, p0: p, pG, bounty: n }; break;
   }
@@ -89,10 +91,10 @@ function wdMakeOffers(ws) {
 function wdRecal(c) {
   if (!c.W0) return; const WG = wdGoodW(c.W0), t = wdFight(c.ws); c.WG = Math.round(WG * 1000) / 1000;
   for (const o of [...(c.offers || []), c.pick].filter(Boolean)) {
-    o.pG = wdOdds(o.id, o.To, WG, t, 300).p;
+    o.pG = wdOdds(o.id, o.To, WG, t, 300, null, undefined, c.W0).p;
     if (o.tier !== 2 || Math.abs(o.pG - 0.55) <= 0.05) continue;
-    let lo = o.To - 14, hi = o.To + 14; for (let k = 0; k < 9; k++) { const m = (lo + hi) / 2, p = wdOdds(o.id, m, WG, t, 300).p; if (p > 0.55) lo = m; else hi = m; }
-    o.To = (lo + hi) / 2; o.p0 = wdOdds(o.id, o.To, c.W0, t, 300).p; o.pG = wdOdds(o.id, o.To, WG, t, 300).p;
+    let lo = o.To - 14, hi = o.To + 14; for (let k = 0; k < 9; k++) { const m = (lo + hi) / 2, p = wdOdds(o.id, m, WG, t, 300, null, undefined, c.W0).p; if (p > 0.55) lo = m; else hi = m; }
+    o.To = (lo + hi) / 2; o.p0 = wdOdds(o.id, o.To, c.W0, t, 300, null, undefined, c.W0).p; o.pG = wdOdds(o.id, o.To, WG, t, 300, null, undefined, c.W0).p;
   }
 }
 function wdTick(now = Date.now()) {
@@ -103,12 +105,14 @@ function wdTick(now = Date.now()) {
     if (now <= wdDeadline(c.ws)) { c.offers = null; delete c.pick; delete c.W0; delete c.WG; c.redo = 1; } else { try { wdRecal(c); } catch (e) {} }
     c.v = 3; touch();
   }
+  /* 3.208: Wochenform zählt 1,5-fach – „sehr gute Woche“ der laufenden Auswahl neu rechnen (Gegner bleiben) */
+  if (c && c.offers && c.offers.length && c.v === 3 && !c.res && c.W0) { const WG = wdGoodW(c.W0), t = wdFight(c.ws); for (const o of [...c.offers, c.pick].filter(Boolean)) o.pG = wdOdds(o.id, o.To, WG, t, 300, null, undefined, c.W0).p; c.v = 4; touch(); }
   if (c && c.offers && !c.pick && now > wdDeadline(c.ws)) c.pick = Object.assign({ auto: true }, c.offers[1] || c.offers[0]);
   if (c && c.pick && !c.res && now >= wdFight(c.ws)) wdResolve(c);
   if (!st.cur || st.cur.ws < ws) { if (st.cur && st.cur.res) { st.hist.push(st.cur); st.hist = st.hist.slice(-52); } st.cur = { ws, offers: null }; touch(); }
 }
 function wdResolve(c) {
-  const st = wdState(), t = wdFight(c.ws), wf = wdWeekForm(c.ws, t), bo = wdBoosts(t, wdKey(c)), o = wdOdds(c.pick.id, c.pick.To, wf.W, t, 1000, bo), r = RIVALS.find(x => x[0] === c.pick.id);
+  const st = wdState(), t = wdFight(c.ws), wf = wdWeekForm(c.ws, t), bo = wdBoosts(t, wdKey(c)), o = wdOdds(c.pick.id, c.pick.To, wf.W, t, 1000, bo, undefined, c.W0 ?? null), r = RIVALS.find(x => x[0] === c.pick.id);
   if (bo.held && !bo.held.used) bo.held.used = wdKey(c);   // Heldentrank verbraucht
   const win = tourHash("wdu", c.ws, c.pick.id) < o.p, nm = r ? rivalName(r) : c.pick.id, tier = WDU.tiers[c.pick.tier];
   c.res = { win, p: Math.round(o.p * 1000) / 1000, W: Math.round(wf.W * 1000) / 1000, Tp: r1(o.Tp), To: r1(o.To), t, pot: bo.dT || bo.gap ? 1 : 0 };
@@ -142,11 +146,11 @@ function wdCardHtml() {
     body += `<div class="small">${last.res.win ? "✅" : "❌"} Letzten Sonntag: <b>${last.res.win ? "Sieg" : "Niederlage"}</b> gegen ${esc(r ? rivalName(r) : "?")} · Chance war ${Math.round(last.res.p * 100)} %${last.res.g ? ` · +${fmt(last.res.g)} Gold` : ""}</div>`; }
   if (!c.offers) {
     body += `<div class="small muted">Die Herausforderer der Woche werden ausgelost …</div>`;
-    if (!wdBusy) { wdBusy = true; setTimeout(() => { try { const x = wdMakeOffers(c.ws); c.offers = x.offers; c.W0 = Math.round(x.W * 1000) / 1000; c.WG = Math.round(x.WG * 1000) / 1000; c.v = 3; touch(); } catch (e) { console.error(e); c.offers = []; } wdBusy = false; render(); }, 60); }
+    if (!wdBusy) { wdBusy = true; setTimeout(() => { try { const x = wdMakeOffers(c.ws); c.offers = x.offers; c.W0 = Math.round(x.W * 1000) / 1000; c.WG = Math.round(x.WG * 1000) / 1000; c.v = 4; touch(); } catch (e) { console.error(e); c.offers = []; } wdBusy = false; render(); }, 60); }
   } else if (!c.offers.length) body += `<div class="small muted">Diese Woche gibt es keinen passenden Herausforderer.</div>`;
   else if (!c.pick) {
-    if (c.redo) body += `<div class="small">🔄 Nach der neuen Regel für „Riskant“ neu ausgelost – deine bisherige Wahl ist zurückgenommen.</div>`;
-    body += `<div class="small muted">Wähle bis Dienstag 23:59 deinen Herausforderer, sonst gilt „Ausgeglichen“. Siegchance bei deiner Form der letzten 14 Tage (${fmt((c.W0 || 0) * 100)} %) – am Sonntag zählt deine Wochenform.</div><div style="display:grid;gap:8px">`;
+    if (c.redo && !c.pick) body += `<div class="small">🔄 Nach der neuen Regel für den Außenseiter neu ausgelost – deine bisherige Wahl ist zurückgenommen.</div>`;
+    body += `<div class="small muted">Wähle bis Dienstag 23:59 deinen Herausforderer, sonst gilt „Offen“. Siegchance bei deiner Form der letzten 14 Tage (${fmt((c.W0 || 0) * 100)} %) – am Sonntag zählt deine Wochenform.</div><div style="display:grid;gap:8px">`;
     c.offers.forEach((o, i) => { const r = RIVALS.find(x => x[0] === o.id); if (!r) return; const tier = WDU.tiers[o.tier];
       body += `<div style="display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:12px;padding:8px 10px"><button type="button" class="link" data-act="wdinfo" data-id="${i}" style="display:flex;align-items:center;gap:10px;text-align:left;flex:1;min-width:0;color:inherit" aria-label="${esc(rivalName(r))}: Duell ansehen">${wdAvatar(o.id)}
         <span style="flex:1;min-width:0"><b style="overflow-wrap:anywhere">${esc(rivalName(r))} ›</b><span class="small muted" style="display:block">${tier[1]} · Siegchance ≈ <b class="num">${Math.round(o.p0 * 100)} %</b>${o.pG != null && c.WG ? ` · sehr gute Woche (${fmt(c.WG * 100)} %) ≈ <b class="num">${Math.round(o.pG * 100)} %</b>` : ""}${o.adj > 0 ? " · in Bestform" : o.adj < 0 ? " · geschwächt" : ""}</span><span class="small muted" style="display:block">${wdReward(o)}</span></span></button><button type="button" class="btn" data-act="wdpick" data-id="${i}" style="width:auto;padding:8px 12px;font-size:14px;flex:none">Wählen</button></div>`; });
@@ -156,8 +160,8 @@ function wdCardHtml() {
     const r = RIVALS.find(x => x[0] === c.pick.id), nm = r ? rivalName(r) : "?";
     if (c.res) body += `<div style="display:flex;align-items:center;gap:10px" data-act="wdinfo" data-id="p" role="button">${wdAvatar(c.pick.id)}<div style="flex:1;min-width:0"><b>${c.res.win ? "✅ Sieg" : "❌ Niederlage"} gegen ${esc(nm)}</b><div class="small muted">Chance war ${Math.round(c.res.p * 100)} % · Wochenform ${fmt(c.res.W * 100)} %${c.res.g ? ` · +${fmt(c.res.g)} Gold` : ""}${!c.res.win && st.bounty[c.pick.id] ? ` · 🎯 Kopfgeld ×${fmt1(1 + WDU.bountyX * st.bounty[c.pick.id])}` : ""}</div><div class="small muted">Neue Herausforderer ab Montag.</div></div></div>`;
     else {
-      const wf = wdWeekForm(c.ws, now), bo = wdBoosts(t, wdKey(c)), o = wdOdds(c.pick.id, c.pick.To, wf.W, t, 600, bo), rest = 7 - wf.n;   // heute bis Sonntag
-      let pr = ""; if (rest > 0) { const Wg = Math.max(wf.W, (wf.sum + WDU.good * rest) / 7), og = wdOdds(c.pick.id, c.pick.To, Wg, t, 600, bo); if (og.p > o.p + 0.01) pr = ` · mit guten Tagen (80 %) bis Sonntag <b class="num">${Math.round(og.p * 100)} %</b>`; }
+      const wf = wdWeekForm(c.ws, now), bo = wdBoosts(t, wdKey(c)), o = wdOdds(c.pick.id, c.pick.To, wf.W, t, 600, bo, undefined, c.W0 ?? null), rest = 7 - wf.n;   // heute bis Sonntag
+      let pr = ""; if (rest > 0) { const Wg = Math.max(wf.W, (wf.sum + WDU.good * rest) / 7), og = wdOdds(c.pick.id, c.pick.To, Wg, t, 600, bo, undefined, c.W0 ?? null); if (og.p > o.p + 0.01) pr = ` · mit guten Tagen (80 %) bis Sonntag <b class="num">${Math.round(og.p * 100)} %</b>`; }
       body += `<div style="display:flex;align-items:center;gap:10px" data-act="wdinfo" data-id="p" role="button">${wdAvatar(c.pick.id)}<div style="flex:1;min-width:0"><b style="overflow-wrap:anywhere">Sonntag ${WDU.hour} Uhr gegen ${esc(nm)} ›</b>
         <div class="small muted">${WDU.tiers[c.pick.tier][1]}${c.pick.auto ? " (automatisch)" : ""} · Siegchance jetzt <b class="num" style="color:var(--ink)">${Math.round(o.p * 100)} %</b>${pr}</div>
         <div class="small muted">Wochenform ${fmt(wf.W * 100)} %${bo.dT || bo.gap > boostV("routine") / 100 + 1e-9 ? " · mit Trank" : ""} · ${wdReward(c.pick)}</div></div></div>`;
@@ -165,7 +169,7 @@ function wdCardHtml() {
   }
   body += `<div class="small muted">Bezwungen ${nB} von ${nP}${st.streak >= 2 ? ` · Serie ×${st.streak}` : ""}${st.best >= 2 ? ` · beste Serie ×${st.best}` : ""}${Object.keys(st.bounty || {}).length ? ` · offene Rechnungen ${Object.keys(st.bounty).length}` : ""}</div>`;
   return `<section class="sheetcard" style="gap:8px"><div class="eyebrow">🗡 Wochenduell · ${fmtDate(c.ws)} – ${fmtDate(dayAdd(c.ws, 6))}</div>${body}
-    <details class="small muted"><summary>So funktioniert's</summary>Montags werden drei Herausforderer ausgelost, gemessen an deiner Form der letzten 14 Tage: sicher (≈ 65 %) und ausgeglichen (≈ 45 %) bei dieser Form, riskant so, dass du mit einer sehr guten Woche (knapp die Hälfte des Abstands zu 100 % aufgeholt) ≈ 55 % hast – bei normaler Form ist es schwer. Ist deine Form niedriger, sind auch die Gegner schwächer. Am Sonntag um 18 Uhr entscheidet deine Wochenform – der Schnitt deiner Tageswertungen von Montag bis zum Kampf, wie im Turnier. Der Gegner hat seine eigene Wochenform. Sieg: sicher nur eine gewöhnliche Truhe, ausgeglichen 2 Ø-Tage Gold und eine seltene Truhe, riskant 4 Ø-Tage Gold und eine epische Truhe. Wer dich besiegt, bekommt ein Kopfgeld (+50 % Gold je Niederlage, höchstens ×2,5) und taucht bevorzugt wieder auf.</details></section>`;
+    <details class="small muted"><summary>So funktioniert's</summary>Montags werden drei Herausforderer ausgelost, gemessen an deiner Form der letzten 14 Tage: als Favorit gewinnst du bei dieser Form ≈ 65 %, im offenen Kampf ≈ 45 %, als Außenseiter höchstens ≈ 36 % – mit einer sehr guten Woche (knapp die Hälfte des Abstands zu 100 % aufgeholt) ≈ 55 %. Ist deine Form niedriger, sind auch die Gegner schwächer. Am Sonntag um 18 Uhr entscheidet deine Wochenform – der Schnitt deiner Tageswertungen von Montag bis zum Kampf, wie im Turnier; was sie über oder unter deiner normalen Form liegt, zählt im Wochenduell 1,5-fach. Der Gegner hat seine eigene Wochenform. Sieg als Favorit: eine gewöhnliche Truhe, im offenen Kampf 2 Ø-Tage Gold und eine seltene Truhe, als Außenseiter 4 Ø-Tage Gold und eine epische Truhe. Wer dich besiegt, bekommt ein Kopfgeld (+50 % Gold je Niederlage, höchstens ×2,5) und taucht bevorzugt wieder auf.</details></section>`;
 }
 /* Zeile in der Ruhmeshalle */
 function wdHallLine() { const st = S && S.wd; if (!st) return ""; const n = Object.keys(st.beaten || {}).length; if (!n && !(st.best >= 2)) return "";
@@ -176,7 +180,7 @@ function wdInfo(k) {
   const r = RIVALS.find(x => x[0] === o.id); if (!r) return;
   const now = Date.now(), t = wdFight(c.ws), key = wdKey(c), wf = wdWeekForm(c.ws, Math.min(now, t)), done = c.res && k === "p";
   const W = done ? c.res.W : c.pick && k === "p" ? wf.W : Math.max(c.W0 || 0, wf.W), bo = wdBoosts(t, key), P = (id, f) => { const d = POTIONS.find(x => x.id === id); return d ? f(d) : null; };
-  const q = (W2, b2, sk) => Math.round(wdOdds(o.id, o.To, W2, t, 600, b2 || bo, sk).p * 100), base = q(W);
+  const q = (W2, b2, sk) => Math.round(wdOdds(o.id, o.To, W2, t, 600, b2 || bo, sk, c.W0 ?? null).p * 100), base = q(W);
   const fw = (tourHash("wdf", c.ws, o.id) * 2 - 1) * WDU.form;
   const ws = [0.6, 0.7, 0.8, 0.9, 1].map(x => `${fmt(x * 100)} % → <b class="num">${q(x)} %</b>`).join(" · ");
   const pt = [];
