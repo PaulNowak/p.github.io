@@ -98,7 +98,11 @@ function wdRecal(c) {
 function wdTick(now = Date.now()) {
   if (!S || !S.createdAt) return; const st = wdState(), ws = weekStart(now);
   const c = st.cur;
-  if (c && c.offers && c.offers.length && c.v !== 2 && !c.res) { try { wdRecal(c); } catch (e) {} c.v = 2; touch(); }
+  /* 3.207 (Pauls Wunsch): nach der Regeländerung die laufende Woche neu auslosen und die Wahl freigeben, solange noch gewählt werden kann */
+  if (c && c.offers && c.offers.length && (c.v || 0) < 3 && !c.res) {
+    if (now <= wdDeadline(c.ws)) { c.offers = null; delete c.pick; delete c.W0; delete c.WG; c.redo = 1; } else { try { wdRecal(c); } catch (e) {} }
+    c.v = 3; touch();
+  }
   if (c && c.offers && !c.pick && now > wdDeadline(c.ws)) c.pick = Object.assign({ auto: true }, c.offers[1] || c.offers[0]);
   if (c && c.pick && !c.res && now >= wdFight(c.ws)) wdResolve(c);
   if (!st.cur || st.cur.ws < ws) { if (st.cur && st.cur.res) { st.hist.push(st.cur); st.hist = st.hist.slice(-52); } st.cur = { ws, offers: null }; touch(); }
@@ -138,9 +142,10 @@ function wdCardHtml() {
     body += `<div class="small">${last.res.win ? "✅" : "❌"} Letzten Sonntag: <b>${last.res.win ? "Sieg" : "Niederlage"}</b> gegen ${esc(r ? rivalName(r) : "?")} · Chance war ${Math.round(last.res.p * 100)} %${last.res.g ? ` · +${fmt(last.res.g)} Gold` : ""}</div>`; }
   if (!c.offers) {
     body += `<div class="small muted">Die Herausforderer der Woche werden ausgelost …</div>`;
-    if (!wdBusy) { wdBusy = true; setTimeout(() => { try { const x = wdMakeOffers(c.ws); c.offers = x.offers; c.W0 = Math.round(x.W * 1000) / 1000; c.WG = Math.round(x.WG * 1000) / 1000; c.v = 2; touch(); } catch (e) { console.error(e); c.offers = []; } wdBusy = false; render(); }, 60); }
+    if (!wdBusy) { wdBusy = true; setTimeout(() => { try { const x = wdMakeOffers(c.ws); c.offers = x.offers; c.W0 = Math.round(x.W * 1000) / 1000; c.WG = Math.round(x.WG * 1000) / 1000; c.v = 3; touch(); } catch (e) { console.error(e); c.offers = []; } wdBusy = false; render(); }, 60); }
   } else if (!c.offers.length) body += `<div class="small muted">Diese Woche gibt es keinen passenden Herausforderer.</div>`;
   else if (!c.pick) {
+    if (c.redo) body += `<div class="small">🔄 Nach der neuen Regel für „Riskant“ neu ausgelost – deine bisherige Wahl ist zurückgenommen.</div>`;
     body += `<div class="small muted">Wähle bis Dienstag 23:59 deinen Herausforderer, sonst gilt „Ausgeglichen“. Siegchance bei deiner Form der letzten 14 Tage (${fmt((c.W0 || 0) * 100)} %) – am Sonntag zählt deine Wochenform.</div><div style="display:grid;gap:8px">`;
     c.offers.forEach((o, i) => { const r = RIVALS.find(x => x[0] === o.id); if (!r) return; const tier = WDU.tiers[o.tier];
       body += `<div style="display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:12px;padding:8px 10px"><button type="button" class="link" data-act="wdinfo" data-id="${i}" style="display:flex;align-items:center;gap:10px;text-align:left;flex:1;min-width:0;color:inherit" aria-label="${esc(rivalName(r))}: Duell ansehen">${wdAvatar(o.id)}
