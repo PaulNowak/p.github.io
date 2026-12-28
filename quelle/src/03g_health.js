@@ -738,7 +738,7 @@ function goalRow(name, sub, frac, btns) {
   return `<div style="display:grid;gap:6px"><div style="display:flex;align-items:center;gap:8px"><div style="flex:1;min-width:0"><div style="font-weight:600;overflow-wrap:anywhere">${name}</div><div class="small muted num">${sub}</div></div>${btns}</div>${frac == null ? "" : bar(frac, "thin")}</div>`;
 }
 function viewTasks() {
-  let h = topbar(`<h2>Erledigen</h2>`) + dqCardHtml() + (typeof tourCardHtml === "function" ? tourCardHtml() : "") + (typeof wdCardHtml === "function" ? wdCardHtml() : "");   // 3.203 Wochenduell   // Tägliche Quest (2.23), Turnier (2.46)
+  let h = topbar(`<h2>Erledigen</h2>`) + dqCardHtml() + (typeof tourCardHtml === "function" ? tourCardHtml() : "") + (typeof wdCardHtml === "function" ? wdCardHtml() : "") + (typeof raidCardHtml === "function" ? raidCardHtml() : "");   // 3.203 Wochenduell, 3.204 Raid   // Tägliche Quest (2.23), Turnier (2.46)
   h += weekReviewCardHtml() + nextStepHtml();   // 2.40: Wochenrückblick (Mo–Mi), Nächster Schritt
   const ms = measureHtml();
   const t0 = dayStart(Date.now()), goals = dayGoals(t0), gmap = Object.fromEntries(goals), m = model();

@@ -2,7 +2,8 @@
    Neben dem Turnier ein Duell mit kürzerem Takt und klarem Gegner. Pauls Einwand: Bei „immer der Nächststärkere“ würden die Lücken der Rangliste
    die Spannung bald zerstören – deshalb wählt Paul jede Woche selbst aus drei Herausforderern, gemessen an seiner Form:
    - Montag: drei Herausforderer – sicher (≈ 65 %), ausgeglichen (≈ 45 %), riskant (≈ 25 %), bei Pauls Ø-Tageswertung der letzten 14 Tage.
-     Belohnung je Stufe: ¼ / ½ / 1 Ø-Tag Gold und eine gewöhnliche / seltene / epische Truhe.
+     Belohnung je Stufe (3.204, Pauls Wunsch „es soll nicht viel geschenkt geben und harter Einsatz belohnt werden“): sicher nur eine gewöhnliche Truhe,
+     ausgeglichen 2 Ø-Tage Gold + seltene Truhe, riskant 4 Ø-Tage Gold + epische Truhe (3.203: ¼ / ½ / 1 Ø-Tag).
    - Wahl bis Dienstag 23:59, sonst gilt „ausgeglichen“. Gekämpft wird am Sonntag um 18 Uhr (zwischen den Turnierzeiten 12 und 21 Uhr).
    - Pauls Stärke = Wochenform: Ø Tageswertung (wie im Turnier) von Montag bis zum Kampf; der laufende Tag zählt nur, wenn er den Schnitt hebt.
    - Gegner: Level der Rangliste + eigene Wochenform (±8 % des Abstands zu 100, je Woche und Rivale fest). Escanor kämpft um 18 Uhr in der Abenddämmerung.
@@ -10,7 +11,7 @@
    - Kopfgeld: Wer Paul besiegt, bekommt ein Kopfgeld (×1,5 / ×2 / ×2,5 auf das Gold, höchstens 3 Stufen) und taucht bevorzugt wieder als Herausforderer auf.
    - Sammlung „Bezwungen x von y“, Siegesserie und beste Serie (Ruhmeshalle). Siegchance wie im Turnier (⅔ Rundenkampf + ⅓ Φ, Fähigkeiten, Ausrüstung),
      ohne Klassen-Zuschlag und ohne Tränke. */
-const WDU = { tiers: [[0.65, "Sicher", 1, 0.25], [0.45, "Ausgeglichen", 2, 0.5], [0.25, "Riskant", 3, 1]], form: 0.08, hour: 18, bountyMax: 3, bountyX: 0.5, good: 0.8, refDays: 14 };
+const WDU = { tiers: [[0.65, "Sicher", 1, 0], [0.45, "Ausgeglichen", 2, 2], [0.25, "Riskant", 3, 4]], form: 0.08, hour: 18, bountyMax: 3, bountyX: 0.5, good: 0.8, refDays: 14 };
 const wdFight = ws => dayAdd(ws, 6) + WDU.hour * 3600e3;
 const wdDeadline = ws => dayAdd(ws, 2) - 1;
 const WD_TIER_N = ["gewöhnliche", "seltene", "epische"];
@@ -84,7 +85,7 @@ function wdResolve(c) {
   const e = { id: uid(), t, k: "tour", wd: true, his: true, name: "", g: 0 };
   if (win) {
     const bx = 1 + WDU.bountyX * (c.pick.bounty || 0), D = Math.max(10, rewardStats().avgDay || 0);
-    e.g = goldCfg().on ? Math.max(1, Math.round(D * tier[3] * bx)) : 0;
+    e.g = goldCfg().on && tier[3] ? Math.max(1, Math.round(D * tier[3] * bx)) : 0;
     e.name = `Wochenduell: Sieg gegen ${nm} (${tier[1]}${c.pick.bounty ? ` · Kopfgeld ×${fmt1(bx)}` : ""})`;
     addChest(S, tier[2], `Wochenduell: Sieg gegen ${nm}`);
     st.beaten[c.pick.id] = (st.beaten[c.pick.id] || 0) + 1; st.streak = (st.streak || 0) + 1; st.best = Math.max(st.best || 0, st.streak); delete st.bounty[c.pick.id];
@@ -97,7 +98,7 @@ function wdResolve(c) {
   setTimeout(() => toast(win ? `🗡 <b>Wochenduell gewonnen</b> gegen ${esc(nm)}${e.g ? ` · +${fmt(e.g)} Gold` : ""} · ${WD_TIER_N[tier[2] - 1]} Truhe${st.streak >= 2 ? ` · Serie ×${st.streak}` : ""}` : `🗡 Wochenduell verloren gegen ${esc(nm)} (Chance ${Math.round(o.p * 100)} %) · Kopfgeld ×${fmt1(1 + WDU.bountyX * st.bounty[c.pick.id])} für die Revanche`), 900);
 }
 function wdReward(o) { const D = Math.max(10, rewardStats().avgDay || 0), tier = WDU.tiers[o.tier], bx = 1 + WDU.bountyX * (o.bounty || 0);
-  return `${goldCfg().on ? `+${fmt(Math.round(D * tier[3] * bx))} Gold · ` : ""}${WD_TIER_N[tier[2] - 1]} Truhe${o.bounty ? ` · 🎯 Kopfgeld ×${fmt1(bx)}` : ""}`; }
+  return `${goldCfg().on && tier[3] ? `+${fmt(Math.round(D * tier[3] * bx))} Gold · ` : tier[3] ? "" : "nur "}${WD_TIER_N[tier[2] - 1]} Truhe${o.bounty && tier[3] ? ` · 🎯 Kopfgeld ×${fmt1(bx)}` : ""}`; }
 function wdAvatar(id, size = 40) { const r = RIVALS.find(x => x[0] === id); if (!r) return ""; const img = rivalImg(r), tc = tierOf(rivalLevel(r))[1];
   return `<span class="ravatar" style="width:${size}px;height:${size}px;flex:none;--tc:${tc}">${img ? `<img src="${img}" alt="">` : rivalSvg(id, tc)}</span>`; }
 let wdBusy = false;
@@ -132,7 +133,7 @@ function wdCardHtml() {
   }
   body += `<div class="small muted">Bezwungen ${nB} von ${nP}${st.streak >= 2 ? ` · Serie ×${st.streak}` : ""}${st.best >= 2 ? ` · beste Serie ×${st.best}` : ""}${Object.keys(st.bounty || {}).length ? ` · offene Rechnungen ${Object.keys(st.bounty).length}` : ""}</div>`;
   return `<section class="sheetcard" style="gap:8px"><div class="eyebrow">🗡 Wochenduell · ${fmtDate(c.ws)} – ${fmtDate(dayAdd(c.ws, 6))}</div>${body}
-    <details class="small muted"><summary>So funktioniert's</summary>Montags werden drei Herausforderer ausgelost: sicher (≈ 65 %), ausgeglichen (≈ 45 %) und riskant (≈ 25 %), gemessen an deiner Form der letzten 14 Tage. Am Sonntag um 18 Uhr entscheidet deine Wochenform – der Schnitt deiner Tageswertungen von Montag bis zum Kampf, wie im Turnier. Der Gegner hat seine eigene Wochenform. Sieg: ¼, ½ oder 1 Ø-Tag Gold und eine gewöhnliche, seltene oder epische Truhe. Wer dich besiegt, bekommt ein Kopfgeld (+50 % Gold je Niederlage, höchstens ×2,5) und taucht bevorzugt wieder auf.</details></section>`;
+    <details class="small muted"><summary>So funktioniert's</summary>Montags werden drei Herausforderer ausgelost: sicher (≈ 65 %), ausgeglichen (≈ 45 %) und riskant (≈ 25 %), gemessen an deiner Form der letzten 14 Tage. Am Sonntag um 18 Uhr entscheidet deine Wochenform – der Schnitt deiner Tageswertungen von Montag bis zum Kampf, wie im Turnier. Der Gegner hat seine eigene Wochenform. Sieg: sicher nur eine gewöhnliche Truhe, ausgeglichen 2 Ø-Tage Gold und eine seltene Truhe, riskant 4 Ø-Tage Gold und eine epische Truhe. Wer dich besiegt, bekommt ein Kopfgeld (+50 % Gold je Niederlage, höchstens ×2,5) und taucht bevorzugt wieder auf.</details></section>`;
 }
 /* Zeile in der Ruhmeshalle */
 function wdHallLine() { const st = S && S.wd; if (!st) return ""; const n = Object.keys(st.beaten || {}).length; if (!n && !(st.best >= 2)) return "";
