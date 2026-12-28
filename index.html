@@ -507,7 +507,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.200";
+const APP_VERSION = "3.201";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -1259,6 +1259,10 @@ function migrate() {
     try { const r = S.createdAt ? lpBackfill() : null; if (r && r.n) setTimeout(() => toast(`💪 Leistungs-XP nachgetragen: <b>+${fmt(r.sum)} XP</b> für ${r.n} ${r.n === 1 ? "neuen Wert" : "neue Werte"} dieser Woche. Sie zählen im Wochenrennen.`), 1500); } catch (e) { console.error(e); }
     S.rulesV = 89; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
+  if ((S.rulesV || 0) < 90) {   // 3.201: Arbeits-XP – Softwareanalyse und Mehrarbeit der laufenden Rennwoche nachtragen
+    try { const r = S.createdAt ? wpBackfill() : null; if (r && r.n) setTimeout(() => toast(`💼 Arbeits-XP nachgetragen: <b>+${fmt(r.sum)} XP</b> für ${r.n} ${r.n === 1 ? "Eintrag" : "Einträge"} dieser Woche.`), 600); } catch (e) {}
+    S.rulesV = 90; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
+  }
 
 
 
@@ -1371,6 +1375,7 @@ function logTask(taskId, amount, time, his) {
   if (tn.length) resyncTrain(tn, [time]);   // Trainingsreiz: XP dieses Satzes und der Woche neu
   { const lx = levelXp(tb, mult); e.xl = lx.xl; if (lx.xa.length) e.xa = lx.xa; }   // XP aus Level-Einfluss (1.49), auch negativ (Mehrarbeit: Gehalt gegen Freizeit)
   if (taskId === WORK_TASK && e.xa && typeof otBalance === "function") otBalance(e);   // 3.13: Mehrarbeit nach Gesamtbilanz über die Wirkdauer
+  if (!his && typeof wpReward === "function") wpReward(e);   // 3.201: Arbeits-XP für Softwareanalyse und Mehrarbeit
   const bonus = isDaily(t) ? syncBonuses(time) : [];
   const loot = his ? null : rewardTask(e, before);   // Gold, Truhen, Rekord-Level
   if (typeof baOnLog === "function") { const bc = baOnLog(e); if (bc && bc.length && loot) loot.chests.push(...bc); }   // ★ Bonus-Attribut: neue Level → Truhen (3.15)
@@ -1432,6 +1437,7 @@ function setEntryAmount(id, a) {
     const lx = levelXp(tb, e.m || 1), xa = Object.fromEntries(e.xa || []);
     for (const [aid, v] of lx.xa) xa[aid] = (xa[aid] || 0) + v;
     e.xa = Object.entries(xa).filter(v => v[1]); if (!e.xa.length) delete e.xa; e.xl = (e.xl || 0) + lx.xl;
+    if (e.wp != null && typeof wpReward === "function") wpReward(e);   // 3.201: Arbeits-XP zur neuen Menge
     syncBonuses(e.t); saveState(); saveLog(mk);
     return true;
   }
@@ -6938,7 +6944,7 @@ function fxReward(res, n, ref) {
    Je Übung zählt in 28 Tagen nur das beste Ergebnis (ein Rekord nach einem Fortschritt füllt auf), je Woche höchstens 40 % einer Durchschnittswoche.
    Eigenes Feld e.lp: zählt fürs Wochenrennen, „XP diese Woche“, Verlauf und Rückblick (weekXpOf). Level, Gold, Tore und die Level-Historie rechnen weiter mit xpOf. */
 const LP = { pr: [0.05, 0.015, 0.12], fx: [0.025, 0.0075, 0.06], cf: [0.025, 0, 0.025], week: 0.4, days: 28 };
-const lpOf = e => e.lp || 0, weekXpOf = e => xpOf(e) + lpOf(e), lpKind = e => e.pr ? "pr" : e.cf ? "cf" : e.fx ? "fx" : null;
+const lpOf = e => e.lp || 0, weekXpOf = e => xpOf(e) + lpOf(e) + (e.wp || 0), lpKind = e => e.pr ? "pr" : e.cf ? "cf" : e.fx ? "fx" : null;
 const lpBase = t => { const ws = weekStart(t), wk = S.rivals && S.rivals.wk; return wk && wk.ws === ws && wk.base > 0 ? wk.base : weekBase(ws); };
 function lpAmount(id, kind, d, t = Date.now(), skip = null) {
   const c = LP[kind], base = lpBase(t), ws = weekStart(t), from = dayAdd(dayStart(t), 1 - LP.days); let same = 0, week = 0;
@@ -6967,6 +6973,29 @@ function lpNote(e) {
   return `<span class="small muted">${week >= lpBase(e.t) * LP.week - 1 ? "💪 Leistungs-XP: Höchstwert für diese Woche erreicht" : "💪 Leistungs-XP für diese Übung schon gezählt (einmal in 28 Tagen)"}</span>`;
 }
 const lpChip = x => `<span class="xpchip">💪 +${fmt(x)} Leistungs-XP</span>`;
+/* ========== 3.201 Arbeits-XP (Pauls Wunsch, 28.12.2026) ==========
+   „Softwareanalyse und Mehrarbeit sollten ebenfalls Erfahrung geben, auch wenn sie positiven und negativen Einfluss auf die Attribute haben.
+   Es ist ein wesentlicher Hebel und es sollte motivierend sein, seine Leistung auf Arbeit zu bringen.“
+   Je Stunde 1 % einer Durchschnittswoche (wie die Leistungs-XP über lpBase, bei 87.000 ≈ 870 XP). Softwareanalyse zählt bis 10 h am Tag (wie DEV.max),
+   Mehrarbeit bis 10 h in der Woche. Eigenes Feld e.wp: Wochenrennen, „XP diese Woche“, Verlauf und Rückblick (weekXpOf) – nicht Level, Gold und Tore,
+   die bleiben bei den echten Wirkungen (Softwareanalyse auf Status, Mehrarbeit nach Gesamtbilanz). */
+const WP = { h: 0.01, devDay: 10, otWeek: 10 };
+function wpAmount(e, a = +e.a) {
+  if (!e || e.his || e.k !== "task" || !(a > 0)) return 0;
+  const dev = typeof DEV !== "undefined" && e.task === DEV.task, ot = e.task === WORK_TASK; if (!dev && !ot) return 0;
+  const from = dev ? dayStart(e.t) : weekStart(e.t), to = dev ? from + DAY : from + 7 * DAY, cap = dev ? WP.devDay : WP.otWeek; let before = 0;
+  for (const mk in LOGS) for (const x of LOGS[mk]) if (x !== e && x.k === "task" && x.task === e.task && !x.his && x.t >= from && x.t < to && x.t <= e.t) before += +x.a || 0;
+  const h = Math.max(0, Math.min(a, cap - before)); return h > 0 ? Math.round(h * WP.h * lpBase(e.t)) : 0;
+}
+function wpReward(e) { const x = wpAmount(e); if (x > 0) e.wp = x; else delete e.wp; return x; }
+const wpChip = x => `<span class="xpchip">💼 +${fmt(x)} Arbeits-XP</span>`;
+/* Einmalig (rulesV 90): Einträge der laufenden, noch nicht gewerteten Rennwoche nachtragen */
+function wpBackfill() {
+  const wk = S.rivals && S.rivals.wk, ws = Math.min(weekStart(Date.now()), wk && wk.ws ? wk.ws : Infinity), es = []; let sum = 0, c = 0;
+  for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.t >= ws && !e.his && !e.wp && (e.task === WORK_TASK || e.task === DEV.task)) es.push(e);
+  for (const e of es.sort((a, b) => a.t - b.t)) { const x = wpReward(e); if (x) { sum += x; c++; saveLog(monthKey(e.t)); } }
+  return { sum, n: c };
+}
 /* Was ein neuer Wert brächte: Level und XP (ohne Glück), für die Ziele auf der Messwert-Seite */
 function wertGain(id, v) {
   const n = S.nodes[id], c0 = n.cur; touch(); const before = targetLevels();
@@ -10979,7 +11008,7 @@ function viewLog() {
     const d = dayStart(e.t);
     if (d !== lastDay) { h += `<div class="eyebrow" style="margin:14px 0 2px">${esc(fmtDay(e.t))}</div>`; lastDay = d; }
     const xp = xpOf(e), xpc = xp ? ` · <span class="xpchip">${xp > 0 ? "+" : "−"}${fmt(Math.abs(xp))} XP</span>` : "";
-    const extra = (e.k === "task" && typeof TIME_KIND === "function" && TIME_KIND(e.task) === "caf" && cafLabel(+e.a) ? ` · ${cafLabel(+e.a)}` : "") + (e.juice ? " · 🥕 Saft" : "") + (e.strap ? ` · 🪢 Zughilfe: ${fmtAmt(e.raw)} kg ${e.strap === 1 ? "zählt voll (Griff hält)" : "×" + String(e.strap).replace(".", ",")}` : "") + (e.mg && typeof setGroup === "function" && setGroup(e.mg) ? ` · ${setGroup(e.mg)[1]} ${esc(setGroup(e.mg)[2])}` : "") + (e.run ? " · 🏃 Joggen" : "") + (e.hi ? " · 🔥 intensiv ×2" : "") + (e.cl ? " · ☁️ bewölkt" : "") + (e.win ? " · 🪟 am Fenster" : "") + (typeof baXpOf === "function" && baXpOf(e) ? ` · <span class="xpchip">★ +${fmt(baXpOf(e))} XP</span>` : "")+ (e.lp ? ` · ${lpChip(e.lp)}` : "") + (e.g > 0 ? " · " + goldTxt(e.g, true) : "") + (e.ch || []).map(c => ` · <span class="tag xp">${c.open ? "Truhe geöffnet" : "Truhe"}</span>`).join("");
+    const extra = (e.k === "task" && typeof TIME_KIND === "function" && TIME_KIND(e.task) === "caf" && cafLabel(+e.a) ? ` · ${cafLabel(+e.a)}` : "") + (e.juice ? " · 🥕 Saft" : "") + (e.strap ? ` · 🪢 Zughilfe: ${fmtAmt(e.raw)} kg ${e.strap === 1 ? "zählt voll (Griff hält)" : "×" + String(e.strap).replace(".", ",")}` : "") + (e.mg && typeof setGroup === "function" && setGroup(e.mg) ? ` · ${setGroup(e.mg)[1]} ${esc(setGroup(e.mg)[2])}` : "") + (e.run ? " · 🏃 Joggen" : "") + (e.hi ? " · 🔥 intensiv ×2" : "") + (e.cl ? " · ☁️ bewölkt" : "") + (e.win ? " · 🪟 am Fenster" : "") + (typeof baXpOf === "function" && baXpOf(e) ? ` · <span class="xpchip">★ +${fmt(baXpOf(e))} XP</span>` : "")+ (e.lp ? ` · ${lpChip(e.lp)}` : "") + (e.wp ? ` · ${wpChip(e.wp)}` : "") + (e.g > 0 ? " · " + goldTxt(e.g, true) : "") + (e.ch || []).map(c => ` · <span class="tag xp">${c.open ? "Truhe geöffnet" : "Truhe"}</span>`).join("");
     if (e.k === "bonus") { h += logRow(e, "bonus", e.kind === "perfect" ? "🔥 Perfekter Tag" : "Tagesziel: " + esc(e.name), `Bonus +${fmt1(e.pct)} % · <span class="xpchip">+${fmt(xp)} XP</span>${extra}`, [], "automatisch"); continue; }
     if (e.k === "tour") { h += logRow(e, "bonus", `⚔ ${esc(e.name)}`, `${e.g ? goldTxt(e.g, true) : "Turnier"}${e.upset ? " · Überraschungssieg" : ""}${e.rev ? " · Revanche" : ""}${extra.replace(" · " + goldTxt(e.g, true), "")}`, [], "automatisch"); continue; }   // Turnier (2.46)
     if (e.k === "gear") { h += logRow(e, "buy", `${e.kind === "hall" ? "🏆" : e.kind === "plus" ? "✦" : "⚔"} ${esc(e.name)}`, `${e.kind === "hall" ? "Ruhmeshalle" : "Waffenkammer"} · ${goldTxt(e.g, true)}`, ["undo"], ""); continue; }   // Waffenkammer (2.48), Veredeln/Ruhmeshalle (2.92)
@@ -11107,7 +11136,7 @@ function afterLog(res) {
   const e = res.entry, bg = (res.bonus || []).reduce((s, b) => s + (b.g || 0), 0);
   const chests = [...(res.loot?.chests || []), ...(res.bonus || []).flatMap(b => b.ch || [])], badges = res.badges || [];
   const luck = e.r === "krit" ? `<br><b class="luckline krit">⚡ Kritischer Treffer! ${fmtMult(e.m)}</b>` : e.r === "gut" ? `<br><b class="luckline">✦ Glückstreffer ${fmtMult(e.m)}</b>` : "";
-  toast(`${esc(e.name)}${e.k === "task" || e.k === "wert" ? `${e.k === "wert" && !e.eq ? " gespeichert" : ""}${xp ? ` · <span class="num" data-cu="${xp}" data-cu-unit=" XP" data-cu-sign="1">${xp > 0 ? "+" : "−"}${fmt(Math.abs(xp))} XP</span>` : ""}${e.g ? " · " + goldTxt(e.g + bg, true) : ""}${lpNote(e) ? `<br>${lpNote(e)}` : ""}${e.perf ? "<br>✦ Perfekter Tag!" : ""}` : " gespeichert"}${luck}${typeof baToastLine === "function" ? baToastLine(e) : ""}${bx ? `<br>${perfect ? "🔥 Perfekter Tag! " : "Tagesziel erreicht! "}<span class="num">Bonus +${fmt(bx)} XP</span>` : ""}${chests.length ? `<br>🎁 ${chests.length === 1 ? esc(chestName(chests[0])) + " gefunden" : chests.length + " Truhen gefunden"}` : ""}${e.cf ? `<br>✔ <b>Bestwert bestätigt</b> · <span class="num">+${fmt(e.cf.x)} XP</span> Bonus (Bestwert ${fmtAmt(e.cf.b)} ${esc(e.unit || "")})` : ""}${e.fx ? `<br>📈 <b>Fortschritt</b> · über der letzten Messung ${fmtAmt(e.fx.b)} ${esc(e.unit || "")}${e.fx.d > 0 ? ` · +${fmt1(e.fx.d)} Level` : ""}` : ""}${e.pr ? `<br>🏆 <b>${e.pr.y ? "Neuer Jahresrekord!" : "Neuer Rekord!"}</b> vorher ${fmtAmt(e.pr.b)} ${esc(e.unit || "")}${e.pr.d > 0 ? ` · +${fmt1(e.pr.d)} Level` : ""}` : ""}${badges.length ? `<br>🏅 Abzeichen: ${badges.map(b => esc(b.name)).join(", ")}` : ""}${typeof serieHook === "function" ? serieHook() : ""}`, e.eq || e.tilg ? undefined : e.id);   // Checkliste/Tilgung: kein Rückgängig im Toast (2.27)
+  toast(`${esc(e.name)}${e.k === "task" || e.k === "wert" ? `${e.k === "wert" && !e.eq ? " gespeichert" : ""}${xp ? ` · <span class="num" data-cu="${xp}" data-cu-unit=" XP" data-cu-sign="1">${xp > 0 ? "+" : "−"}${fmt(Math.abs(xp))} XP</span>` : ""}${e.g ? " · " + goldTxt(e.g + bg, true) : ""}${lpNote(e) ? `<br>${lpNote(e)}` : ""}${e.wp ? `<br>${wpChip(e.wp)}` : ""}${e.perf ? "<br>✦ Perfekter Tag!" : ""}` : " gespeichert"}${luck}${typeof baToastLine === "function" ? baToastLine(e) : ""}${bx ? `<br>${perfect ? "🔥 Perfekter Tag! " : "Tagesziel erreicht! "}<span class="num">Bonus +${fmt(bx)} XP</span>` : ""}${chests.length ? `<br>🎁 ${chests.length === 1 ? esc(chestName(chests[0])) + " gefunden" : chests.length + " Truhen gefunden"}` : ""}${e.cf ? `<br>✔ <b>Bestwert bestätigt</b> · <span class="num">+${fmt(e.cf.x)} XP</span> Bonus (Bestwert ${fmtAmt(e.cf.b)} ${esc(e.unit || "")})` : ""}${e.fx ? `<br>📈 <b>Fortschritt</b> · über der letzten Messung ${fmtAmt(e.fx.b)} ${esc(e.unit || "")}${e.fx.d > 0 ? ` · +${fmt1(e.fx.d)} Level` : ""}` : ""}${e.pr ? `<br>🏆 <b>${e.pr.y ? "Neuer Jahresrekord!" : "Neuer Rekord!"}</b> vorher ${fmtAmt(e.pr.b)} ${esc(e.unit || "")}${e.pr.d > 0 ? ` · +${fmt1(e.pr.d)} Level` : ""}` : ""}${badges.length ? `<br>🏅 Abzeichen: ${badges.map(b => esc(b.name)).join(", ")}` : ""}${typeof serieHook === "function" ? serieHook() : ""}`, e.eq || e.tilg ? undefined : e.id);   // Checkliste/Tilgung: kein Rückgängig im Toast (2.27)
   if (e.r === "krit" || e.pr) document.getElementById("toast")?.classList.add("krit");
   if (e.pr && typeof confetti === "function") confetti(90);   // Rekord-Moment (2.40)
   fxCount(document.getElementById("toast"));   // hochzählende XP (2.29)

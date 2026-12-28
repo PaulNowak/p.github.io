@@ -397,6 +397,10 @@ function migrate() {
     try { const r = S.createdAt ? lpBackfill() : null; if (r && r.n) setTimeout(() => toast(`💪 Leistungs-XP nachgetragen: <b>+${fmt(r.sum)} XP</b> für ${r.n} ${r.n === 1 ? "neuen Wert" : "neue Werte"} dieser Woche. Sie zählen im Wochenrennen.`), 1500); } catch (e) { console.error(e); }
     S.rulesV = 89; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
+  if ((S.rulesV || 0) < 90) {   // 3.201: Arbeits-XP – Softwareanalyse und Mehrarbeit der laufenden Rennwoche nachtragen
+    try { const r = S.createdAt ? wpBackfill() : null; if (r && r.n) setTimeout(() => toast(`💼 Arbeits-XP nachgetragen: <b>+${fmt(r.sum)} XP</b> für ${r.n} ${r.n === 1 ? "Eintrag" : "Einträge"} dieser Woche.`), 600); } catch (e) {}
+    S.rulesV = 90; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
+  }
 
 
 
@@ -509,6 +513,7 @@ function logTask(taskId, amount, time, his) {
   if (tn.length) resyncTrain(tn, [time]);   // Trainingsreiz: XP dieses Satzes und der Woche neu
   { const lx = levelXp(tb, mult); e.xl = lx.xl; if (lx.xa.length) e.xa = lx.xa; }   // XP aus Level-Einfluss (1.49), auch negativ (Mehrarbeit: Gehalt gegen Freizeit)
   if (taskId === WORK_TASK && e.xa && typeof otBalance === "function") otBalance(e);   // 3.13: Mehrarbeit nach Gesamtbilanz über die Wirkdauer
+  if (!his && typeof wpReward === "function") wpReward(e);   // 3.201: Arbeits-XP für Softwareanalyse und Mehrarbeit
   const bonus = isDaily(t) ? syncBonuses(time) : [];
   const loot = his ? null : rewardTask(e, before);   // Gold, Truhen, Rekord-Level
   if (typeof baOnLog === "function") { const bc = baOnLog(e); if (bc && bc.length && loot) loot.chests.push(...bc); }   // ★ Bonus-Attribut: neue Level → Truhen (3.15)
@@ -570,6 +575,7 @@ function setEntryAmount(id, a) {
     const lx = levelXp(tb, e.m || 1), xa = Object.fromEntries(e.xa || []);
     for (const [aid, v] of lx.xa) xa[aid] = (xa[aid] || 0) + v;
     e.xa = Object.entries(xa).filter(v => v[1]); if (!e.xa.length) delete e.xa; e.xl = (e.xl || 0) + lx.xl;
+    if (e.wp != null && typeof wpReward === "function") wpReward(e);   // 3.201: Arbeits-XP zur neuen Menge
     syncBonuses(e.t); saveState(); saveLog(mk);
     return true;
   }

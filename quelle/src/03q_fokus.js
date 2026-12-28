@@ -133,7 +133,7 @@ function fxReward(res, n, ref) {
    Je Übung zählt in 28 Tagen nur das beste Ergebnis (ein Rekord nach einem Fortschritt füllt auf), je Woche höchstens 40 % einer Durchschnittswoche.
    Eigenes Feld e.lp: zählt fürs Wochenrennen, „XP diese Woche“, Verlauf und Rückblick (weekXpOf). Level, Gold, Tore und die Level-Historie rechnen weiter mit xpOf. */
 const LP = { pr: [0.05, 0.015, 0.12], fx: [0.025, 0.0075, 0.06], cf: [0.025, 0, 0.025], week: 0.4, days: 28 };
-const lpOf = e => e.lp || 0, weekXpOf = e => xpOf(e) + lpOf(e), lpKind = e => e.pr ? "pr" : e.cf ? "cf" : e.fx ? "fx" : null;
+const lpOf = e => e.lp || 0, weekXpOf = e => xpOf(e) + lpOf(e) + (e.wp || 0), lpKind = e => e.pr ? "pr" : e.cf ? "cf" : e.fx ? "fx" : null;
 const lpBase = t => { const ws = weekStart(t), wk = S.rivals && S.rivals.wk; return wk && wk.ws === ws && wk.base > 0 ? wk.base : weekBase(ws); };
 function lpAmount(id, kind, d, t = Date.now(), skip = null) {
   const c = LP[kind], base = lpBase(t), ws = weekStart(t), from = dayAdd(dayStart(t), 1 - LP.days); let same = 0, week = 0;
@@ -162,6 +162,29 @@ function lpNote(e) {
   return `<span class="small muted">${week >= lpBase(e.t) * LP.week - 1 ? "💪 Leistungs-XP: Höchstwert für diese Woche erreicht" : "💪 Leistungs-XP für diese Übung schon gezählt (einmal in 28 Tagen)"}</span>`;
 }
 const lpChip = x => `<span class="xpchip">💪 +${fmt(x)} Leistungs-XP</span>`;
+/* ========== 3.201 Arbeits-XP (Pauls Wunsch, 28.12.2026) ==========
+   „Softwareanalyse und Mehrarbeit sollten ebenfalls Erfahrung geben, auch wenn sie positiven und negativen Einfluss auf die Attribute haben.
+   Es ist ein wesentlicher Hebel und es sollte motivierend sein, seine Leistung auf Arbeit zu bringen.“
+   Je Stunde 1 % einer Durchschnittswoche (wie die Leistungs-XP über lpBase, bei 87.000 ≈ 870 XP). Softwareanalyse zählt bis 10 h am Tag (wie DEV.max),
+   Mehrarbeit bis 10 h in der Woche. Eigenes Feld e.wp: Wochenrennen, „XP diese Woche“, Verlauf und Rückblick (weekXpOf) – nicht Level, Gold und Tore,
+   die bleiben bei den echten Wirkungen (Softwareanalyse auf Status, Mehrarbeit nach Gesamtbilanz). */
+const WP = { h: 0.01, devDay: 10, otWeek: 10 };
+function wpAmount(e, a = +e.a) {
+  if (!e || e.his || e.k !== "task" || !(a > 0)) return 0;
+  const dev = typeof DEV !== "undefined" && e.task === DEV.task, ot = e.task === WORK_TASK; if (!dev && !ot) return 0;
+  const from = dev ? dayStart(e.t) : weekStart(e.t), to = dev ? from + DAY : from + 7 * DAY, cap = dev ? WP.devDay : WP.otWeek; let before = 0;
+  for (const mk in LOGS) for (const x of LOGS[mk]) if (x !== e && x.k === "task" && x.task === e.task && !x.his && x.t >= from && x.t < to && x.t <= e.t) before += +x.a || 0;
+  const h = Math.max(0, Math.min(a, cap - before)); return h > 0 ? Math.round(h * WP.h * lpBase(e.t)) : 0;
+}
+function wpReward(e) { const x = wpAmount(e); if (x > 0) e.wp = x; else delete e.wp; return x; }
+const wpChip = x => `<span class="xpchip">💼 +${fmt(x)} Arbeits-XP</span>`;
+/* Einmalig (rulesV 90): Einträge der laufenden, noch nicht gewerteten Rennwoche nachtragen */
+function wpBackfill() {
+  const wk = S.rivals && S.rivals.wk, ws = Math.min(weekStart(Date.now()), wk && wk.ws ? wk.ws : Infinity), es = []; let sum = 0, c = 0;
+  for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.t >= ws && !e.his && !e.wp && (e.task === WORK_TASK || e.task === DEV.task)) es.push(e);
+  for (const e of es.sort((a, b) => a.t - b.t)) { const x = wpReward(e); if (x) { sum += x; c++; saveLog(monthKey(e.t)); } }
+  return { sum, n: c };
+}
 /* Was ein neuer Wert brächte: Level und XP (ohne Glück), für die Ziele auf der Messwert-Seite */
 function wertGain(id, v) {
   const n = S.nodes[id], c0 = n.cur; touch(); const before = targetLevels();
