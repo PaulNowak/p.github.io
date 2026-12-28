@@ -80,7 +80,7 @@ function relicHtml() {
 function arenaHallHead() {
   const p = prestNow(), sb = (S && S.tourStreakBest) || 0, sc = (S && S.tourStreak) || 0, st = tourStarsOf(tourWinsNow()), nx = PREST.slice().reverse().find(x => st < x[0]);
   const a = [p ? `<b style="color:#F2C14E">👑 ${esc(p[1])}</b>` : "", sb >= 2 ? `<b style="color:#FF8A3D">🔥 Seriensieger ×${sb}</b>${sc >= 2 && sc < sb ? ` <span class="muted">(läuft: ×${sc})</span>` : sc >= 2 ? ` <span class="muted">(läuft)</span>` : ""}` : ""].filter(Boolean);
-  return a.length || nx ? `<div class="small" style="margin:8px 0 0">${a.join(" · ")}${nx ? `${a.length ? " · " : ""}<span class="muted">nächster Titel: ${esc(nx[1])} ab Meister ★${nx[0]}</span>` : ""}</div>` : "";
+  return (a.length || nx ? `<div class="small" style="margin:8px 0 0">${a.join(" · ")}${nx ? `${a.length ? " · " : ""}<span class="muted">nächster Titel: ${esc(nx[1])} ab Meister ★${nx[0]}</span>` : ""}</div>` : "") + (typeof wdHallLine === "function" ? wdHallLine() : "");   // 3.203
 }
 document.addEventListener("click", ev => {
   const b = ev.target.closest("[data-act]"); if (!b || !S) return;
