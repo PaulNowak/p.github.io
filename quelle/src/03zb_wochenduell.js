@@ -206,3 +206,14 @@ document.addEventListener("click", ev => {
   if (!armed(b, `${rivalName(r)} herausfordern?`)) return;
   c.pick = Object.assign({}, o); touch(); render(); toast(`🗡 Herausforderung angenommen: Sonntag ${WDU.hour} Uhr gegen <b>${esc(rivalName(r))}</b>. Jetzt zählt deine Woche.`);
 });
+
+/* 3.221: Kurzübersicht für Erledigen (Tab „Arena“) – führt den Tick aus, damit Ergebnisse auch ohne Besuch der Arena gebucht werden */
+function wdTeaser(now = Date.now()) {
+  if (!S || !S.createdAt) return null; wdTick(); const st = wdState(), c = st.cur; if (!c) return null;
+  const nm = id => { const r = RIVALS.find(x => x[0] === id); return r ? rivalName(r) : "?"; };
+  const last = !c.pick && st.hist.length ? st.hist[st.hist.length - 1] : null;
+  if (c.res) return { tx: `${c.res.win ? "Sieg" : "Niederlage"} gegen ${nm(c.pick.id)}` };
+  if (c.pick) return { tx: `Sonntag 18 Uhr gegen ${nm(c.pick.id)}` };
+  if (now <= wdDeadline(c.ws) && (!c.offers || c.offers.length)) return { tx: `${last && last.res && now - last.res.t < 2 * DAY ? `${last.res.win ? "Sieg" : "Niederlage"} gegen ${nm(last.pick.id)} · ` : ""}Herausforderer wählen – bis Dienstag 23:59`, todo: true };
+  return null;
+}

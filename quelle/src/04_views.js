@@ -49,6 +49,7 @@ function render() {
   let html = "";
   if (UI.tab === "held") html = UI.stack.length && S.nodes[UI.stack[UI.stack.length - 1]] ? viewNode(UI.stack[UI.stack.length - 1]) : (UI.stack = [], viewHome());
   else if (UI.tab === "tasks") html = viewTasks();
+  else if (UI.tab === "arena") html = viewArena();   // 3.221: Turnier, Wochenduell, Raid, Rangliste, Simulation
   else if (UI.tab === "haus") html = viewHouse();
   else if (UI.tab === "hist") html = viewHistory();
   else if (UI.tab === "tour") html = viewTour();   // Turnier (2.46)
@@ -62,7 +63,9 @@ function render() {
   else if (UI.tab === "bonus") html = viewHeldSub("★ Bonus-Attribut", () => viewBonusAttr());
   else html = viewLog();
   v.innerHTML = html;
-  const curTab = ["hist", "log", "rank", "tour", "skills", "saga", "bonus", "sim", "muskel"].includes(UI.tab) ? "held" : UI.tab;   // Historie und Verlauf liegen ab 1.90 unter „Held“
+  const curTab = ARENA_SUB.includes(UI.tab) ? "arena" : ["hist", "log", "skills", "saga", "bonus", "muskel"].includes(UI.tab) ? "held" : UI.tab;   // Historie und Verlauf liegen ab 1.90 unter „Held“; Rangliste, Turnier, Simulation ab 3.221 unter „Arena“
+  const ab = document.querySelector('#tabs [data-tab="arena"]'), an = typeof arenaTodo === "function" ? arenaTodo() : 0;   // 3.221: offene Wahl (Wochenduell) als Zähler
+  if (ab) { if (an) ab.dataset.count = "!"; else delete ab.dataset.count; }
   document.querySelectorAll("#tabs button").forEach(b => b.setAttribute("aria-current", b.dataset.tab === curTab ? "page" : "false"));
   const lb = document.querySelector('#tabs [data-tab="loot"]'), nc = goldCfg().on ? rewardStats().closed.length : 0;   // ungeöffnete Truhen als Zähler am Tab
   if (lb) { if (nc) lb.dataset.count = nc > 9 ? "9+" : nc; else delete lb.dataset.count; }
@@ -104,15 +107,13 @@ function viewHome() {
 }
 
 /* 3.137 (Pauls Wunsch, Layout überdacht): Unterseiten des Helden mit Zurück-Knopf */
-function viewHeldSub(title, body, full) { return topbar(`<div style="display:flex;align-items:center;gap:10px;min-width:0"><button class="iconbtn" data-act="tab" data-tab="held" aria-label="Zurück zu Held">${ICON.back}</button><h2 style="margin:0;${full ? "flex:none" : "min-width:0;overflow:hidden;text-overflow:ellipsis"}">${title}</h2></div>`) + body(); }
+function viewHeldSub(title, body, full) { const bk = ARENA_SUB.includes(UI.tab) ? "arena" : "held"; return topbar(`<div style="display:flex;align-items:center;gap:10px;min-width:0"><button class="iconbtn" data-act="tab" data-tab="${bk}" aria-label="Zurück zu ${bk === "arena" ? "Arena" : "Held"}">${ICON.back}</button><h2 style="margin:0;${full ? "flex:none" : "min-width:0;overflow:hidden;text-overflow:ellipsis"}">${title}</h2></div>`) + body(); }
 function heldSkTxt() { try { return `${fmt(skPoints().total)} Punkte`; } catch (e) { return "Ränge"; } }
 /* 3.174 (Paul: „etwas viele Kacheln“): zwei Gruppen mit je drei Zielen statt acht Kacheln. Historie, Verlauf und Saga teilen sich eine Kachel mit Umschalter */
 function heldNavHtml() {
   const b = (act, ic, name, sub) => `<button ${act}><span class="ti" aria-hidden="true">${ICON[ic]}</span><b>${name}</b><span class="muted num">${esc(sub)}</span></button>`, tab = k => `data-act="tab" data-tab="${k}"`;
-  const B = rankBoard(), me = B.find(x => x.me), tt = typeof tourTileTxt === "function" ? tourTileTxt() : "";
   const grp = (name, items) => `<div class="navgrp" role="group" aria-label="${name}"><div class="eyebrow">${name}</div><div class="navrow">${items.filter(Boolean).join("")}</div></div>`;
-  return `<div class="heldnav">${grp("Wettkampf", [b(tab("rank"), "rank", "Rangliste", me ? `#${me.pos} von ${B.length}` : "Ligen"), tt && b('data-act="touropen"', "tour", "Turnier", tt.replace(/^(Gruppe .+ · )Platz /, "$1#")), b(tab("sim"), "sim", "Simulation", "Was wäre, wenn")])}
-    ${grp("Entwicklung", [typeof viewSkills === "function" && goldCfg().on && b(tab("skills"), "skills", "Fähigkeiten", heldSkTxt()), b(tab("muskel"), "muskel", "Muskelaufbau", mbTileTxt()), b(tab("hist"), "hist", "Historie", "Verlauf · Saga")])}</div>`;
+  return `<div class="heldnav">${grp("Entwicklung", [typeof viewSkills === "function" && goldCfg().on && b(tab("skills"), "skills", "Fähigkeiten", heldSkTxt()), b(tab("muskel"), "muskel", "Muskelaufbau", mbTileTxt()), b(tab("hist"), "hist", "Historie", "Verlauf · Saga")])}</div>`;
 }
 function viewSaga() { const A = S.rivals && S.rivals.arch; return `<div class="small muted" style="margin-bottom:10px">Die Meilensteine deiner Erzrivalen und der wachsenden Hauptfiguren: Deku, Bakugo, Jinwoo, Mirio, Shoto, Gon und Killua – neueste zuerst.</div>` + sagaHtml(A, 200) + (typeof archHtml === "function" ? "" : ""); }
 const emblem = (id, cls = "") => `<span class="emblem ${cls}" style="--pc:${colorOf(id)}" aria-hidden="true">${esc((S.nodes[id].name || "?").trim().charAt(0).toUpperCase())}</span>`;

@@ -470,3 +470,14 @@ document.addEventListener("click", ev => {
 });
 document.addEventListener("change", ev => { const ds = ev.target.dataset || {}; if (ds.pkbulk && ev.target.files.length) return raidImgBulk([...ev.target.files]);
   if (ds.pkimg && ev.target.files[0]) readMonImg(ev.target.files[0], ds.pkimg, ds.ctx); });
+
+/* 3.221: Kurzübersicht für Erledigen (Tab „Arena“) – führt den Tick aus */
+function raidTeaser(now = Date.now()) {
+  if (!S || !S.createdAt) return null; raidTick(now); const st = raidState(), R = st.cur, ws = weekStart(now);
+  if (R) { const M = raidMon(R.id); if (!M) return null;
+    if (R.res) return now - R.res.t < 3 * DAY || R.ws === ws ? { tx: `${M.n} ${R.res.win ? (R.res.caught ? "besiegt und gefangen" : "besiegt") : "entkommen"}` } : null;
+    const c = raidCalc(R, now), t = c.today;
+    return { tx: `${M.n} ${raidStars(M.st)} · noch ${fmt(Math.max(0, c.hp))} %${t ? ` · heute ${t.dm > 0 ? `−${fmt(t.dm)} %` : "kein Schaden"}${t.ll ? " · Leben in Gefahr" : ""}` : ""}`, todo: !!(t && t.ll) }; }
+  const nx = dayAdd(ws, 7), i = raidIdx(nx); if (i == null) return null; const sg = raidStage(i, raidRefNow(now), now); if (!sg.star) return null;
+  const M = raidPick(sg.star); return { tx: `ab Montag: ${M.secret ? "ein geheimnisvolles Pokémon" : M.n} ${raidStars(M.st)}${sg.lockUp ? " · ✨ Lockruf" : ""}` };
+}

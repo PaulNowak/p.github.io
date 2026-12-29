@@ -488,7 +488,7 @@ function tourLineHtml() {   // Startseite (Liga-Box) – seit 3.66 nicht mehr an
 function viewTour() {
   const T = tourEnsure(); if (!T) return topbar(`<h2>Turnier</h2>`);
   const c = tourCalc(T), now = Date.now(), gi = c.grpOf.me;
-  let h = topbar(`<div style="display:flex;align-items:center;gap:10px;min-width:0"><button class="iconbtn" data-act="tab" data-tab="held" aria-label="Zurück zu Held">${ICON.back}</button><h2 style="margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis">Turnier</h2></div>`);
+  let h = topbar(`<div style="display:flex;align-items:center;gap:10px;min-width:0"><button class="iconbtn" data-act="tab" data-tab="arena" aria-label="Zurück zur Arena">${ICON.back}</button><h2 style="margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis">Turnier</h2></div>`);
   /* Form */
   const w = tourWAt(now), KW = duelF(tourMyVec()), bo = typeof tourBoosts === "function" ? tourBoosts(now, false, "") : { gap: 0, dT: 0 }, Wb = typeof tourWb === "function" ? tourWb(w.W, bo.gap) : w.W, Tp = tourTp(KW, Wb, bo.dT), Dl = tourMyDl(Tp, now), rk = tourRang(Dl), sc = w.sc;
   const cl = tourCls(T), ncl = (TOUR_CLS[(T.cls || 0) + 1] ? Object.assign({}, TOUR_CLS[(T.cls || 0) + 1], { prize: tourCls({ cls: (T.cls || 0) + 1, rep: T.rep }).prize }) : null) || (T.cls === 3 ? { name: `Meister ★${((T.star || 0) + 1)}`, why: "nächsten Turniersieg", T: cl.T + TOUR_STAR.T, prize: Math.round((cl.prize + TOUR_STAR.prize) * 100) / 100 } : null);
