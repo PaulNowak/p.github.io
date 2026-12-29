@@ -274,6 +274,15 @@ function raidFinish(R, c) {
   const mk = monthKey(e.t); (LOGS[mk] = LOGS[mk] || []).push(e); saveLog(mk); touch();
   setTimeout(() => toast(win ? `🐉 <b>${esc(nm)} besiegt!</b>${e.g ? ` +${fmt(e.g)} Gold ·` : ""}${R.res.sk ? ` ✨ +${raidSkTx(R.res.sk)} ·` : ""} ${CHEST_TIERS[P.chest].name}<br>🔴 ${R.res.balls} Pokébälle (${Math.round(R.res.cp * 100)} %) → ${R.res.caught ? `<b>${esc(nm)} gefangen!</b>` : "entkommen – es kommt später wieder"}` : `🐉 ${esc(e.name.replace(/^Raid: /, ""))}. Der nächste Boss ist ${RAID.lose} Duelllevel schwächer.`), 1200);
 }
+/* 3.222 (Paul: „Wo steht, was mir der Raid bringt als Belohnung?“): Belohnung schon in der Vorschau und während des Raids */
+function raidRewardHtml(M) {
+  const P = RAID.star[M.st], D = Math.max(10, rewardStats().avgDay || 0), gTx = goldCfg().on ? `${fmt(Math.round(D * P.gold))}–${fmt(Math.round(D * (P.gold + RAID.lifeGold * RAID.lives)))} Gold` : "Gold";
+  const sk = P.sk[1] ? ` <span class="muted">oder</span> ✨ ${P.sk[0] ? `${raidSkTx(P.sk[0])} (${P.sk[1]} ohne verlorenes Leben)` : `${raidSkTx(P.sk[1])} nur ohne verlorenes Leben`}` : "";
+  return `<div class="small" style="display:grid;gap:3px;padding:8px 10px;border:1px solid var(--line);border-radius:12px"><b style="color:var(--ink)">🏆 Bei Sieg</b>
+    <span>💰 ${gTx}${sk}</span><span>🎁 ${CHEST_TIERS[P.chest].name}</span>
+    <span>🔴 Fangversuch: 1 Pokéball + 1 je übrigem Leben und je übrigem Tag · ${fmt(P.ball * 100)} % je Ball</span>
+    <span class="muted">Gold je nach übrigen Leben (½ Ø-Tag je Leben)${sk ? "; Gold oder Punkte wählst du bis Dienstag" : ""}. Entkommt es, gibt es nichts.</span></div>`;
+}
 let raidAnimShown = {};   // Fang-Animation nur beim ersten Anzeigen
 function raidCardHtml() {
   if (!S || !S.createdAt) return ""; let st;
@@ -287,7 +296,7 @@ function raidCardHtml() {
     const M = raidPick(sg.star);
     return `<section class="sheetcard" style="gap:8px;border-color:${PK_STAR_C[M.st]}"><div class="eyebrow">🐉 Raid ab Montag ${fmtDate(nx)}</div>${raidHero(M, { preview: true, tag: "erscheint am Montag" })}
       ${sg.lockUp ? `<div class="small" style="padding:6px 9px;border-radius:10px;background:color-mix(in srgb,${PK_STAR_C[M.st]} 18%,transparent);border:1px solid ${PK_STAR_C[M.st]}">✨ <b>Lockruf:</b> ${Object.keys(RAID_LOCK_TX).filter(k => sg.lock[k]).map(k => RAID_LOCK_TX[k]).join(" und ")} – ein ${raidStars(M.st)}-Pokémon folgt dir, eine Stufe über deinem Rang.</div>` : ""}
-      ${M.secret ? "" : `<div class="small"><b>${esc(M.tr)}:</b> <span class="muted">${esc(M.tx)}</span></div>`}<div class="small muted">Eine Woche lang greifst du jeden Tag mit deinem Duelllevel an – Level, Fähigkeiten, Ausrüstung, Relikte und die Form des Tages. Stand jetzt; welches Pokémon kommt, steht am Montag fest. Dann wählst du Hauptpreis und Begleiter.</div>${stgL}${dexL}</section>`;
+      ${M.secret ? "" : `<div class="small"><b>${esc(M.tr)}:</b> <span class="muted">${esc(M.tx)}</span></div>`}${raidRewardHtml(M)}<div class="small muted">Eine Woche lang greifst du jeden Tag mit deinem Duelllevel an – Level, Fähigkeiten, Ausrüstung, Relikte und die Form des Tages. Stand jetzt; welches Pokémon kommt, steht am Montag fest. Dann wählst du Hauptpreis und Begleiter.</div>${stgL}${dexL}</section>`;
   }
   const c = raidCalc(R, now), M = c.M, nm = M.n, P = RAID.star[M.st], top = 100 / 7 * RAID.maxDay * 1.3;
   const cell = (w, i) => { const d = c.days[i], td = c.today && c.today.i === i ? c.today : null, x = d || td, off = i >= c.maxD;
@@ -315,6 +324,7 @@ function raidCardHtml() {
     else body += `<div class="small muted">Hauptpreis: <b style="color:var(--ink)">${sk ? `✨ ${P.sk[0] ? `${raidSkTx(P.sk[0])} (${P.sk[1]} ohne verlorenes Leben)` : `${raidSkTx(P.sk[1])}, nur ohne verlorenes Leben`}` : `💰 ${gTx}`}</b> · dazu ${CHEST_TIERS[P.chest].name}</div>`;
     const bTx = bd ? `${esc(bd.n)}${M.noBuddy ? " – wirkt bei Rayquaza nicht" : be ? ` · ${be >= 0.2 ? "doppelt " : ""}sehr effektiv: +${fmt(be * 100)} %` : " · kein Typvorteil"}` : cg.length ? "keiner" : "noch keiner – fang Pokémon, um sie mitzunehmen";
     const bRow = `<span style="display:flex;align-items:center;gap:8px">${bd ? monAvatar(bd.id, 30) : `<span style="font-size:20px">🤝</span>`}<span>Begleiter: <b style="color:var(--ink)">${bTx}</b>${open && cg.length ? " ›" : ""}</span></span>`;
+    body += `<div class="small muted">🔴 Danach Fangversuch: 1 Pokéball + 1 je übrigem Leben und je übrigem Tag · ${fmt(P.ball * 100)} % je Ball</div>`;
     body += open && cg.length ? `<button type="button" class="link small" style="text-align:left" data-act="raidbuddy">${bRow}</button>` : `<div class="small muted">${bRow}</div>`;
     body += `<button type="button" class="link small" style="text-align:left" data-act="raidinfo">Was bringt heute am meisten? ›</button>`;
   }
