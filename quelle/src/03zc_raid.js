@@ -200,7 +200,7 @@ function raidHero(M, o = {}) {
   const img = M.secret && o.preview ? null : monImg(M.id), pct = o.hp0 ? clamp(o.hp / o.hp0, 0, 1) : 1, col = pct > 0.5 ? "#3DDC84" : pct > 0.2 ? "#F2C94C" : "#EB5757";
   const lives = o.lives != null ? "❤️".repeat(Math.max(0, o.lives)) + "🖤".repeat(RAID.lives - Math.max(0, o.lives)) : "";
   const duo = M.duo && o.hp0 ? `<div class="rd-hp"><i style="width:${Math.round(clamp((o.hp - o.hp0 / 2) / (o.hp0 / 2), 0, 1) * 100)}%;background:${col}"></i></div><div class="rd-hp"><i style="width:${Math.round(clamp(o.hp / (o.hp0 / 2), 0, 1) * 100)}%;background:${col}"></i></div>` : `<div class="rd-hp"><i style="width:${Math.round(pct * 100)}%;background:${col}"></i></div>`;
-  return `<div class="rd-hero" style="background:${M.secret && o.preview ? "linear-gradient(135deg,#2B2140,#0E1220)" : monGrad(M)}">
+  return `<div class="rd-hero" style="${o.tag ? "padding-bottom:30px;" : ""}background:${M.secret && o.preview ? "linear-gradient(135deg,#2B2140,#0E1220)" : monGrad(M)}">
     <div class="rd-floor"></div><div class="rd-mon" ${o.act ? `data-act="${o.act}" role="button"` : ""}>${img ? `<img src="${img}" alt="">` : `<span class="rd-badge">${M.secret && o.preview ? "❔" : PK_T[M.ty[0]][0]}</span>`}</div>
     ${(M.secret && o.preview) || !monUpOn() ? "" : `<label class="rd-cam" title="Bild wählen">📷<input type="file" accept="image/*" data-pkimg="${M.id}" data-ctx="card" style="display:none"></label>`}
     <div class="rd-plate"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:6px"><b style="font-size:16px;line-height:1.1">${M.secret && o.preview ? "???" : esc(M.n)}</b><span class="small" style="color:${PK_STAR_C[M.st]};white-space:nowrap">${raidStars(M.st)}</span></div>
