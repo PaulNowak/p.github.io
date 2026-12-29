@@ -17,6 +17,7 @@
    - 3.219 (Pauls Wunsch „weitere Pokémon unter zwei und drei Sterne, insbesondere Metagross, Brutalanda, Quappo, Nachtara, Lapras, Arkani, Tornupto,
      Impergator“): neue Stufe ★2 (Grundstärke −1,5, seltene Truhe, 1 Ø-Tag + ½ je Leben, keine Punkte, Fangchance 55 % je Ball; normale Woche ≈ 58 %,
      gute ≈ 90 %), dazu 10 ★2- und 10 ★3-Pokémon (alle Starter-Endstufen der Generationen 1–3 in ★3). Reihenfolge ★3, ★2, ★4, ★3, ★2, ★5.
+   - 3.223 (Paul): Latias & Latios sind keine Raid-Pokémon mehr.
    - Pokémon sind geschützte Figuren: Die App zeigt Namen und Typ-Abzeichen; eigene Bilder bleiben auf dem Gerät (KEY_RIVALS, Schlüssel „pk:<id>“). */
 const RAID = { every: 4, lives: 3, bad: 0.4, heal: 5, band: 15, maxDay: 1.5, lifeGold: 0.5, ref: 28, over: 0.06, win: 1, lose: 1, pattern: [3, 2, 4, 3, 2, 5], mewAt: 15,
   star: { 2: { off: -1.5, chest: 2, gold: 1, sk: [0, 0], ball: 0.55 }, 3: { off: -0.5, chest: 3, gold: 2, sk: [0, 1], ball: 0.4 }, 4: { off: 0, chest: 4, gold: 3, sk: [1, 2], ball: 0.25 }, 5: { off: 1, chest: 5, gold: 4, sk: [2, 3], ball: 0.15 } } };
@@ -88,7 +89,6 @@ const RAID_MON = [
   { id: "regirock", n: "Regirock", ty: ["Gestein"], st: 5, tr: "Neutraltorso", tx: "Tränke wirken bei ihm nicht.", pot: 0 },
   { id: "regice", n: "Regice", ty: ["Eis"], st: 5, tr: "Neutraltorso", tx: "Tränke wirken bei ihm nicht.", pot: 0 },
   { id: "registeel", n: "Registeel", ty: ["Stahl"], st: 5, tr: "Neutraltorso", tx: "Tränke wirken bei ihm nicht.", pot: 0 },
-  { id: "latias", n: "Latias & Latios", ty: ["Drache", "Psycho"], st: 5, tr: "Seelentau", tx: "Zwei Lebensbalken nacheinander, je 60 %. Fällt Latias, heilt Latios einmal 15 %.", hp: 120, duo: true },
   { id: "deoxys", n: "Deoxys", ty: ["Psycho"], st: 5, tr: "Formwandel", tx: "Montag und Donnerstag Verteidigungsform (×0,6 Schaden), Dienstag und Freitag Angriffsform (×1,4, aber schwache Tage heilen ihn doppelt).", m: c => [0.6, 1.4, 1, 0.6, 1.4, 1, 1][c.i], heal: c => c.s < c.bad ? (c.i === 1 || c.i === 4 ? 10 : 5) : 0 },
   { id: "mew", n: "Mew", ty: ["Psycho"], st: 5, secret: true, tr: "Verwandlung", tx: "Mew verwandelt sich in dich: Ab Dienstag ist seine Stärke dein Duelllevel vom Vortag, mindestens die ★5-Stärke.", mew: true }
 ];
@@ -336,19 +336,35 @@ function raidHallLine() { const st = S && S.raid; if (!st) return ""; const cg =
   if (!cg.length && !old.length) return "";
   return `<div class="small" style="margin:6px 0 0" data-act="raiddex" role="button">📕 Pokédex: <b>${cg.length}</b> gefangen${cg.length && cg.length <= 5 ? ` – ${cg.map(m => esc(m.n)).join(" · ")}` : ""} ›</div>`; }
 /* Pokédex: Raster nach Sternen; unbekannte als ???, Mew erst, wenn es aufgetaucht ist. Antippen → Detailblatt mit Bild hochladen/entfernen. */
+/* 3.223 (Pauls Wunsch, vorübergehend): „beim Bilder hinterlegen die Sicht sehen, wie wenn ich die Pokémon jeweils fangen könnte, um zu sehen, ob die Bilder passen“.
+   UI.pkPreview (nicht gespeichert, endet beim Neuladen): Pokédex und Detailblatt zeigen alle Pokémon samt Mew als gefangen. raidMonPreview(id): eine Seite mit
+   Raid-Bild im Kampf, Fang-Ergebnis, Pokédex-Kachel und Begleiter-Zeile. */
+const raidDexView = () => { const dex = raidState().dex; if (!UI.pkPreview) return dex; const v = {}; for (const m of RAID_MON) v[m.id] = Object.assign({ seen: 1, caught: Date.now() }, dex[m.id] || {}, { caught: (dex[m.id] && dex[m.id].caught) || Date.now() }); return v; };
+function raidMonPreview(id) {
+  const M = raidMon(id); if (!M) return; const P = RAID.star[M.st], hp0 = M.hp || 100;
+  openSheet(`${sheetHead("Vorschau", `${M.n} · nur zum Ansehen`)}
+    <div class="eyebrow">Im Raid</div>${raidHero(M, { req: 55.5, hp: hp0 * 0.64, hp0, lives: 2, tag: "Tag 4 von 7" })}
+    <div class="eyebrow" style="margin-top:6px">Vor dem Raid</div>${raidHero(M, { preview: false, tag: "erscheint am Montag" })}
+    <div class="eyebrow" style="margin-top:6px">Gefangen</div>
+    <div style="display:flex;align-items:center;gap:10px;padding:10px;border:1px solid var(--line);border-radius:12px"><span style="font-size:28px" class="rd-ball">🔴</span><div class="small rd-reveal" style="flex:1;min-width:0">5 Pokébälle · Fangchance ${Math.round((1 - Math.pow(1 - P.ball, 5)) * 100)} %<br><b style="color:var(--ok)">✅ ${esc(M.n)} gefangen!</b> Es wartet im Pokédex und kann dich begleiten.</div></div>
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px"><div class="rd-tile">${monAvatar(id, 58)}<b class="small">${esc(M.n)}</b><span class="small" style="color:var(--ok)">✅ gefangen</span></div><div class="rd-tile" style="opacity:.6"><span style="width:58px;height:58px;border-radius:50%;display:grid;place-items:center;background:var(--line);overflow:hidden">${monImg(id) ? `<img src="${monImg(id)}" alt="" style="width:88%;height:88%;object-fit:contain;filter:brightness(0) invert(.6) opacity(.85)">` : "?"}</span><b class="small">???</b><span class="small muted">Silhouette</span></div><div class="rd-tile">${monAvatar(id, 30)}<b class="small">Begleiter</b><span class="small muted">klein</span></div></div>
+    ${monImg(id) ? "" : `<div class="small muted">Noch kein Bild – die App zeigt das Typ-Abzeichen.</div>`}
+    <div class="btnrow"><label class="btn" style="flex:1;text-align:center">📷 Bild wählen<input type="file" accept="image/*" data-pkimg="${id}" data-ctx="prev" style="display:none"></label><button class="btn" data-act="raidimgs" style="flex:1">‹ Bilder</button></div>`, { kind: "raidprev", id });
+}
 function raidDex() {
-  const dex = raidState().dex, all = RAID_MON.filter(m => !m.secret || (dex[m.id] && dex[m.id].seen)), n = RAID_MON.filter(m => !m.secret).length;
+  const dex = raidDexView(), all = RAID_MON.filter(m => !m.secret || (dex[m.id] && dex[m.id].seen)), n = RAID_MON.filter(m => !m.secret).length;
   const tile = m => { const d = dex[m.id] || {}, known = d.seen || d.caught;
     return known ? `<button type="button" class="rd-tile" data-act="raidmon" data-id="${m.id}">${monAvatar(m.id, 58)}<b class="small" style="line-height:1.15">${esc(m.n)}</b><span class="small" style="color:${d.caught ? "var(--ok)" : "var(--muted)"}">${d.caught ? "✅ gefangen" : "gesehen"}</span></button>`
       : `<div class="rd-tile" style="opacity:.6"><span style="width:58px;height:58px;border-radius:50%;display:grid;place-items:center;background:var(--line);font-size:22px;overflow:hidden">${monImg(m.id) && !m.secret ? `<img src="${monImg(m.id)}" alt="" style="width:88%;height:88%;object-fit:contain;filter:brightness(0) invert(.6) opacity(.85)">` : "?"}</span><b class="small">???</b><span class="small muted">${raidStars(m.st)}</span></div>`; };
-  openSheet(`${sheetHead("Pokédex", `${raidCaught().length} von ${n} gefangen`)}
+  openSheet(`${sheetHead("Pokédex", UI.pkPreview ? "Vorschau – alle wie gefangen" : `${raidCaught().length} von ${n} gefangen`)}
+    ${UI.pkPreview ? `<div class="small" style="padding:7px 10px;border-radius:10px;border:1px dashed var(--gold)">👁 <b>Bilder-Vorschau:</b> So sieht dein Pokédex aus, wenn alle gefangen sind – nur zum Ansehen, es wird nichts gespeichert. <button type="button" class="link small" data-act="pkpreview">Vorschau beenden</button></div>` : ""}
     <div class="btnrow"><button type="button" class="btn" data-act="raidstages" style="flex:1">🪜 Raid-Stufen</button><button type="button" class="btn" data-act="raidimgs" style="flex:1">🖼 Bilder hinterlegen</button></div>
     ${[2, 3, 4, 5].map(s => `<div style="display:grid;gap:6px"><b class="small" style="color:${PK_STAR_C[s]}">${raidStars(s)} ${s === 2 ? "Kampferprobte Pokémon" : s === 3 ? "Starke Pokémon und Starter" : s === 4 ? "Legendäre Vögel und Hunde, Pseudo-Legendäre" : "Legendäre"}</b><div class="rd-dex">${all.filter(m => m.st === s).map(tile).join("")}</div></div>`).join("")}
     <div class="small muted">Noch nicht begegnete Pokémon mit Bild erscheinen als Silhouette. Bilder bleiben nur auf diesem Gerät und sind nicht im Backup.</div>
     <div class="btnrow"><button class="btn" data-act="close" style="flex:1">Schließen</button></div>`, { kind: "raiddex" });
 }
 function raidMonSheet(id) {
-  const M = raidMon(id); if (!M) return; const d = raidState().dex[id] || {};
+  const M = raidMon(id); if (!M) return; const d = raidDexView()[id] || {};
   openSheet(`${sheetHead(M.n, `${raidStars(M.st)} · ${d.caught ? `gefangen am ${fmtDate(d.caught)}` : "gesehen"}`)}
     ${raidHero(M, { tag: d.caught ? "im Pokédex" : "noch nicht gefangen" })}
     <div class="small"><b>${esc(M.tr)}:</b> <span class="muted">${esc(M.tx)}</span></div>
@@ -371,7 +387,7 @@ function monImgData(file) {
 }
 async function readMonImg(file, id, ctx) {
   const d = await monImgData(file); if (!d) return toast("Dieses Bildformat kann der Browser nicht lesen. Versuche PNG, JPG oder GIF.");
-  const ok = await PKDB.put(id, d.blob); render(); if (ctx === "mon") raidMonSheet(id); else if (ctx === "imgs") raidImgSheet();
+  const ok = await PKDB.put(id, d.blob); render(); if (ctx === "mon") raidMonSheet(id); else if (ctx === "imgs") raidImgSheet(); else if (ctx === "prev") raidMonPreview(id);
   toast(!ok ? "Bild nur bis zum Neuladen gespeichert" : d.still ? "Das GIF ist größer als 4,5 MB – als Standbild gespeichert." : "Bild gespeichert");
 }
 /* 3.217 (Pauls Wunsch „für die anderen Pokémon auch GIFs hochladen“): alle Pokémon in einer Liste, dazu mehrere Dateien auf einmal –
@@ -379,7 +395,7 @@ async function readMonImg(file, id, ctx) {
 const PK_NO = { glurak: [6, "charizard"], turtok: [9, "blastoise"], bisaflor: [3, "venusaur"], gengar: [94, "gengar"], garados: [130, "gyarados"], machomei: [68, "machamp"],
   relaxo: [143, "snorlax"], simsala: [65, "alakazam"], arktos: [144, "articuno"], zapdos: [145, "zapdos"], lavados: [146, "moltres"], raikou: [243, "raikou"], entei: [244, "entei"],
   suicune: [245, "suicune"], dragoran: [149, "dragonite"], despotar: [248, "tyranitar"], mewtu: [150, "mewtwo"], lugia: [249, "lugia"], hooh: [250, "hooh"], kyogre: [382, "kyogre"],
-  groudon: [383, "groudon"], rayquaza: [384, "rayquaza"], regirock: [377, "regirock"], regice: [378, "regice"], registeel: [379, "registeel"], latias: [380, "latias", 381, "latios"],
+  groudon: [383, "groudon"], rayquaza: [384, "rayquaza"], regirock: [377, "regirock"], regice: [378, "regice"], registeel: [379, "registeel"], 
   deoxys: [386, "deoxys"], mew: [151, "mew"], metagross: [376, "metagross"], brutalanda: [373, "salamence"], lapras: [131, "lapras"], arkani: [59, "arcanine"],
   tornupto: [157, "typhlosion"], impergator: [160, "feraligatr"], meganie: [154, "meganium"], gewaldro: [254, "sceptile"], lohgock: [257, "blaziken"], sumpex: [260, "swampert"],
   quappo: [62, "poliwrath"], nachtara: [197, "umbreon"], psiana: [196, "espeon"], aquana: [134, "vaporeon"], blitza: [135, "jolteon"], flamara: [136, "flareon"],
@@ -404,8 +420,10 @@ function raidImgSheet() {
   openSheet(`${sheetHead("Bilder hinterlegen", `${n} von ${RAID_MON.length} mit Bild`)}
     <div class="sheetcard" style="gap:6px"><b class="small" style="color:var(--ink)">Mehrere auf einmal</b><span class="small muted">Wähle mehrere Dateien – die App ordnet sie über den Dateinamen zu: deutscher oder englischer Name oder Pokédex-Nummer, z. B. <b>glurak.gif</b>, <b>charizard.gif</b> oder <b>006.gif</b>.</span>
       <label class="btn" style="text-align:center">🖼 Dateien wählen<input type="file" accept="image/*" multiple data-pkbulk="1" style="display:none"></label></div>
+    <div class="sheetcard" style="gap:6px"><b class="small" style="color:var(--ink)">👁 Vorschau (vorübergehend)</b><span class="small muted">Sieh dir an, wie deine Bilder wirken, wenn du die Pokémon gefangen hast – im Raid, im Pokédex und als Begleiter. Es wird nichts gespeichert. 👁 neben einem Pokémon zeigt alle Ansichten für dieses.</span>
+      <button type="button" class="btn" data-act="pkpreview">${UI.pkPreview ? "Pokédex-Vorschau beenden" : "Pokédex wie nach dem Fangen ansehen"}</button></div>
     ${[2, 3, 4, 5].map(st => `<div style="display:grid;gap:0"><b class="small" style="color:${PK_STAR_C[st]};margin:6px 0 2px">${raidStars(st)}</b>${RAID_MON.filter(m => m.st === st).map(m => `<div style="display:flex;align-items:center;gap:10px;padding:5px 0;border-top:1px solid var(--line)">${monAvatar(m.id, 40)}<div style="flex:1;min-width:0"><b class="small">${esc(m.n)}</b>${m.secret ? ` <span class="small muted">(geheim)</span>` : ""}<div class="small muted">#${String(PK_NO[m.id][0]).padStart(3, "0")} · ${monImg(m.id) ? (monAnim(m.id) ? "animiert" : "Standbild") : "kein Bild"}</div></div>
-      <label class="btn" style="width:auto;padding:7px 12px;font-size:13px">📷<input type="file" accept="image/*" data-pkimg="${m.id}" data-ctx="imgs" style="display:none"></label>${monImg(m.id) ? `<button type="button" class="btn" style="width:auto;padding:7px 10px;font-size:13px" data-act="raidimgdel" data-id="${m.id}" data-ctx="imgs" aria-label="Bild entfernen">✕</button>` : ""}</div>`).join("")}</div>`).join("")}
+      <button type="button" class="btn" style="width:auto;padding:7px 10px;font-size:13px" data-act="raidmonprev" data-id="${m.id}" aria-label="Vorschau">👁</button><label class="btn" style="width:auto;padding:7px 12px;font-size:13px">📷<input type="file" accept="image/*" data-pkimg="${m.id}" data-ctx="imgs" style="display:none"></label>${monImg(m.id) ? `<button type="button" class="btn" style="width:auto;padding:7px 10px;font-size:13px" data-act="raidimgdel" data-id="${m.id}" data-ctx="imgs" aria-label="Bild entfernen">✕</button>` : ""}</div>`).join("")}</div>`).join("")}
     <div class="small muted">Animierte GIFs bis 4,5 MB bleiben animiert. Bleibt ein GIF aus der Fotos-App starr, wähle es über „Dateien“. Bilder bleiben nur auf diesem Gerät und sind nicht im Backup.</div>
     <div class="btnrow"><button class="btn" data-act="raiddex" style="flex:1">‹ Pokédex</button><button class="btn" data-act="close" style="flex:1">Schließen</button></div>`, { kind: "raidimgs" });
 }
@@ -472,6 +490,8 @@ document.addEventListener("click", ev => {
   else if (a === "raidimgdel") { const id = b.dataset.id, cx = b.dataset.ctx; PKDB.put(id, null).then(() => { render(); if (cx === "imgs") raidImgSheet(); else raidMonSheet(id); toast("Bild entfernt"); }); }
   else if (a === "raidimgs") raidImgSheet();
   else if (a === "raidstages") raidStages();
+  else if (a === "raidmonprev") raidMonPreview(b.dataset.id);
+  else if (a === "pkpreview") { UI.pkPreview = !UI.pkPreview; if (UI.pkPreview) raidDex(); else raidImgSheet(); }
   else if (a === "raidbuddy") raidBuddySheet();
   else if (a === "raidbuddyset") { const st = raidState(), R = st.cur; if (!R || R.res || Date.now() > raidPickEnd(R)) return; const id = b.dataset.id || null;
     R.buddy = id; st.buddy = id; touch(); saveState(); closeSheet(); render(); toast(id ? `🤝 ${raidMon(id).n} begleitet dich` : "Ohne Begleiter"); }
