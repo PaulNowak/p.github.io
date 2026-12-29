@@ -507,7 +507,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.216";
+const APP_VERSION = "3.217";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -11178,10 +11178,11 @@ function raidDex() {
   const dex = raidState().dex, all = RAID_MON.filter(m => !m.secret || (dex[m.id] && dex[m.id].seen)), n = RAID_MON.filter(m => !m.secret).length;
   const tile = m => { const d = dex[m.id] || {}, known = d.seen || d.caught;
     return known ? `<button type="button" class="rd-tile" data-act="raidmon" data-id="${m.id}">${monAvatar(m.id, 58)}<b class="small" style="line-height:1.15">${esc(m.n)}</b><span class="small" style="color:${d.caught ? "var(--ok)" : "var(--muted)"}">${d.caught ? "✅ gefangen" : "gesehen"}</span></button>`
-      : `<div class="rd-tile" style="opacity:.6"><span style="width:58px;height:58px;border-radius:50%;display:grid;place-items:center;background:var(--line);font-size:22px">?</span><b class="small">???</b><span class="small muted">${raidStars(m.st)}</span></div>`; };
+      : `<div class="rd-tile" style="opacity:.6"><span style="width:58px;height:58px;border-radius:50%;display:grid;place-items:center;background:var(--line);font-size:22px;overflow:hidden">${monImg(m.id) && !m.secret ? `<img src="${monImg(m.id)}" alt="" style="width:88%;height:88%;object-fit:contain;filter:brightness(0) invert(.6) opacity(.85)">` : "?"}</span><b class="small">???</b><span class="small muted">${raidStars(m.st)}</span></div>`; };
   openSheet(`${sheetHead("Pokédex", `${raidCaught().length} von ${n} gefangen`)}
+    <button type="button" class="btn" data-act="raidimgs">🖼 Bilder hinterlegen – alle Pokémon, auch mehrere GIFs auf einmal</button>
     ${[3, 4, 5].map(s => `<div style="display:grid;gap:6px"><b class="small" style="color:${PK_STAR_C[s]}">${raidStars(s)} ${s === 3 ? "Starke Pokémon" : s === 4 ? "Legendäre Vögel und Hunde, Pseudo-Legendäre" : "Legendäre"}</b><div class="rd-dex">${all.filter(m => m.st === s).map(tile).join("")}</div></div>`).join("")}
-    <div class="small muted">Tippe ein Pokémon an, um ein eigenes Bild zu wählen – auch animierte GIFs. Bilder bleiben nur auf diesem Gerät und sind nicht im Backup.</div>
+    <div class="small muted">Noch nicht begegnete Pokémon mit Bild erscheinen als Silhouette. Bilder bleiben nur auf diesem Gerät und sind nicht im Backup.</div>
     <div class="btnrow"><button class="btn" data-act="close" style="flex:1">Schließen</button></div>`, { kind: "raiddex" });
 }
 function raidMonSheet(id) {
@@ -11195,19 +11196,54 @@ function raidMonSheet(id) {
     <div class="small muted">PNG mit transparentem Hintergrund oder ein GIF wirken am besten. Animierte GIFs bis 2,5 MB bleiben animiert.</div>
     <div class="btnrow"><button class="btn" data-act="raiddex" style="flex:1">‹ Pokédex</button><button class="btn" data-act="close" style="flex:1">Schließen</button></div>`, { kind: "raidmon", id });
 }
-function readMonImg(file, id, ctx) {
-  const after = ok => { if (!ok && !PKDB.db) toast("Bilder können in diesem Browser nicht gespeichert werden."); render(); if (ctx === "mon") raidMonSheet(id); toast(ok ? "Bild gespeichert" : "Bild nur bis zum Neuladen gespeichert"); };
-  const fr = new FileReader(), anim = /image\/(gif|webp|apng)/.test(file.type);
-  fr.onload = () => {
-    if (anim && file.size <= 2.5e6) { PKDB.put(id, fr.result).then(after); return; }
-    const im = new Image(); im.onload = () => {
-      const k = Math.min(1, 256 / Math.max(im.width, im.height)), c = document.createElement("canvas"); c.width = Math.max(1, Math.round(im.width * k)); c.height = Math.max(1, Math.round(im.height * k));
-      c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
-      const alpha = /png|gif|webp/.test(file.type); if (anim) toast("Das GIF ist größer als 2,5 MB – es wird als Standbild gespeichert.");
-      PKDB.put(id, c.toDataURL(alpha ? "image/png" : "image/jpeg", 0.85)).then(after); };
-    im.onerror = () => toast("Dieses Bildformat kann der Browser nicht lesen. Versuche PNG, JPG oder GIF.");
-    im.src = fr.result; };
-  fr.readAsDataURL(file);
+/* Bild aus Datei: animierte GIF/WebP/APNG bis 2,5 MB unverändert, sonst Standbild bis 256 px (PNG mit Transparenz) */
+function monImgData(file) {
+  return new Promise(res => { const fr = new FileReader(), anim = /image\/(gif|webp|apng)/.test(file.type);
+    fr.onload = () => {
+      if (anim && file.size <= 2.5e6) return res({ url: fr.result });
+      const im = new Image(); im.onload = () => {
+        const k = Math.min(1, 256 / Math.max(im.width, im.height)), c = document.createElement("canvas"); c.width = Math.max(1, Math.round(im.width * k)); c.height = Math.max(1, Math.round(im.height * k));
+        c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
+        res({ url: c.toDataURL(/png|gif|webp/.test(file.type) ? "image/png" : "image/jpeg", 0.85), still: anim }); };
+      im.onerror = () => res(null); im.src = fr.result; };
+    fr.onerror = () => res(null); fr.readAsDataURL(file); });
+}
+async function readMonImg(file, id, ctx) {
+  const d = await monImgData(file); if (!d) return toast("Dieses Bildformat kann der Browser nicht lesen. Versuche PNG, JPG oder GIF.");
+  const ok = await PKDB.put(id, d.url); render(); if (ctx === "mon") raidMonSheet(id); else if (ctx === "imgs") raidImgSheet();
+  toast(!ok ? "Bild nur bis zum Neuladen gespeichert" : d.still ? "Das GIF ist größer als 2,5 MB – als Standbild gespeichert." : "Bild gespeichert");
+}
+/* 3.217 (Pauls Wunsch „für die anderen Pokémon auch GIFs hochladen“): alle Pokémon in einer Liste, dazu mehrere Dateien auf einmal –
+   zugeordnet über den Dateinamen: deutscher oder englischer Name oder Nummer im Pokédex (z. B. „glurak.gif“, „charizard.gif“, „006.gif“) */
+const PK_NO = { glurak: [6, "charizard"], turtok: [9, "blastoise"], bisaflor: [3, "venusaur"], gengar: [94, "gengar"], garados: [130, "gyarados"], machomei: [68, "machamp"],
+  relaxo: [143, "snorlax"], simsala: [65, "alakazam"], arktos: [144, "articuno"], zapdos: [145, "zapdos"], lavados: [146, "moltres"], raikou: [243, "raikou"], entei: [244, "entei"],
+  suicune: [245, "suicune"], dragoran: [149, "dragonite"], despotar: [248, "tyranitar"], mewtu: [150, "mewtwo"], lugia: [249, "lugia"], hooh: [250, "hooh"], kyogre: [382, "kyogre"],
+  groudon: [383, "groudon"], rayquaza: [384, "rayquaza"], regirock: [377, "regirock"], regice: [378, "regice"], registeel: [379, "registeel"], latias: [380, "latias", 381, "latios"],
+  deoxys: [386, "deoxys"], mew: [151, "mew"] };
+const pkNorm = x => String(x).toLowerCase().replace(/ß/g, "ss").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
+function pkMatch(fname) {
+  const b = pkNorm(fname.replace(/\.[^.]+$/, "")), num = (b.match(/^0*(\d{1,3})(?!\d)/) || [])[1]; let best = null, bl = 0;
+  for (const m of RAID_MON) { const L = PK_NO[m.id] || [];
+    if (num && L.filter(x => typeof x === "number").includes(+num)) return m.id;
+    for (const k of [m.id, m.n, ...L.filter(x => typeof x === "string")].map(pkNorm)) if (k && b.includes(k) && k.length > bl) { best = m.id; bl = k.length; } }
+  return best;
+}
+async function raidImgBulk(files) {
+  let ok = 0; const miss = [], still = [];
+  for (const f of files) { const id = pkMatch(f.name); if (!id) { miss.push(f.name); continue; } const d = await monImgData(f); if (!d) { miss.push(f.name); continue; }
+    await PKDB.put(id, d.url); ok++; if (d.still) still.push(raidMon(id).n); }
+  render(); raidImgSheet();
+  toast(`${ok} ${ok === 1 ? "Bild" : "Bilder"} gespeichert${still.length ? ` · als Standbild (über 2,5 MB): ${esc(still.join(", "))}` : ""}${miss.length ? `<br>Nicht zugeordnet: ${esc(miss.join(", "))} – benenne die Datei nach dem Pokémon (z. B. glurak.gif) oder lade sie einzeln hoch.` : ""}`);
+}
+function raidImgSheet() {
+  const n = RAID_MON.filter(m => monImg(m.id)).length;
+  openSheet(`${sheetHead("Bilder hinterlegen", `${n} von ${RAID_MON.length} mit Bild`)}
+    <div class="sheetcard" style="gap:6px"><b class="small" style="color:var(--ink)">Mehrere auf einmal</b><span class="small muted">Wähle mehrere Dateien – die App ordnet sie über den Dateinamen zu: deutscher oder englischer Name oder Pokédex-Nummer, z. B. <b>glurak.gif</b>, <b>charizard.gif</b> oder <b>006.gif</b>.</span>
+      <label class="btn" style="text-align:center">🖼 Dateien wählen<input type="file" accept="image/*" multiple data-pkbulk="1" style="display:none"></label></div>
+    ${[3, 4, 5].map(st => `<div style="display:grid;gap:0"><b class="small" style="color:${PK_STAR_C[st]};margin:6px 0 2px">${raidStars(st)}</b>${RAID_MON.filter(m => m.st === st).map(m => `<div style="display:flex;align-items:center;gap:10px;padding:5px 0;border-top:1px solid var(--line)">${monAvatar(m.id, 40)}<div style="flex:1;min-width:0"><b class="small">${esc(m.n)}</b>${m.secret ? ` <span class="small muted">(geheim)</span>` : ""}<div class="small muted">#${String(PK_NO[m.id][0]).padStart(3, "0")} · ${monImg(m.id) ? (/^data:image\/(gif|webp|apng)/.test(monImg(m.id)) ? "animiert" : "Standbild") : "kein Bild"}</div></div>
+      <label class="btn" style="width:auto;padding:7px 12px;font-size:13px">📷<input type="file" accept="image/*" data-pkimg="${m.id}" data-ctx="imgs" style="display:none"></label>${monImg(m.id) ? `<button type="button" class="btn" style="width:auto;padding:7px 10px;font-size:13px" data-act="raidimgdel" data-id="${m.id}" data-ctx="imgs" aria-label="Bild entfernen">✕</button>` : ""}</div>`).join("")}</div>`).join("")}
+    <div class="small muted">Animierte GIFs bis 2,5 MB bleiben animiert. Bleibt ein GIF aus der Fotos-App starr, wähle es über „Dateien“. Bilder bleiben nur auf diesem Gerät und sind nicht im Backup.</div>
+    <div class="btnrow"><button class="btn" data-act="raiddex" style="flex:1">‹ Pokédex</button><button class="btn" data-act="close" style="flex:1">Schließen</button></div>`, { kind: "raidimgs" });
 }
 /* Begleiter wählen (bis Dienstag 23:59) */
 function raidBuddySheet() {
@@ -11249,14 +11285,16 @@ document.addEventListener("click", ev => {
   if (a === "raidinfo") raidInfo();
   else if (a === "raiddex") raidDex();
   else if (a === "raidmon") raidMonSheet(b.dataset.id);
-  else if (a === "raidimgdel") { const id = b.dataset.id; PKDB.put(id, null).then(() => { render(); raidMonSheet(id); toast("Bild entfernt"); }); }
+  else if (a === "raidimgdel") { const id = b.dataset.id, cx = b.dataset.ctx; PKDB.put(id, null).then(() => { render(); if (cx === "imgs") raidImgSheet(); else raidMonSheet(id); toast("Bild entfernt"); }); }
+  else if (a === "raidimgs") raidImgSheet();
   else if (a === "raidbuddy") raidBuddySheet();
   else if (a === "raidbuddyset") { const st = raidState(), R = st.cur; if (!R || R.res || Date.now() > raidPickEnd(R)) return; const id = b.dataset.id || null;
     R.buddy = id; st.buddy = id; touch(); saveState(); closeSheet(); render(); toast(id ? `🤝 ${raidMon(id).n} begleitet dich` : "Ohne Begleiter"); }
   else if (a === "raidprize") { const st = raidState(), R = st.cur; if (!R || R.res || Date.now() > raidPickEnd(R)) return;
     const v = b.dataset.v === "sk" ? "sk" : "gold"; if ((R.prize || "gold") === v) return; R.prize = v; st.prize = v; touch(); saveState(); render(); toast(v === "sk" ? "✨ Hauptpreis: Fähigkeitspunkte" : "💰 Hauptpreis: Gold"); }
 });
-document.addEventListener("change", ev => { const id = ev.target.dataset && ev.target.dataset.pkimg; if (id && ev.target.files[0]) readMonImg(ev.target.files[0], id, ev.target.dataset.ctx); });
+document.addEventListener("change", ev => { const ds = ev.target.dataset || {}; if (ds.pkbulk && ev.target.files.length) return raidImgBulk([...ev.target.files]);
+  if (ds.pkimg && ev.target.files[0]) readMonImg(ev.target.files[0], ds.pkimg, ds.ctx); });
 
 /* ========== Ansichten ========== */
 const UI = { histRange: "30", sort: "group", profileOpen: false, tab: "held", stack: [], q: "", lq: "", cat: "prio", showDone: false, logLimit: 60 };
