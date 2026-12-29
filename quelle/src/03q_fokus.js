@@ -69,12 +69,37 @@ function prBestAll(n, skipT, from = -Infinity) { let b = null, bt = null; for (c
 const prBest = (n, skipT) => prBestAll(n, skipT, Date.now() - PR_WIN * DAY);
 const prEligible = n => n && n.kind === "wert" && !(typeof healthItem === "function" && healthItem(n.id)) && !AUTO_WERT[n.id] && !INPUTS[n.id];
 const prLevel = (n, v) => levelForValue(Object.assign({}, n, { cur: v }));
+/* ---------- Annahmen (3.214, Paul: „Die hinterlegten Werte für 1 km und 5 km sind nur Annahmen, bisher habe ich keinen Lauf absolviert. Jeder Messwert sollte dann
+   als neuer Bestwert zählen, auch wenn er runter ziehen sollte“) ----------
+   n.est = {v, t}: Der Wert ist geschätzt und trägt vorerst das Level, steht aber nicht in n.hist (kein Bestwert, keine letzte Messung, keine Etappe).
+   Der erste echte Wert ersetzt ihn und gilt immer als Rekord (e.first, e.pr.f). Liegt er unter der Annahme, sinkt das Level, aber es gibt keine Minus-XP:
+   Es war keine Leistung, die verloren geht. Danach gelten die normalen Regeln. */
+const EST_RUNS = ["2e9072ac", "1a52b79d"], EST_BIS = new Date(2026, 11, 29, 11, 0, 0).getTime();
+function estRuns() {
+  for (const id of EST_RUNS) { const n = S.nodes[id]; if (!n || n.est || n.cur == null) continue;
+    const h = n.hist || [], alt = h.filter(p => p[0] < EST_BIS), neu = h.filter(p => p[0] >= EST_BIS);
+    n.hist = neu; if (!neu.length) n.est = { v: n.cur, t: alt.length ? alt[alt.length - 1][0] : null }; }
+  for (const mk in LOGS) { let ch = false; for (const e of LOGS[mk]) if (e.k === "wert" && EST_RUNS.includes(e.node) && e.t < EST_BIS && !e.est) { e.est = 1; ch = true; } if (ch) saveLog(mk); }
+}
+/* In setValue nach den XP: Rekord-Level des Attributs auf den echten Stand senken, damit spätere Fortschritte wieder zählen */
+function estDone(n, e, est) {
+  e.first = { v: est.v, t: est.t }; if (e.xl < 0) { e.xl = 0; delete e.xa; }
+  touch(); const r = rootOfNode(n.id), L = r && model().info[r] ? Math.floor(model().info[r].level) : null;
+  if (S.best && L != null && S.best[r] > L) { e.first.b = [r, S.best[r], L]; S.best[r] = L; }
+}
+function estUndo(n, e) {
+  n.hist = (n.hist || []).filter(p => !(p[0] === e.t && p[1] === e.to)); const b = e.first.b; if (b && S.best && S.best[b[0]] === b[2]) S.best[b[0]] = b[1];
+  if (n.hist.length) n.cur = n.hist[n.hist.length - 1][1]; else { n.cur = e.from; n.est = { v: e.first.v, t: e.first.t }; }
+}
+/* Laufzeiten: „32:30“ = 1.950 s */
+const isSec = n => !!n && n.unit === "s", minSec = s => { s = Math.round(s); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+const parseWert = (n, s) => { const m = isSec(n) && /^\s*(\d+):([0-5]?\d)(?:[.,]\d+)?\s*$/.exec(String(s)); return m ? +m[1] * 60 + +m[2] : parseNum(s); };
 /* Nach setValue aufrufen; best = Bestwert vor dem Eintrag. Gold ≈ ¼ bis 2½ Tage Gold je nach Level-Sprung, ab +1 Level Truhe. */
 function prReward(res, n, best) {
-  const e = res && res.entry; if (!e || !best || !prBetter(n, e.to, best.v)) return;
-  const d = Math.max(0, prLevel(n, e.to) - prLevel(n, best.v)), g = goldCfg();
-  e.pr = { b: best.v, d: Math.round(d * 10) / 10 };
-  { const all = prBestAll(n, e.t); if (all && !prBetter(n, e.to, all.v)) e.pr.y = 1; }   // Jahresrekord: über dem 12-Monats-, nicht über dem Allzeit-Bestwert
+  const e = res && res.entry, first = e && e.first; if (!e || !(first || (best && prBetter(n, e.to, best.v)))) return;
+  const ref = first ? first.v : best.v, d = Math.max(0, prLevel(n, e.to) - prLevel(n, ref)), g = goldCfg();
+  e.pr = { b: ref, d: Math.round(d * 10) / 10 }; if (first) e.pr.f = 1;
+  else { const all = prBestAll(n, e.t); if (all && !prBetter(n, e.to, all.v)) e.pr.y = 1; }   // Jahresrekord: über dem 12-Monats-, nicht über dem Allzeit-Bestwert
   if (g.on) { const D = Math.max(10, rewardStats().avgDay || 0); e.g = (e.g || 0) + Math.round(D * (clamp(0.25 + 0.5 * d, 0.25, 2.5) + perkV("rekord")));   // + Rekordjäger (2.53)
     if (g.chests && d >= 1) addChest(e, d >= 3 ? 2 : 1, `Rekord: ${n.name}`); }
   touch(); saveState(); saveLog(monthKey(e.t));
@@ -197,6 +222,8 @@ const niceStep = x => { const p = Math.pow(10, Math.floor(Math.log10(x))), f = x
 function wertInfoHtml(id) {
   const n = S.nodes[id]; if (!n || n.kind !== "wert") return "";
   const parts = [];
+  if (n.est) { const lp = cfEligible(n) ? lpAmount(id, "pr", 0) : 0;
+    parts.push(`📝 <b class="num">${fmtAmt(n.est.v)} ${esc(n.unit || "")}</b>${isSec(n) ? ` (${minSec(n.est.v)} min)` : ""} ist nur eine Annahme.`, `🏆 Dein erster echter Wert ersetzt sie und zählt als Bestwert, auch wenn er schlechter ist. Dafür gibt es Gold${lp ? ` und mindestens ${lpChip(lp)}` : ""}. Minus-XP gibt es dabei nicht.`); }
   if (prEligible(n)) { const b = prBest(n), all = prBestAll(n), u = esc(n.unit || ""), lo = prLower(n), r1 = v => fmtAmt(Math.round(v * 10) / 10);
     if (b) parts.push(`🏆 Bestwert (12 Monate) <b class="num">${fmtAmt(b.v)} ${u}</b> (${fmtShort(b.t)})${all && all.t !== b.t && prBetter(n, all.v, b.v) ? ` · Allzeit ${fmtAmt(all.v)} ${u} (${new Date(all.t).getFullYear() !== new Date().getFullYear() ? `${fmtShort(all.t)} ${new Date(all.t).getFullYear()}` : fmtShort(all.t)})` : ""}`);
     if (b && cfEligible(n)) {   /* 2.82: Ziele – was ein neuer Wert bringt */
@@ -320,8 +347,8 @@ function nextStepHtml() {
 /* Messungen in Erledigen: fällige als Karte, sonst eine Zeile mit der nächsten */
 function measureHtml() {
   const ms = measureState(), mkr = typeof markDueRows === "function" ? markDueRows() : ""; if (!ms.length && !mkr) return { card: "", line: "" };   // Körperwerte (2.65)
-  const due = ms.filter(x => x.due.length);
-  const card = due.length || mkr ? `<section class="sheetcard" style="gap:10px"><div class="sechead" style="margin:0"><h3 style="margin:0">Messung fällig</h3><span class="small muted">Kraft · Ausdauer alle 4 Wochen, Finanzen und Körperwerte monatlich</span></div>${due.map(x => `<div style="display:flex;align-items:center;gap:10px"><div style="flex:1;min-width:0"><b>${esc(x.g.name)}</b><div class="small muted">${x.days != null ? `zuletzt vor ${x.days} Tagen` : "noch nie gemessen"} · ${x.due.length} von ${x.ids.length} ${x.g.what}${x.g.hint ? ` (${esc(x.g.hint)})` : ""}</div></div><button class="btn" style="width:auto;padding:8px 12px;font-size:14px;flex:none" data-act="open" data-id="${esc(x.g.open)}" data-tab="held">Öffnen</button></div>`).join("")}${mkr}<div class="small muted">${due.length ? "Ein neuer Bestwert bringt Gold, ab +1 Level eine Truhe." : "Körperwerte: Blutdruck und Taille monatlich, Blutwerte jährlich."}</div></section>` : "";
+  const due = ms.filter(x => x.due.length), offen = x => { const o = x.ids.filter(id => S.nodes[id].est).map(id => esc(S.nodes[id].name)); return o.length ? ` · ${o.join(" und ")}: erster echter Wert offen` : ""; };
+  const card = due.length || mkr ? `<section class="sheetcard" style="gap:10px"><div class="sechead" style="margin:0"><h3 style="margin:0">Messung fällig</h3><span class="small muted">Kraft · Ausdauer alle 4 Wochen, Finanzen und Körperwerte monatlich</span></div>${due.map(x => `<div style="display:flex;align-items:center;gap:10px"><div style="flex:1;min-width:0"><b>${esc(x.g.name)}</b><div class="small muted">${x.days != null ? `zuletzt vor ${x.days} Tagen` : "noch nie gemessen"} · ${x.due.length} von ${x.ids.length} ${x.g.what}${x.g.hint ? ` (${esc(x.g.hint)})` : ""}${offen(x)}</div></div><button class="btn" style="width:auto;padding:8px 12px;font-size:14px;flex:none" data-act="open" data-id="${esc(x.g.open)}" data-tab="held">Öffnen</button></div>`).join("")}${mkr}<div class="small muted">${due.length ? "Ein neuer Bestwert bringt Gold, ab +1 Level eine Truhe." : "Körperwerte: Blutdruck und Taille monatlich, Blutwerte jährlich."}</div></section>` : "";
   const nx = ms.filter(x => !x.due.length).sort((a, b) => a.next - b.next)[0];
   const line = nx ? `<div class="small muted">Nächste Messung: ${esc(nx.g.name)} ab ${fmtShort(nx.next)}</div>` : "";
   return { card, line };

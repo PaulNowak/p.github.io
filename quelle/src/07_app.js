@@ -284,9 +284,9 @@ document.addEventListener("submit", e => {
     saveState();
     if (main || res) afterLog(main || res); else { render(); toast("Unverändert"); }
   }
-  else if (k === "value") { let v = parseNum($("#val-" + f.dataset.id).value); if (!isFinite(v)) { toast("Bitte gib eine Zahl ein."); return; }
+  else if (k === "value") { let v = parseWert(S.nodes[f.dataset.id], $("#val-" + f.dataset.id).value); if (!isFinite(v)) { toast(isSec(S.nodes[f.dataset.id]) ? "Bitte gib eine Zeit ein, z. B. 28:15, oder die Sekunden." : "Bitte gib eine Zahl ein."); return; }
     const sv = typeof strapValue === "function" ? strapValue(f.dataset.id, v) : { v }; if (!sv) { toast("Farmers Walk zählt als Messwert nur ohne Zughilfe."); return; } v = sv.v;   // 3.86 Zughilfe
-    const n = S.nodes[f.dataset.id], pb = prEligible(n) ? prBest(n) : null, fr = typeof cfEligible === "function" && cfEligible(n) ? fxRef(n) : null, res = setValue(f.dataset.id, v, null, null, sv.extra); if (res && pb) { prReward(res, n, pb); cfReward(res, n, pb); } if (res && fr) fxReward(res, n, fr); if (res) lpReward(res.entry, n); afterLog(res); }   // Rekord-Moment (2.40), Bestwert-Bestätigung (2.44)
+    const n = S.nodes[f.dataset.id], pb = prEligible(n) ? prBest(n) : null, fr = typeof cfEligible === "function" && cfEligible(n) ? fxRef(n) : null, res = setValue(f.dataset.id, v, null, null, sv.extra); if (res && (pb || res.entry.first)) { prReward(res, n, pb); cfReward(res, n, pb); } if (res && fr) fxReward(res, n, fr); if (res) lpReward(res.entry, n); afterLog(res); }   // Rekord-Moment (2.40), Bestwert-Bestätigung (2.44)
   else if (k === "loan") saveLoanForm();   // Hauskredite (2.26)
   else if (k === "equip") saveEquipForm();   // Ausstattung (2.27)
   else if (k === "entry") { const tv = $("#en-time").value, t = tv ? new Date(tv).getTime() : NaN; if (!isFinite(t)) { toast("Bitte gib ein Datum ein."); return; } const ai = $("#en-amt"); if (ai) { const a = parseNum(ai.value); if (!(a > 0)) { toast("Menge muss größer als 0 sein. Zum Löschen „Rückgängig“ nutzen."); return; } setEntryAmount(sheetCtx.id, a); } updateEntry(sheetCtx.id, t, $("#en-his")?.checked); closeSheet(); render(); toast("Eintrag geändert"); }

@@ -401,6 +401,10 @@ function migrate() {
     try { const r = S.createdAt ? wpBackfill() : null; if (r && r.n) setTimeout(() => toast(`💼 Arbeits-XP nachgetragen: <b>+${fmt(r.sum)} XP</b> für ${r.n} ${r.n === 1 ? "Eintrag" : "Einträge"} dieser Woche.`), 600); } catch (e) {}
     S.rulesV = 90; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
   }
+  if ((S.rulesV || 0) < 91) {   // 3.214: 5 km und 1 km waren nur Annahmen – der erste echte Lauf zählt als Bestwert
+    try { estRuns(); } catch (e) { console.error(e); }
+    S.rulesV = 91; touch(); if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
+  }
 
 
 
@@ -530,12 +534,13 @@ function setValue(nodeId, value, time, pre, extra) {
      sonst wären vorher und nachher gleich und der Eintrag bekäme 0 XP (Fehler seit 2.21). */
   if (!pre) touch();   // 2.21: frisches Modell (siehe logTask)
   const before = pre ? pre.before : levelsSnapshot(), tb = pre ? pre.tb : firstOfDayTarget(time);   // 2.40: erster Eintrag des Tages
-  const from = n.cur;
+  const from = n.cur, est = n.est; if (est) delete n.est;   // 3.214: erster echter Wert ersetzt die Annahme
   n.cur = value; n.hist = (n.hist || []).concat([[time, value]]).slice(-80);
   const e = Object.assign({ id: uid(), t: time, k: "wert", node: nodeId, name: n.name, unit: n.unit || "", from, to: value }, extra || {});
   const mk = monthKey(time); (LOGS[mk] = LOGS[mk] || []).push(e);
   if (typeof setChestCause === "function") setChestCause(e);   // 2.59
   { const lx = levelXp(tb); e.xl = lx.xl; if (lx.xa.length) e.xa = lx.xa; }   // XP aus Level-Einfluss (1.49)
+  if (est) estDone(n, e, est);
   saveState(); saveLog(mk);
   return { entry: e, ups: detectLevelUps(before) };
 }
@@ -598,7 +603,8 @@ function undoEntry(id) {
       const t = S.tasks[e.task]; if (t) t.count = Math.max(0, (t.count || 0) - e.a);
     } else if (e.k === "wert") {
       const n = S.nodes[e.node];
-      if (n) { n.cur = e.from; if (n.hist && n.hist.length && n.hist[n.hist.length - 1][0] === e.t) n.hist.pop(); }
+      if (n && e.first) estUndo(n, e);
+      else if (n) { n.cur = e.from; if (n.hist && n.hist.length && n.hist[n.hist.length - 1][0] === e.t) n.hist.pop(); }
     } else if (e.k === "bonus") revertXp(e);
     if (e.k === "task") ordUndo(e);   // Ordnung (1.76)
     undoPerk(e);   // Talent zurück (1.83)
