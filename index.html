@@ -507,7 +507,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.217";
+const APP_VERSION = "3.218";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -11000,17 +11000,23 @@ function raidPick(k) {
 function raidBuddyEff(bid, M) { const b = raidMon(bid); if (!b || !M || M.noBuddy) return 0; const e = Math.max(...b.ty.map(t => pkEff(t, M.ty))); return e >= 4 ? 0.2 : e >= 2 ? 0.1 : 0; }
 /* 3.216 (Pauls Wunsch „ansprechender und grafisch … Pokémon hinterlegen … auch als GIF“): Bilder lädt Paul selbst hoch – Claude liefert keine
    Pokémon-Grafiken (geschützte Figuren). Gespeichert in IndexedDB („grind-media“), weil animierte GIFs für localStorage zu groß sind; nur auf dem Gerät,
-   nicht im Backup. GIF/WebP bis 2,5 MB bleiben animiert, sonst Standbild (max. 256 px, PNG mit Transparenz). */
-const PKDB = { db: null, map: {}, ready: false,
+   nicht im Backup. GIF/WebP bis 4,5 MB (3.218, vorher 2,5) bleiben animiert, sonst Standbild (max. 256 px, PNG mit Transparenz). */
+/* 3.218 (Pauls Wunsch „maximale Größe auf 4,5 MB erhöhen“): Bilder als Blob in IndexedDB, angezeigt über kurze Objekt-URLs statt riesiger data:-URLs –
+   so bleibt das Rendern auch mit vielen großen GIFs schnell. Alte Einträge (data:-URL aus 3.216/3.217) werden beim Laden umgewandelt. */
+const PK_MAX = 4.5e6;
+const dataToBlob = u => { const k = u.indexOf(","), mime = (u.slice(0, k).match(/data:([^;,]+)/) || [])[1] || "image/png", bin = atob(u.slice(k + 1)), a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return new Blob([a], { type: mime }); };
+const PKDB = { db: null, map: {}, type: {}, ready: false,
   open() { return new Promise(res => { try { const r = indexedDB.open("grind-media", 1); r.onupgradeneeded = () => r.result.createObjectStore("pk"); r.onsuccess = () => { this.db = r.result; res(this.db); }; r.onerror = () => res(null); } catch (e) { res(null); } }); },
-  async load() { const db = await this.open(); const done = () => { this.ready = true; this.migrate(); try { if (S && Object.keys(this.map).length && typeof render === "function") render(); } catch (e) {} };
-    if (!db) return done(); try { const q = db.transaction("pk", "readonly").objectStore("pk").openCursor(); q.onsuccess = () => { const c = q.result; if (c) { this.map[c.key] = c.value; c.continue(); } else done(); }; q.onerror = done; } catch (e) { done(); } },
-  put(id, v) { if (v == null) delete this.map[id]; else this.map[id] = v; if (!this.db) return Promise.resolve(false);
-    return new Promise(res => { try { const tx = this.db.transaction("pk", "readwrite"), o = tx.objectStore("pk"); if (v == null) o.delete(id); else o.put(v, id); tx.oncomplete = () => res(true); tx.onerror = () => res(false); tx.onabort = () => res(false); } catch (e) { res(false); } }); },
+  show(id, blob) { if (this.map[id]) try { URL.revokeObjectURL(this.map[id]); } catch (e) {} if (!blob) { delete this.map[id]; delete this.type[id]; return; } this.map[id] = URL.createObjectURL(blob); this.type[id] = blob.type || ""; },
+  async load() { const db = await this.open(), conv = []; const done = () => { this.ready = true; conv.forEach(([k, v]) => this.put(k, dataToBlob(v))); this.migrate(); try { if (S && Object.keys(this.map).length && typeof render === "function") render(); } catch (e) {} };
+    if (!db) return done(); try { const q = db.transaction("pk", "readonly").objectStore("pk").openCursor(); q.onsuccess = () => { const c = q.result; if (c) { const v = c.value; if (typeof v === "string") { try { this.show(c.key, dataToBlob(v)); conv.push([c.key, v]); } catch (e) {} } else if (v) this.show(c.key, v); c.continue(); } else done(); }; q.onerror = done; } catch (e) { done(); } },
+  put(id, blob) { this.show(id, blob); if (!this.db) return Promise.resolve(false);
+    return new Promise(res => { try { const tx = this.db.transaction("pk", "readwrite"), o = tx.objectStore("pk"); if (blob == null) o.delete(id); else o.put(blob, id); tx.oncomplete = () => res(true); tx.onerror = () => res(false); tx.onabort = () => res(false); } catch (e) { res(false); } }); },
   migrate() { try { const E = typeof rivalEditLoad === "function" ? rivalEditLoad() : null; if (!E) return; let ch = false;   // Bilder aus 3.215 (localStorage) umziehen
-    for (const k of Object.keys(E)) if (k.startsWith("pk:")) { const id = k.slice(3); if (E[k] && E[k].img && !this.map[id]) this.put(id, E[k].img); delete E[k]; ch = true; }
+    for (const k of Object.keys(E)) if (k.startsWith("pk:")) { const id = k.slice(3); if (E[k] && E[k].img && !this.map[id]) this.put(id, dataToBlob(E[k].img)); delete E[k]; ch = true; }
     if (ch) rivalEditSave(); } catch (e) {} } };
 if (typeof indexedDB !== "undefined") PKDB.load();
+const monAnim = id => /gif|webp|apng/.test(PKDB.type[id] || "");
 const monImg = id => PKDB.map[id] || null;
 const monGrad = M => { const t1 = PK_T[M.ty[0]][1], t2 = PK_T[M.ty[1] || M.ty[0]][1]; return `linear-gradient(135deg,${t1},${t2})`; };
 function monAvatar(id, size = 44) {
@@ -11167,7 +11173,7 @@ function raidCardHtml() {
     body += `<button type="button" class="link small" style="text-align:left" data-act="raidinfo">Was bringt heute am meisten? ›</button>`;
   }
   body += dexL;
-  body += `<details class="small muted"><summary>So funktioniert's</summary>Jede 4. Woche taucht ein Pokémon auf, im Wechsel ★3, ★4, ★3, ★5. Jeden Tag greifst du mit deinem Duelllevel an: Kampfwert aus Attributen und Ausrüstung, die Tageswertung als Form, dazu Fähigkeiten, Waffe, Rüstung, Relikte und der Trank des Tages. Abgerechnet wird um Mitternacht: Erreichst du seine Stärke, verliert es ein Siebtel seiner Lebenspunkte, je Duelllevel mehr oder weniger ≈ 1 % (höchstens das 1,5-Fache). ★3 ist ½ Duelllevel schwächer als die Grundstärke, ★5 1 stärker; nach einem Sieg steigt die Grundstärke um 1, nach einer Niederlage sinkt sie um 1 – wer wächst, macht mehr Schaden. Unter 40 % Tageswertung heilt es 5 %, und du verlierst eines von drei Leben. Jedes Pokémon hat eine Eigenheit. Sieg: Gold oder Fähigkeitspunkte (bis Dienstag gewählt) und eine Truhe (★3 episch, ★4 legendär, ★5 mythisch). Danach wirfst du Pokébälle – einen plus je übrigem Leben und je übrigem Tag; gefangene Pokémon kommen in den Pokédex und können dich als Begleiter begleiten: Ist einer ihrer Typen sehr effektiv gegen den Boss, machst du jeden Tag +10 % Schaden (doppelt sehr effektiv +20 %). Bilder: 📷 im Bild oder im Pokédex – auch animierte GIFs; sie bleiben nur auf diesem Gerät.</details>`;
+  body += `<details class="small muted"><summary>So funktioniert's</summary>Jede 4. Woche taucht ein Pokémon auf, im Wechsel ★3, ★4, ★3, ★5. Jeden Tag greifst du mit deinem Duelllevel an: Kampfwert aus Attributen und Ausrüstung, die Tageswertung als Form, dazu Fähigkeiten, Waffe, Rüstung, Relikte und der Trank des Tages. Abgerechnet wird um Mitternacht: Erreichst du seine Stärke, verliert es ein Siebtel seiner Lebenspunkte, je Duelllevel mehr oder weniger ≈ 1 % (höchstens das 1,5-Fache). ★3 ist ½ Duelllevel schwächer als die Grundstärke, ★5 1 stärker; nach einem Sieg steigt die Grundstärke um 1, nach einer Niederlage sinkt sie um 1 – wer wächst, macht mehr Schaden. Unter 40 % Tageswertung heilt es 5 %, und du verlierst eines von drei Leben. Jedes Pokémon hat eine Eigenheit. Sieg: Gold oder Fähigkeitspunkte (bis Dienstag gewählt) und eine Truhe (★3 episch, ★4 legendär, ★5 mythisch). Danach wirfst du Pokébälle – einen plus je übrigem Leben und je übrigem Tag; gefangene Pokémon kommen in den Pokédex und können dich als Begleiter begleiten: Ist einer ihrer Typen sehr effektiv gegen den Boss, machst du jeden Tag +10 % Schaden (doppelt sehr effektiv +20 %). Bilder: 📷 im Bild oder im Pokédex – auch animierte GIFs bis 4,5 MB; sie bleiben nur auf diesem Gerät.</details>`;
   return `<section class="sheetcard" style="gap:8px;border-color:${PK_STAR_C[M.st]}"><div class="eyebrow">🐉 Raid ${raidStars(M.st)} · ${fmtDate(R.ws)} – ${fmtDate(dayAdd(R.ws, c.maxD - 1))}</div>${body}</section>`;
 }
 function raidHallLine() { const st = S && S.raid; if (!st) return ""; const cg = raidCaught(), old = Object.keys(st.won || {});
@@ -11193,25 +11199,24 @@ function raidMonSheet(id) {
     <div class="small"><b>Schwach gegen:</b> <span class="muted">${monWeakTx(M)}</span></div>
     ${d.won ? `<div class="small muted">Besiegt: ${d.won}×</div>` : ""}
     <div class="btnrow"><label class="btn" style="flex:1;text-align:center">📷 Bild wählen<input type="file" accept="image/*" data-pkimg="${id}" data-ctx="mon" style="display:none"></label>${monImg(id) ? `<button type="button" class="btn" data-act="raidimgdel" data-id="${id}">Entfernen</button>` : ""}</div>
-    <div class="small muted">PNG mit transparentem Hintergrund oder ein GIF wirken am besten. Animierte GIFs bis 2,5 MB bleiben animiert.</div>
+    <div class="small muted">PNG mit transparentem Hintergrund oder ein GIF wirken am besten. Animierte GIFs bis 4,5 MB bleiben animiert.</div>
     <div class="btnrow"><button class="btn" data-act="raiddex" style="flex:1">‹ Pokédex</button><button class="btn" data-act="close" style="flex:1">Schließen</button></div>`, { kind: "raidmon", id });
 }
-/* Bild aus Datei: animierte GIF/WebP/APNG bis 2,5 MB unverändert, sonst Standbild bis 256 px (PNG mit Transparenz) */
+/* Bild aus Datei: animierte GIF/WebP/APNG bis 4,5 MB unverändert, sonst Standbild bis 256 px (PNG mit Transparenz) */
 function monImgData(file) {
-  return new Promise(res => { const fr = new FileReader(), anim = /image\/(gif|webp|apng)/.test(file.type);
-    fr.onload = () => {
-      if (anim && file.size <= 2.5e6) return res({ url: fr.result });
-      const im = new Image(); im.onload = () => {
-        const k = Math.min(1, 256 / Math.max(im.width, im.height)), c = document.createElement("canvas"); c.width = Math.max(1, Math.round(im.width * k)); c.height = Math.max(1, Math.round(im.height * k));
-        c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
-        res({ url: c.toDataURL(/png|gif|webp/.test(file.type) ? "image/png" : "image/jpeg", 0.85), still: anim }); };
-      im.onerror = () => res(null); im.src = fr.result; };
-    fr.onerror = () => res(null); fr.readAsDataURL(file); });
+  return new Promise(res => { const anim = /image\/(gif|webp|apng)/.test(file.type);
+    if (anim && file.size <= PK_MAX) return res({ blob: file });
+    const u = URL.createObjectURL(file), im = new Image();
+    im.onload = () => { URL.revokeObjectURL(u);
+      const k = Math.min(1, 256 / Math.max(im.width, im.height)), c = document.createElement("canvas"); c.width = Math.max(1, Math.round(im.width * k)); c.height = Math.max(1, Math.round(im.height * k));
+      c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
+      c.toBlob(b => res(b ? { blob: b, still: anim } : null), /png|gif|webp/.test(file.type) ? "image/png" : "image/jpeg", 0.85); };
+    im.onerror = () => { URL.revokeObjectURL(u); res(null); }; im.src = u; });
 }
 async function readMonImg(file, id, ctx) {
   const d = await monImgData(file); if (!d) return toast("Dieses Bildformat kann der Browser nicht lesen. Versuche PNG, JPG oder GIF.");
-  const ok = await PKDB.put(id, d.url); render(); if (ctx === "mon") raidMonSheet(id); else if (ctx === "imgs") raidImgSheet();
-  toast(!ok ? "Bild nur bis zum Neuladen gespeichert" : d.still ? "Das GIF ist größer als 2,5 MB – als Standbild gespeichert." : "Bild gespeichert");
+  const ok = await PKDB.put(id, d.blob); render(); if (ctx === "mon") raidMonSheet(id); else if (ctx === "imgs") raidImgSheet();
+  toast(!ok ? "Bild nur bis zum Neuladen gespeichert" : d.still ? "Das GIF ist größer als 4,5 MB – als Standbild gespeichert." : "Bild gespeichert");
 }
 /* 3.217 (Pauls Wunsch „für die anderen Pokémon auch GIFs hochladen“): alle Pokémon in einer Liste, dazu mehrere Dateien auf einmal –
    zugeordnet über den Dateinamen: deutscher oder englischer Name oder Nummer im Pokédex (z. B. „glurak.gif“, „charizard.gif“, „006.gif“) */
@@ -11231,18 +11236,18 @@ function pkMatch(fname) {
 async function raidImgBulk(files) {
   let ok = 0; const miss = [], still = [];
   for (const f of files) { const id = pkMatch(f.name); if (!id) { miss.push(f.name); continue; } const d = await monImgData(f); if (!d) { miss.push(f.name); continue; }
-    await PKDB.put(id, d.url); ok++; if (d.still) still.push(raidMon(id).n); }
+    await PKDB.put(id, d.blob); ok++; if (d.still) still.push(raidMon(id).n); }
   render(); raidImgSheet();
-  toast(`${ok} ${ok === 1 ? "Bild" : "Bilder"} gespeichert${still.length ? ` · als Standbild (über 2,5 MB): ${esc(still.join(", "))}` : ""}${miss.length ? `<br>Nicht zugeordnet: ${esc(miss.join(", "))} – benenne die Datei nach dem Pokémon (z. B. glurak.gif) oder lade sie einzeln hoch.` : ""}`);
+  toast(`${ok} ${ok === 1 ? "Bild" : "Bilder"} gespeichert${still.length ? ` · als Standbild (über 4,5 MB): ${esc(still.join(", "))}` : ""}${miss.length ? `<br>Nicht zugeordnet: ${esc(miss.join(", "))} – benenne die Datei nach dem Pokémon (z. B. glurak.gif) oder lade sie einzeln hoch.` : ""}`);
 }
 function raidImgSheet() {
   const n = RAID_MON.filter(m => monImg(m.id)).length;
   openSheet(`${sheetHead("Bilder hinterlegen", `${n} von ${RAID_MON.length} mit Bild`)}
     <div class="sheetcard" style="gap:6px"><b class="small" style="color:var(--ink)">Mehrere auf einmal</b><span class="small muted">Wähle mehrere Dateien – die App ordnet sie über den Dateinamen zu: deutscher oder englischer Name oder Pokédex-Nummer, z. B. <b>glurak.gif</b>, <b>charizard.gif</b> oder <b>006.gif</b>.</span>
       <label class="btn" style="text-align:center">🖼 Dateien wählen<input type="file" accept="image/*" multiple data-pkbulk="1" style="display:none"></label></div>
-    ${[3, 4, 5].map(st => `<div style="display:grid;gap:0"><b class="small" style="color:${PK_STAR_C[st]};margin:6px 0 2px">${raidStars(st)}</b>${RAID_MON.filter(m => m.st === st).map(m => `<div style="display:flex;align-items:center;gap:10px;padding:5px 0;border-top:1px solid var(--line)">${monAvatar(m.id, 40)}<div style="flex:1;min-width:0"><b class="small">${esc(m.n)}</b>${m.secret ? ` <span class="small muted">(geheim)</span>` : ""}<div class="small muted">#${String(PK_NO[m.id][0]).padStart(3, "0")} · ${monImg(m.id) ? (/^data:image\/(gif|webp|apng)/.test(monImg(m.id)) ? "animiert" : "Standbild") : "kein Bild"}</div></div>
+    ${[3, 4, 5].map(st => `<div style="display:grid;gap:0"><b class="small" style="color:${PK_STAR_C[st]};margin:6px 0 2px">${raidStars(st)}</b>${RAID_MON.filter(m => m.st === st).map(m => `<div style="display:flex;align-items:center;gap:10px;padding:5px 0;border-top:1px solid var(--line)">${monAvatar(m.id, 40)}<div style="flex:1;min-width:0"><b class="small">${esc(m.n)}</b>${m.secret ? ` <span class="small muted">(geheim)</span>` : ""}<div class="small muted">#${String(PK_NO[m.id][0]).padStart(3, "0")} · ${monImg(m.id) ? (monAnim(m.id) ? "animiert" : "Standbild") : "kein Bild"}</div></div>
       <label class="btn" style="width:auto;padding:7px 12px;font-size:13px">📷<input type="file" accept="image/*" data-pkimg="${m.id}" data-ctx="imgs" style="display:none"></label>${monImg(m.id) ? `<button type="button" class="btn" style="width:auto;padding:7px 10px;font-size:13px" data-act="raidimgdel" data-id="${m.id}" data-ctx="imgs" aria-label="Bild entfernen">✕</button>` : ""}</div>`).join("")}</div>`).join("")}
-    <div class="small muted">Animierte GIFs bis 2,5 MB bleiben animiert. Bleibt ein GIF aus der Fotos-App starr, wähle es über „Dateien“. Bilder bleiben nur auf diesem Gerät und sind nicht im Backup.</div>
+    <div class="small muted">Animierte GIFs bis 4,5 MB bleiben animiert. Bleibt ein GIF aus der Fotos-App starr, wähle es über „Dateien“. Bilder bleiben nur auf diesem Gerät und sind nicht im Backup.</div>
     <div class="btnrow"><button class="btn" data-act="raiddex" style="flex:1">‹ Pokédex</button><button class="btn" data-act="close" style="flex:1">Schließen</button></div>`, { kind: "raidimgs" });
 }
 /* Begleiter wählen (bis Dienstag 23:59) */
