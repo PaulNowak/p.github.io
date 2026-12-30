@@ -100,6 +100,27 @@ def t_rivalenbilder():
               out.form = Object.keys(RIVAL_FORMS).filter(id => { const x = RIVALS.find(y => y[0] === id), k = rivalFormKey(x); return rivalImg(x) !== (k ? E[id].forms[k] : E[id].img); }); return out; }""", E)
             ok(not r["start"] and not r["danach"] and not r["form"], f"{c}: Bilder und Namen der Rivalen", r)
 
+def t_sperre():
+    """Sperre am Ausgang der Vorschau: nur mit richtiger PIN zurück, Wartezeit nach 5 Versuchen, in der Vorschau nicht abschaltbar"""
+    with App(char=None) as a:
+        P = a.page; P.fill("#ob-name", "Testheld"); P.click("text=Anlegen"); P.wait_for_timeout(300); a.ev("() => { document.querySelectorAll('#levelup').forEach(e => e.remove()); openPvlSet(); }")
+        def pin(s):
+            for x in s: P.click(f".pvlk[data-k='{x}']")
+            P.wait_for_function("!PVL.busy"); P.wait_for_timeout(80)
+        lock = lambda: a.ev("() => pvlGet()"); pv = lambda: a.ev("() => localStorage.getItem('grind.preview.v1')")
+        def rein(c): a.ev("c => localStorage.setItem('grind.preview.v1', c)", c); P.reload(); P.wait_for_function("typeof render === 'function' && document.querySelector('#view').innerHTML.length > 0")
+        def raus(): P.click(".pvbtn"); P.click(".sheet [data-act=pvend]"); P.wait_for_timeout(150)
+        pin("1234"); pin("4826"); pin("4827"); ok(lock() is None, "leichte und verschiedene PINs werden abgelehnt"); pin("4826"); pin("4826"); L = lock(); ok(L and "4826" not in str(L), "PIN nur als Prüfwert gespeichert", L)
+        rein("student"); a.ev("""() => { for (const x of ["pvloff", "pvloff", "pvlfaceoff", "pvlset", "pvlface", "wipe", "wipe", "pvstart"]) { const b = document.createElement("button"); b.dataset.act = x; document.body.appendChild(b); b.click(); b.click(); b.remove(); } closeSheet(); }""")
+        P.wait_for_timeout(300); ok(pv() == "student" and lock() and lock()["hash"] == L["hash"], "in der Vorschau lässt sich die Sperre nicht ändern"); raus(); ok(pv() == "student" and P.query_selector(".pvlpad"), "Ausgang fragt nach der PIN")
+        for x in ("1111", "1112"): pin(x)
+        P.reload(); P.wait_for_timeout(500); raus()
+        for x in ("1113", "1114", "1115"): pin(x)
+        pin("4826"); ok(pv() == "student" and lock()["fails"] == 5 and lock()["until"], "Wartezeit nach 5 Versuchen, auch über Neuladen hinweg", lock())
+        a.ev("() => { const L = pvlGet(); L.until = 0; L.reset = Date.now() - 25 * 3600e3; pvlPut(L); window.fetch = async () => ({ headers: new Headers({ date: new Date(Date.now() - 3600e3 * 24).toUTCString() }) }); openPvlReset(); }")
+        P.click("[data-act=pvlrdone]"); P.wait_for_timeout(200); ok(pv() == "student" and lock(), "24 Stunden zählen nach Internet-Uhrzeit"); P.click("[data-act=pvlback]"); pin("4826"); P.wait_for_function("!localStorage.getItem('grind.preview.v1') && S && S.character")
+        ok(a.ev("() => S.character.name") == "Testheld" and lock()["fails"] == 0, "richtige PIN führt ins eigene Profil"); ok(not a.errs, "Sperre: keine Fehler", a.errs[:4])
+
 def t_kalender():
     """Zeitumstellung, Monatsende, Silvester und Schalttag"""
     for d in ("2027-03-28T02:30", "2027-10-31T02:30", "2028-02-29T23:50", "2026-12-31T23:59", "2027-01-01T00:01"):

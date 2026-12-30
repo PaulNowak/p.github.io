@@ -242,19 +242,19 @@ function pvListHtml() {
   return `<div class="list" style="gap:8px">${PV_CHARS.map(P => { const on = PREVIEW && pvChar() === P; return `<button type="button" class="sheetcard pvcard" data-act="pvstart" data-id="${P.id}" aria-pressed="${on}" style="flex-direction:row;display:flex;align-items:center;gap:12px;text-align:left;color:inherit;width:100%;padding:12px;border:1px solid ${on ? "var(--gold)" : "var(--line)"}">${pvFace(P)}<span style="flex:1;min-width:0;display:grid;gap:2px"><b>${esc(P.typ)}${on ? ` <span class="small" style="color:var(--gold)">· läuft</span>` : ""}</b><span class="small muted">${esc(P.tx)}</span><span class="small"><span style="color:var(--ok)">▲ ${esc(P.plus)}</span> <span class="muted">▼ ${esc(P.minus)}</span></span></span></button>`; }).join("")}</div>`;
 }
 const pvNote = () => `<p class="small muted" style="margin:0">Alle Daten sind erfunden: Level, Historie, Haus, Arena und Schatz gehören zum gewählten Charakter. Deine eigenen Daten werden dabei nicht geladen und bleiben unverändert; nur deine Namen und Bilder der Rivalen sind auch hier zu sehen. Ausprobieren ist erlaubt, gespeichert wird in der Vorschau nichts.</p>`;
-const pvEndBtn = () => `<button type="button" class="btn primary" data-act="pvend">Zurück zu meinen Daten</button>`;
+const pvEndBtn = () => `<button type="button" class="btn primary" data-act="pvend">${pvlGet() ? "🔒 " : ""}Zurück zu meinen Daten</button>`;
 function previewSettingsHtml() {   // Einstellungen → Daten
   return `<div style="display:grid;gap:10px"><h3>👀 Vorschau</h3>${PREVIEW ? `<p class="small" style="margin:0">Du siehst gerade <b>${esc(pvChar().name)}</b>: ${esc(pvChar().typ)}.</p>${pvEndBtn()}` : `<p class="small muted" style="margin:0">Zum Zeigen bei Freunden: Die ganze App läuft mit den erfundenen Daten eines Beispiel-Charakters, zum Beispiel eines erfolgreichen Geschäftsmanns. Deine eigenen Daten sind dabei nirgends zu sehen.</p>`}
-    <button type="button" class="btn" data-act="pvmenu">${PREVIEW ? "Anderen Charakter wählen" : "Charakter wählen"}</button></div>`;
+    <button type="button" class="btn" data-act="pvmenu">${PREVIEW ? "Anderen Charakter wählen" : "Charakter wählen"}</button>${pvlSettingsHtml()}</div>`;
 }
-function openPreviewMenu() { openSheet(`${sheetHead("Vorschau", PREVIEW ? esc(pvChar().name) : "Charakter wählen")}<div style="display:grid;gap:14px">${PREVIEW ? pvEndBtn() : ""}${pvListHtml()}${pvNote()}</div>`, { kind: "pvmenu" }); }
+function openPreviewMenu() { openSheet(`${sheetHead("Vorschau", PREVIEW ? esc(pvChar().name) : "Charakter wählen")}<div style="display:grid;gap:14px">${PREVIEW ? pvEndBtn() : ""}${pvListHtml()}${pvlMenuHtml()}${pvNote()}</div>`, { kind: "pvmenu" }); }
 const pvErrorHtml = () => `<div class="topbar"><div class="brand">Grind</div></div><div class="hero" style="margin-top:20px"><div class="eyebrow">Vorschau</div><h1 style="font-size:32px">Der Charakter konnte nicht geladen werden</h1><p class="muted">Deine eigenen Daten sind unverändert.</p>${pvEndBtn()}</div>`;
 /* Schreibt am Speicher-Wächter vorbei: der Schalter ist das Einzige, was die Vorschau auf dem Gerät ändert */
 function pvSwitch(id) { try { if (id) localStorage.setItem(KEY_PREVIEW, id); else localStorage.removeItem(KEY_PREVIEW); } catch (e) { toast("Umschalten nicht möglich – der Speicher ist voll."); return; } location.reload(); }
 const PV_BLOCK = ["export", "autofile", "autorestore", "wipe", "avatar", "rmavatar"];
 document.addEventListener("click", ev => {
   const b = ev.target.closest && ev.target.closest("[data-act]"), a = b && b.dataset.act;
-  if (a === "pvstart" || a === "pvend" || a === "pvmenu") { ev.preventDefault(); ev.stopImmediatePropagation(); if (a === "pvmenu") openPreviewMenu(); else pvSwitch(a === "pvstart" ? b.dataset.id : null); return; }
+  if (a === "pvstart" || a === "pvend" || a === "pvmenu") { ev.preventDefault(); ev.stopImmediatePropagation(); if (a === "pvmenu") openPreviewMenu(); else if (a === "pvstart" && b.dataset.id) pvSwitch(b.dataset.id); else pvLeave(); return; }   // pvLeave: Sperre in 03zh_sperre.js
   if (!PREVIEW) return; const fl = ev.target.closest('label[for="st-file"],#st-file,label[for="ob-file"],#ob-file');
   if (fl || PV_BLOCK.includes(a)) { ev.preventDefault(); ev.stopImmediatePropagation(); toast("In der Vorschau gesperrt"); }
 }, true);

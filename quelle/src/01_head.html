@@ -423,6 +423,12 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 .mzt{height:8px;border-radius:4px;background:color-mix(in srgb,var(--bg) 70%,var(--surface));overflow:hidden}.mzt>i{display:block;height:100%;border-radius:4px;background:var(--gold)}
 .mzd{display:block;padding:14px 18px}.mzl{flex:none;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}.mzl.on{color:var(--ok);border-color:currentColor}
 .mzw{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}.mzw>div{display:grid;justify-items:center;gap:4px}.mzc{display:flex;align-items:flex-end;width:100%;max-width:26px;height:72px}.mzc>i{display:block;width:100%;border-radius:4px 4px 0 0;background:var(--gold)}
+.pvl{display:grid;justify-items:center;gap:10px;text-align:center}.pvl p{margin:0}#pvl-msg{min-height:2.8em;max-width:300px}
+.pvldots{display:flex;gap:16px;padding:6px 0}.pvldots i{width:14px;height:14px;border-radius:50%;border:2px solid var(--muted);box-sizing:border-box}.pvldots i.on{background:var(--ink);border-color:var(--ink)}
+.pvldots.no{animation:pvlno .32s}@keyframes pvlno{25%{transform:translateX(-9px)}50%{transform:translateX(8px)}75%{transform:translateX(-5px)}}@media (prefers-reduced-motion:reduce){.pvldots.no{animation:none}}
+.pvlpad{display:grid;grid-template-columns:repeat(3,72px);gap:12px 20px;justify-content:center;user-select:none;-webkit-user-select:none;touch-action:manipulation}.pvlpad.off{opacity:.35}
+.pvlk{width:72px;height:72px;border-radius:50%;border:1px solid var(--line);background:var(--raised);color:var(--ink);font:inherit;font-size:27px;font-weight:600;display:grid;place-items:center;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent}.pvlk.alt{background:none;border-color:transparent;font-size:24px}.pvlk:active{background:color-mix(in srgb,var(--ink) 18%,var(--raised))}
+@media (max-height:660px){.pvl{gap:6px}#pvl-msg{min-height:2.6em}.pvlpad{grid-template-columns:repeat(3,54px);gap:8px 22px}.pvlk{width:54px;height:54px;font-size:22px}}
 .badges{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px}
 .badge{display:grid;justify-items:center;align-content:start;gap:3px;text-align:center;padding:12px 8px;background:var(--raised);border:1px solid var(--line);border-radius:var(--r-m);min-width:0;overflow-wrap:anywhere}
 .badge .emblem{margin-bottom:4px;filter:grayscale(1);opacity:.45}

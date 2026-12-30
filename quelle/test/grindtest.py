@@ -5,7 +5,7 @@ from playwright.sync_api import sync_playwright
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DIST = ROOT / "dist" / "index.html"
-URL = "http://grind.test/index.html"
+URL = "https://grind.test/index.html"   # https: sonst fehlen crypto.subtle und Passkeys (Sperre, 03zh)
 CLOCK = """(() => { const RD = Date; let clk = %s; const real0 = performance.now();
   class FD extends RD { constructor(...a) { if (a.length) super(...a); else super(FD.now()); } static now() { return Math.round(window.__clkFix ? clk : clk + performance.now() - real0); } }
   window.Date = FD; window.__clk = t => { clk = t; window.__clkFix = true; }; })();"""
