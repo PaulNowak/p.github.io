@@ -49,9 +49,11 @@ const isLightExtra = tid => /tageslicht/i.test(S.tasks[tid]?.name || "") && ligh
    AASM: 30–60 min vor dem Schlafen keine Handgeräte. Einträge vor 2.68 behalten ihre alte Bedeutung (abgehakt = voll). */
 const SCREEN_FULL = 60;
 const screenDose = m => { const x = Math.min(1, Math.max(0, m) / SCREEN_FULL); return 1 - (1 - x) * (1 - x); };
+/* 3.234: Nacht k = 12 bis 12 Uhr. Erst grob über die Zeit aussortieren (mit Reserve für die Zeitumstellung), denn nightKey und dayStart sind teuer */
+const nearNight = (t, k) => t >= k + 10 * 3600e3 && t < k + 38 * 3600e3;
 function screenNight(tid, k, now = Date.now()) {   // k = nightKey; liefert {off, bed, m, v} der Nacht
   const bz = S.nodes.ghBettZt?.src || []; let off = null; const beds = [];
-  for (const mk in LOGS) for (const e of LOGS[mk]) { if (e.k !== "task" || !(+e.a > 0) || nightKey(e.t) !== k) continue; if (e.task === tid && (off == null || e.t > off)) off = e.t; else if (bz.includes(e.task)) beds.push(e.t); }
+  for (const mk in LOGS) for (const e of LOGS[mk]) { if (e.k !== "task" || !nearNight(e.t, k) || !(+e.a > 0) || nightKey(e.t) !== k) continue; if (e.task === tid && (off == null || e.t > off)) off = e.t; else if (bz.includes(e.task)) beds.push(e.t); }
   if (off == null) return null;
   if (off < (S.screenStart || 0)) return { off, old: true, v: 1 };
   const after = beds.filter(t => t >= off), bed = after.length ? Math.max(...after) : null;
@@ -60,10 +62,10 @@ function screenNight(tid, k, now = Date.now()) {   // k = nightKey; liefert {off
   if (now - off < 6 * 3600e3) { const m = (now - off) / 60000; return { off, run: true, m, v: screenDose(m) }; }
   return { off, none: true, v: 0.5 };
 }
-function screenDays(tid, from, to) {
+function screenDays(tid, from, to, only) {   // only = nur dieser Tag wird gebraucht (3.234)
   const keys = new Set(), out = {};
-  for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === tid && +e.a > 0 && e.t >= from - DAY && e.t <= to) keys.add(e.t < (S.screenStart || 0) ? dayStart(e.t) : nightKey(e.t));
-  for (const k of keys) { if (k < dayStart(from) || k > to) continue; const r = screenNight(tid, k, Math.min(Date.now(), to + DAY)); if (r) out[k] = r.v; else out[k] = 1; }   // alte Einträge (Tag statt Nacht) = voll
+  for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === tid && +e.a > 0 && e.t >= from - DAY && e.t <= to && (only == null || (e.t >= only - 2 * 3600e3 && e.t < only + 38 * 3600e3))) keys.add(e.t < (S.screenStart || 0) ? dayStart(e.t) : nightKey(e.t));
+  const d0 = dayStart(from); for (const k of keys) { if (k < d0 || k > to || (only != null && k !== only)) continue; const r = screenNight(tid, k, Math.min(Date.now(), to + DAY)); if (r) out[k] = r.v; else out[k] = 1; }   // alte Einträge (Tag statt Nacht) = voll
   return out;
 }
 /* 2.72 (Pauls Wunsch): Joggen nicht mehr als eigene Aufgabe, sondern in Zone 2 mit Icons. 🏃 Joggen (locker, zählt 1 : 1, nur Kennzeichnung)
@@ -231,7 +233,7 @@ const SWEET_CURVE = [[0, 100], [5, 98], [10, 95], [25, 88], [50, 70], [100, 35],
 const curveAt = (c, x) => { if (x <= c[0][0]) return c[0][1]; for (let k = 1; k < c.length; k++) if (x <= c[k][0]) return c[k - 1][1] + (c[k][1] - c[k - 1][1]) * (x - c[k - 1][0]) / (c[k][0] - c[k - 1][0]); return c[c.length - 1][1]; };
 const junkPart = (n, k) => ((n && n.srcParts) || [])[k] || [];
 const junkDay = (n, d0, end) => curveAt(SWEET_CURVE, todaySumUntil(junkPart(n, 0), d0, end)) * curveAt(JUNK_CURVE, todaySumUntil(junkPart(n, 1), d0, end)) / 100;
-function todaySumUntil(tids, d0, end = d0 + DAY - 1) { let s = 0; for (const tid of tids) { const f = unitScale(S.tasks[tid]); for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === tid && e.t >= d0 && e.t <= end) s += (+e.a || 0) * f; } return s; }
+function todaySumUntil(tids, d0, end = d0 + DAY - 1) { let s = 0; if (!tids.length) return s; const es = logsIn(d0, end); for (const tid of tids) { const f = unitScale(S.tasks[tid]); for (const e of es) if (e.k === "task" && e.task === tid) s += (+e.a || 0) * f; } return s; }
 const alcWeek = (n, k, now) => { const ws = weekStart(now) - k * 7 * DAY; return todaySumUntil(junkPart(n, 2), ws, k === 0 ? now : ws + 7 * DAY - 1); };
 function junkStats(n, now = Date.now()) {
   const N = healthDays(now), from = healthFrom(now, N), act = new Set(); for (const mk in LOGS) for (const e of LOGS[mk]) if (!e.his && !e.tilg && !(e.eq && e.eq.auto) && !e.energy) act.add(dayStart(e.t));
@@ -267,7 +269,7 @@ const unitScale = t => (/tsd|1\.?000|\bk\b/i.test(t?.unit || "") ? 1000 : 1) * s
 /* Aufgaben, die nach Uhrzeit zählen (Tageslicht): je Tag der beste Eintrag, Anteil 0–1 */
 function timedOf(it, tid) { const nm = S.tasks[tid]?.name || ""; for (const [rx, c] of (it && it.timed) || []) if (rx.test(nm)) return c; return null; }
 const hourOf = t => (t - dayStart(t)) / 3600e3;
-function timedDays(it, tid, from, to) { if (it && it.id === "ghLicht1" && timedOf(it, tid) === "screen") return screenDays(tid, from, to);   // Bildschirm aus (2.68)
+function timedDays(it, tid, from, to, only) { if (it && it.id === "ghLicht1" && timedOf(it, tid) === "screen") return screenDays(tid, from, to, only);   // Bildschirm aus (2.68)
   if (it && it.id === "ghLicht1") { const m = lightMinutes(tid, from, to), o = {}; for (const d in m) o[d] = lightDose(m[d]); return o; }   // Tageslicht als Dosis (2.66)
   const c = timedOf(it, tid), out = {}; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === tid && +e.a > 0 && e.t >= from && e.t <= to) { const d = dayStart(e.t), v = curveAt(c, hourOf(e.t)) / 100; if (!(out[d] >= v)) out[d] = v; } return out; }
 const timedSum = (it, tid, from, to) => Object.values(timedDays(it, tid, from, to)).reduce((a, b) => a + b, 0);
@@ -334,10 +336,12 @@ function healthValue(id, now = Date.now()) {
    das bisher mit 100 % erreichbar war, gibt es jetzt erst mit 200 % (100 % = 50, 150 % = 75, 200 % = 100; vorher 50 % = 75, 100 % = 100).
    Gold und XP wie bisher: bis 100 % voll, darüber halb (200 % = 30 statt 20 Gold). Tagesziele bleiben bei 100 % erfüllt. */
 const DOSE_MAX = 2, doseEff = c => Math.min(1, c) + 0.5 * Math.max(0, Math.min(DOSE_MAX, c) - 1), doseUse = c => Math.min(DOSE_MAX, Math.max(0, c)) / DOSE_MAX;
+/* 3.234: Einträge eines Zeitraums einmal heraussuchen (gleiche Reihenfolge), statt für jede Aufgabe den ganzen Verlauf zu lesen */
+function logsIn(from, to) { const out = []; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.t >= from && e.t <= to) out.push(e); return out; }
 function doseDays(it, n, from, to, skip) {
-  const raw = {}, parts = (n && n.srcParts) || [];
+  const raw = {}, parts = (n && n.srcParts) || [], es = logsIn(from, to);
   it.parts.forEach((p, k) => { for (const tid of parts[k] || []) { const t = S.tasks[tid], f = unitScale(t);
-    for (const mk in LOGS) for (const e of LOGS[mk]) if (e !== skip && e.k === "task" && e.task === tid && e.t >= from && e.t <= to) { const d = dayStart(e.t); raw[d] = (raw[d] || 0) + (+e.a || 0) * f / p.dose; } } });
+    for (const e of es) if (e !== skip && e.k === "task" && e.task === tid) { const d = dayStart(e.t); raw[d] = (raw[d] || 0) + (+e.a || 0) * f / p.dose; } } });
   it.parts.forEach(p => { if (p.alsoSets && typeof kraftSetList === "function") for (const [t, v] of kraftSetList()) if (t >= from && t <= to) { const d = dayStart(t); raw[d] = (raw[d] || 0) + v / p.dose; } });   // 3.87: Kraft-Messungen = harte Sätze
   for (const d in raw) raw[d] = Math.min(DOSE_MAX, raw[d]); return raw;
 }
@@ -413,7 +417,7 @@ function mealValue(now) {
 }
 function lastCaf(n, d0) { let last = null; for (const e of LOGS[monthKey(d0)] || []) if (e.k === "task" && (n?.src || []).includes(e.task) && e.t >= d0 && e.t < d0 + DAY && (last == null || e.t > last)) last = e.t; return last == null ? null : (last - d0) / 3600e3; }
 function partCount(tids, from, to) { let c = 0; for (const tid of tids || []) for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === tid && e.t >= from && e.t <= to) c += +e.a || 0; return c; }
-function partWeek(n, k, t, w0 = rollFrom(t)) { let m = 0; for (const tid of ((n && n.srcParts) || [])[k] || []) for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && e.task === tid && e.t >= w0 && e.t <= t) m += (+e.a || 0) * unitScale(S.tasks[tid]) * (e.hi ? 2 : 1) * setMgFactor(e); return m; }   // 🔥 intensiv zählt doppelt (2.72), 💪 Arme & Rumpf ×0,5 (3.43)
+function partWeek(n, k, t, w0 = rollFrom(t)) { let m = 0; const es = logsIn(w0, t); for (const tid of ((n && n.srcParts) || [])[k] || []) for (const e of es) if (e.k === "task" && e.task === tid) m += (+e.a || 0) * unitScale(S.tasks[tid]) * (e.hi ? 2 : 1) * setMgFactor(e); return m; }   // 🔥 intensiv zählt doppelt (2.72), 💪 Arme & Rumpf ×0,5 (3.43)
 function trainCov(n, t, w0 = rollFrom(t)) { const it = healthItem("ghTraini"), sets = partWeek(n, 0, t, w0) + (typeof kraftSetsIn === "function" ? kraftSetsIn(w0, t) : 0), heat = typeof heatZone === "function" ? heatZone(t, w0) : 0, zone = partWeek(n, 1, t, w0) + heat; return { sets, zone, heat, cov: Math.min(1, sets / it.parts[0].dose + zone / it.parts[1].dose) }; }   // 2.57: Sauna/Bad bis 100 min als Zone 2
 function trainDoseAvg(n, now = Date.now()) {   // 3.202: vier aufeinanderfolgende 7-Tage-Fenster (die letzten 28 Tage), nur ab dem ersten Gesundheits-Eintrag
   const ben = c => 1 - (1 - c) * (1 - c), f = firstEntry(healthSrc()); if (f === Infinity) return 0;
@@ -697,8 +701,8 @@ function dayGoals(t0 = dayStart(Date.now())) {
   const L = n("ghLymph1"), it = healthItem("ghLymph1");
   if (L && it) out.push(["ghLymph1", Math.min(1, doseDays(it, L, t0, t0 + DAY - 1)[t0] || 0)]);
   const sl = n("ghSchDau"); if (sl) { const h = todaySum(sl.src, t0) / (/^min/i.test(S.tasks[sl.src?.[0]]?.unit || "") ? 60 : 1); out.push(["ghSchDau", h >= 9 && h <= 10 ? 1 : h > 10 ? clamp(1 - (h - 10) / 4, 0, 1) : clamp(h / 9, 0, 1)]); }
-  const bz = n("ghBettZt"); if (bz) { let last = null; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && (bz.src || []).includes(e.task) && nightKey(e.t) === t0 && (!last || e.t > last)) last = e.t; out.push(["ghBettZt", last ? bedScore(bedHours(last)) / 100 : 0]); }
-  if (n("ghLicht1")) { const li = healthItem("ghLicht1"), src = n("ghLicht1").src || []; out.push(["ghLicht1", src.length ? src.reduce((a, tid) => a + (timedOf(li, tid) ? (timedDays(li, tid, t0, Date.now())[t0] || 0) : todaySum([tid], t0) > 0 ? 1 : 0), 0) / src.length : 0]); }
+  const bz = n("ghBettZt"); if (bz) { let last = null; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task" && nearNight(e.t, t0) && (bz.src || []).includes(e.task) && nightKey(e.t) === t0 && (!last || e.t > last)) last = e.t; out.push(["ghBettZt", last ? bedScore(bedHours(last)) / 100 : 0]); }
+  if (n("ghLicht1")) { const li = healthItem("ghLicht1"), src = n("ghLicht1").src || []; out.push(["ghLicht1", src.length ? src.reduce((a, tid) => a + (timedOf(li, tid) ? (timedDays(li, tid, t0, Date.now(), t0)[t0] || 0) : todaySum([tid], t0) > 0 ? 1 : 0), 0) / src.length : 0]); }
   if (n("ghClean1")) out.push(["ghClean1", junkDay(n("ghClean1"), t0, Date.now()) / 100]);   // ab 1.61: Tageswert Süßes × Junk
   if (n("ghVitami")) { const src = n("ghVitami").src || []; const vi = healthItem("ghVitami"); out.push(["ghVitami", src.length ? src.filter(tid => todaySum([tid], t0) > 0 || coverLeft(vi, tid, t0) > 0).length / src.length : 0]); }   // ab 1.54: Anteil der erledigten Einnahmen
   if (n("ghKoffe1")) out.push(["ghKoffe1", cafScore(cafEff(n("ghKoffe1"), t0)) / 100]);

@@ -208,6 +208,17 @@ def t_verlauf():
     with App(char=None, start="2027-01-13T10:00", ls=ls, inject="if (sessionStorage.lahm) LOGDB.read = (f => async function (k) { await new Promise(r => setTimeout(r, 4000)); return f.call(this, k); })(LOGDB.read);") as c:
         wait(c, 2600); c.ev("() => { sessionStorage.lahm = 1; }"); c.page.reload(); c.page.wait_for_selector("#logblock"); ok(c.ev("() => S === null"), "langsam: wartet statt halb zu starten"); c.page.wait_for_function("LOGDB.shut"); ok(c.ev(LG_ALL) == soll and not c.ev("() => !!document.getElementById('logblock')"), "startet dann vollständig von selbst")
 
+def t_tempo():
+    """Der Start bleibt schnell: Tagesziele rechnen nur den gefragten Tag, mit genau denselben Werten (3.234: ein halbes Jahr Verlauf brauchte 20 s)"""
+    with App(char="familienvater", start="2027-01-13T10:00") as a:
+        r = a.ev("""() => { window.__clk(Date.now()); const n = S.nodes.ghLicht1; if (!(n.src || []).some(t => timedOf(healthItem("ghLicht1"), t) === "screen")) { S.tasks.tScreen = Object.assign({}, S.tasks[n.src[0]], { id: "tScreen", name: "Bildschirm aus", unit: "×", count: 0 }); n.src = n.src.concat("tScreen"); } const it = healthItem("ghLicht1"), T = dayStart(Date.now()), tids = (n.src || []).filter(t => timedOf(it, t)), bad = []; let c = 0;
+          const bz = (S.nodes.ghBettZt.src || [])[0], sc = tids.find(t => timedOf(it, t) === "screen");
+          for (let k = 0; k < 330; k++) { const d = dayAdd(T, -k), add = (task, h) => { const t = new Date(d); t.setHours(0, Math.round(h * 60)); if (t.getTime() > Date.now()) return; const mk = monthKey(t.getTime()); (LOGS[mk] = LOGS[mk] || []).push({ id: "q" + k + task, t: t.getTime(), k: "task", task, a: 1, x: [], q: [] }); };
+            if (sc && k % 5) add(sc, [21.5, 22.2, 24.5, 25.8, 12, 11.98][k % 6]); if (bz && k % 7) add(bz, [22.5, 23.9, 25.5, 26][k % 4]); } touch();
+          for (let k = 0; k < 330; k++) { const d = dayAdd(T, -k); for (const tid of tids) { c++; const x = timedDays(it, tid, d, Date.now())[d] || 0, y = timedDays(it, tid, d, Date.now(), d)[d] || 0; if (x !== y) bad.push([d, tid, x, y]); } }
+          let calls = 0; const f = screenNight; screenNight = function (...z) { calls++; return f(...z); }; dayGoalCache = {}; serieCache = { key: "" }; goalStreak(); screenNight = f; return { bad: bad.slice(0, 5), c, calls, sc: !!sc }; }""")
+        ok(r["sc"] and r["c"] > 600 and not r["bad"], "nur der gefragte Tag: gleiche Werte wie die volle Rechnung", r); ok(0 < r["calls"] <= 2 * 331, "höchstens zwei Nächte je Tag der Serie statt aller", r["calls"]); clean(a, "Tempo")
+
 def t_monat():
     """Fünf Wochen mit echten Funktionen weiterspielen: Turnier, Wochenduell und Raid werden abgerechnet"""
     with App(char="familienvater", start="2027-01-04T06:00") as a:
