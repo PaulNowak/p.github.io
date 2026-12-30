@@ -650,6 +650,7 @@ function undoEntry(id) {
     const e = LOGS[mk][i];
     if (e.back) return false;   // Testphase-Talent (2.62): nicht rückgängig, keine Erstattung
     if (e.k === "bet" && typeof betUndoOk === "function" && !betUndoOk(e)) return false;   // Einsatz endgültig (2.98)
+    if (e.k === "pktrain" && typeof pkTrainUndoOk === "function" && !pkTrainUndoOk(e)) return false;   // Pokémon-Training (3.239)
     if (e.k === "ba" && typeof baUndoOk === "function" && !baUndoOk(e)) return false;   // ★ nur die letzte Stufe, Freischalten endgültig (3.15)
     if (e.k === "task") {
       for (const [nid, gain] of e.x || []) { const n = S.nodes[nid]; if (n) n.xp = Math.max(0, (n.xp || 0) - gain); }
@@ -665,6 +666,7 @@ function undoEntry(id) {
     if (typeof undoGear === "function") undoGear(e);   // Waffenkammer (2.48)
     if (typeof undoBet === "function") undoBet(e);   // Einsatz (2.92)
     if (typeof baUndo === "function") baUndo(e);   // ★ Bonus-Attribut (3.15)
+    if (typeof undoPkTrain === "function") undoPkTrain(e);   // Pokémon-Training (3.239)
     if (typeof undoSkSlot === "function") undoSkSlot(e);   // Fähigkeits-Platz (3.23)
     if (e.rec) undoRecords(e);   // Rekord-Level wieder freigeben, damit ein korrigierter Eintrag die Truhe erneut bringt
     const g0 = typeof goldBalance === "function" ? goldBalance() : 0, chOwn = (e.ch || []).length;

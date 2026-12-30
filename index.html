@@ -518,7 +518,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.238";
+const APP_VERSION = "3.239";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -1523,6 +1523,7 @@ function undoEntry(id) {
     const e = LOGS[mk][i];
     if (e.back) return false;   // Testphase-Talent (2.62): nicht rückgängig, keine Erstattung
     if (e.k === "bet" && typeof betUndoOk === "function" && !betUndoOk(e)) return false;   // Einsatz endgültig (2.98)
+    if (e.k === "pktrain" && typeof pkTrainUndoOk === "function" && !pkTrainUndoOk(e)) return false;   // Pokémon-Training (3.239)
     if (e.k === "ba" && typeof baUndoOk === "function" && !baUndoOk(e)) return false;   // ★ nur die letzte Stufe, Freischalten endgültig (3.15)
     if (e.k === "task") {
       for (const [nid, gain] of e.x || []) { const n = S.nodes[nid]; if (n) n.xp = Math.max(0, (n.xp || 0) - gain); }
@@ -1538,6 +1539,7 @@ function undoEntry(id) {
     if (typeof undoGear === "function") undoGear(e);   // Waffenkammer (2.48)
     if (typeof undoBet === "function") undoBet(e);   // Einsatz (2.92)
     if (typeof baUndo === "function") baUndo(e);   // ★ Bonus-Attribut (3.15)
+    if (typeof undoPkTrain === "function") undoPkTrain(e);   // Pokémon-Training (3.239)
     if (typeof undoSkSlot === "function") undoSkSlot(e);   // Fähigkeits-Platz (3.23)
     if (e.rec) undoRecords(e);   // Rekord-Level wieder freigeben, damit ein korrigierter Eintrag die Truhe erneut bringt
     const g0 = typeof goldBalance === "function" ? goldBalance() : 0, chOwn = (e.ch || []).length;
@@ -11102,6 +11104,7 @@ function wdTeaser(now = Date.now()) {
      Impergator“): neue Stufe ★2 (Grundstärke −1,5, seltene Truhe, 1 Ø-Tag + ½ je Leben, keine Punkte, Fangchance 55 % je Ball; normale Woche ≈ 58 %,
      gute ≈ 90 %), dazu 10 ★2- und 10 ★3-Pokémon (alle Starter-Endstufen der Generationen 1–3 in ★3). Reihenfolge ★3, ★2, ★4, ★3, ★2, ★5.
    - 3.223 (Paul): Latias & Latios sind keine Raid-Pokémon mehr.
+   - 3.239 (Paul): Metagross und Brutalanda sind wie Dragoran und Despotar Pseudo-Legendäre, also ★4.
    - Pokémon sind geschützte Figuren: Die App zeigt Namen und Typ-Abzeichen; eigene Bilder bleiben auf dem Gerät (KEY_RIVALS, Schlüssel „pk:<id>“). */
 const RAID = { every: 2, lives: 3, bad: 0.4, heal: 5, band: 15, maxDay: 1.5, lifeGold: 0.5, ref: 28, over: 0.06, win: 1, lose: 1, pattern: [3, 2, 4, 3, 2, 5], mewAt: 20, goldX: 0.75,
   star: { 2: { band: [52, 57], chest: 2, gold: 1, sk: [0, 0], ball: 0.55 }, 3: { band: [60, 64], chest: 3, gold: 2, sk: [0, 1], ball: 0.4 }, 4: { band: [66, 70], chest: 4, gold: 3, sk: [0, 1], ball: 0.25 }, 5: { band: [78, 84], chest: 5, gold: 4, sk: [0, 2], ball: 0.15 } } };
@@ -11119,8 +11122,8 @@ const PK_BST = { quappo: 510, nachtara: 525, psiana: 525, aquana: 525, blitza: 5
 function raidMonLv(M) { const P = RAID.star[M.st], L = RAID_MON.filter(m => m.st === M.st).map(m => PK_BST[m.id] || 0), lo = Math.min(...L), hi = Math.max(...L), b = PK_BST[M.id] || lo;
   return Math.round((P.band[0] + (P.band[1] - P.band[0]) * (hi > lo ? (b - lo) / (hi - lo) : 0.5) + (typeof rangSh === "function" ? rangSh() : 0)) * 10) / 10; }
 const raidGoldDays = (P, lives) => (P.gold + RAID.lifeGold * lives) * RAID.goldX;
-const raidPickEnd = R => dayAdd(R.ws, 2) + DAY - 1;   // Dienstag 23:59
-const raidSkPts = () => (S && S.raid && S.raid.skp) || 0;
+const raidPickEnd = R => dayAdd(R.ws, 2) - 1;   // Dienstag 23:59 (bis 3.238 versehentlich Mittwoch)
+const raidSkPts = () => ((S && S.raid && S.raid.skp) || 0) + pkSetPts();   // Hauptpreise und vollständige Sammlungen (3.239)
 const RAID_FIRST = () => RAID.first || weekStart(new Date(2027, 0, 4, 12).getTime());
 /* Typen (Symbol, Farbe) und Typentabelle der 2.–3. Generation: je verteidigendem Typ [Schwächen, Resistenzen, Immunitäten] */
 const PK_T = { Normal: ["⚪", "#A8A878"], Feuer: ["🔥", "#F08030"], Wasser: ["💧", "#6890F0"], Pflanze: ["🌿", "#78C850"], Elektro: ["⚡", "#F8D030"], Eis: ["❄️", "#98D8D8"],
@@ -11150,8 +11153,8 @@ const RAID_MON = [
   { id: "machomei", n: "Machomei", ty: ["Kampf"], st: 3, tr: "Adrenalin", tx: "An jedem Tag unter 50 % Tageswertung heilt er 8 % (unter 40 % verlierst du dazu ein Leben).", heal: c => c.s < 0.5 ? 8 : 0 },
   { id: "relaxo", n: "Relaxo", ty: ["Normal"], st: 3, tr: "Speckschicht", tx: "130 % Lebenspunkte. Am Wochenende schläft er: Samstag und Sonntag ×1,25 Schaden, und er heilt nicht.", hp: 130, m: c => c.i >= 5 ? 1.25 : 1, heal: c => c.i >= 5 ? 0 : c.s < c.bad ? 5 : 0 },
   { id: "simsala", n: "Simsala", ty: ["Psycho"], st: 3, tr: "Teleport", tx: "Steht er am Sonntag noch, teleportiert er sich weg – du musst ihn bis Samstag besiegen.", days: 6, gone: "hat sich am Sonntag wegteleportiert" },
-  { id: "metagross", n: "Metagross", ty: ["Stahl", "Psycho"], st: 3, tr: "Neutraltorso", tx: "Sein Stahlkörper dämpft deine Tränke: Sie wirken nur halb.", pot: 0.5 },
-  { id: "brutalanda", n: "Brutalanda", ty: ["Drache", "Flug"], st: 3, tr: "Wutanfall", tx: "Ab Donnerstag tobt er: Jeder Tag unter seiner Stärke heilt ihn 3 %.", heal: c => (c.s < c.bad ? 5 : 0) + (c.i >= 3 && c.dl < c.req ? 3 : 0) },
+  { id: "metagross", n: "Metagross", ty: ["Stahl", "Psycho"], st: 4, tr: "Neutraltorso", tx: "Sein Stahlkörper dämpft deine Tränke: Sie wirken nur halb.", pot: 0.5 },
+  { id: "brutalanda", n: "Brutalanda", ty: ["Drache", "Flug"], st: 4, tr: "Wutanfall", tx: "Ab Donnerstag tobt er: Jeder Tag unter seiner Stärke heilt ihn 3 %.", heal: c => (c.s < c.bad ? 5 : 0) + (c.i >= 3 && c.dl < c.req ? 3 : 0) },
   { id: "lapras", n: "Lapras", ty: ["Wasser", "Eis"], st: 3, tr: "Gesang", tx: "Nach einem Tag unter 50 % Tageswertung singt er dich in den Schlaf: Der nächste Tag macht halben Schaden.", m: c => c.prevS != null && c.prevS < 0.5 ? 0.5 : 1 },
   { id: "arkani", n: "Arkani", ty: ["Feuer"], st: 3, tr: "Bedroher", tx: "Am Montag schüchtert er dich ein: ×0,6 Schaden.", m: c => c.i === 0 ? 0.6 : 1 },
   { id: "tornupto", n: "Tornupto", ty: ["Feuer"], st: 3, tr: "Eruption", tx: "Solange er über 50 % Lebenspunkte hat, lodert er: ×0,85 Schaden.", m: c => c.hp > 0.5 ? 0.85 : 1 },
@@ -11183,7 +11186,7 @@ const RAID_MON = [
   { id: "hooh", n: "Ho-Oh", ty: ["Feuer", "Flug"], st: 5, tr: "Wiedergeburt", tx: "Fällt er vor Freitag, steht er einmal mit 25 % Lebenspunkten wieder auf.", revive: 25 },
   { id: "kyogre", n: "Kyogre", ty: ["Wasser"], st: 5, tr: "Wassersprudel", tx: "Solange er über 50 % Lebenspunkte hat, machst du ×0,8 Schaden, darunter ×1,2.", m: c => c.hp > 0.5 ? 0.8 : 1.2 },
   { id: "groudon", n: "Groudon", ty: ["Boden"], st: 5, tr: "Erdbeben", tx: "Schon ein Tag unter 50 % Tageswertung kostet dich ein Leben und heilt ihn 5 %.", lifeAt: 0.5 },
-  { id: "rayquaza", n: "Rayquaza", ty: ["Drache", "Flug"], st: 5, tr: "Klimaschutz", tx: "Hebt alle Vorteile auf: Dein Begleiter wirkt nicht. Dazu 120 % Lebenspunkte.", hp: 120, noBuddy: true },
+  { id: "rayquaza", n: "Rayquaza", ty: ["Drache", "Flug"], st: 5, tr: "Klimaschutz", tx: "Hebt alle Typvorteile auf, Einsätze wirken trotzdem. Dazu 120 % Lebenspunkte.", hp: 120, noBuddy: true },
   { id: "regirock", n: "Regirock", ty: ["Gestein"], st: 5, tr: "Neutraltorso", tx: "Tränke wirken bei ihm nicht.", pot: 0 },
   { id: "regice", n: "Regice", ty: ["Eis"], st: 5, tr: "Neutraltorso", tx: "Tränke wirken bei ihm nicht.", pot: 0 },
   { id: "registeel", n: "Registeel", ty: ["Stahl"], st: 5, tr: "Neutraltorso", tx: "Tränke wirken bei ihm nicht.", pot: 0 },
@@ -11226,16 +11229,73 @@ function raidStage(k, ref, now = Date.now()) {
 /* Ø-Tageswertung der letzten 28 Tage bis heute – für die Vorschau vor dem Raid */
 const raidRefNow = (now = Date.now()) => raidRef(dayAdd(dayStart(now), 1));
 /* 3.219: Reihenfolge der ★3 – Pauls Wünsche früh, Glurak bleibt der erste (übrige Sterne in Listenreihenfolge) */
-const RAID_ROT = { 3: ["glurak", "brutalanda", "impergator", "metagross", "tornupto", "lapras", "arkani", "turtok", "gengar", "bisaflor", "garados", "machomei", "relaxo", "simsala", "meganie", "gewaldro", "lohgock", "sumpex"] };
+const RAID_ROT = { 4: ["arktos", "metagross", "zapdos", "brutalanda", "raikou", "dragoran", "lavados", "despotar"], 3: ["glurak", "impergator", "tornupto", "lapras", "arkani", "turtok", "gengar", "bisaflor", "garados", "machomei", "relaxo", "simsala", "meganie", "gewaldro", "lohgock", "sumpex"] };
 /* Welches Pokémon kommt im Raid Nr. k? Sterne nach RAID.pattern; innerhalb der Sterne der Reihe nach, noch nicht gefangene zuerst – wer entkommt, kommt später wieder */
 function raidPick(star, max = null) {   // max: höchste Stärke (Lockruf, 3.231)
   const st = raidState(), dex = st.dex, fits = m => max == null || raidMonLv(m) <= max;
   if (star === 5 && raidCaught().length >= RAID.mewAt && !(dex.mew && dex.mew.seen) && fits(raidMon("mew"))) return raidMon("mew");
   const R0 = RAID_ROT[star] || [], L = R0.map(raidMon).filter(Boolean).concat(RAID_MON.filter(m => m.st === star && !m.secret && !R0.includes(m.id))).filter(fits), n = (st.cnt && st.cnt[star]) || 0;
-  for (let a = 0; a < L.length; a++) { const m = L[(n + a) % L.length]; if (!(dex[m.id] && dex[m.id].caught)) return m; }
-  return L[n % L.length];
+  const free = L.map((_, a) => L[(n + a) % L.length]).filter(m => !(dex[m.id] && dex[m.id].caught)), last = (st.cur || (st.hist || [])[(st.hist || []).length - 1] || {}).id;
+  return free.find(m => pkSetWanted(m.id) && m.id !== last) || free.find(m => m.id !== last) || free[0] || L[n % L.length];   // 3.239: angefangene Sammlungen zuerst
 }
-/* Begleiter: +10 % Schaden, wenn einer seiner Typen sehr effektiv ist, +20 % bei doppelter Schwäche */
+/* ========== Raid 2.0, Teil 1 (3.239, Pauls Wunsch 30.12.2026: „wie die Raids spannender gestaltet werden können und gleichzeitig es auch mehr
+   sinnvollen Nutzen bringt, die Pokémon zu fangen bzw. den Raid zu gewinnen“) ==========
+   - Angekündigte Attacken: drei im Raid (etwa jeden zweiten Tag, nie am Montag), sichtbar ab 18 Uhr am Vorabend. Überall dieselben Grenzen: unter 60 %
+     Tageswertung trifft sie dich, ab 80 % konterst du sie. Fest je Raid (tourHash), damit Neuladen nichts ändert.
+   - Schwierigkeit bis Dienstag 23:59: Normal = feste Stärke des Pokémon. Hart = 3 Duelllevel über ihm oder über dir (bei deiner Form der 28 Tage davor),
+     je nachdem, was höher ist (sonst wäre „Hart“ geschenkt, sobald du gewachsen bist); dafür Gold ×1,5, 2 Pokébälle mehr, 20 % Chance auf ein schillerndes.
+   - Team aus bis zu 3 gefangenen Pokémon statt eines Begleiters: Der beste Typvorteil zählt jeden Tag, und jedes hat einen Einsatz je Raid
+     (höchstens einer am Tag, bis Mitternacht zurücknehmbar). Mehr Sterne = stärkerer Einsatz. */
+Object.assign(RAID, { lo: 0.6, hi: 0.8, atkHour: 18, hard: 3, hardGold: 1.5, hardBalls: 2, shiny: 0.2, team: 3 });
+const RAID_ATK = {
+  hyper: { ic: "💥", n: "Hyperstrahl", bad: "verlierst du ein Leben", good: "ist er danach erschöpft: Der nächste Tag macht ×1,3 Schaden" },
+  erhol: { ic: "💤", n: "Erholung", bad: "heilt er 10 %", good: "unterbrichst du ihn: heute ×1,3 Schaden" },
+  schild: { ic: "🛡️", n: "Schutzschild", bad: "macht dein Angriff nur halben Schaden", good: "zerbricht der Schild: heute ×1,3 Schaden" }
+};
+const raidAtkTx = k => { const A = RAID_ATK[k]; return `Unter ${fmt(RAID.lo * 100)} % Tageswertung ${A.bad}. Ab ${fmt(RAID.hi * 100)} % ${A.good}.`; };
+/* Attacken des Raids: { Tag: Art }. Hyperstrahl nie als letzte, sein Vorteil gilt erst am Tag danach */
+function raidAtks(R) {
+  const M = raidMon(R.id), D = (M && M.days) || 7, h = k => tourHash("raidatk", R.ws, R.id, k), days = [[1, 2], [3, 4], [5, 6]].map((p, j) => { const x = p.filter(d => d < D); return x[Math.floor(h(j) * x.length)]; });
+  const p = Math.floor(h("p") * 2), rest = h("q") < 0.5 ? ["erhol", "schild"] : ["schild", "erhol"], out = {}; days.forEach((d, j) => { out[d] = j === p ? "hyper" : rest.shift(); }); return out;
+}
+/* Einsätze: a Angreifer, b Beschützer, s Störer */
+const PK_ROLE = { a: ["quappo", "blitza", "flamara", "scherox", "skaraborn", "tohaido", "glurak", "garados", "machomei", "brutalanda", "arkani", "tornupto", "impergator", "lohgock", "zapdos", "lavados", "raikou", "entei", "dragoran", "mewtu", "groudon", "rayquaza"],
+  b: ["nachtara", "aquana", "rizeros", "turtok", "relaxo", "metagross", "meganie", "sumpex", "despotar", "lugia", "hooh", "regirock", "regice", "registeel"],
+  s: ["psiana", "gengar", "bisaflor", "simsala", "lapras", "gewaldro", "arktos", "suicune", "kyogre", "deoxys", "mew"] };
+const PK_RN = { a: ["⚔️", "Angreifer"], b: ["🛡️", "Beschützer"], s: ["🌀", "Störer"] };
+const raidRole = id => PK_ROLE.b.includes(id) ? "b" : PK_ROLE.s.includes(id) ? "s" : "a";
+const raidUseF = id => { const st = (raidMon(id) || { st: 2 }).st; return (raidRole(id) === "a" ? [1.3, 1.4, 1.5, 1.6] : [1, 1.05, 1.1, 1.15])[st - 2] + 0.1 * pkTr(id); };
+const raidX = f => `×${String(Math.round(f * 100) / 100).replace(".", ",")}`;
+const raidUseTx = id => { const f = raidUseF(id), r = raidRole(id), e = f > 1 ? `, dazu ${raidX(f)} Schaden` : ""; return r === "a" ? `heute ${raidX(f)} Schaden` : r === "b" ? `heute kein Lebensverlust${e}` : `heute keine Heilung und keine Attacke${e}`; };
+/* Raid 2.0, Teil 2 (3.239, Pauls Ja: „Setze danach auch Sammlung und Training um“):
+   - Sammlungen: je vollständiger Gruppe 3 Fähigkeitspunkte, abgeleitet aus dem Pokédex (nichts zu buchen, nichts doppelt). Fehlende einer
+     angefangenen Gruppe kommen bevorzugt, aber nie zweimal hintereinander dasselbe.
+   - Training: Einsätze in 3 Stufen für Gold. Stufe 1 und 2 je +0,1 Schaden am Einsatztag, Stufe 3 dazu ein zweiter Einsatz je Raid.
+     Die Wirkung eines Einsatzes steht fest, sobald er gesetzt ist (R.uf), spätere Stufen ändern abgerechnete Tage nicht. */
+const PK_SETS = [["evoli", "Evoli-Entwicklungen", ["aquana", "blitza", "flamara", "psiana", "nachtara"]], ["st1", "Starter der 1. Generation", ["bisaflor", "glurak", "turtok"]], ["st2", "Starter der 2. Generation", ["meganie", "tornupto", "impergator"]],
+  ["st3", "Starter der 3. Generation", ["gewaldro", "lohgock", "sumpex"]], ["vogel", "Legendäre Vögel", ["arktos", "zapdos", "lavados"]], ["hund", "Legendäre Hunde", ["raikou", "entei", "suicune"]],
+  ["pseudo", "Pseudo-Legendäre", ["dragoran", "despotar", "brutalanda", "metagross"]], ["regi", "Die drei Regis", ["regirock", "regice", "registeel"]], ["wetter", "Wetter-Trio", ["kyogre", "groudon", "rayquaza"]]];
+const PK_SET_SK = 3, PK_TRAIN = [3000, 8000, 20000];
+const monCaught = id => !!(((S && S.raid && S.raid.dex) || {})[id] || {}).caught;
+const pkSetN = x => x[2].filter(monCaught).length, pkSetOf = id => PK_SETS.find(x => x[2].includes(id)) || null;
+const pkSetPts = () => PK_SETS.filter(x => pkSetN(x) === x[2].length).length * PK_SET_SK;
+const pkSetWanted = id => { const x = pkSetOf(id), n = x ? pkSetN(x) : 0; return !!(x && n && n < x[2].length); };
+const pkTr = id => clamp((((S && S.raid && S.raid.dex) || {})[id] || {}).tr || 0, 0, PK_TRAIN.length);
+const raidUses = id => pkTr(id) >= 3 ? 2 : 1;
+function pkTrain(id) {
+  const M = raidMon(id), d = raidState().dex[id], n = pkTr(id); if (!M || !d || !d.caught) return "Erst fangen."; if (n >= PK_TRAIN.length) return "Schon voll trainiert.";
+  if (goldBalance() < PK_TRAIN[n]) return "Nicht genug Gold.";
+  const now = Date.now(), mk = monthKey(now), e = { id: uid(), t: now, k: "pktrain", mon: id, lv: n + 1, name: `${M.n}: Training Stufe ${n + 1}`, g: -PK_TRAIN[n], his: true };
+  d.tr = n + 1; (LOGS[mk] = LOGS[mk] || []).push(e); touch(); saveState(); saveLog(mk); return e;
+}
+/* Rückgängig: einen Tag lang, nur die letzte Stufe und nur, solange es seitdem nicht im Einsatz war */
+function pkTrainUndoOk(e) { const R = S.raid && S.raid.cur; if (Date.now() - e.t > DAY || pkTr(e.mon) !== e.lv) return false; return !(R && Object.keys(R.use || {}).some(i => R.use[i] === e.mon && dayAdd(R.ws, +i) >= dayStart(e.t))); }
+function undoPkTrain(e) { if (e.k === "pktrain" && pkTr(e.mon) === e.lv) raidState().dex[e.mon].tr = e.lv - 1; }
+const raidTeam = R => (R.team || (R.buddy ? [R.buddy] : [])).filter(raidMon);
+const raidTeamEff = (R, M) => Math.max(0, ...raidTeam(R).map(id => raidBuddyEff(id, M)));
+const raidB = R => R.hard ? (R.BH != null ? R.BH : (R.B || 0) + RAID.hard) : R.B || 0;
+const monShiny = id => !!(((S && S.raid && S.raid.dex) || {})[id] || {}).shiny;
+/* Typvorteil: +10 % Schaden, wenn einer seiner Typen sehr effektiv ist, +20 % bei doppelter Schwäche */
 function raidBuddyEff(bid, M) { const b = raidMon(bid); if (!b || !M || M.noBuddy) return 0; const e = Math.max(...b.ty.map(t => pkEff(t, M.ty))); return e >= 4 ? 0.2 : e >= 2 ? 0.1 : 0; }
 /* 3.216 (Pauls Wunsch „ansprechender und grafisch … Pokémon hinterlegen … auch als GIF“): Bilder lädt Paul selbst hoch – Claude liefert keine
    Pokémon-Grafiken (geschützte Figuren). Gespeichert in IndexedDB („grind-media“), weil animierte GIFs für localStorage zu groß sind; nur auf dem Gerät,
@@ -11262,7 +11322,7 @@ const monUpOn = () => !!(S && S.settings && S.settings.pkImg);
 const monGrad = M => { const t1 = PK_T[M.ty[0]][1], t2 = PK_T[M.ty[1] || M.ty[0]][1]; return `linear-gradient(135deg,${t1},${t2})`; };
 function monAvatar(id, size = 44) {
   const M = raidMon(id); if (!M) return ""; const img = monImg(id), c = PK_STAR_C[M.st];
-  return `<span aria-hidden="true" style="width:${size}px;height:${size}px;border-radius:50%;flex:none;display:grid;place-items:center;overflow:hidden;font-size:${Math.round(size * 0.44)}px;background:${monGrad(M)};border:2px solid ${c}">${img ? `<img src="${img}" alt="" style="width:92%;height:92%;object-fit:contain">` : PK_T[M.ty[0]][0]}</span>`;
+  return `<span aria-hidden="true" style="width:${size}px;height:${size}px;border-radius:50%;flex:none;display:grid;place-items:center;overflow:hidden;font-size:${Math.round(size * 0.44)}px;background:${monGrad(M)};border:2px solid ${c}">${img ? `<img src="${img}" alt="" style="width:92%;height:92%;object-fit:contain${monShiny(id) ? ";filter:hue-rotate(35deg) saturate(1.25) brightness(1.08)" : ""}">` : PK_T[M.ty[0]][0]}</span>`;
 }
 (function raidCss() { if (typeof document === "undefined" || document.getElementById("raid-css")) return; const st = document.createElement("style"); st.id = "raid-css";
   st.textContent = `.rd-hero{position:relative;border-radius:14px;overflow:hidden;min-height:156px;padding:10px;isolation:isolate}
@@ -11318,35 +11378,42 @@ function raidDayDL(s, t, pf = 1, potO, uv) {   // uv: angenommene ★ Überwindu
 /* Grundstärke des ersten Raids: dein Duelllevel bei deiner Form der 28 Tage davor + 6 Punkte */
 function raidStartB(ref, now = Date.now()) { return raidDayDL(clamp(ref + RAID.over, 0.5, 0.95), now, 1, null); }
 const raidPot = d => { const p = ((S && S.potions) || []).find(x => x.day === d), D = p && POTIONS.find(x => x.id === p.id); return D && !D.ko ? D : null; };
-/* Stand des Raids bis now: Tage werden um Mitternacht abgerechnet; „today“ zeigt, was der laufende Tag brächte */
-function raidCalc(R, now = Date.now()) {
-  const M = raidMon(R.id), hp0 = M.hp || 100, maxD = M.days || 7, bad = M.lifeAt || RAID.bad, pf = M.pot != null ? M.pot : 1, ds = [];
-  for (let i = 0; i < maxD; i++) { const d = dayAdd(R.ws, i); if (dayAdd(d, 1) <= now) ds.push(d); }
-  const ss = wdDaysS(ds); R.dl = R.dl || {};
-  const dls = ss.map((s, i) => { if (R.dl[i] != null) return R.dl[i]; const v = raidDayDL(s, dayAdd(ds[i], 1) - 1, pf); R.dl[i] = r1(v); return v; });
-  const bud = raidBuddyEff(R.buddy, M), base = R.B || 0;
+/* Kampf Tag für Tag aus Tageswertungen ss und Duellleveln dls (ohne Uhr, darum auch für Simulationen) */
+function raidRun(R, ss, dls) {
+  const M = raidMon(R.id), hp0 = M.hp || 100, bad = M.lifeAt || RAID.bad, bud = raidTeamEff(R, M), base = raidB(R), atk = raidAtks(R), use = R.use || {};
   const reqOf = (i, prevDl) => M.mew && i >= 1 && prevDl != null ? Math.max(base, prevDl) : base + (M.up ? M.up(i) : 0);
   const step = (St, i, s, dl, prevDl) => { const req = reqOf(i, prevDl), c = { i, s, dl, req, hp: St.hp / hp0, prevS: St.prevS, prevBelow: St.prevBelow, bad };
-    const dm = 100 / 7 * clamp((dl - (req - RAID.band)) / RAID.band, 0, RAID.maxDay) * (M.m ? M.m(c) : 1) * (1 + bud);
-    return { req, dm, he: M.heal ? M.heal(c) : s < bad ? RAID.heal : 0, ll: s < bad ? (M.lifeN || 1) : 0, below: dl < req }; };
-  const St = { hp: hp0, lives: RAID.lives, rev: false, duo: false, prevS: null, prevBelow: false }; let won = null, lost = null, fled = false; const days = [];
+    const u = use[i], ro = u ? raidRole(u) : "", k = ro === "s" ? null : atk[i] || null, hit = k && s < RAID.lo, ctr = k && s >= RAID.hi - 1e-9;
+    const f = (u ? (R.uf && R.uf[i]) || raidUseF(u) : 1) * (St.tired ? 1.3 : 1) * (ctr && k !== "hyper" ? 1.3 : 1) * (hit && k === "schild" ? 0.5 : 1);
+    const dm = 100 / 7 * clamp((dl - (req - RAID.band)) / RAID.band, 0, RAID.maxDay) * (M.m ? M.m(c) : 1) * (1 + bud) * f;
+    const he = ro === "s" ? 0 : (M.heal ? M.heal(c) : s < bad ? RAID.heal : 0) + (hit && k === "erhol" ? 10 : 0), ll = ro === "b" ? 0 : Math.max(s < bad ? (M.lifeN || 1) : 0, hit && k === "hyper" ? 1 : 0);
+    return { req, dm, he, ll, below: dl < req, k: atk[i] || null, off: ro === "s", hit, ctr, tired: !!(ctr && k === "hyper"), u: u || null }; };
+  const St = { hp: hp0, lives: RAID.lives, rev: false, prevS: null, prevBelow: false, tired: false }; let won = null, lost = null, fled = false; const days = [];
   for (let i = 0; i < ss.length; i++) {
     const r = step(St, i, ss[i], dls[i], i ? dls[i - 1] : null); let hp = St.hp - r.dm + r.he, ex = "";
     St.lives -= r.ll;
-    if (M.duo && !St.duo && hp <= hp0 / 2 && hp > 0.0001) { St.duo = true; hp = Math.min(hp0 / 2, hp + 15); ex = "duo"; }
     if (M.revive && !St.rev && hp <= 0.0001 && i <= 3) { St.rev = true; hp = M.revive; ex = "rev"; }
-    St.hp = clamp(hp, 0, hp0); days.push({ i, s: ss[i], dl: dls[i], dm: r.dm, he: r.he, ll: r.ll, req: r.req, ex, pot: raidPot(ds[i]) ? 1 : 0 });
+    St.hp = clamp(hp, 0, hp0); days.push({ i, s: ss[i], dl: dls[i], dm: r.dm, he: r.he, ll: r.ll, req: r.req, ex, k: r.k, off: r.off, hit: r.hit, ctr: r.ctr, u: r.u });
     if (St.hp <= 0.0001) { won = i; break; }
     if (St.lives <= 0) { lost = i; break; }
     if (M.flee && r.below && St.prevBelow) { lost = i; fled = true; break; }
-    St.prevBelow = r.below; St.prevS = ss[i];
+    St.prevBelow = r.below; St.prevS = ss[i]; St.tired = r.tired;
   }
+  return { St, won, lost, fled, days, step, reqOf, bud, atk };
+}
+/* Stand des Raids bis now: Tage werden um Mitternacht abgerechnet; „today“ zeigt, was der laufende Tag brächte */
+function raidCalc(R, now = Date.now()) {
+  const M = raidMon(R.id), hp0 = M.hp || 100, maxD = M.days || 7, pf = M.pot != null ? M.pot : 1, ds = [];
+  for (let i = 0; i < maxD; i++) { const d = dayAdd(R.ws, i); if (dayAdd(d, 1) <= now) ds.push(d); }
+  const ss = wdDaysS(ds); R.dl = R.dl || {};
+  const dls = ss.map((s, i) => { if (R.dl[i] != null) return R.dl[i]; const v = raidDayDL(s, dayAdd(ds[i], 1) - 1, pf); R.dl[i] = r1(v); return v; });
+  const X = raidRun(R, ss, dls), { St, step, reqOf, days, fled, bud, atk } = X; let { won, lost } = X; days.forEach(d => { d.pot = raidPot(ds[d.i]) ? 1 : 0; });
   if (won == null && lost == null && ss.length >= maxD) lost = maxD - 1;
   let today = null; const ti = ss.length, prevDl = ti ? dls[ti - 1] : null;
   if (won == null && lost == null && now < dayAdd(R.ws, maxD)) { const d0 = dayAdd(R.ws, ti), s = tourScore(d0, now).s, dl = raidDayDL(s, now, pf), r = step(St, ti, s, dl, prevDl);
-    today = { i: ti, s, dl, dm: r.dm, he: r.he, ll: r.ll, req: r.req, pot: raidPot(d0) ? 1 : 0, uv: typeof uebAt === "function" ? uebAt(now).v : 0, flee: !!(M.flee && r.below && St.prevBelow) }; }
+    today = { i: ti, s, dl, dm: r.dm, he: r.he, ll: r.ll, req: r.req, k: r.k, off: r.off, hit: r.hit, ctr: r.ctr, u: r.u, tired: St.tired, pot: raidPot(d0) ? 1 : 0, uv: typeof uebAt === "function" ? uebAt(now).v : 0, flee: !!(M.flee && r.below && St.prevBelow) }; }
   const dmgAt = (dl, s) => step(St, Math.min(ti, maxD - 1), s, dl, prevDl).dm;
-  return { M, hp0, hp: St.hp, lives: St.lives, won, lost, fled, days, today, maxD, pf, bud, req: today ? today.req : reqOf(Math.min(ti, maxD - 1), prevDl), dmgAt };
+  return { M, hp0, hp: St.hp, lives: St.lives, won, lost, fled, days, today, maxD, pf, bud, atk, req: today ? today.req : reqOf(Math.min(ti, maxD - 1), prevDl), dmgAt };
 }
 function raidTick(now = Date.now()) {
   if (!S || !S.createdAt) return; const st = raidState(), ws = weekStart(now), idx = raidIdx(ws);
@@ -11357,43 +11424,84 @@ function raidTick(now = Date.now()) {
     if (!sg.star) { st.skip = ws; touch(); return; }
     const M = raidPick(sg.star, sg.max), B0 = raidMonLv(M), dx = st.dex[M.id] = st.dex[M.id] || {};
     st.cnt = st.cnt || {}; st.cnt[M.st] = (st.cnt[M.st] || 0) + 1;
-    dx.seen = (dx.seen || 0) + 1; const bud = st.buddy && st.dex[st.buddy] && st.dex[st.buddy].caught ? st.buddy : null;
-    st.cur = { ws, idx, id: M.id, star: M.st, ref: Math.round(ref * 1000) / 1000, B0, B: B0, dl: {}, buddy: bud, prize: st.prize === "sk" && RAID.star[M.st].sk[1] ? "sk" : "gold", rank: sg.ri, lock: sg.lockUp ? Object.keys(RAID_LOCK_TX).filter(k => sg.lock[k]) : null }; touch(); }
+    dx.seen = (dx.seen || 0) + 1; const team = (st.team || (st.buddy ? [st.buddy] : [])).filter(id => id !== M.id && raidMon(id) && st.dex[id] && st.dex[id].caught).slice(0, RAID.team);
+    const BH = r1(Math.max(B0, raidDayDL(clamp(ref, 0.3, 0.97), now, 1, null)) + RAID.hard);
+    st.cur = { ws, idx, id: M.id, star: M.st, ref: Math.round(ref * 1000) / 1000, B0, B: B0, dl: {}, BH, hard: false, team, use: {}, prize: st.prize === "sk" && RAID.star[M.st].sk[1] ? "sk" : "gold", rank: sg.ri, lock: sg.lockUp ? Object.keys(RAID_LOCK_TX).filter(k => sg.lock[k]) : null }; touch(); }
 }
 const raidSkN = (R, lives) => RAID.star[R.star || 4].sk[lives >= RAID.lives ? 1 : 0];
 const raidSkTx = n => `${n} ${n === 1 ? "Fähigkeitspunkt" : "Fähigkeitspunkte"}`;
 function raidFinish(R, c) {
-  const st = raidState(), M = c.M, nm = M.n, win = c.won != null, di = win ? c.won : c.lost, t = dayAdd(R.ws, di + 1) - 1000, P = RAID.star[M.st];
+  const st = raidState(), M = c.M, nm = M.n, win = c.won != null, di = win ? c.won : c.lost, t = dayAdd(R.ws, di + 1) - 1000, P = RAID.star[M.st], hx = R.hard ? RAID.hardGold : 1;
   R.res = { win, day: di, hp: Math.round(c.hp * 10) / 10, lives: c.lives, t, fled: c.fled };
   const e = { id: uid(), t, k: "tour", raid: true, his: true, name: "", g: 0 };
   if (win) {
     const D = Math.max(10, rewardStats().avgDay || 0);
     if (R.prize === "sk" && P.sk[1]) { const n = raidSkN(R, c.lives); R.res.sk = n; if (n) st.skp = (st.skp || 0) + n; R.res.g = 0; }
-    else { e.g = goldCfg().on ? Math.round(D * raidGoldDays(P, c.lives)) : 0; R.res.g = e.g; }
-    const balls = 1 + Math.max(0, c.lives) + Math.max(0, c.maxD - 1 - di), cp = 1 - Math.pow(1 - P.ball, balls), caught = tourHash("raidcatch", R.ws, M.id) < cp;
-    Object.assign(R.res, { balls, cp: Math.round(cp * 1000) / 1000, caught });
+    else { e.g = goldCfg().on ? Math.round(D * raidGoldDays(P, c.lives) * hx) : 0; R.res.g = e.g; }
+    const balls = 1 + Math.max(0, c.lives) + Math.max(0, c.maxD - 1 - di) + (R.hard ? RAID.hardBalls : 0), cp = 1 - Math.pow(1 - P.ball, balls), caught = tourHash("raidcatch", R.ws, M.id) < cp, shiny = !!(R.hard && caught && tourHash("raidshiny", R.ws, M.id) < RAID.shiny);
+    Object.assign(R.res, { shiny, balls, cp: Math.round(cp * 1000) / 1000, caught });
     st.best = Math.max(st.best || 0, M.st);
-    const dx = st.dex[M.id] = st.dex[M.id] || {}; dx.won = (dx.won || 0) + 1; if (caught && !dx.caught) dx.caught = t;
-    e.name = `Raid: ${nm} besiegt am ${WD[di]} · ${c.lives} Leben übrig${R.res.sk ? ` · +${raidSkTx(R.res.sk)}` : ""} · ${caught ? "gefangen" : "beim Fangen entkommen"} (${balls} Pokébälle)`;
+    const X0 = pkSetPts(); const dx = st.dex[M.id] = st.dex[M.id] || {}; dx.won = (dx.won || 0) + 1; if (caught && !dx.caught) dx.caught = t; if (shiny && !dx.shiny) dx.shiny = t; if (R.hard) dx.hard = (dx.hard || 0) + 1; if (pkSetPts() > X0) R.res.set = pkSetOf(M.id)[0];
+    e.name = `Raid: ${nm}${R.hard ? " (Hart)" : ""} besiegt am ${WD[di]} · ${c.lives} Leben übrig${R.res.sk ? ` · +${raidSkTx(R.res.sk)}` : ""} · ${caught ? (shiny ? "✨ schillernd gefangen" : "gefangen") : "beim Fangen entkommen"} (${balls} Pokébälle)${R.res.set ? ` · Sammlung „${pkSetOf(M.id)[1]}“ vollständig: +${raidSkTx(PK_SET_SK)}` : ""}`;
     addChest(S, P.chest, `Raid: ${nm} besiegt`);
   } else e.name = `Raid: ${nm} ${c.fled ? "ist weitergezogen" : c.lives > 0 && M.gone ? M.gone : "ist entkommen"} (noch ${fmt(c.hp)} % Lebenspunkte${c.lives <= 0 ? ", keine Leben mehr" : ""})`;
   const mk = monthKey(e.t); (LOGS[mk] = LOGS[mk] || []).push(e); saveLog(mk); touch();
-  setTimeout(() => toast(win ? `🐉 <b>${esc(nm)} besiegt!</b>${e.g ? ` +${fmt(e.g)} Gold ·` : ""}${R.res.sk ? ` ✨ +${raidSkTx(R.res.sk)} ·` : ""} ${CHEST_TIERS[P.chest].name}<br>🔴 ${R.res.balls} Pokébälle (${Math.round(R.res.cp * 100)} %) → ${R.res.caught ? `<b>${esc(nm)} gefangen!</b>` : "entkommen – es kommt später wieder"}` : `🐉 ${esc(e.name.replace(/^Raid: /, ""))}. Der nächste Boss ist ${RAID.lose} Duelllevel schwächer.`), 1200);
+  setTimeout(() => toast(win ? `🐉 <b>${esc(nm)} besiegt!</b>${e.g ? ` +${fmt(e.g)} Gold ·` : ""}${R.res.sk ? ` ✨ +${raidSkTx(R.res.sk)} ·` : ""} ${CHEST_TIERS[P.chest].name}<br>🔴 ${R.res.balls} Pokébälle (${Math.round(R.res.cp * 100)} %) → ${R.res.caught ? `<b>${esc(nm)} ${R.res.shiny ? "✨ schillernd " : ""}gefangen!</b>${R.res.set ? `<br>📚 Sammlung <b>${pkSetOf(M.id)[1]}</b> vollständig: ✨ +${raidSkTx(PK_SET_SK)}` : ""}` : "entkommen – es kommt später wieder"}` : `🐉 ${esc(e.name.replace(/^Raid: /, ""))}. In zwei Wochen gibt es eine neue Chance.`), 1200);
 }
 /* 3.222 (Paul: „Wo steht, was mir der Raid bringt als Belohnung?“): Belohnung schon in der Vorschau und während des Raids */
-function raidRewardHtml(M) {
+function raidRewardHtml(M) {   // Vorschau: Normal, dazu eine Zeile zu Hart
   const P = RAID.star[M.st], D = Math.max(10, rewardStats().avgDay || 0), gTx = goldCfg().on ? `${fmt(Math.round(D * raidGoldDays(P, 0)))}–${fmt(Math.round(D * raidGoldDays(P, RAID.lives)))} Gold` : "Gold";
   const sk = P.sk[1] ? ` <span class="muted">oder</span> ✨ ${P.sk[0] ? `${raidSkTx(P.sk[0])} (${P.sk[1]} ohne verlorenes Leben)` : `${raidSkTx(P.sk[1])} nur ohne verlorenes Leben`}` : "";
   return `<div class="small" style="display:grid;gap:3px;padding:8px 10px;border:1px solid var(--line);border-radius:12px"><b style="color:var(--ink)">🏆 Bei Sieg</b>
     <span>💰 ${gTx}${sk}</span><span>🎁 ${CHEST_TIERS[P.chest].name}</span>
     <span>🔴 Fangversuch: 1 Pokéball + 1 je übrigem Leben und je übrigem Tag · ${fmt(P.ball * 100)} % je Ball</span>
-    <span class="muted">Gold je nach übrigen Leben (½ Ø-Tag je Leben)${sk ? "; Gold oder Punkte wählst du bis Dienstag" : ""}. Entkommt es, gibt es nichts.</span></div>`;
+    <span class="muted">Gold je nach übrigen Leben (½ Ø-Tag je Leben)${sk ? "; Gold oder Punkte wählst du bis Dienstag" : ""}. Entkommt es, gibt es nichts.</span>
+    <span>🔥 Auf „Hart“: Gold ×1,5, 2 Pokébälle mehr und ${fmt(RAID.shiny * 100)} % Chance auf ein ✨ schillerndes.</span></div>`;
+}
+/* 3.239: heutige und angekündigte Attacke */
+function raidAtkHtml(c, nxA) {
+  const box = (k, head, tail, col) => `<div class="small" style="display:grid;gap:2px;padding:8px 10px;border-radius:12px;border:1px solid ${col};background:color-mix(in srgb,${col} 12%,transparent)"><b>${RAID_ATK[k].ic} ${head}: ${RAID_ATK[k].n}</b><span>${raidAtkTx(k)}</span>${tail}</div>`; let h = "";
+  const t = c.today; if (!t) return "";
+  if (t.tired) h += `<div class="small" style="color:var(--ok)">💥 Er ist erschöpft vom Hyperstrahl: heute ×1,3 Schaden.</div>`;
+  if (t.k) h += t.off ? `<div class="small" style="color:var(--ok)">🌀 ${RAID_ATK[t.k].n} fällt aus – ${esc(raidMon(t.u).n)} stört ihn.</div>` : box(t.k, "Heute", `<span style="color:${t.ctr ? "var(--ok)" : t.hit ? "var(--warn)" : "var(--muted)"}">${t.ctr ? "✓ Gekontert" : t.hit ? `Tageswertung ${fmt(t.s * 100)} % – noch ${fmt(Math.ceil((RAID.lo - t.s) * 100))} Punkte bis zur Abwehr` : `Abgewehrt – noch ${fmt(Math.ceil((RAID.hi - t.s) * 100))} Punkte bis zum Konter`}</span>`, t.ctr ? "var(--ok)" : t.hit ? "var(--warn)" : "var(--line)");
+  if (nxA != null) h += box(c.atk[nxA], "Morgen", `<span class="muted">Heute angekündigt – du kannst dich darauf einstellen.</span>`, "var(--line)");
+  return h;
+}
+/* Schwierigkeit (bis Dienstag 23:59) */
+function raidHardHtml(R, open) {
+  const n = fmt1(R.B || 0), h = fmt1(raidB(Object.assign({}, R, { hard: true })));
+  if (!open) return R.hard ? `<div class="small muted">🔥 <b style="color:var(--ink)">Hart</b> · Stärke ${h} · Gold ×1,5, 2 Pokébälle mehr, ${fmt(RAID.shiny * 100)} % Chance auf ein ✨ schillerndes</div>` : "";
+  const b = (v, on, tx, sub) => `<button type="button" class="btn${on ? " gold" : ""}" data-act="raidhard" data-v="${v}" style="font-size:13px;padding:8px 6px"><span>${on ? "✓ " : ""}${tx}<span class="small" style="display:block;font-weight:400">${sub}</span></span></button>`;
+  return `<div style="display:grid;gap:4px"><span class="small muted">Schwierigkeit (wählbar bis Dienstag 23:59):</span><div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">${b("0", !R.hard, "Normal", `Stärke ${n}`)}${b("1", !!R.hard, "🔥 Hart", `Stärke ${h}`)}</div><span class="small muted">Hart passt sich dir an: 3 Duelllevel über ihm oder über deiner Form der letzten 28 Tage. Dafür Gold ×1,5, 2 Pokébälle mehr und ${fmt(RAID.shiny * 100)} % Chance auf ein ✨ schillerndes.</span></div>`;
+}
+/* Team mit Einsätzen */
+function raidTeamHtml(R, c, open) {
+  const M = c.M, T = raidTeam(R), cg = raidCaught().filter(m => m.id !== M.id), use = R.use || {}, td = c.today, uToday = td && use[td.i];
+  if (!cg.length) return `<div class="small muted">🤝 Team: noch leer. Gefangene Pokémon kämpfen im nächsten Raid mit – jedes hat einen Einsatz.</div>`;
+  const row = id => { const m = raidMon(id), days = Object.keys(use).filter(k => use[k] === id), left = raidUses(id) - days.length, e = raidBuddyEff(id, M), now = !!(td && uToday === id), done = left <= 0 && !now;
+    const btn = !td ? "" : now ? `<button type="button" class="btn gold" data-act="raiduse" data-id="${id}" style="width:auto;flex:none;padding:7px 10px;font-size:13px">✓ heute</button>` : done ? `<span class="small muted" style="flex:none">${days.map(k => WD[k]).join(", ")} eingesetzt</span>` : uToday ? "" : `<button type="button" class="btn" data-act="raiduse" data-id="${id}" style="width:auto;flex:none;padding:7px 10px;font-size:13px">Einsetzen</button>`;
+    return `<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--line)${done ? ";opacity:.6" : ""}">${monAvatar(id, 34)}<div class="small" style="flex:1;min-width:0"><b>${esc(m.n)}</b>${e ? ` <span style="color:var(--ok)">+${fmt(e * 100)} %</span>` : ""}<span class="muted" style="display:block">${PK_RN[raidRole(id)].join(" ")}: ${raidUseTx(id)}${raidUses(id) > 1 ? ` · noch ${Math.max(0, left)} von ${raidUses(id)} Einsätzen` : ""}</span></div>${btn}</div>`; };
+  return `<div style="display:grid"><div class="small" style="display:flex;justify-content:space-between;gap:8px;padding-bottom:4px"><b>🤝 Team${c.bud ? ` · Typvorteil +${fmt(c.bud * 100)} % Schaden` : ""}</b>${open ? `<button type="button" class="link small" data-act="raidteam">${T.length ? "Ändern" : "Aufstellen"} ›</button>` : ""}</div>
+    ${T.length ? T.map(row).join("") : `<span class="small muted">${open ? "Noch niemand dabei. Stell bis Dienstag bis zu 3 Pokémon auf." : "Diesmal ohne Team."}</span>`}${T.length && uToday ? `<span class="small muted">Ein Einsatz am Tag, bis Mitternacht zurücknehmbar.</span>` : ""}</div>`;
+}
+const pkSetLine = id => { const x = pkSetOf(id); if (!x) return ""; const n = pkSetN(x), N = x[2].length; return ` 📚 Sammlung ${x[1]}: <b>${n} von ${N}</b>${n < N ? ` <span class="muted">(vollständig: ✨ +${raidSkTx(PK_SET_SK)})</span>` : " ✓"}`; };
+function pkSetsHtml() {
+  const dex = raidState().dex, row = x => { const n = pkSetN(x), N = x[2].length, full = n === N;
+    return `<div style="display:grid;gap:4px;padding:7px 0;border-top:1px solid var(--line)"><div class="small" style="display:flex;justify-content:space-between;gap:8px"><b>${x[1]}</b><span style="white-space:nowrap;color:${full ? "var(--ok)" : "var(--muted)"}">${full ? `✓ +${raidSkTx(PK_SET_SK)}` : `${n} von ${N}`}</span></div>
+      <div style="display:flex;gap:6px">${x[2].map(id => dex[id] && (dex[id].seen || dex[id].caught) ? `<span title="${esc(raidMon(id).n)}" style="${dex[id].caught ? "" : "opacity:.35"}">${monAvatar(id, 30)}</span>` : `<span class="small muted" style="width:30px;height:30px;border-radius:50%;display:grid;place-items:center;border:1px dashed var(--line)">?</span>`).join("")}</div></div>`; };
+  const k = PK_SETS.filter(x => pkSetN(x) === x[2].length).length;
+  return `<details class="sheetcard" style="gap:4px"><summary class="small" style="color:var(--ink)"><b>📚 Sammlungen · ${k} von ${PK_SETS.length}</b></summary><span class="small muted">Jede vollständige bringt ✨ ${raidSkTx(PK_SET_SK)}. Was dir in einer angefangenen noch fehlt, taucht bevorzugt auf.</span>${PK_SETS.map(row).join("")}</details>`;
+}
+function pkTrainHtml(id) {
+  const n = pkTr(id), c = PK_TRAIN[n], can = c && goldBalance() >= c, f = raidUseF(id), nx = n === 2 ? `Einsatztag ${raidX(f + 0.1)} Schaden und ein zweiter Einsatz je Raid` : `Einsatztag ${raidX(f + 0.1)} Schaden${f > 1 ? ` (jetzt ${raidX(f)})` : ""}`;
+  return `<div class="sheetcard" style="gap:6px"><div class="small" style="display:flex;justify-content:space-between"><b style="color:var(--ink)">🏋️ Training</b><span>Stufe ${n} von ${PK_TRAIN.length}</span></div>
+    ${c ? `<span class="small">Nächste Stufe: ${nx}</span><button type="button" class="btn${can ? " gold" : ""}" data-act="pktrain" data-id="${id}" ${can ? "" : "disabled"}>${coin}${fmt(c)}</button>${can ? "" : `<span class="small muted">Dir fehlen ${fmt(c - goldBalance())} Gold.</span>`}` : `<span class="small" style="color:var(--ok)">✓ Voll trainiert: ${raidX(f)} Schaden am Einsatztag, zwei Einsätze je Raid.</span>`}</div>`;
 }
 let raidAnimShown = {};   // Fang-Animation nur beim ersten Anzeigen
 function raidCardHtml() {
   if (!S || !S.createdAt) return ""; let st;
   try { raidTick(); st = raidState(); } catch (e) { console.error(e); return ""; }
-  const now = Date.now(), ws = weekStart(now), R = st.cur, dexL = `<button type="button" class="link small" style="text-align:left" data-act="raiddex">📕 Pokédex · ${raidCaught().length} gefangen ›</button>`;
+  const now = Date.now(), ws = weekStart(now), R = st.cur, dexL = `<button type="button" class="link small" style="text-align:left" data-act="raiddex">📕 Pokédex, Sammlungen und Training · ${raidCaught().length} gefangen ›</button>`;
   const stgL = `<button type="button" class="link small" style="text-align:left" data-act="raidstages">🪜 Raid-Stufen · freigeschaltet bis ${raidStars(Math.max(2, raidStage(0, raidRefNow(now), now).base))} ›</button>`;
   if (!R && raidIdx(ws) != null && st.skip === ws) return `<section class="sheetcard" style="gap:8px"><div class="eyebrow">🐉 Raid-Woche · ${fmtDate(ws)}</div><div class="small">Diese Woche zeigt sich kein Pokémon – Raids gibt es ab <b>Rang C</b>, mit Lockruf ab Rang D.</div>${stgL}${dexL}</section>`;
   if (!R) {   // Vorschau in der Woche davor – Stand jetzt, festgelegt am Montag
@@ -11402,41 +11510,41 @@ function raidCardHtml() {
     const M = raidPick(sg.star, sg.max);
     return `<section class="sheetcard" style="gap:8px;border-color:${PK_STAR_C[M.st]}"><div class="eyebrow">🐉 Raid ab Montag ${fmtDate(nx)}</div>${raidHero(M, { preview: true, tag: "erscheint am Montag", req: raidMonLv(M), hp: M.hp || 100, hp0: M.hp || 100 })}
       ${sg.lockUp ? `<div class="small" style="padding:6px 9px;border-radius:10px;background:color-mix(in srgb,${PK_STAR_C[M.st]} 18%,transparent);border:1px solid ${PK_STAR_C[M.st]}">✨ <b>Lockruf:</b> ${Object.keys(RAID_LOCK_TX).filter(k => sg.lock[k]).map(k => RAID_LOCK_TX[k]).join(" und ")} – ein ${raidStars(M.st)}-Pokémon folgt dir, eine Stufe über deinem Rang.</div>` : sg.far ? `<div class="small muted">✨ ${raidFarTx(sg)}</div>` : ""}
-      ${M.secret ? "" : `<div class="small"><b>${esc(M.tr)}:</b> <span class="muted">${esc(M.tx)}</span></div>`}${raidRewardHtml(M)}<div class="small muted">Eine Woche lang greifst du jeden Tag mit deinem Duelllevel an – Level, Fähigkeiten, Ausrüstung, Relikte und die Form des Tages. Stand jetzt; welches Pokémon kommt, steht am Montag fest. Dann wählst du Hauptpreis und Begleiter.</div>${stgL}${dexL}</section>`;
+      ${M.secret ? "" : `<div class="small"><b>${esc(M.tr)}:</b> <span class="muted">${esc(M.tx)}</span></div>`}${raidRewardHtml(M)}${M.secret || monCaught(M.id) ? "" : `<div class="small">${pkSetLine(M.id)}</div>`}<div class="small muted">Eine Woche lang greifst du jeden Tag mit deinem Duelllevel an – Level, Fähigkeiten, Ausrüstung, Relikte und die Form des Tages. Stand jetzt; welches Pokémon kommt, steht am Montag fest. Dann wählst du Schwierigkeit${RAID.star[M.st].sk[1] ? ", Hauptpreis" : ""} und Team. Etwa jeden zweiten Tag kündigt es eine Attacke an.</div>${stgL}${dexL}</section>`;
   }
   const c = raidCalc(R, now), M = c.M, nm = M.n, P = RAID.star[M.st], top = 100 / 7 * RAID.maxDay * 1.3;
+  const nxA = c.today && c.today.i + 1 < c.maxD && c.atk[c.today.i + 1] && hourOf(now) >= RAID.atkHour ? c.today.i + 1 : null;   // Ankündigung für morgen
   const cell = (w, i) => { const d = c.days[i], td = c.today && c.today.i === i ? c.today : null, x = d || td, off = i >= c.maxD;
     const h = x ? Math.round(clamp(x.dm / top, 0, 1) * 100) : 0, colr = x && x.he ? "var(--warn)" : x && x.dm >= 100 / 7 ? "var(--ok)" : "#8FB3FF";
     const tx = off ? "✖" : x ? `−${fmt(x.dm)}` : "·";
-    return `<div class="rd-day${td ? " now" : ""}"><b class="small">${w}</b><span class="rd-bar"><i style="height:${h}%;background:${colr};${td ? "opacity:.5" : ""}"></i></span><span class="num" style="font-size:11px;${x && !td ? "" : "opacity:.6"}">${tx}</span>${x && x.he ? `<span class="num" style="font-size:10px;color:var(--warn)">+${fmt(x.he)}</span>` : d && d.ex === "rev" ? `<span style="font-size:10px">🔥</span>` : d && d.ex === "duo" ? `<span style="font-size:10px">✦</span>` : ""}</div>`; };
+    return `<div class="rd-day${td ? " now" : ""}"><b class="small">${w}</b><span class="rd-bar"><i style="height:${h}%;background:${colr};${td ? "opacity:.5" : ""}"></i></span><span class="num" style="font-size:11px;${x && !td ? "" : "opacity:.6"}">${tx}</span>${x && x.he ? `<span class="num" style="font-size:10px;color:var(--warn)">+${fmt(x.he)}</span>` : d && d.ex === "rev" ? `<span style="font-size:10px">🔥</span>` : d && d.ex === "duo" ? `<span style="font-size:10px">✦</span>` : ""}${(k => k ? `<span style="font-size:11px;line-height:1.2${x && x.off ? ";opacity:.35" : ""}" title="${RAID_ATK[k].n}">${RAID_ATK[k].ic}${d ? (d.off ? "" : d.ctr ? "✓" : d.hit ? "✗" : "") : ""}</span>` : "")(d || td || i === nxA ? c.atk[i] : null)}${x && x.u ? `<span style="font-size:11px;line-height:1.2">${PK_RN[raidRole(x.u)][0]}</span>` : ""}</div>`; };
   let body = raidHero(M, { act: "raidinfo", req: c.req, hp: c.hp, hp0: c.hp0, lives: c.lives, tag: R.res ? (R.res.win ? (R.res.caught ? "besiegt · gefangen" : "besiegt") : "entkommen") : c.today ? `Tag ${c.today.i + 1} von ${c.maxD}` : "" })
     + (R.lock && R.lock.length ? `<div class="small">✨ <b>Lockruf</b> (${R.lock.map(k => RAID_LOCK_TX[k]).join(", ")}): eine Stufe über deinem Rang.</div>` : "")
     + `<div class="small"><b>${esc(M.tr)}:</b> <span class="muted">${esc(M.tx)}</span></div><div class="rd-days">${WD.map(cell).join("")}</div>`;
   if (R.res) {
     const anim = R.res.win && !raidAnimShown[R.ws]; if (R.res.win) raidAnimShown[R.ws] = 1;
     body += R.res.win ? `<div class="small">🏆 <b>Besiegt am ${WD[R.res.day]}</b>${R.res.g ? ` · +${fmt(R.res.g)} Gold` : ""}${R.res.sk ? ` · ✨ +${raidSkTx(R.res.sk)}` : ""} · ${CHEST_TIERS[P.chest].name}</div>
-      <div style="display:flex;align-items:center;gap:10px;padding:10px;border:1px solid var(--line);border-radius:12px"><span style="font-size:28px" class="${anim ? "rd-ball" : ""}">🔴</span><div class="small ${anim ? "rd-reveal" : ""}" style="flex:1;min-width:0">${R.res.balls} Pokébälle · Fangchance ${Math.round(R.res.cp * 100)} %<br>${R.res.caught ? `<b style="color:var(--ok)">✅ ${esc(nm)} gefangen!</b> Es wartet im Pokédex und kann dich begleiten.` : `<b>💨 ${esc(nm)} ist entkommen</b> – es taucht in einer späteren Runde wieder auf.`}</div></div>`
+      <div style="display:flex;align-items:center;gap:10px;padding:10px;border:1px solid var(--line);border-radius:12px"><span style="font-size:28px" class="${anim ? "rd-ball" : ""}">🔴</span><div class="small ${anim ? "rd-reveal" : ""}" style="flex:1;min-width:0">${R.res.balls} Pokébälle · Fangchance ${Math.round(R.res.cp * 100)} %<br>${R.res.caught ? `<b style="color:var(--ok)">✅ ${esc(nm)} ${R.res.shiny ? "✨ schillernd " : ""}gefangen!</b> Es wartet im Pokédex und kann in dein Team: ${PK_RN[raidRole(M.id)].join(" ")}.${pkSetLine(M.id)}` : `<b>💨 ${esc(nm)} ist entkommen</b> – es taucht in einer späteren Runde wieder auf.`}</div></div>`
       : `<div class="small">💨 <b>${esc(nm)} ${R.res.fled ? "ist weitergezogen" : R.res.lives > 0 && M.gone ? M.gone : "ist entkommen"}</b> – noch ${fmt(R.res.hp)} % Lebenspunkte. Beim nächsten Raid gibt es eine neue Chance.</div>`;
   } else {
+    body += raidAtkHtml(c, nxA);
     if (c.today) body += `<div class="small">Dein Angriff heute: Duelllevel <b class="num">${fmt1(c.today.dl)}</b> (Tageswertung ${fmt(c.today.s * 100)} %${c.today.pot ? ", mit Trank" : ""}) → <b class="num">${c.today.dm > 0 ? `−${fmt(c.today.dm)} %` : "kein Schaden"}</b>${c.today.he ? ` · er heilt +${fmt(c.today.he)} %` : ""}${c.today.ll ? ` · du verlierst ${c.today.ll === 1 ? "ein Leben" : `${c.today.ll} Leben`}` : ""}, wenn der Tag so endet.${c.today.flee ? ` <b style="color:var(--warn)">⚠️ So zieht er heute Nacht weiter.</b>` : ""}</div>${(x => x ? (c.today.uv ? `<div>${uebChip(c.today.uv)} <span class="small muted">im Angriff${(u => u.tv >= u.v ? " heute und morgen" : u.tv ? ` heute, morgen +${u.tv}` : " heute noch dabei")(uebAt(now))}</span></div>` : `<div class="small" style="color:var(--gold)">★ Überwindung: ${esc(x.tx)}</div>`) : "")(typeof uebTeaser === "function" ? uebTeaser(now) : null)}`;
+    const open = now <= raidPickEnd(R); body += raidTeamHtml(R, c, open);   // direkt unter dem Angriff: der tägliche Einsatz
     body += `<div class="small muted">Mit Duelllevel ${fmt1(c.req)} verliert er ein Siebtel seiner Lebenspunkte, jeder Punkt mehr ≈ +1 %. Unter ${fmt((M.lifeAt || RAID.bad) * 100)} % Tageswertung heilt er, und du verlierst ein Leben.</div>`;
-    const D = Math.max(10, rewardStats().avgDay || 0), gTx = goldCfg().on ? `${fmt(Math.round(D * raidGoldDays(P, 0)))}–${fmt(Math.round(D * raidGoldDays(P, RAID.lives)))} Gold` : "Gold", sk = R.prize === "sk";
+    const D = Math.max(10, rewardStats().avgDay || 0), hx = R.hard ? RAID.hardGold : 1, gTx = goldCfg().on ? `${fmt(Math.round(D * raidGoldDays(P, 0) * hx))}–${fmt(Math.round(D * raidGoldDays(P, RAID.lives) * hx))} Gold` : "Gold", sk = R.prize === "sk";
     const skTx = P.sk[0] ? `${raidSkTx(P.sk[0])}<span class="small" style="display:block;font-weight:400">${P.sk[1]} ohne verlorenes Leben</span>` : `${raidSkTx(P.sk[1])}<span class="small" style="display:block;font-weight:400">nur ohne verlorenes Leben</span>`;
-    const open = now <= raidPickEnd(R), cg = raidCaught().filter(m => m.id !== M.id), bd = R.buddy && raidMon(R.buddy), be = bd ? raidBuddyEff(R.buddy, M) : 0;
+    body += raidHardHtml(R, open);
     if (!P.sk[1]) body += `<div class="small muted">Hauptpreis: <b style="color:var(--ink)">💰 ${gTx}</b> · dazu ${CHEST_TIERS[P.chest].name} – bei ★2 gibt es keine Fähigkeitspunkte</div>`;
     else if (open) body += `<div style="display:grid;gap:4px"><span class="small muted">Hauptpreis bei Sieg (wählbar bis Dienstag 23:59, die Truhe gibt es immer):</span><div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
       <button type="button" class="btn${sk ? "" : " gold"}" data-act="raidprize" data-v="gold" style="font-size:13px;padding:8px 6px">${sk ? "" : "✓ "}💰 ${gTx}</button>
-      <button type="button" class="btn${sk ? " gold" : ""}" data-act="raidprize" data-v="sk" style="font-size:13px;padding:8px 6px">${sk ? "✓ " : ""}✨ ${skTx}</button></div></div>`;
+      <button type="button" class="btn${sk ? " gold" : ""}" data-act="raidprize" data-v="sk" style="font-size:13px;padding:8px 6px"><span>${sk ? "✓ " : ""}✨ ${skTx}</span></button></div></div>`;
     else body += `<div class="small muted">Hauptpreis: <b style="color:var(--ink)">${sk ? `✨ ${P.sk[0] ? `${raidSkTx(P.sk[0])} (${P.sk[1]} ohne verlorenes Leben)` : `${raidSkTx(P.sk[1])}, nur ohne verlorenes Leben`}` : `💰 ${gTx}`}</b> · dazu ${CHEST_TIERS[P.chest].name}</div>`;
-    const bTx = bd ? `${esc(bd.n)}${M.noBuddy ? " – wirkt bei Rayquaza nicht" : be ? ` · ${be >= 0.2 ? "doppelt " : ""}sehr effektiv: +${fmt(be * 100)} %` : " · kein Typvorteil"}` : cg.length ? "keiner" : "noch keiner – fang Pokémon, um sie mitzunehmen";
-    const bRow = `<span style="display:flex;align-items:center;gap:8px">${bd ? monAvatar(bd.id, 30) : `<span style="font-size:20px">🤝</span>`}<span>Begleiter: <b style="color:var(--ink)">${bTx}</b>${open && cg.length ? " ›" : ""}</span></span>`;
-    body += `<div class="small muted">🔴 Danach Fangversuch: 1 Pokéball + 1 je übrigem Leben und je übrigem Tag · ${fmt(P.ball * 100)} % je Ball</div>`;
-    body += open && cg.length ? `<button type="button" class="link small" style="text-align:left" data-act="raidbuddy">${bRow}</button>` : `<div class="small muted">${bRow}</div>`;
+    body += `<div class="small muted">🔴 Danach Fangversuch: 1 Pokéball + 1 je übrigem Leben und je übrigem Tag ${R.hard ? " + 2 (Hart)" : ""} · ${fmt(P.ball * 100)} % je Ball</div>`;
     body += `<button type="button" class="link small" style="text-align:left" data-act="raidinfo">Was bringt heute am meisten? ›</button>`;
   }
   body += stgL + dexL;
-  body += `<details class="small muted"><summary>So funktioniert's</summary>Jede 2. Woche taucht ein Pokémon auf. Welche Sterne möglich sind, hängt von deinem Rang und deinen Raid-Siegen ab (🪜 Raid-Stufen): ★2 ab Rang C, ★3 ab B, ★4 ab A, ★5 ab S – und nie mehr als eine Stufe über deinem besten besiegten Pokémon. Lockruf (starke Form, makelloser letzter Raid oder zwei Siege in Folge) holt eine Stufe über deinem Rang. Jeden Tag greifst du mit deinem Duelllevel an: Kampfwert aus Attributen und Ausrüstung, die Tageswertung als Form, dazu Fähigkeiten, Waffe, Rüstung, Relikte, der Trank des Tages und ★ Überwindung (Bonus-Attribut geübt, bis +4). Abgerechnet wird um Mitternacht: Erreichst du seine Stärke, verliert es ein Siebtel seiner Lebenspunkte, je Duelllevel mehr oder weniger ≈ 1 % (höchstens das 1,5-Fache). Jedes Pokémon hat ein festes Duelllevel im Band seiner Sterne – ★2 52–57, ★3 60–64, ★4 66–70, ★5 78–84 (wie die Ränge, mit den Klassen-Zuschlägen verschoben) – wer wächst, macht mehr Schaden. Unter 40 % Tageswertung heilt es 5 %, und du verlierst eines von drei Leben. Jedes Pokémon hat eine Eigenheit. Sieg: Gold oder ab ★3 Fähigkeitspunkte bei makellosem Raid (bis Dienstag gewählt) und eine Truhe (★2 selten, ★3 episch, ★4 legendär, ★5 mythisch). Danach wirfst du Pokébälle – einen plus je übrigem Leben und je übrigem Tag; gefangene Pokémon kommen in den Pokédex und können dich als Begleiter begleiten: Ist einer ihrer Typen sehr effektiv gegen den Boss, machst du jeden Tag +10 % Schaden (doppelt sehr effektiv +20 %).${monUpOn() ? " Bilder: 📷 im Bild oder im Pokédex – auch animierte GIFs bis 4,5 MB; sie bleiben nur auf diesem Gerät." : ""}</details>`;
-  return `<section class="sheetcard" style="gap:8px;border-color:${PK_STAR_C[M.st]}"><div class="eyebrow">🐉 Raid ${raidStars(M.st)} · ${fmtDate(R.ws)} – ${fmtDate(dayAdd(R.ws, c.maxD - 1))}</div>${body}</section>`;
+  body += `<details class="small muted"><summary>So funktioniert's</summary>Jede 2. Woche taucht ein Pokémon auf. Welche Sterne möglich sind, hängt von deinem Rang und deinen Raid-Siegen ab (🪜 Raid-Stufen): ★2 ab Rang C, ★3 ab B, ★4 ab A, ★5 ab S – und nie mehr als eine Stufe über deinem besten besiegten Pokémon. Lockruf (starke Form, makelloser letzter Raid oder zwei Siege in Folge) holt eine Stufe über deinem Rang. Jeden Tag greifst du mit deinem Duelllevel an: Kampfwert aus Attributen und Ausrüstung, die Tageswertung als Form, dazu Fähigkeiten, Waffe, Rüstung, Relikte, der Trank des Tages und ★ Überwindung (Bonus-Attribut geübt, bis +4). Abgerechnet wird um Mitternacht: Erreichst du seine Stärke, verliert es ein Siebtel seiner Lebenspunkte, je Duelllevel mehr oder weniger ≈ 1 % (höchstens das 1,5-Fache). Jedes Pokémon hat ein festes Duelllevel im Band seiner Sterne – ★2 52–57, ★3 60–64, ★4 66–70, ★5 78–84 (wie die Ränge, mit den Klassen-Zuschlägen verschoben) – wer wächst, macht mehr Schaden. Unter 40 % Tageswertung heilt es 5 %, und du verlierst eines von drei Leben. Jedes Pokémon hat eine Eigenheit. Sieg: Gold oder ab ★3 Fähigkeitspunkte bei makellosem Raid (bis Dienstag gewählt) und eine Truhe (★2 selten, ★3 episch, ★4 legendär, ★5 mythisch). Danach wirfst du Pokébälle – einen plus je übrigem Leben und je übrigem Tag; gefangene Pokémon kommen in den Pokédex und ins Team (bis zu 3): Ist ein Typ sehr effektiv gegen den Boss, machst du jeden Tag +10 % Schaden (doppelt +20 %), und jedes hat einen Einsatz je Raid (voll trainiert zwei) – Angreifer (mehr Schaden), Beschützer (kein Lebensverlust) oder Störer (keine Heilung, keine Attacke), höchstens einer am Tag. Drei Attacken je Raid kündigt der Boss am Vorabend ab 18 Uhr an: Unter 60 % Tageswertung treffen sie dich, ab 80 % konterst du sie. „Hart“ hebt seine Stärke auf 3 Duelllevel über ihn oder über dich (bei deiner Form der letzten 28 Tage), je nachdem, was höher ist; dafür gibt es Gold ×1,5, 2 Pokébälle mehr und die Chance auf ein schillerndes Pokémon. Vollständige Sammlungen bringen je 3 Fähigkeitspunkte, und für Gold trainierst du die Einsätze deiner Pokémon (beides im Pokédex).${monUpOn() ? " Bilder: 📷 im Bild oder im Pokédex – auch animierte GIFs bis 4,5 MB; sie bleiben nur auf diesem Gerät." : ""}</details>`;
+  return `<section class="sheetcard" style="gap:8px;border-color:${PK_STAR_C[M.st]}"><div class="eyebrow">🐉 Raid ${raidStars(M.st)}${R.hard ? " · 🔥 Hart" : ""} · ${fmtDate(R.ws)} – ${fmtDate(dayAdd(R.ws, c.maxD - 1))}</div>${body}</section>`;
 }
 function raidHallLine() { const st = S && S.raid; if (!st) return ""; const cg = raidCaught(), old = Object.keys(st.won || {});
   if (!cg.length && !old.length) return "";
@@ -11445,10 +11553,12 @@ function raidHallLine() { const st = S && S.raid; if (!st) return ""; const cg =
 function raidDex() {
   const dex = raidState().dex, all = RAID_MON.filter(m => !m.secret || (dex[m.id] && dex[m.id].seen)), n = RAID_MON.filter(m => !m.secret).length;
   const tile = m => { const d = dex[m.id] || {}, known = d.seen || d.caught;
-    return known ? `<button type="button" class="rd-tile" data-act="raidmon" data-id="${m.id}">${monAvatar(m.id, 58)}<b class="small" style="line-height:1.15">${esc(m.n)}</b><span class="small" style="color:${d.caught ? "var(--ok)" : "var(--muted)"}">${d.caught ? "✅ gefangen" : "gesehen"}</span></button>`
+    return known ? `<button type="button" class="rd-tile" data-act="raidmon" data-id="${m.id}">${monAvatar(m.id, 58)}<b class="small" style="line-height:1.15">${esc(m.n)}</b><span class="small" style="color:${d.caught ? "var(--ok)" : "var(--muted)"}">${d.shiny ? "✨ schillernd" : d.caught ? "✅ gefangen" : "gesehen"}</span></button>`
       : `<div class="rd-tile" style="opacity:.6"><span style="width:58px;height:58px;border-radius:50%;display:grid;place-items:center;background:var(--line);font-size:22px;overflow:hidden">${monImg(m.id) && !m.secret ? `<img src="${monImg(m.id)}" alt="" style="width:88%;height:88%;object-fit:contain;filter:brightness(0) invert(.6) opacity(.85)">` : "?"}</span><b class="small">???</b><span class="small muted">${raidStars(m.st)}</span></div>`; };
   openSheet(`${sheetHead("Pokédex", `${raidCaught().length} von ${n} gefangen`)}
     <button type="button" class="btn" data-act="raidstages">🪜 Raid-Stufen</button>
+    ${pkSetsHtml()}
+    ${raidCaught().length ? `<div class="small muted">Tippe ein gefangenes Pokémon an, um es zu trainieren.</div>` : ""}
     ${[2, 3, 4, 5].map(s => `<div style="display:grid;gap:6px"><b class="small" style="color:${PK_STAR_C[s]}">${raidStars(s)} ${s === 2 ? "Kampferprobte Pokémon" : s === 3 ? "Starke Pokémon und Starter" : s === 4 ? "Legendäre Vögel und Hunde, Pseudo-Legendäre" : "Legendäre"}</b><div class="rd-dex">${all.filter(m => m.st === s).map(tile).join("")}</div></div>`).join("")}
     <div class="small muted">Noch nicht begegnete Pokémon mit Bild erscheinen als Silhouette.${monUpOn() ? " Bilder bleiben nur auf diesem Gerät und sind nicht im Backup." : ""}</div>
     <div class="btnrow"><button class="btn" data-act="close" style="flex:1">Schließen</button></div>`, { kind: "raiddex" });
@@ -11459,7 +11569,9 @@ function raidMonSheet(id) {
     ${raidHero(M, { tag: d.caught ? "im Pokédex" : "noch nicht gefangen", req: raidMonLv(M), hp: M.hp || 100, hp0: M.hp || 100 })}
     <div class="small"><b>${esc(M.tr)}:</b> <span class="muted">${esc(M.tx)}</span></div>
     <div class="small"><b>Schwach gegen:</b> <span class="muted">${monWeakTx(M)}</span></div>
-    ${d.won ? `<div class="small muted">Besiegt: ${d.won}×</div>` : ""}
+    <div class="small"><b>${PK_RN[raidRole(id)].join(" ")}:</b> <span class="muted">Einsatz im Team: ${raidUseTx(id)}</span></div>
+    ${pkSetOf(id) ? `<div class="small">${pkSetLine(id)}</div>` : ""}${d.caught ? pkTrainHtml(id) : ""}
+    ${d.won ? `<div class="small muted">Besiegt: ${d.won}×${d.hard ? ` · davon auf Hart: ${d.hard}×` : ""}${d.shiny ? ` · ✨ schillernd gefangen am ${fmtDate(d.shiny)}` : ""}</div>` : ""}
     ${monUpOn() ? `<div class="btnrow"><label class="btn" style="flex:1;text-align:center">📷 Bild wählen<input type="file" accept="image/*" data-pkimg="${id}" data-ctx="mon" style="display:none"></label>${monImg(id) ? `<button type="button" class="btn" data-act="raidimgdel" data-id="${id}">Entfernen</button>` : ""}</div>
     <div class="small muted">PNG mit transparentem Hintergrund oder ein GIF wirken am besten. Animierte GIFs bis 4,5 MB bleiben animiert.</div>` : ""}
     <div class="btnrow"><button class="btn" data-act="raiddex" style="flex:1">‹ Pokédex</button><button class="btn" data-act="close" style="flex:1">Schließen</button></div>`, { kind: "raidmon", id });
@@ -11501,13 +11613,13 @@ function raidStages() {
     <div class="small muted">Ohne Lockruf wechseln die Sterne von Raid zu Raid (bis zur freigeschalteten Stufe). Festgelegt wird am Montag der Raid-Woche.</div>
     <div class="btnrow"><button class="btn" data-act="raiddex" style="flex:1">📕 Pokédex</button><button class="btn" data-act="close" style="flex:1">Schließen</button></div>`, { kind: "raidstages" });
 }
-/* Begleiter wählen (bis Dienstag 23:59) */
-function raidBuddySheet() {
-  const R = raidState().cur; if (!R || R.res) return; const M = raidMon(R.id), L = raidCaught().filter(m => m.id !== M.id).map(m => [m, raidBuddyEff(m.id, M)]).sort((a, b) => b[1] - a[1]);
-  openSheet(`${sheetHead("Begleiter", `gegen ${M.n}`)}
-    <div class="small muted">${esc(M.n)} ist schwach gegen ${monWeakTx(M)}.${M.noBuddy ? " Rayquaza hebt den Begleiter auf." : ""}</div>
-    ${L.map(([m, e]) => `<button type="button" class="sheetcard" data-act="raidbuddyset" data-id="${m.id}" style="flex-direction:row;align-items:center;gap:10px;text-align:left;${R.buddy === m.id ? "border-color:var(--gold)" : ""}">${monAvatar(m.id, 40)}<div style="flex:1;min-width:0"><b>${R.buddy === m.id ? "✓ " : ""}${esc(m.n)}</b><div style="margin:2px 0">${monTypes(m)}</div><div class="small ${e ? "" : "muted"}" style="${e ? "color:var(--ok)" : ""}">${e ? `${e >= 0.2 ? "doppelt " : ""}sehr effektiv: +${fmt(e * 100)} % Schaden jeden Tag` : "kein Typvorteil"}</div></div></button>`).join("")}
-    <div class="btnrow"><button class="btn" data-act="raidbuddyset" data-id="" style="flex:1">Ohne Begleiter</button><button class="btn" data-act="close" style="flex:1">Schließen</button></div>`, { kind: "raidbuddy" });
+/* Team aufstellen (bis Dienstag 23:59); wer schon im Einsatz war, bleibt */
+function raidTeamSheet() {
+  const R = raidState().cur; if (!R || R.res) return; const M = raidMon(R.id), T = raidTeam(R), used = Object.values(R.use || {}), L = raidCaught().filter(m => m.id !== M.id).map(m => [m, raidBuddyEff(m.id, M)]).sort((a, b) => b[1] - a[1] || b[0].st - a[0].st);
+  openSheet(`${sheetHead("Team", `gegen ${M.n} · ${T.length} von ${RAID.team}`)}
+    <div class="small muted">${esc(M.n)} ist schwach gegen ${monWeakTx(M)}.${M.noBuddy ? " Typvorteile hebt es auf." : " Der beste Typvorteil im Team zählt jeden Tag."} Dazu hat jedes Pokémon einen Einsatz in diesem Raid, voll trainiert zwei.</div>
+    ${L.map(([m, e]) => { const on = T.includes(m.id), lock = on && used.includes(m.id), full = !on && T.length >= RAID.team; return `<button type="button" class="sheetcard" data-act="raidteamset" data-id="${m.id}"${lock || full ? " disabled" : ""} aria-pressed="${on}" style="flex-direction:row;align-items:center;gap:10px;text-align:left;${on ? "border-color:var(--gold)" : full ? "opacity:.5" : ""}">${monAvatar(m.id, 40)}<div style="flex:1;min-width:0"><b>${on ? "✓ " : ""}${esc(m.n)}</b> <span class="small" style="color:${PK_STAR_C[m.st]}">${raidStars(m.st)}</span>${pkTr(m.id) ? ` <span class="small muted">Training ${pkTr(m.id)}/3</span>` : ""}<div class="small">${PK_RN[raidRole(m.id)].join(" ")}: ${raidUseTx(m.id)}</div><div class="small ${e ? "" : "muted"}" style="${e ? "color:var(--ok)" : ""}">${e ? `${e >= 0.2 ? "doppelt " : ""}sehr effektiv: +${fmt(e * 100)} % Schaden jeden Tag` : "kein Typvorteil"}${lock ? " · schon im Einsatz" : ""}</div></div></button>`; }).join("")}
+    <div class="btnrow"><button class="btn" data-act="close" style="flex:1">Fertig</button></div>`, { kind: "raidteam" });
 }
 /* 3.205/3.209 (Pauls Wunsch „sehen, was ich verbessern muss“): Boss antippen – dein Angriff heute, die größten Hebel (Tageswertung, Tränke), langfristig das Duelllevel */
 function raidInfo() {
@@ -11526,7 +11638,7 @@ function raidInfo() {
     if (b > a) { const v = raidDayDL(s, now, c.pf, undefined, b); pots += `<span class="small">★ Überwindung (noch ${fmtAmt(Math.round((uebNeed(d0) - uebAmt(d0)) * 100) / 100)} ${uebUnit()} ${esc(baTask().name)}): +${fmt1(v - dl0)} Duelllevel → +${fmt1(Math.max(0, c.dmgAt(v, s) - dm0))} %</span>`; } }
   const leftD = c.today ? c.maxD - c.today.i : 0, needDl = leftD ? c.req - RAID.band + RAID.band * Math.max(0, c.hp) / leftD / (100 / 7) / (1 + c.bud) : 0;
   openSheet(`${sheetHead("Raid", `${esc(nm)} · ${fmtDate(R.ws)} – ${fmtDate(dayAdd(R.ws, c.maxD - 1))}`)}
-    <div style="display:flex;align-items:center;gap:10px">${monAvatar(R.id, 56)}<div style="flex:1;min-width:0"><b>${esc(nm)}</b> <span class="small" style="color:${PK_STAR_C[M.st]}">${raidStars(M.st)}</span> · ${fmt(Math.max(0, c.hp))} % · ${"❤️".repeat(Math.max(0, c.lives))}<div style="margin:2px 0">${monTypes(M)}</div><div class="small muted">Stärke Duelllevel ${fmt1(c.req)} · ${esc(M.tr)}: ${esc(M.tx)}</div><div class="small muted">Schwach gegen: ${monWeakTx(M)}${c.bud ? ` · Begleiter +${fmt(c.bud * 100)} % Schaden` : ""}</div></div></div>
+    <div style="display:flex;align-items:center;gap:10px">${monAvatar(R.id, 56)}<div style="flex:1;min-width:0"><b>${esc(nm)}</b> <span class="small" style="color:${PK_STAR_C[M.st]}">${raidStars(M.st)}</span> · ${fmt(Math.max(0, c.hp))} % · ${"❤️".repeat(Math.max(0, c.lives))}<div style="margin:2px 0">${monTypes(M)}</div><div class="small muted">Stärke Duelllevel ${fmt1(c.req)} · ${esc(M.tr)}: ${esc(M.tx)}</div><div class="small muted">Schwach gegen: ${monWeakTx(M)}${c.bud ? ` · Team +${fmt(c.bud * 100)} % Schaden` : ""}</div></div></div>
     <div class="sheetcard" style="gap:6px"><b class="small" style="color:var(--ink)">Dein Angriff heute: Duelllevel ${fmt1(dl0)} → ${dm0 > 0 ? `−${fmt(dm0)} %` : "kein Schaden"}</b>
       <span class="small muted">Tageswertung bisher ${fmt(s * 100)} % als Form, dazu Fähigkeiten, Waffe, Rüstung${c.today && c.today.uv ? `, Relikte und ★ Überwindung +${c.today.uv}` : " und Relikte"}.</span>
       ${rows.map(x => `<span class="small" style="display:flex;justify-content:space-between;gap:8px"><span>${esc(x.n)} <span class="muted">(${fmt((x.k === "wk" ? x.w : x.w * (sc.wm === "work" && typeof DEV !== "undefined" ? 1 - DEV.w : 1)) * 100)} % der Wertung)</span></span><b class="num">${fmt(x.v * 100)} %</b></span>`).join("")}
@@ -11546,9 +11658,15 @@ document.addEventListener("click", ev => {
   else if (a === "raidimgdel") { if (!monUpOn()) return; const id = b.dataset.id; PKDB.put(id, null).then(() => { render(); raidMonSheet(id); toast("Bild entfernt"); }); }
   else if (a === "raidstages") raidStages();
 
-  else if (a === "raidbuddy") raidBuddySheet();
-  else if (a === "raidbuddyset") { const st = raidState(), R = st.cur; if (!R || R.res || Date.now() > raidPickEnd(R)) return; const id = b.dataset.id || null;
-    R.buddy = id; st.buddy = id; touch(); saveState(); closeSheet(); render(); toast(id ? `🤝 ${raidMon(id).n} begleitet dich` : "Ohne Begleiter"); }
+  else if (a === "pktrain") { const id = b.dataset.id; if (!armed(b, `${fmt(PK_TRAIN[pkTr(id)])} Gold?`)) return; const r = pkTrain(id); if (typeof r === "string") { toast(esc(r)); return; } render(); raidMonSheet(id); toast(`🏋️ ${esc(r.name)} · ${goldTxt(r.g)}`, r.id); }
+  else if (a === "raidteam") raidTeamSheet();
+  else if (a === "raidteamset") { const st = raidState(), R = st.cur, id = b.dataset.id; if (!R || R.res || Date.now() > raidPickEnd(R)) return; const T = raidTeam(R);
+    if (T.includes(id)) { if (Object.values(R.use || {}).includes(id)) return; T.splice(T.indexOf(id), 1); } else { if (T.length >= RAID.team || !raidCaught().some(m => m.id === id)) return; T.push(id); }
+    R.team = T; st.team = T.slice(); touch(); saveState(); render(); raidTeamSheet(); }
+  else if (a === "raiduse") { const R = raidState().cur, id = b.dataset.id; if (!R || R.res || !raidTeam(R).includes(id)) return; const c = raidCalc(R), i = c.today && c.today.i; if (i == null) return; const U = R.use = R.use || {};
+    const uf = R.uf = R.uf || {};
+    if (U[i] === id) { delete U[i]; delete uf[i]; toast("Einsatz zurückgenommen"); } else if (U[i] || Object.values(U).filter(x => x === id).length >= raidUses(id)) return; else { U[i] = id; uf[i] = raidUseF(id); toast(`${PK_RN[raidRole(id)][0]} <b>${esc(raidMon(id).n)}</b> im Einsatz: ${raidUseTx(id)}`); } touch(); saveState(); render(); }
+  else if (a === "raidhard") { const R = raidState().cur; if (!R || R.res || Date.now() > raidPickEnd(R)) return; const v = b.dataset.v === "1"; if (!!R.hard === v) return; R.hard = v; touch(); saveState(); render(); toast(v ? `🔥 Hart: Stärke ${fmt1(raidB(R))}` : `Normal: Stärke ${fmt1(raidB(R))}`); }
   else if (a === "raidprize") { const st = raidState(), R = st.cur; if (!R || R.res || Date.now() > raidPickEnd(R)) return;
     const v = b.dataset.v === "sk" ? "sk" : "gold"; if ((R.prize || "gold") === v) return; R.prize = v; st.prize = v; touch(); saveState(); render(); toast(v === "sk" ? "✨ Hauptpreis: Fähigkeitspunkte" : "💰 Hauptpreis: Gold"); }
 });
@@ -11561,7 +11679,7 @@ function raidTeaser(now = Date.now()) {
   if (R) { const M = raidMon(R.id); if (!M) return null;
     if (R.res) return now - R.res.t < 3 * DAY || R.ws === ws ? { tx: `${M.n} ${R.res.win ? (R.res.caught ? "besiegt und gefangen" : "besiegt") : "entkommen"}` } : null;
     const c = raidCalc(R, now), t = c.today;
-    return { tx: `${M.n} ${raidStars(M.st)} · noch ${fmt(Math.max(0, c.hp))} %${t ? ` · heute ${t.dm > 0 ? `−${fmt(t.dm)} %` : "kein Schaden"}${t.ll ? " · Leben in Gefahr" : ""}` : ""}`, todo: !!(t && t.ll) }; }
+    return { tx: `${M.n} ${raidStars(M.st)} · noch ${fmt(Math.max(0, c.hp))} %${t ? ` · heute ${t.dm > 0 ? `−${fmt(t.dm)} %` : "kein Schaden"}${t.ll ? " · Leben in Gefahr" : ""}${t.k && !t.off ? ` · ${RAID_ATK[t.k].n}: ${t.ctr ? "gekontert" : t.hit ? `${fmt(RAID.lo * 100)} % halten` : `ab ${fmt(RAID.hi * 100)} % Konter`}` : ""}` : ""}`, todo: !!(t && (t.ll || t.hit)) }; }
   const nx = dayAdd(ws, 7), i = raidIdx(nx); if (i == null) return null; const sg = raidStage(i, raidRefNow(now), now); if (!sg.star) return null;
   const M = raidPick(sg.star, sg.max); return { tx: `ab Montag: ${M.secret ? "ein geheimnisvolles Pokémon" : M.n} ${raidStars(M.st)}${sg.lockUp ? " · ✨ Lockruf" : ""}` };
 }
@@ -11913,7 +12031,7 @@ function pvArena(P, now, at) {
   /* Raid: gefangene Pokémon, frühere Raids und der Boss dieser Woche */
   const Q = raidState(); Q.best = P.raidBest || undefined; Q.cnt = {}; P.raid.forEach((id, i) => { const M = raidMon(id), n = P.raid.length - i, w = dayAdd(ws, -14 * n), day = 4 + Math.floor(h("rd" + i) * 3), lives = 1 + Math.floor(h("rl" + i) * 2), balls = 1 + lives + Math.max(0, 6 - day); Q.dex[id] = { seen: 1, won: 1, caught: dayAdd(w, day) + 20 * 3600e3 }; Q.cnt[M.st] = (Q.cnt[M.st] || 0) + 1;
     if (n <= 6) Q.hist.push({ ws: w, idx: 6 - n, id, star: M.st, ref: 0.7, B0: raidMonLv(M), B: raidMonLv(M), dl: {}, buddy: null, prize: "gold", rank: 3, lock: null, res: { win: true, day, hp: 0, lives, t: dayAdd(w, day + 1) - 1000, fled: false, g: Math.round(250 * raidGoldDays(RAID.star[M.st], lives)), balls, cp: 0.8, caught: true } }); });
-  if (P.raid.length > 2) Q.buddy = P.raid[P.raid.length - 1];
+  if (P.raid.length > 2) Q.team = P.raid.slice(-3);
   raidTick(ws + 3600e3); at(now); wdTick(now); raidTick(now);
 }
 
@@ -12625,6 +12743,7 @@ function viewLog() {
     if (e.k === "bonus") { h += logRow(e, "bonus", e.kind === "perfect" ? "🔥 Perfekter Tag" : "Tagesziel: " + esc(e.name), `Bonus +${fmt1(e.pct)} % · <span class="xpchip">+${fmt(xp)} XP</span>${extra}`, [], "automatisch"); continue; }
     if (e.k === "tour") { h += logRow(e, "bonus", `⚔ ${esc(e.name)}`, `${e.g ? goldTxt(e.g, true) : e.raid ? "Raid" : e.wd ? "Wochenduell" : "Turnier"}${e.upset ? " · Überraschungssieg" : ""}${e.rev ? " · Revanche" : ""}${extra.replace(" · " + goldTxt(e.g, true), "")}`, [], "automatisch"); continue; }   // Turnier (2.46)
     if (e.k === "gear") { h += logRow(e, "buy", `${e.kind === "hall" ? "🏆" : e.kind === "plus" ? "✦" : "⚔"} ${esc(e.name)}`, `${e.kind === "hall" ? "Ruhmeshalle" : "Waffenkammer"} · ${goldTxt(e.g, true)}`, ["undo"], ""); continue; }   // Waffenkammer (2.48), Veredeln/Ruhmeshalle (2.92)
+    if (e.k === "pktrain") { h += logRow(e, "buy", `🏋️ ${esc(e.name)}`, `Raid · ${goldTxt(e.g, true)}`, pkTrainUndoOk(e) ? ["undo"] : [], ""); continue; }   // 3.239
     if (e.k === "skslot") { h += logRow(e, "buy", `✦ ${esc(e.name)}`, `Fähigkeiten · ${goldTxt(e.g, true)}`, ["undo"], ""); continue; }   // 3.23
     if (e.k === "skreset") { h += logRow(e, "buy", `♻ ${esc(e.name)}`, `Fähigkeiten · ${goldTxt(e.g, true)}`, [], ""); continue; }   // 3.165: nicht rückgängig
     if (e.k === "ba") { h += logRow(e, "buy", `${esc(e.name)}`, `Bonus-Attribut · ${goldTxt(e.g, true)}`, typeof baUndoOk === "function" && baUndoOk(e) ? ["undo"] : [], ""); continue; }   // ★ Bonus-Attribut (3.15)

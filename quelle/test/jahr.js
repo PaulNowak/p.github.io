@@ -58,8 +58,10 @@ function jsDay(k, o, P) {
   __clk(d0 + 20 * 3600e3); wdTick(); raidTick();
   const c = wdState().cur; if (c && !c.offers && Date.now() <= wdDeadline(c.ws)) { const O = wdMakeOffers(c.ws); Object.assign(c, { offers: O.offers, W0: Math.round(O.W * 1000) / 1000, WG: Math.round(O.WG * 1000) / 1000, v: 4 }); }
   if (c && c.offers && !c.pick && c.offers.length) c.pick = Object.assign({}, c.offers.find(x => x.tier === o.tier) || c.offers[0]);
-  const R = raidState().cur; if (R && !R.res && Date.now() < raidPickEnd(R)) { const M = raidMon(R.id), b = raidCaught().sort((a, z) => raidBuddyEff(z.id, M) - raidBuddyEff(a.id, M))[0]; R.buddy = b ? b.id : null; R.prize = "gold"; }
-  __clk(d0 + 21.6 * 3600e3); jsTick(); jsOpen(); if (o.buy && k % 3 === 0) { jsBuy(k); jsSkills(); }
+  const R = raidState().cur; if (R && !R.res && Date.now() < raidPickEnd(R)) { const M = raidMon(R.id); R.team = raidCaught().filter(m => m.id !== R.id).sort((a, z) => raidBuddyEff(z.id, M) - raidBuddyEff(a.id, M) || z.st - a.st).slice(0, RAID.team).map(m => m.id); R.prize = "gold"; if (window.JHARD) R.hard = true; }
+  /* Einsatz: Angreifer zuerst, Beschützer und Störer, wenn der Tag es braucht */
+  if (R && !R.res) { const c = raidCalc(R), t = c.today, U = R.use = R.use || {}; if (t && !U[t.i]) { const fr = raidTeam(R).filter(id => Object.values(U).filter(x => x === id).length < raidUses(id)), w = t.ll ? "b" : t.he ? "s" : "a", id = fr.find(x => raidRole(x) === w); if (id) { U[t.i] = id; (R.uf = R.uf || {})[t.i] = raidUseF(id); touch(); } } }
+  __clk(d0 + 21.6 * 3600e3); jsTick(); jsOpen(); if (o.buy && k % 3 === 0) { jsBuy(k); jsSkills(); const r = raidCaught().filter(m => pkTr(m.id) < 3)[0]; if (r && goldBalance() > 2 * PK_TRAIN[pkTr(r.id)] + 5000) pkTrain(r.id); }
   if (S.relic && S.relic.pend && S.relic.pend.length && typeof relTake === "function") try { relTake(S.relic.pend[0].ids ? S.relic.pend[0].ids[0] : S.relic.pend[0]); } catch (e) {}
   if (k % 7 === 6 || k === 0) { const m = model(), sc = tourScore(d0, Date.now()); JSIM.rows.push({ k, d: toDateInput(d0), L: r1(m.level), at: sysStats().map(x => [x.ab, r1(x.L)]), ref: r1(archRef(Date.now())), W: r3(tourWAt(Date.now()).W), s: r3(sc.s), g: r3(sc.g), tr: r3(sc.tr), ha: r3(sc.ha), bal: goldBalance(), day: r1(rewardStats().avgDay), sk: skPoints().total, n: jsMk() }); }
 }
@@ -74,7 +76,7 @@ function jsReport() {
   const why = w => /Raid/.test(w) ? "Truhe Raid" : /Wochenduell/.test(w) ? "Truhe Wochenduell" : /Turnier|Überrasch/.test(w) ? "Truhe Turnier" : /Fund/.test(w) ? "Zufallsfund" : /Rekord/.test(w) ? "Truhe Rekord" : /Abzeichen/.test(w) ? "Truhe Abzeichen" : /Quest|Tor|Prüfung|Geheim/.test(w) ? "Truhe Quest/Tor" : /Perfekt|Zyklus|Haus|Blitz/.test(w) ? "Truhe Alltag" : "Truhe sonst";
   const ch = c => { if (c.open && c.ot >= t0) add(why(c.why || ""), c.g || 0); };
   for (const mk in LOGS) for (const e of LOGS[mk]) { for (const c of e.ch || []) ch(c); if (JSIM.ids.has(e.id) || !e.g) continue;
-    if (e.g < 0) { const n = e.k === "gear" ? "Ausrüstung" : e.k === "perk" ? "Vorteile" : e.k === "skslot" ? "Fähigkeits-Plätze" : e.k === "ba" ? "Bonus-Attribut" : e.k; spend[n] = (spend[n] || 0) - e.g; continue; }
+    if (e.g < 0) { const n = e.k === "gear" ? "Ausrüstung" : e.k === "perk" ? "Vorteile" : e.k === "skslot" ? "Fähigkeits-Plätze" : e.k === "ba" ? "Bonus-Attribut" : e.k === "pktrain" ? "Pokémon-Training" : e.k; spend[n] = (spend[n] || 0) - e.g; continue; }
     if (e.k === "task") add(S.tasks[e.task] && S.tasks[e.task].ord ? "Haus-Aufgaben" : e.task === WORK_TASK || e.task === DEV.task ? "Arbeit" : "Gesundheit & Training", e.g);
     else if (e.k === "bonus") add("Tagesziele", e.g); else if (e.raid) add("Raid", e.g); else if (e.wd) add("Wochenduell", e.g); else if (e.k === "tour") add(e.fin ? "Turnier Endplatz" : "Turnier Siege", e.g); else if (e.k === "wert") add("Messwerte", e.g); else add(e.k, e.g); }
   for (const c of S.ch || []) ch(c);

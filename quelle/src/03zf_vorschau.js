@@ -177,7 +177,7 @@ function pvArena(P, now, at) {
   /* Raid: gefangene Pokémon, frühere Raids und der Boss dieser Woche */
   const Q = raidState(); Q.best = P.raidBest || undefined; Q.cnt = {}; P.raid.forEach((id, i) => { const M = raidMon(id), n = P.raid.length - i, w = dayAdd(ws, -14 * n), day = 4 + Math.floor(h("rd" + i) * 3), lives = 1 + Math.floor(h("rl" + i) * 2), balls = 1 + lives + Math.max(0, 6 - day); Q.dex[id] = { seen: 1, won: 1, caught: dayAdd(w, day) + 20 * 3600e3 }; Q.cnt[M.st] = (Q.cnt[M.st] || 0) + 1;
     if (n <= 6) Q.hist.push({ ws: w, idx: 6 - n, id, star: M.st, ref: 0.7, B0: raidMonLv(M), B: raidMonLv(M), dl: {}, buddy: null, prize: "gold", rank: 3, lock: null, res: { win: true, day, hp: 0, lives, t: dayAdd(w, day + 1) - 1000, fled: false, g: Math.round(250 * raidGoldDays(RAID.star[M.st], lives)), balls, cp: 0.8, caught: true } }); });
-  if (P.raid.length > 2) Q.buddy = P.raid[P.raid.length - 1];
+  if (P.raid.length > 2) Q.team = P.raid.slice(-3);
   raidTick(ws + 3600e3); at(now); wdTick(now); raidTick(now);
 }
 
