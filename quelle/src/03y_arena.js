@@ -18,7 +18,7 @@ const prestCls = () => { const p = prestNow(); return p ? ` prest${p[2]}` : ""; 
 const RELICS = [
   { id: "sturm", ic: "⚡", name: "Sturmband", k: "ini", v: 0.16, t: v => `+${fmt1(v * 100)} % Chance auf den ersten Schlag` },
   { id: "nebel", ic: "🌫", name: "Nebelschleier", k: "decoy", v: 0.048, t: v => `${fmt1(v * 100)} % der gegnerischen Treffer gehen ins Leere` },
-  { id: "spiegel", ic: "🪞", name: "Spiegelscherbe", k: "dfb", v: 0.056, t: v => `${fmt1(v * 100)} % der Angriffe wehrst du mit deinem besten Wert ab` },
+  { id: "spiegel", ic: "🪞", name: "Spiegelscherbe", k: "dfb", v: 0.056, t: v => `${fmt1(v * 100)} % der Angriffe wehrst du mit deinem besten Wert ab, höchstens ${DUEL2_P.ana} Level über dem passenden` },
   { id: "karte", ic: "🗺", name: "Kriegskarte", k: "tac", v: 0.064, t: v => `+${fmt1(v * 100)} Prozentpunkte Taktik` },
   { id: "schuppe", ic: "🐉", name: "Drachenschuppe", k: "haut", v: 0.048, t: v => `${fmt1(v * 100)} % weniger Schaden` },
   { id: "henker", ic: "🗡", name: "Henkersklinge", k: "ko", v: 0.016, t: v => `${fmt1(v * 100)} % je Treffer sofort K.o.` },
@@ -36,7 +36,7 @@ const relLv = id => (S && S.relic && S.relic.own && S.relic.own[id]) || 0;
 /* Kampfwirkung der ausgerüsteten Relikte (eq: Liste der ausgerüsteten; ohne Angabe die echten) */
 function relicSk(eq, own) {
   const R = S && S.relic; eq = eq || (R && R.eq) || []; own = own || (R && R.own) || {}; let out = null;
-  for (const id of eq) { const d = relDef(id), lv = own[id] || 0; if (!d || !lv) continue; out = out || {}; out[d.k] = (out[d.k] || 0) + d.v * lv; if (d.k === "last") out.lastHp = ARENA.relLastHp; }
+  for (const id of eq) { const d = relDef(id), lv = own[id] || 0; if (!d || !lv) continue; out = out || {}; out[d.k] = (out[d.k] || 0) + d.v * lv; if (d.k === "last") out.lastHp = ARENA.relLastHp; if (d.k === "dfb") out.dfbG = 1; }   // dfbG: gleiche Grenze wie Analyse (3.235)
   return out;
 }
 /* Drei zufällige Relikte zur Auswahl (fest je Sieg), nur solche unter Stufe 3 */
@@ -62,7 +62,7 @@ function relOdds(id, lv) {
   const d = relDef(id); if (!d || !lv) return 0; const A = tourMyVec(), k = `${ver}|${A.map(x => Math.round(x)).join(",")}`; if (relOddsMem.k !== k) relOddsMem = { k, v: {} };
   const key = id + lv; if (relOddsMem.v[key] != null) return relOddsMem.v[key];
   const K = duelF(A), run = sp => { let w = 0, n = 0; skRefProfs().forEach((pr, j) => { const B = duelFit(pr, K, 200), rnd = duelRng(7919 * (j + 1) + 3); for (let i = 0; i < 60; i++) { if (duelFight(A, B, rnd, null, sp || undefined)) w++; n++; } }); return w / n; };
-  const sp = { [d.k]: d.v * lv }; if (d.k === "last") sp.lastHp = ARENA.relLastHp;
+  const sp = { [d.k]: d.v * lv }; if (d.k === "last") sp.lastHp = ARENA.relLastHp; if (d.k === "dfb") sp.dfbG = 1;
   return (relOddsMem.v[key] = run(sp) - run(null));
 }
 function relicHtml() {

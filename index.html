@@ -518,7 +518,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.234";
+const APP_VERSION = "3.235";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -5812,7 +5812,7 @@ function duelFight(A, B, rnd, log, sk, dv, skB) { return (dv || duelVer()) === 2
    Angriff gegen Abwehr direkt aus den Attributen (Gegenwerte wie DUEL_CTR), ohne Kampfwert-Anker. Zeitachse statt fester Züge: Der Schnellere
    handelt öfter und meist zuerst; nach 30 Zeiteinheiten entscheidet der Anteil der Lebenspunkte. Level-Abstände wie im alten Kampf
    (5 dahinter ≈ 15 %, 10 ≈ 3 %, 30 chancenlos). Fähigkeiten und Ausrüstung (sk) wirken für Seite 0 (Paul). gh/gd: Rüstung/Waffe in Duell 2.0. */
-const DUEL2_P = { hl: 1, sc: 30, tau: 45, tS: 60, tV: 60, tA: 90, hb: 50, d0: 8, tac0: 0.15, tacS: 0.006, crit0: 0.15, critS: 0.018, acc: 60, pe: 60, T: 30, gh: 0.88, gd: 0.54 };   // gh/gd: Mythisch (Summe eng + 5 dahinter) Rüstung Paul 19 → 23, ausgeglichen 26 → 21 · Waffe 29 → 33, 33 → 29
+const DUEL2_P = { hl: 1, sc: 30, tau: 45, tS: 60, tV: 60, tA: 90, hb: 50, d0: 8, tac0: 0.15, tacS: 0.006, crit0: 0.15, critS: 0.018, acc: 60, pe: 60, T: 30, gh: 0.88, gd: 0.54, ana: 25 };   // gh/gd: Mythisch (Summe eng + 5 dahinter) Rüstung Paul 19 → 23, ausgeglichen 26 → 21 · Waffe 29 → 33, 33 → 29
 /* 3.55: symmetrisch – skB = Fähigkeiten des Gegners (Rivalen-Fähigkeiten nach Level). Ausrüstung (hpA, dmgA, agiA) nur bei Paul. */
 function duelFight2(A, B, rnd, log, sk, skB) {
   const P = DUEL2_P, S2 = [A, B], SK = [sk || {}, skB || {}], pl = [duelPlan(A), duelPlan(B)];
@@ -5833,14 +5833,16 @@ function duelFight2(A, B, rnd, log, sk, skB) {
     nx[t] = now + (0.6 + 0.8 * rnd()) / sp[t];
     const r = Math.min(30, Math.floor(now) + 1), x = S2[t], y = S2[o], a = SK[t], d = SK[o];
     const strong = d.dfb ? rnd() < d.dfb : false;   // Analyse: Abwehr mit dem besten Wert
+    /* 3.235 (Pauls Einwand): der beste Wert hilft höchstens P.ana Level über dem passenden. Gilt nur mit dfbG – ältere gespeicherte Kämpfe laufen nach der alten Regel */
+    const dG = d.dfbG ? P.ana : 999, df = k => (strong ? Math.min(top[o], y[DUEL_CTR[k]] + dG) : y[DUEL_CTR[k]]) - zer[t];
     if (strong) mark("dfb", r, o);
     if (SK[0].ana && r >= 3) mark("ana", r, 0);
     const anaA = t === 1 && r >= 3 && SK[0].ana ? SK[0].ana : 0;   // alte Analyse-Regel (nur für Wiederholungen)
     const tacP = tb[t] + (a.tac || 0) + (t === 0 && r >= 3 && SK[0].ana ? SK[0].ana / 100 : 0);
     let i = 0, tac = false;
-    if (rnd() < tacP) { tac = true; let bv = -1e9; for (let k = 0; k < 5; k++) { const v = x[k] - (k === bBest ? anaA : 0) - ((strong ? top[o] : y[DUEL_CTR[k]]) - zer[t]); if (v > bv) { bv = v; i = k; } } }
+    if (rnd() < tacP) { tac = true; let bv = -1e9; for (let k = 0; k < 5; k++) { const v = x[k] - (k === bBest ? anaA : 0) - df(k); if (v > bv) { bv = v; i = k; } } }
     else { let u = rnd(); while (i < 4 && (u -= pl[t][i]) > 0) i++; }
-    const e = x[i] - (i === bBest ? anaA : 0) - ((strong ? top[o] : y[DUEL_CTR[i]]) - zer[t]);
+    const e = x[i] - (i === bBest ? anaA : 0) - df(i);
     if (rnd() < 1 / (1 + Math.exp(-(e / P.sc + hb0[t] - (d.eva || 0))))) {   // eva: Sechster Sinn weicht aus
       if (d.decoy && rnd() < d.decoy) { mark("decoy", r, o); continue; }
       let dm = P.d0 * dmgM[t] * ds[t] * Math.exp(e / P.tau) * (0.5 + rnd());
@@ -9247,7 +9249,7 @@ const SKILLS = [
   { id: "blitz", ab: "AGI", ic: "⚡", name: "Blitzstart", sub: "zuerst und doppelt zuschlagen", p: r => ({ ini: Math.min(1, 0.15 * r), extra: Math.min(0.9, 0.06 * r + 0.06 * skEx(r)) }), txt: x => `+${fmt(x.ini * 100)} Prozentpunkte erster Schlag · ${pct0(x.extra)} Chance nachzusetzen` },
   { id: "zerm", ab: "AGI", ic: "🌀", name: "Zermürben", sub: "je länger, desto stärker", p: r => ({ zerm: 1.45 * skM5(r) + 3.6 * skEx(r) }), txt: x => `jeder Treffer senkt die Abwehr des Gegners um ${fmt1(x.zerm)}` },
   { id: "vorb", ab: "INT", ic: "🎩", name: "Auf alles vorbereitet", sub: "Treffer gehen ins Leere", p: r => ({ decoy: 0.06 * skM5(r) + 0.045 * skEx(r) }), txt: x => `${pct0(x.decoy)} der gegnerischen Treffer gehen ins Leere` },
-  { id: "ana", ab: "INT", ic: "🧠", name: "Analyse", sub: "kämpfen, wo du stark bist", p: r => ({ tac: 0.04 * r, dfb: 0.07 * r }),   /* 3.178 (Pauls Wunsch): feste Werte ohne Wirkungsgrad, je Rang 7 % Abwehr mit dem besten Wert und +4 Taktik (Rang 10: 70 % / +40) */ txt: x => `${pct0(x.dfb)} der Angriffe wehrst du mit deinem besten Wert ab · +${fmt(x.tac * 100)} Prozentpunkte Taktik (Angriff auf die größte Lücke)` },   // 3.31 neu: hilft unausgeglichenen Profilen (Pauls Wunsch, Urahara)
+  { id: "ana", ab: "INT", ic: "🧠", name: "Analyse", sub: "kämpfen, wo du stark bist", p: r => ({ tac: 0.04 * r, dfb: 0.07 * r, dfbG: 1 }),   /* 3.235: dfbG = Grenze DUEL2_P.ana gilt · 3.178 (Pauls Wunsch): feste Werte ohne Wirkungsgrad, je Rang 7 % Abwehr mit dem besten Wert und +4 Taktik (Rang 10: 70 % / +40) */ txt: x => `${pct0(x.dfb)} der Angriffe wehrst du mit deinem besten Wert ab${duelVer() === 2 ? `, höchstens ${DUEL2_P.ana} Level über dem passenden` : ""} · +${fmt(x.tac * 100)} Prozentpunkte Taktik (Angriff auf die größte Lücke)` },   // 3.31 neu: hilft unausgeglichenen Profilen (Pauls Wunsch, Urahara)
   { id: "unv", ab: "VIT", ic: "🛡", name: "Unverwüstlich", sub: "einmal wieder aufstehen", p: r => ({ last: Math.min(1, 0.14 * r), lastHp: 0.1 + 0.1 * skEx(r) }), txt: x => `${pct0(x.last)} Chance, einen K.o. zu überstehen (mit ${fmt(x.lastHp * 100)}\u00a0% Lebenspunkten)` },
   { id: "haut", ab: "VIT", ic: "🪨", name: "Eiserne Haut", sub: "weniger Schaden", p: r => ({ haut: 0.06 * skM5(r) + 0.045 * skEx(r) }), txt: x => `${pct0(x.haut)} weniger Schaden` },
   { id: "sinn", ab: "PER", ic: "👁", name: "Sechster Sinn", sub: "Volltreffer und Konter", p: r => ({ crit: 0.08 * r, counter: Math.min(0.8, 0.08 * r) }), txt: x => `+${fmt(x.crit * 100)} Prozentpunkte Volltreffer · ${pct0(x.counter)} Konter` },
@@ -9283,6 +9285,10 @@ const skVec = () => { if (skVecMem.v !== ver || skVecMem.S !== S) skVecMem = { v
 /* 3.178 (Pauls Wunsch): Analyse hat keinen Wirkungsgrad mehr (k = 0, F = G = 1), für jeden Build gelten dieselben Prozente. Mit dem besten Wert abzuwehren
    hilft im Kampf von selbst umso mehr, je weiter er über den anderen liegt – der Faktor (3.161 bester ÷ Schnitt, davor INT ÷ Schnitt) zählte das doppelt.
    Siegchance eng/5 dahinter, Rang 5 | 10: Sim 2027 (89/63/80/85/51) 11/6 | 22/16 (vorher 10/6 | 15/10), heute (60/27/41/72/44) 13/6 | 26/19, ausgeglichen 1/3 | 3/6. */
+/* 3.235 (Pauls Einwand 30.12.: „idR zu stark, weil sie für viele der Charaktere die beste Wahl ist“): Der beste Wert hebt die Abwehr höchstens um 25 Level
+   (DUEL2_P.ana). Vorher wuchs Analyse mit der Lücke zwischen bestem und schwächstem Wert und lag auf Rang 10 bei 5 von 6 Beispiel-Charakteren vorn.
+   Summe eng + 5 dahinter, Rang 10, vorher → jetzt (beste andere): Geschäftsmann 69 → 43 (43), Bodybuilder 52 → 26 (34), Läufer 57 → 27 (32),
+   Familienvater 45 → 38 (42), Student 49 → 34 (52), Aussteiger 53 → 33 (36), Paul etwa 42 → 36 (49). Verworfen: 5 % je Rang ohne Grenze (Paul 32, Extreme weiter vorn). */
 function skBuildQ(d, A) { A = A || skVec(); const m = A.reduce((a, b) => a + b, 0) / 5; if (!(m > 0)) return 1;
   const q = Math.pow(A[SK_AB.indexOf(d.ab)] / m, SK2[d.id].k); return clamp(q, 0.4, 2.5); }
 function skP(d, r, A) {
@@ -9761,7 +9767,7 @@ function skAbCard(ab, P) {
   const sk = skState(); const cards = SKILLS.filter(s => s.ab === ab).map(d => { const r = skRank(d.id), c = r < SK_MAXR ? SK_COST[r + 1] - SK_COST[r] : null, can = c != null && P.free[ab] >= c, und = skUndoRankOk(d.id), slot = (S.sk.act || []).indexOf(d.id);
     return `<div class="perk${r ? " on" : ""}"><div class="perk-main"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><b>${d.ic} ${esc(d.name)}</b><span class="small muted num">Rang ${r} / ${SK_MAXR}</span></div>
       <span class="small muted">${esc(d.sub)}${slot >= 0 ? ` · aktiv auf Platz ${slot + 1}` : ""}</span>
-      ${duelVer() === 2 ? `<span class="small muted">${SK2[d.id].all ? "Allrounder – für jeden Build" : d.id === "ana" ? "Feste Werte für jeden Build · hilft umso mehr, je klarer dein bester Wert über den anderen liegt" : `Spezialist – ${d.ab}-Builds`}${SK2[d.id].k ? ` · bei dir <b class="num" style="color:var(--ink)">×${fmt2(skBuildQ(d))}</b>` : ""}</span>` : ""}
+      ${duelVer() === 2 ? `<span class="small muted">${SK2[d.id].all ? "Allrounder – für jeden Build" : d.id === "ana" ? `Feste Werte für jeden Build · gleicht schwache Abwehr aus, um höchstens ${DUEL2_P.ana} Level` : `Spezialist – ${d.ab}-Builds`}${SK2[d.id].k ? ` · bei dir <b class="num" style="color:var(--ink)">×${fmt2(skBuildQ(d))}</b>` : ""}</span>` : ""}
       <span class="small">${r ? `Jetzt: <b>${esc(skTxt(d, skP(d, r)))}</b>` : `<span class="muted">noch nicht gelernt</span>`}</span>
       ${c != null ? `<div class="perk-next"><span class="small">Rang ${r + 1}: <b>${esc(skTxt(d, skP(d, r + 1)))}</b><br><span class="muted">${can ? "jetzt möglich" : `noch ${fmt(c - P.free[ab])} Punkte`}</span></span>
         <button class="btn${can ? " gold" : ""}" data-act="skrank" data-id="${d.id}" ${can ? "" : "disabled"} aria-label="${esc(d.name)} Rang ${r + 1} für ${c} Punkte">${c} P</button></div>` : `<span class="small" style="color:var(--gold);font-weight:700">Höchster Rang erreicht</span>`}
@@ -10597,7 +10603,7 @@ const prestCls = () => { const p = prestNow(); return p ? ` prest${p[2]}` : ""; 
 const RELICS = [
   { id: "sturm", ic: "⚡", name: "Sturmband", k: "ini", v: 0.16, t: v => `+${fmt1(v * 100)} % Chance auf den ersten Schlag` },
   { id: "nebel", ic: "🌫", name: "Nebelschleier", k: "decoy", v: 0.048, t: v => `${fmt1(v * 100)} % der gegnerischen Treffer gehen ins Leere` },
-  { id: "spiegel", ic: "🪞", name: "Spiegelscherbe", k: "dfb", v: 0.056, t: v => `${fmt1(v * 100)} % der Angriffe wehrst du mit deinem besten Wert ab` },
+  { id: "spiegel", ic: "🪞", name: "Spiegelscherbe", k: "dfb", v: 0.056, t: v => `${fmt1(v * 100)} % der Angriffe wehrst du mit deinem besten Wert ab, höchstens ${DUEL2_P.ana} Level über dem passenden` },
   { id: "karte", ic: "🗺", name: "Kriegskarte", k: "tac", v: 0.064, t: v => `+${fmt1(v * 100)} Prozentpunkte Taktik` },
   { id: "schuppe", ic: "🐉", name: "Drachenschuppe", k: "haut", v: 0.048, t: v => `${fmt1(v * 100)} % weniger Schaden` },
   { id: "henker", ic: "🗡", name: "Henkersklinge", k: "ko", v: 0.016, t: v => `${fmt1(v * 100)} % je Treffer sofort K.o.` },
@@ -10615,7 +10621,7 @@ const relLv = id => (S && S.relic && S.relic.own && S.relic.own[id]) || 0;
 /* Kampfwirkung der ausgerüsteten Relikte (eq: Liste der ausgerüsteten; ohne Angabe die echten) */
 function relicSk(eq, own) {
   const R = S && S.relic; eq = eq || (R && R.eq) || []; own = own || (R && R.own) || {}; let out = null;
-  for (const id of eq) { const d = relDef(id), lv = own[id] || 0; if (!d || !lv) continue; out = out || {}; out[d.k] = (out[d.k] || 0) + d.v * lv; if (d.k === "last") out.lastHp = ARENA.relLastHp; }
+  for (const id of eq) { const d = relDef(id), lv = own[id] || 0; if (!d || !lv) continue; out = out || {}; out[d.k] = (out[d.k] || 0) + d.v * lv; if (d.k === "last") out.lastHp = ARENA.relLastHp; if (d.k === "dfb") out.dfbG = 1; }   // dfbG: gleiche Grenze wie Analyse (3.235)
   return out;
 }
 /* Drei zufällige Relikte zur Auswahl (fest je Sieg), nur solche unter Stufe 3 */
@@ -10641,7 +10647,7 @@ function relOdds(id, lv) {
   const d = relDef(id); if (!d || !lv) return 0; const A = tourMyVec(), k = `${ver}|${A.map(x => Math.round(x)).join(",")}`; if (relOddsMem.k !== k) relOddsMem = { k, v: {} };
   const key = id + lv; if (relOddsMem.v[key] != null) return relOddsMem.v[key];
   const K = duelF(A), run = sp => { let w = 0, n = 0; skRefProfs().forEach((pr, j) => { const B = duelFit(pr, K, 200), rnd = duelRng(7919 * (j + 1) + 3); for (let i = 0; i < 60; i++) { if (duelFight(A, B, rnd, null, sp || undefined)) w++; n++; } }); return w / n; };
-  const sp = { [d.k]: d.v * lv }; if (d.k === "last") sp.lastHp = ARENA.relLastHp;
+  const sp = { [d.k]: d.v * lv }; if (d.k === "last") sp.lastHp = ARENA.relLastHp; if (d.k === "dfb") sp.dfbG = 1;
   return (relOddsMem.v[key] = run(sp) - run(null));
 }
 function relicHtml() {

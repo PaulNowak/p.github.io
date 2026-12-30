@@ -121,6 +121,16 @@ def t_sperre():
         P.click("[data-act=pvlrdone]"); P.wait_for_timeout(200); ok(pv() == "student" and lock(), "24 Stunden zählen nach Internet-Uhrzeit"); P.click("[data-act=pvlback]"); pin("4826"); P.wait_for_function("!localStorage.getItem('grind.preview.v1') && S && S.character")
         ok(a.ev("() => S.character.name") == "Testheld" and lock()["fails"] == 0, "richtige PIN führt ins eigene Profil"); ok(not a.errs, "Sperre: keine Fehler", a.errs[:4])
 
+def t_analyse():
+    """Analyse ist bei keinem Beispiel-Charakter klar die beste Fähigkeit (bis 3.234 auf Rang 10 bei 5 von 6), alte Kampfberichte bleiben gleich"""
+    for c in CHARS:
+        with App(char=c) as a:
+            r = a.ev("""() => { const A = tourMyVec(), K = duelF(A), W = sp => { let w = 0; dlRefs().map(rvProf).forEach((pr, j) => { for (const g of SK_GAPS) { const B = duelFit(pr, K + g, 200), r = duelRng(7919 * (j + 1) + g); for (let k = 0; k < 160; k++) if (duelFight(A, B, r, null, sp)) w++; } }); return w / (dlRefs().length * 160) * 100 * SK_W; }, b = W(null);
+              return [5, 10].map(R => { const L = SKILLS.map(d => [d.id, W(skP(d, R)) - b]), n = L.find(x => x[0] === "ana")[1], o = Math.max(...L.filter(x => x[0] !== "ana").map(x => x[1])); return [R, Math.round(n), Math.round(o)]; }); }""")
+            for R, n, o in r: ok(n <= o * 1.1 + 3, f"{c}: Analyse Rang {R} nicht klar vorn", (n, o))
+    with App(char="unternehmer") as a:
+        ok(a.ev("""() => { const A = [63, 27, 49, 70, 47], B = [80, 60, 60, 50, 60], g0 = DUEL2_P.ana, h = g => { DUEL2_P.ana = g; const r = duelRng(77); let s = ""; for (let i = 0; i < 200; i++) { const l = []; duelFight2(A, B, r, l, { tac: 0.4, dfb: 0.7 }, { dfb: 0.5 }); s += l.length + ","; } return s; }, x = h(999) === h(25); DUEL2_P.ana = g0; return x; }"""), "gespeicherte Kämpfe vor 3.235 laufen nach der alten Regel")
+
 def t_kalender():
     """Zeitumstellung, Monatsende, Silvester und Schalttag"""
     for d in ("2027-03-28T02:30", "2027-10-31T02:30", "2028-02-29T23:50", "2026-12-31T23:59", "2027-01-01T00:01"):

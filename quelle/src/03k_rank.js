@@ -1170,7 +1170,7 @@ function duelFight(A, B, rnd, log, sk, dv, skB) { return (dv || duelVer()) === 2
    Angriff gegen Abwehr direkt aus den Attributen (Gegenwerte wie DUEL_CTR), ohne Kampfwert-Anker. Zeitachse statt fester Züge: Der Schnellere
    handelt öfter und meist zuerst; nach 30 Zeiteinheiten entscheidet der Anteil der Lebenspunkte. Level-Abstände wie im alten Kampf
    (5 dahinter ≈ 15 %, 10 ≈ 3 %, 30 chancenlos). Fähigkeiten und Ausrüstung (sk) wirken für Seite 0 (Paul). gh/gd: Rüstung/Waffe in Duell 2.0. */
-const DUEL2_P = { hl: 1, sc: 30, tau: 45, tS: 60, tV: 60, tA: 90, hb: 50, d0: 8, tac0: 0.15, tacS: 0.006, crit0: 0.15, critS: 0.018, acc: 60, pe: 60, T: 30, gh: 0.88, gd: 0.54 };   // gh/gd: Mythisch (Summe eng + 5 dahinter) Rüstung Paul 19 → 23, ausgeglichen 26 → 21 · Waffe 29 → 33, 33 → 29
+const DUEL2_P = { hl: 1, sc: 30, tau: 45, tS: 60, tV: 60, tA: 90, hb: 50, d0: 8, tac0: 0.15, tacS: 0.006, crit0: 0.15, critS: 0.018, acc: 60, pe: 60, T: 30, gh: 0.88, gd: 0.54, ana: 25 };   // gh/gd: Mythisch (Summe eng + 5 dahinter) Rüstung Paul 19 → 23, ausgeglichen 26 → 21 · Waffe 29 → 33, 33 → 29
 /* 3.55: symmetrisch – skB = Fähigkeiten des Gegners (Rivalen-Fähigkeiten nach Level). Ausrüstung (hpA, dmgA, agiA) nur bei Paul. */
 function duelFight2(A, B, rnd, log, sk, skB) {
   const P = DUEL2_P, S2 = [A, B], SK = [sk || {}, skB || {}], pl = [duelPlan(A), duelPlan(B)];
@@ -1191,14 +1191,16 @@ function duelFight2(A, B, rnd, log, sk, skB) {
     nx[t] = now + (0.6 + 0.8 * rnd()) / sp[t];
     const r = Math.min(30, Math.floor(now) + 1), x = S2[t], y = S2[o], a = SK[t], d = SK[o];
     const strong = d.dfb ? rnd() < d.dfb : false;   // Analyse: Abwehr mit dem besten Wert
+    /* 3.235 (Pauls Einwand): der beste Wert hilft höchstens P.ana Level über dem passenden. Gilt nur mit dfbG – ältere gespeicherte Kämpfe laufen nach der alten Regel */
+    const dG = d.dfbG ? P.ana : 999, df = k => (strong ? Math.min(top[o], y[DUEL_CTR[k]] + dG) : y[DUEL_CTR[k]]) - zer[t];
     if (strong) mark("dfb", r, o);
     if (SK[0].ana && r >= 3) mark("ana", r, 0);
     const anaA = t === 1 && r >= 3 && SK[0].ana ? SK[0].ana : 0;   // alte Analyse-Regel (nur für Wiederholungen)
     const tacP = tb[t] + (a.tac || 0) + (t === 0 && r >= 3 && SK[0].ana ? SK[0].ana / 100 : 0);
     let i = 0, tac = false;
-    if (rnd() < tacP) { tac = true; let bv = -1e9; for (let k = 0; k < 5; k++) { const v = x[k] - (k === bBest ? anaA : 0) - ((strong ? top[o] : y[DUEL_CTR[k]]) - zer[t]); if (v > bv) { bv = v; i = k; } } }
+    if (rnd() < tacP) { tac = true; let bv = -1e9; for (let k = 0; k < 5; k++) { const v = x[k] - (k === bBest ? anaA : 0) - df(k); if (v > bv) { bv = v; i = k; } } }
     else { let u = rnd(); while (i < 4 && (u -= pl[t][i]) > 0) i++; }
-    const e = x[i] - (i === bBest ? anaA : 0) - ((strong ? top[o] : y[DUEL_CTR[i]]) - zer[t]);
+    const e = x[i] - (i === bBest ? anaA : 0) - df(i);
     if (rnd() < 1 / (1 + Math.exp(-(e / P.sc + hb0[t] - (d.eva || 0))))) {   // eva: Sechster Sinn weicht aus
       if (d.decoy && rnd() < d.decoy) { mark("decoy", r, o); continue; }
       let dm = P.d0 * dmgM[t] * ds[t] * Math.exp(e / P.tau) * (0.5 + rnd());
