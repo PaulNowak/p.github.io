@@ -131,6 +131,17 @@ def t_analyse():
     with App(char="unternehmer") as a:
         ok(a.ev("""() => { const A = [63, 27, 49, 70, 47], B = [80, 60, 60, 50, 60], g0 = DUEL2_P.ana, h = g => { DUEL2_P.ana = g; const r = duelRng(77); let s = ""; for (let i = 0; i < 200; i++) { const l = []; duelFight2(A, B, r, l, { tac: 0.4, dfb: 0.7 }, { dfb: 0.5 }); s += l.length + ","; } return s; }, x = h(999) === h(25); DUEL2_P.ana = g0; return x; }"""), "gespeicherte Kämpfe vor 3.235 laufen nach der alten Regel")
 
+def t_rennen():
+    """Wochenrennen folgt dem Levelanstieg; Hausarbeit zählt nach Aufwand und nur, wenn sie fällig ist (bis 3.239: Liegenlassen und Aufholen brachte am meisten)"""
+    with App(char="familienvater", start="2027-01-13T10:00") as a:
+        r = a.ev("""() => { window.__clk(Date.now()); const ws = weekStart(Date.now()), x0 = raceWeek(ws), H = S.hist, k = Object.keys(H).filter(d => H[d].t < ws).sort().pop(), c0 = H[k].c, L = model().level, at = d => { H[k].c = L - d; ver++; return raceWeek(ws); };
+          const up = at(1), nul = at(0), dn = at(-1), max = at(9); H[k].c = c0; ver++;
+          const t = ordTasks().find(t => ordActive(t.ord, Date.now()) && ordTimes(t.id).length), m0 = raceWeek(ws).min; for (const mk in LOGS) LOGS[mk] = LOGS[mk].filter(e => e.task !== t.id || e.t < Date.now() - 40 * DAY); touch();
+          const m1 = raceWeek(ws).min; logTask(t.id, 1); const m2 = raceWeek(ws).min; window.__clk(Date.now() + 60e3); logTask(t.id, 1); const m3 = raceWeek(ws).min; ordTasks(); const h0 = raceWeek(ws).haus;
+          const wk = S.rivals.wk; delete wk.v; wk.base = 1; weekTick(); return { up: up.lv, nul: nul.lv, dn: dn.lv, max: max.lv, min: ordMin(t), first: m2 - m1, second: m3 - m2, sum: up.xp === Math.max(0, up.ein + up.haus + up.lv), base: S.rivals.wk.base === weekBase(ws) && S.rivals.wk.base > 1000, neg: dn.xp >= 0 }; }""")
+        ok(abs(r["up"] - 20000) < 300 and abs(r["nul"]) < 300 and abs(r["dn"] + 10000) < 300 and abs(r["max"] - 100000) < 300, "ein Level mehr bringt 20.000, ein verlorenes kostet 10.000, höchstens 5 zählen", r)
+        ok(abs(r["first"] - r["min"]) <= 1 and r["second"] <= 1, "Hausarbeit zählt ihre Minuten, sofort wiederholt nichts", r); ok(r["sum"] and r["neg"] and r["base"], "Summe stimmt, laufendes Rennen wird umgestellt", r); clean(a, "Rennen")
+
 def t_kalender():
     """Zeitumstellung, Monatsende, Silvester und Schalttag"""
     for d in ("2027-03-28T02:30", "2027-10-31T02:30", "2028-02-29T23:50", "2026-12-31T23:59", "2027-01-01T00:01"):
