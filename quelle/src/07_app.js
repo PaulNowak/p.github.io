@@ -255,7 +255,7 @@ document.addEventListener("click", e => {
     case "export": exportBackup(); break;
     case "reloadapp": location.reload(); break;
     case "checkupdate": checkUpdate(true); break;
-    case "wipe": if (!armed(b, "Wirklich alles löschen? Nochmal tippen.")) return; for (const k of store.keys()) if (k.startsWith("grind.")) store.del(k); S = null; LOGS = {}; AVATAR = null; RVDB.wipe(); closeSheet(); render(); break;
+    case "wipe": if (!armed(b, "Wirklich alles löschen? Nochmal tippen.")) return; for (const k of store.keys()) if (k.startsWith("grind.")) store.del(k); S = null; LOGS = {}; AVATAR = null; LOGDB.drop(); RVDB.wipe(); closeSheet(); render(); break;
   }
 });
 document.addEventListener("toggle", e => { const d = e.target; if (d && d.dataset && d.dataset.ui) UI[d.dataset.ui] = d.open; }, true);   // auf-/zugeklappte Bereiche merken (1.41)
@@ -329,9 +329,24 @@ document.addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === 
 /* ========== Start ========== */
 /* 3.232: zuerst die Rivalen-Bilder aus IndexedDB, höchstens 2,5 s. Kommen sie später, erscheinen sie dann */
 async function boot() {
-  let late = false; const pics = RVDB.load(); await Promise.race([pics, new Promise(r => setTimeout(r, 2500))]).catch(() => {}); if (!RVDB.ready) late = true;
+  let late = false; const pics = RVDB.load(), logs = LOGDB.load(), wait = ms => new Promise(r => setTimeout(r, ms));
+  await Promise.race([Promise.all([pics, logs]), wait(2500)]).catch(() => {}); if (!RVDB.ready) late = true;
+  if (!PREVIEW && LOGDB.need().length) { const el = LOGDB.ready && !LOGDB.miss.length ? null : logdbBlock(); if (!await Promise.race([logs, wait(12000)])) await Promise.race([el.ask(), logs.then(ok => ok || new Promise(() => {}))]); if (el) el.remove(); }
+  LOGDB.shut = true;   // 3.233: nie mit halbem Verlauf starten
   bootApp();
+  if (LOGDB.stale.length) toast("Ein älterer Monat im Verlauf ist nicht auf dem letzten Stand. Prüfe deine letzten Änderungen dort.");
+  setTimeout(() => LOGDB.move(), 1500);
   pics.then(ok => { if (late && ok) render(); if (!ok && !PREVIEW && Object.values(rivalEditLoad()).some(x => x && x._i)) toast("Die Rivalen-Bilder sind gerade nicht lesbar. Schließ die App ganz und öffne sie neu. Bis dahin bitte kein Backup speichern."); setTimeout(() => RVDB.move(), 1200); });
+}
+/* 3.233: Ältere Monate sind (noch) nicht lesbar. Liegt über allem, damit nichts mit halbem Verlauf gerechnet oder gespeichert wird. */
+function logdbBlock() {
+  const el = document.createElement("div"); el.id = "logblock"; el.setAttribute("role", "alert"); el.style.cssText = "position:fixed;inset:0;z-index:9999;background:var(--bg,#0d1117);color:var(--text,#e6edf3);display:flex;flex-direction:column;justify-content:center;gap:14px;padding:28px";
+  el.innerHTML = `<h2 style="margin:0">Dein Verlauf wird geladen …</h2>`; document.body.appendChild(el); setupUpdates();
+  el.ask = () => new Promise(res => { const m = LOGDB.need().filter(mk => !LOGDB.ready || LOGDB.miss.includes(mk)).sort(); LOGDB.miss = m;
+    el.innerHTML = `<h2 style="margin:0">Älterer Verlauf nicht lesbar</h2><div>Es fehlt: ${m.map(esc).join(", ")}. Es wurde nichts gelöscht. Schließ die App ganz und öffne sie neu, meist reicht das.</div>
+      <button class="btn gold" id="lb-new">Neu laden</button><button class="btn" id="lb-go">Ohne diese Monate öffnen</button><div class="small muted">Level und Gold können dann falsch sein, bis der Verlauf wieder da ist. In den Einstellungen kannst du ein Backup laden.</div>`;
+    el.querySelector("#lb-new").onclick = () => location.reload(); el.querySelector("#lb-go").onclick = ev => { if (armed(ev.currentTarget, "Wirklich? Nochmal tippen.")) res(); }; });
+  return el;
 }
 function bootApp() {
   loadAll();
@@ -348,7 +363,7 @@ function bootApp() {
 }
 
 /* Updates: neue Version erkennen und anbieten */
-let swReg = null;
+let swReg = null, updOn = false;
 function showUpdateBar() {
   if ($("#updbar")) return;
   const el = document.createElement("div"); el.className = "updbar"; el.id = "updbar"; el.setAttribute("role", "status");
@@ -356,7 +371,8 @@ function showUpdateBar() {
   document.body.appendChild(el);
 }
 function setupUpdates() {
-  if (!("serviceWorker" in navigator) || !/^https?:$/.test(location.protocol)) return;
+  if (!("serviceWorker" in navigator) || !/^https?:$/.test(location.protocol) || updOn) return;
+  updOn = true;
   const hadController = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener("controllerchange", () => { if (hadController) showUpdateBar(); });
   navigator.serviceWorker.register("sw.js").then(reg => { swReg = reg; }).catch(() => {});

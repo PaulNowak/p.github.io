@@ -176,6 +176,38 @@ def t_bilder():
     with App(char=None, ls=ls, inject="RVDB.all = (f => async function (s) { const o = await f.call(this, s); if (window.__move) for (const k in o) { o[k] = 'x'; break; } window.__move = 1; return o; })(RVDB.all);") as c:
         c.page.wait_for_timeout(2500); ok(c.ev("() => localStorage['grind.rivals.v1'].length") > 500000, "liest die Kontrolle etwas anderes zurück, bleibt das Original")
 
+LG_ALL = "() => JSON.stringify(Object.keys(LOGS).filter(k => LOGS[k].length).sort().map(k => [k, LOGS[k]]))"
+LG_ST = "() => JSON.stringify(Object.entries(localStorage).sort().map(([k, v]) => { if (k !== 'grind.state.v1') return [k, v]; const o = JSON.parse(v); delete o.seen; delete o.seenSnap; return [k, o]; }))"   # ohne „zuletzt gesehen“, das schreibt die App beim Schließen
+LG_LS = "() => Object.keys(localStorage).filter(k => k.startsWith('grind.log.')).map(k => k.slice(10)).sort()"
+def t_verlauf():
+    """Ältere Monate des Verlaufs ziehen verlustfrei nach IndexedDB um; nie ein halber Verlauf, auch bei Fehlern (3.233)"""
+    import json
+    from datetime import datetime
+    def mon(y, m, n=60, fill=""): return [{"id": f"x{y}{m}{i}", "t": int(datetime(y, m, 1 + i % 27, 10, i % 60).timestamp() * 1000), "k": "note", "name": "Eintrag ä🏅 " + str(i) + fill, "his": True} for i in range(n)]
+    with App(char=None, start="2027-01-13T10:00") as q: q.page.fill("#ob-name", "Log"); q.page.click("text=Anlegen"); q.page.wait_for_timeout(300); q.ev("() => saveState()"); st = q.ev("() => localStorage['grind.state.v1']")
+    M = {f"{y}-{m:02d}": sorted(mon(y, m), key=lambda e: e["t"]) for y, m in [(2026, 8), (2026, 9), (2026, 10), (2026, 11), (2026, 12), (2027, 1)]}; ls = {"grind.state.v1": st, **{"grind.log." + k: json.dumps(v, ensure_ascii=False) for k, v in M.items()}}
+    wait = lambda a, ms=600: a.page.wait_for_timeout(ms)
+    def neu(a, ms=700): a.page.reload(); a.page.wait_for_function("typeof LOGDB === 'object' && LOGDB.shut"); wait(a, ms)
+    with App(char=None, start="2027-01-13T10:00", ls=ls) as a:
+        soll = a.ev(LG_ALL); wait(a, 2600); ok(a.ev(LG_LS) == ["2026-12", "2027-01"], "nur laufender und voriger Monat bleiben", a.ev(LG_LS)); ok(a.ev(LG_ALL) == soll, "im Betrieb unverändert")
+        neu(a); ok(a.ev(LG_ALL) == soll and "2026-08" in soll, "nach dem Neuladen Eintrag für Eintrag gleich"); ok(a.ev("() => JSON.stringify(backupData().logs)").count("Eintrag") == 360, "Backup enthält den ganzen Verlauf")
+        a.ev("() => { LOGS['2026-08'][0].name = 'GEÄNDERT'; saveLog('2026-08'); }"); neu(a, 100); ok(a.ev("() => LOGS['2026-08'][0].name") == "GEÄNDERT", "Änderung an altem Monat übersteht sofortiges Neuladen"); wait(a, 2600); ok("2026-08" not in a.ev(LG_LS), "und zieht wieder um"); neu(a); ok(a.ev("() => LOGS['2026-08'][0].name") == "GEÄNDERT" and a.ev("() => LOGS['2026-08'].length") == 60, "danach noch da")
+        a.ev("() => { LOGS['2026-09'] = []; saveLog('2026-09'); }"); neu(a, 100); ok(a.ev("() => !(LOGS['2026-09'] || []).length"), "gelöschter Monat kommt nicht zurück"); wait(a, 2600); ok(a.ev("async () => !('2026-09' in await LOGDB.read()) && !LOGDB.idx['2026-09']"), "und ist aufgeräumt")
+        gross = {f"2026-{m:02d}": mon(2026, m, 300, "z" * 1000) for m in range(1, 12)}; gross["2027-01"] = M["2027-01"]
+        a.ev("L => { const b = JSON.parse(JSON.stringify(backupData())); b.logs = L; restoreBackup(b); render(); }", gross); wait(a, 1500); s1 = a.ev(LG_ALL); ok(a.ev(LG_LS) == ["2027-01"], "großes Backup (3,5 Mio. Zeichen) landet in IndexedDB", a.ev(LG_LS)); neu(a); ok(a.ev(LG_ALL) == s1 and s1.count("Eintrag") == 3360, "und ist nach dem Neuladen vollständig")
+        a.ev("() => { for (const mk in LOGS) { LOGS[mk][0].name = 'MIG'; saveLog(mk); } }"); wait(a, 1500); neu(a); ok(a.ev("() => Object.values(LOGS).every(l => l.some(e => e.name === 'MIG'))") and not a.ev("() => LOGDB.stale.length"), "alle Monate auf einmal ändern (Migration) passt"); wait(a, 1500); ok(a.ev(LG_LS) == ["2027-01"], "localStorage danach frei", a.ev(LG_LS))
+        s2 = a.ev(LG_ALL); clean(a, "Verlauf")
+        a.ctx.add_init_script("if (sessionStorage.kaputt) { const o = IDBFactory.prototype.open; IDBFactory.prototype.open = function (n, v) { if (n === 'grind-logs') throw new Error('gesperrt'); return o.call(this, n, v); }; }")
+        vor = a.ev(LG_ST); a.ev("() => { sessionStorage.kaputt = 1; }"); a.page.reload(); a.page.wait_for_selector("#lb-go"); wait(a, 400); ok(a.ev("() => S === null") and a.ev(LG_ST) == vor, "nicht lesbar: App startet nicht und schreibt nichts")
+        a.page.click("#lb-go"); a.page.click("#lb-go"); a.page.wait_for_function("LOGDB.shut"); wait(a); a.ev("() => { const e = JSON.parse(JSON.stringify(LOGS['2027-01'][0])); e.id = 'neu1'; e.t = new Date(2026, 4, 5, 9).getTime(); (LOGS['2026-05'] = LOGS['2026-05'] || []).push(e); saveLog('2026-05'); }"); ok(a.ev("async () => await autoSave()") is False, "keine Tagessicherung mit halbem Verlauf")
+        a.ev("() => { delete sessionStorage.kaputt; }"); neu(a, 2600); neu(a); r = json.loads(a.ev(LG_ALL)); alt = json.loads(s2); mai = dict(r)["2026-05"]; ok(len(mai) == 301 and any(e["id"] == "neu1" for e in mai) and [x for x in r if x[0] != "2026-05"] == [x for x in alt if x[0] != "2026-05"], "wieder lesbar: alles da, neuer Eintrag dazu", len(mai))
+        a.ev("() => { localStorage['grind.preview.v1'] = 'student'; }"); v = a.ev(LG_ST); neu(a, 2600); ok(a.ev(LG_ST) == v and "Eintrag ä" not in a.ev("() => JSON.stringify(LOGS)"), "Vorschau liest und schreibt ihn nicht"); a.ev("() => { delete localStorage['grind.preview.v1']; }"); neu(a); ok(a.ev(LG_ALL).count("Eintrag") > 3000, "nach der Vorschau alles da")
+        a.ev("() => { for (const k of store.keys()) if (k.startsWith('grind.')) store.del(k); S = null; LOGS = {}; LOGDB.drop(); }"); neu(a, 100); ok(a.ev("() => Object.keys(LOGS).length") == 0, "alles löschen: nichts kommt zurück"); wait(a, 2600); ok(a.ev("async () => Object.keys(await LOGDB.read()).length") == 0, "auch IndexedDB ist leer")
+    for was, inj in {"Schreiben scheitert": "LOGDB.write = async () => { throw new Error('voll'); };", "Kontrolle liest etwas anderes": "LOGDB.read = (f => async function (k) { const o = await f.call(this, k); if (k) for (const x in o) o[x] = 'x'; return o; })(LOGDB.read);"}.items():
+        with App(char=None, start="2027-01-13T10:00", ls=ls, inject=inj) as b: wait(b, 2600); ok(len(b.ev(LG_LS)) == 6 and b.ev(LG_ALL) == soll, was + ": Original bleibt"); neu(b); ok(b.ev(LG_ALL) == soll, was + ": nach dem Neuladen alles da")
+    with App(char=None, start="2027-01-13T10:00", ls=ls, inject="if (sessionStorage.lahm) LOGDB.read = (f => async function (k) { await new Promise(r => setTimeout(r, 4000)); return f.call(this, k); })(LOGDB.read);") as c:
+        wait(c, 2600); c.ev("() => { sessionStorage.lahm = 1; }"); c.page.reload(); c.page.wait_for_selector("#logblock"); ok(c.ev("() => S === null"), "langsam: wartet statt halb zu starten"); c.page.wait_for_function("LOGDB.shut"); ok(c.ev(LG_ALL) == soll and not c.ev("() => !!document.getElementById('logblock')"), "startet dann vollständig von selbst")
+
 def t_monat():
     """Fünf Wochen mit echten Funktionen weiterspielen: Turnier, Wochenduell und Raid werden abgerechnet"""
     with App(char="familienvater", start="2027-01-04T06:00") as a:

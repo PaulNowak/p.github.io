@@ -17,7 +17,7 @@ async function autoList() {
 }
 async function autoSave(why = "täglich", key) {
   if (PREVIEW) return false;   // in der Vorschau keine Sicherung
-  if (!S) return false;
+  if (!S || (LOGDB.miss.length && !key)) return false;   // 3.233: unvollständigen Verlauf nicht über die guten Tagessicherungen legen
   const now = Date.now(), k = key || toDateInput(now), data = JSON.stringify(backupData());
   try {
     await autoTx("readwrite", st => { st.put({ t: now, why, data }, k); });

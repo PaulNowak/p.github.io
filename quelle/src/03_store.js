@@ -11,6 +11,56 @@ const store = {
   del(k) { if (PREVIEW) { delete PV_MEM[k]; return; } try { localStorage.removeItem(k); } catch (e) {} },
   keys() { if (PREVIEW) return Object.keys(PV_MEM); try { return Object.keys(localStorage); } catch (e) { return []; } },
 };
+/* ---------- Verlauf: ältere Monate in IndexedDB (3.233, Pauls Ja, 30.12.2026) ----------
+   Der Verlauf wächst um gut 10.000 Zeichen am Tag, der localStorage fasst in Safari nur 5 MB. Dort bleiben der laufende und der vorige Monat, ältere liegen
+   in „grind-logs“. In LOGS und im Backup ist alles wie vorher vollständig.
+   - KEY_LIDX ist das Verzeichnis: { Monat: { n: Länge, h: Prüfsumme } }, del = gelöscht (in IndexedDB noch aufzuräumen), part = nur neue Einträge im
+     localStorage, der Rest war nicht lesbar, r = kommt aus einem Backup (älterer Inhalt gilt dann nicht).
+   - Steht ein Monat im localStorage, gilt immer diese Fassung. Gelöscht wird sie erst, wenn IndexedDB beim Zurücklesen genau dasselbe liefert.
+   - Fehlt beim Start ein Monat aus dem Verzeichnis, startet die App nicht mit halbem Verlauf (Level und Gold wären falsch), sondern zeigt logdbBlock (07_app.js). */
+const KEY_LIDX = "grind.logs.idx.v1";
+const lhash = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33 ^ s.charCodeAt(i)) | 0; return h >>> 0; };
+const LOGDB = { db: null, ready: false, shut: false, raw: {}, idx: {}, miss: [], stale: [], dirty: {}, busy: null, again: false, timer: 0,
+  old(mk) { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return mk < monthKey(d.getTime()); },
+  setIdx() { return store.set(KEY_LIDX, JSON.stringify(this.idx)); },
+  readIdx() { try { this.idx = JSON.parse(store.get(KEY_LIDX) || "{}") || {}; } catch (e) { console.warn("Verlauf:", e); this.idx = {}; } },
+  need() { return Object.keys(this.idx).filter(mk => !this.idx[mk].del && (this.idx[mk].part || store.get(KEY_LOG + mk) == null)); },
+  open() { return new Promise((res, rej) => { const r = indexedDB.open("grind-logs", 1); r.onupgradeneeded = () => r.result.createObjectStore("m"); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); },
+  /* iOS trennt die Verbindung manchmal im Hintergrund: dann einmal neu öffnen */
+  async tx(mode, fn) { for (let k = 0; ; k++) try { if (!this.db) this.db = await this.open(); return await new Promise((res, rej) => { const t = this.db.transaction("m", mode, { durability: "strict" }), out = {}; fn(t.objectStore("m"), out); t.oncomplete = () => res(out); t.onerror = t.onabort = () => rej(t.error || new Error("IndexedDB")); }); } catch (e) { this.db = null; if (k) throw e; } },
+  read(keys) { return this.tx("readonly", (o, out) => { if (keys) for (const k of keys) { const q = o.get(k); q.onsuccess = () => { out[k] = q.result; }; } else { const q = o.openCursor(); q.onsuccess = () => { const c = q.result; if (c) { out[c.key] = c.value; c.continue(); } }; } }); },
+  write(put, del = []) { return this.tx("readwrite", o => { for (const k in put) o.put(put[k], k); for (const k of del) o.delete(k); }); },
+  async load() { if (PREVIEW) return true; this.readIdx(); try { const a = await this.read(); if (this.shut) return false; this.raw = a; this.ready = true; } catch (e) { console.warn("Verlauf:", e); this.ready = false; if (this.shut) return false; }
+    this.miss = this.need().filter(mk => { const v = this.raw[mk], x = this.idx[mk]; return typeof v !== "string" || (x.r && !(v.length === x.n && lhash(v) === x.h)); }); return this.ready && !this.miss.length; },
+  /* in loadAll(): Monate aus IndexedDB dazunehmen */
+  merge() { for (const mk in this.raw) { const x = this.idx[mk]; if ((x && x.del) || this.miss.includes(mk)) continue; let a; try { a = JSON.parse(this.raw[mk]); } catch (e) { console.warn("Verlauf:", e); if (!LOGS[mk]) this.miss.push(mk); continue; }
+      if (!Array.isArray(a)) continue; if (!LOGS[mk]) { LOGS[mk] = a; if (x && x.h !== lhash(this.raw[mk])) this.stale.push(mk); }
+      else if (x && x.part) { const have = new Set(LOGS[mk].map(e => e.id)); LOGS[mk] = a.filter(e => !have.has(e.id)).concat(LOGS[mk]).sort((p, q) => p.t - q.t); if (store.set(KEY_LOG + mk, JSON.stringify(LOGS[mk]))) { delete x.part; this.setIdx(); } } }
+    this.raw = {}; },
+  /* von saveLog: true = übernommen, sonst schreibt saveLog in den localStorage */
+  take(mk, s) { if (PREVIEW) return false; const x = this.idx[mk], gone = this.miss.includes(mk);
+    if (gone) { if (s) x.part = 1; else delete x.part; this.setIdx(); return false; }
+    if (!s) { delete this.dirty[mk]; if (x && !x.del) { this.idx[mk] = { del: 1 }; this.setIdx(); this.soon(); } return false; }
+    if (!this.old(mk) || !this.ready) return false; this.soon();
+    if (store.get(KEY_LOG + mk) != null) return false; let sum = s.length; for (const k of store.keys()) if (k.startsWith(KEY_LOG) && this.old(k.slice(KEY_LOG.length))) sum += store.get(k).length;
+    if (sum <= 7e5) { delete this.dirty[mk]; return false; } this.put(mk, s); return true; },   // ein geänderter alter Monat geht erst in den localStorage (sofort sicher), viele auf einmal direkt nach IndexedDB
+  put(mk, s, r) { this.dirty[mk] = s; this.idx[mk] = { n: s.length, h: lhash(s) }; if (r) this.idx[mk].r = 1; this.setIdx(); this.soon(); },
+  /* alles bisher Gelagerte vergessen (Backup laden, alles löschen) */
+  drop() { if (PREVIEW) return; for (const mk in this.idx) this.idx[mk] = { del: 1 }; this.dirty = {}; this.miss = []; this.stale = []; this.setIdx(); this.soon(); },
+  soon() { clearTimeout(this.timer); this.timer = setTimeout(() => this.move(), 300); },
+  move() { if (PREVIEW || !this.ready) return Promise.resolve(false); if (this.busy) { this.again = true; return this.busy; }
+    return this.busy = this.run().catch(e => { console.warn("Verlauf:", e); return this.back(); }).then(ok => { this.busy = null; if (this.again) { this.again = false; return this.move(); } return ok; }); },
+  /* IndexedDB nimmt nichts an: zurück in den localStorage */
+  back() { let ok = true; for (const mk in this.dirty) if (store.set(KEY_LOG + mk, this.dirty[mk])) delete this.dirty[mk]; else ok = false; if (!ok) { saveOk = false; flagSave(); } return false; },
+  async run() { const put = {}, lk = mk => KEY_LOG + mk, off = Object.keys(this.idx).filter(mk => this.idx[mk].del);
+    for (const k of store.keys()) { const mk = k.slice(KEY_LOG.length); if (k.startsWith(KEY_LOG) && LOGS[mk] && this.old(mk) && !this.miss.includes(mk) && !(this.idx[mk] || {}).part) put[mk] = store.get(k); }
+    Object.assign(put, this.dirty); const ks = Object.keys(put), del = off.filter(mk => !(mk in put)); if (!ks.length && !del.length) return true;
+    await this.write(put, del); const back = await this.read(ks.concat(del));
+    for (const mk of del) if (back[mk] === undefined && (this.idx[mk] || {}).del) delete this.idx[mk];
+    for (const mk of ks) { if (back[mk] !== put[mk]) throw new Error("Kontrolle fehlgeschlagen: " + mk); const own = this.dirty[mk] === put[mk]; if (!own && store.get(lk(mk)) !== put[mk]) continue;   // inzwischen geändert: nächster Lauf
+      const was = this.idx[mk]; this.idx[mk] = { n: put[mk].length, h: lhash(put[mk]) }; if (!this.setIdx() && !own) { store.del(lk(mk)); if (!this.setIdx()) { this.idx[mk] = was; store.set(lk(mk), put[mk]); continue; } }
+      if (own) delete this.dirty[mk]; if (store.get(lk(mk)) === put[mk]) store.del(lk(mk)); }
+    this.setIdx(); return true; } };
 let saveOk = true;
 function loadAll() {
   if (PREVIEW) { pvLoad(); return; }   // 3.227: Beispiel-Charakter statt des eigenen Stands
@@ -19,6 +69,7 @@ function loadAll() {
   AVATAR = store.get(KEY_AVATAR);
   LOGS = {};
   for (const k of store.keys()) if (k.startsWith(KEY_LOG)) { try { LOGS[k.slice(KEY_LOG.length)] = JSON.parse(store.get(k)) || []; } catch (e) {} }
+  LOGDB.merge();
   if (S) migrate();
 }
 function migrate() {
@@ -449,7 +500,7 @@ function migrateStatus() {
   if (S.createdAt) store.set(KEY_STATE, JSON.stringify(S));
 }
 function saveState() { touch(); saveOk = store.set(KEY_STATE, JSON.stringify(S)) && saveOk; flagSave(); }
-function saveLog(mk) { const arr = LOGS[mk] || []; if (arr.length) saveOk = store.set(KEY_LOG + mk, JSON.stringify(arr)) && saveOk; else store.del(KEY_LOG + mk); touch(); flagSave(); }
+function saveLog(mk) { const arr = LOGS[mk] || [], s = arr.length ? JSON.stringify(arr) : ""; if (!LOGDB.take(mk, s)) { if (s) saveOk = store.set(KEY_LOG + mk, s) && saveOk; else store.del(KEY_LOG + mk); } touch(); flagSave(); }
 function saveAvatar() { if (AVATAR) saveOk = store.set(KEY_AVATAR, AVATAR) && saveOk; else store.del(KEY_AVATAR); flagSave(); }
 function flagSave() { const d = $("#savedot"), l = $("#savelbl"); if (!d) return; d.className = "dot" + (saveOk ? "" : " err"); l.textContent = saveOk ? "Auf dem Gerät" : "Speicher voll"; if (!saveOk) toast("Speichern fehlgeschlagen. Exportiere ein Backup unter Einstellungen."); saveOk = true; }
 
@@ -728,9 +779,10 @@ function restoreBackup(obj) {
   else throw new Error("Das ist keine Grind-Datei.");
   if (!st || typeof st.nodes !== "object" || typeof st.tasks !== "object") throw new Error("Die Datei enthält keinen Charakter.");
   for (const k of store.keys()) if (k.startsWith(KEY_LOG)) store.del(k);
+  LOGDB.drop();   // 3.233
   const rv0 = st.rulesV || 0; S = st; LOGS = logs; migrate(); AVATAR = av;   // 2.60: Einträge vor der Migration, damit Migrationen mit Einträgen (z. B. rulesV 49) die richtigen sehen
   if (!S.decayAt || obj.format === "grind-1") S.decayAt = Date.now();
-  saveState(); for (const mk in LOGS) saveLog(mk); saveAvatar();
+  saveState(); for (const mk in LOGS) if (LOGDB.ready && !PREVIEW && LOGDB.old(mk) && LOGS[mk].length) { store.del(KEY_LOG + mk); LOGDB.put(mk, JSON.stringify(LOGS[mk]), 1); } else saveLog(mk); saveAvatar();   // 3.233: ältere Monate gleich nach IndexedDB, ein großes Backup passt nicht in den localStorage
   if (obj && obj.rivals && typeof obj.rivals === "object") { rivalEditSave(obj.rivals); if (rv0 < 87) rivalSwapEdits(); else if (rv0 < 88) dropRv93Edit(); if (rv0 < 73) dropRv41Edit(); if (rv0 < 79) { const E = rivalEditLoad(); if (E && E.rv96) { delete E.rv96; rivalEditSave(); } } if (rv0 < 82) { const E = rivalEditLoad(); if (E && E.rv98) { delete E.rv98; rivalEditSave(); } } if (rv0 < 75) { const E = rivalEditLoad(); if (E && (E.rv81 || E.rv86)) { delete E.rv81; delete E.rv86; rivalEditSave(); } } }   // 3.104   // 1.92; 3.54 Zushi-Bild nicht auf Deku
 }
 
