@@ -27,7 +27,7 @@ function escNoonSlot(T, k, a, b, slot) { return /^k/.test(k) && (a === RV_ESC ||
 function tourFxL(T, id, L, day, slot, k) {
   if (slot == null || !tourFxOn(T, id)) return L;
   if (id === RV_ESC) return slot === 0 ? L + escNoonB(T, k) : escNight(L, TOUR.slots[slot]);
-  if (id === RV_BROLY) return L + rageAt(T, tourAt(T, day, slot));
+  if (id === RV_BROLY) return L + brolyRage(T, tourAt(T, day, slot));
   return L;
 }
 /* Brolys Zorn: wird in tourCalc in zeitlicher Reihenfolge seiner Kämpfe mitgezählt (Gruppen, Entscheidungsduelle, K.-o.) */
@@ -40,7 +40,7 @@ function rageHook(T, k, a, b, t, x) {
   if (x.w !== RV_BROLY) BRZ.lv += BROLY_FX.step;   // 3.197: nur Niederlagen zählen, der Zorn bleibt bis zum Turnierende
   BRZ.tl.push({ t, k, before, after: BRZ.lv });
 }
-function rageAt(T, t) {
+function brolyRage(T, t) {
   if (!T || !tourFxOn(T, RV_BROLY)) return 0;
   if (BRZ.run && BRZ.id === T.id) return BRZ.lv;
   if (BRZ.id !== T.id && typeof tourCalc === "function") { try { if (typeof tourCMem !== "undefined") tourCMem.k = ""; tourCalc(T); } catch (e) {} }
@@ -52,7 +52,7 @@ function rageAt(T, t) {
 function tourFxTag(T, id, day, slot, k) {
   if (!tourFxOn(T, id) || slot == null) return "";
   if (id === RV_ESC) return slot === 0 ? (escOne(T, k) ? "☀ The One" : `☀ Mittag +${fmt1(escNoonB(T, k))}`) : "🌙 Nacht";
-  if (id === RV_BROLY) { const z = rageAt(T, tourAt(T, day, slot)); return z ? `🔥 Zorn +${fmt1(z)}` : ""; }
+  if (id === RV_BROLY) { const z = brolyRage(T, tourAt(T, day, slot)); return z ? `🔥 Zorn +${fmt1(z)}` : ""; }
   return "";
 }
 
@@ -75,7 +75,7 @@ function rivalFormKey(r, ctx) {
     if (id === "rv51") return rivalLevel(r, Math.min(t, Date.now())) >= 89 ? "black" : null;
     if (id === RV_ESC) { if (ctx && ctx.T && ctx.slot != null && tourFxOn(ctx.T, id)) return ctx.slot === 0 ? (escOne(ctx.T, ctx.k) ? "one" : null) : "night"; const h = hourOf(t); return h >= 6 && h < 18 ? null : "night"; }
     if (id === RV_BROLY) { const T = ctx && ctx.T ? ctx.T : S && S.tour && typeof tourRunning === "function" && tourRunning(Date.now()) ? S.tour : null;
-      const z = T ? rageAt(T, ctx && ctx.T ? tourAt(T, ctx.day, ctx.slot) : t) : 0; if (!z) return null;
+      const z = T ? brolyRage(T, ctx && ctx.T ? tourAt(T, ctx.day, ctx.slot) : t) : 0; if (!z) return null;
       const L = (ctx && ctx.T ? tourLvAt(T, id, ctx.day) + (T.bst || 0) : rivalLevel(r, Math.min(t, Date.now()))) + z; return L >= BROLY_FX.lssj ? "lssj" : "zorn"; }
   } catch (e) {}
   return null;

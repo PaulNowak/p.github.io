@@ -297,7 +297,7 @@ document.addEventListener("submit", e => {
   else if (k === "settings") { S.character.name = $("#st-name").value.trim() || S.character.name;
     { const w = parseFloat(($("#st-weight")?.value || "").replace(",", ".")); if (w >= 30 && w <= 250) setBodyW(Math.round(w * 10) / 10); }   /* 3.132 */
     S.character.title = $("#st-title").value.trim(); S.character.startDate = $("#st-start").value; if (!GAME_LOCK) S.settings.decay = $("#st-decay").checked; readRewardSettings(); syncBonuses(Date.now()); saveState(); closeSheet(); render(); toast("Gespeichert"); }
-  else if (k === "newchar") { const n = $("#ob-name").value.trim(); if (!n) return; S = emptyState(n); saveState(); render(); }
+  else if (k === "newchar") { const n = $("#ob-name").value.trim(); if (!n) return; S = emptyState(n); saveState(); migrate(); saveState(); render(); }   // 3.228: Bausteine sofort anlegen wie beim nächsten Öffnen – ohne sie stürzte der Tab „Schatz“ bis zum Neuladen ab
 });
 document.addEventListener("input", e => {
   if (e.target.id === "lq") { UI.lq = e.target.value; UI.logLimit = 60; const pos = e.target.selectionStart; render(); const q = $("#lq"); if (q) { q.focus(); try { q.setSelectionRange(pos, pos); } catch (x) {} } return; }

@@ -1,0 +1,5 @@
+quelle/dist/
+__pycache__/
+*.pyc
+grind-backup*.json
+grind-startdaten*.json

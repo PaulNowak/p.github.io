@@ -1,0 +1,122 @@
+#!/usr/bin/env python3
+"""Testpaket für Grind. Vor jedem Update laufen lassen:
+
+  cd quelle && python3 build.py && python3 test/test.py          alles (einige Minuten)
+  python3 test/test.py schnell                                   ohne Monatslauf
+  python3 test/test.py rage muster                               nur diese Prüfungen
+
+Neue Prüfung: Funktion t_name() schreiben, mit ok(bedingung, "Text") prüfen. Behobene Fehler bekommen hier eine Prüfung, damit sie nicht wiederkommen."""
+import re, sys, time, pathlib
+sys.path.insert(0, str(pathlib.Path(__file__).parent))
+from grindtest import App, ROOT
+
+BAD = []; COUNT = 0
+def ok(c, txt, info=""):
+    global COUNT; COUNT += 1
+    if not c: BAD.append(txt); print(f"   ✗ {txt}" + (f"\n       {str(info)[:600]}" if info not in ("", None) else ""))
+    return bool(c)
+def clean(a, was):
+    ok(not a.errs, f"{was}: keine Fehler", a.errs[:4]); L = a.silent(); ok(not L, f"{was}: nichts verschluckt", L[:4])
+
+TABS = ["held", "tasks", "arena", "haus", "loot", "hist", "log", "muster", "tour", "rank", "skills", "sim", "muskel", "saga", "bonus"]
+CHARS = ["unternehmer", "kraftsportler", "laeufer", "familienvater", "student", "aussteiger"]
+SEE = """([tabs, deep]) => { const bad = [], see = n => { const v = document.querySelector("#view"), W = innerWidth, tx = v.innerText;
+    const m = tx.match(/.{0,30}(undefined|NaN|\\[object |Infinity).{0,30}/); if (m) bad.push(n + ": Text „" + m[0].replace(/\\n/g, " ") + "“"); if (v.innerHTML.length < 200) bad.push(n + ": leer");
+    if (document.documentElement.scrollWidth > W + 1) bad.push(n + ": breiter als der Bildschirm"); };
+  for (const t of tabs) { UI.tab = t; UI.stack = []; render(); see(t); }
+  if (deep) { for (const id in S.nodes) { UI.tab = "held"; UI.stack = [id]; render(); see("Seite " + S.nodes[id].name); } UI.stack = []; UI.tab = "held"; render(); }
+  return bad; }"""
+SHEETS = """() => { const bad = [], run = (n, f) => { try { f(); } catch (e) { bad.push(n + ": " + e.message); return; } const s = document.querySelector(".sheet"); if (s) { const m = s.innerText.match(/.{0,30}(undefined|NaN|\\[object ).{0,30}/); if (m) bad.push(n + ": Text „" + m[0].replace(/\\n/g, " ") + "“"); if (s.scrollWidth > s.clientWidth + 1) bad.push(n + ": zu breit"); } try { closeSheet(); } catch (e) {} };
+  for (const id in S.nodes) run("Knoten " + id, () => openNodeEditor(id)); for (const id in S.tasks) { run("Aufgabe " + id, () => openTaskEditor(id)); run("Eintrag " + id, () => openLogSheet(id)); }
+  for (const r of RIVALS.filter((x, i) => i % 9 === 0)) run("Duell " + r[0], () => openDuel(r[0])); for (const s of SKILLS) run("Ränge " + s.id, () => openSkRanks(s.id));
+  run("Einstellungen", () => openSettings()); run("Status", openStatus); run("Quest", openDq); run("Prüfungen", openJob); run("Tor", openGate); run("Geheim", openSecrets); run("Rückblick", () => openWeekReview()); run("Erinnerungen", openReminders); run("Fasten", openFastSheet); run("Punkte", openSkFlex); run("Gruppen", () => openTourGroups(0)); run("Raid-Stufen", raidStages); run("Pokédex", raidDex);
+  return bad; }"""
+
+def t_dateien():
+    """Version in App und Service Worker passt, index.html ist der gebaute Stand"""
+    v = re.search(r'APP_VERSION = "([\d.]+)"', (ROOT / "src/02_core.js").read_text(encoding="utf-8")).group(1); sw = (ROOT.parent / "sw.js").read_text(encoding="utf-8")
+    ok(f"Version {v}" in sw, "sw.js nennt dieselbe Version wie die App", v)
+    ok((ROOT.parent / "index.html").read_bytes() == (ROOT / "dist/index.html").read_bytes(), "index.html ist der gebaute Stand (dist/index.html kopieren)")
+
+def t_ansichten():
+    """Alle Charaktere, alle Tabs und Knotenseiten: keine Fehler, nichts zu breit, kein „undefined“"""
+    for i, c in enumerate(CHARS):
+        for size in ((390, 844), (320, 640)) if i % 3 == 0 else ((390, 844),):
+            with App(char=c, size=size, dark=i % 2 == 0) as a:
+                bad = a.ev(SEE, [TABS, size[0] == 390]); ok(not bad, f"{c} {size[0]} px: Ansichten", bad[:5]); a.page.wait_for_timeout(400); clean(a, f"{c} {size[0]} px")
+
+def t_blaetter():
+    """Editoren, Duelle, Ränge und alle übrigen Blätter öffnen"""
+    with App(char="familienvater") as a:
+        bad = a.ev(SHEETS); ok(not bad, "Blätter", bad[:6]); clean(a, "Blätter")
+
+def t_neu():
+    """Neuer Charakter: jeder Tab geht sofort, nach dem Neuladen ist alles noch da (3.228: Schatz stürzte ab)"""
+    with App(char=None) as a:
+        a.page.fill("#ob-name", "Testheld"); a.page.click("text=Anlegen"); bad = a.ev(SEE, [TABS, True]); ok(not bad, "neuer Charakter: Ansichten", bad[:5])
+        tid = a.ev("() => Object.values(S.tasks).find(t => /eiwei/i.test(t.name)).id"); a.ev("id => { logTask(id, 40); }", tid); n = a.ev("() => Object.values(LOGS).flat().length"); a.page.reload(); a.page.wait_for_timeout(300)
+        ok(a.ev("() => S && S.character.name") == "Testheld", "Name nach dem Neuladen"); ok(a.ev("() => Object.values(LOGS).flat().length") == n and n > 0, "Eintrag nach dem Neuladen", n); clean(a, "neuer Charakter")
+
+def t_rage():
+    """Rage-Modus und Glückssieg geben Gold und den Hinweis; Brolys Zorn stört nicht (3.192 bis 3.227 kaputt)"""
+    with App(char="familienvater") as a:
+        r = a.ev("""() => { const now = Date.now(), opp = Object.keys(S.tour.lv).find(x => x !== "me"), old = S.tour.res, g = (win, p) => { S.tour.res = { "g1:t": { win, p, t: now - 3600e3, opp } }; rageMem = { k: "" }; touch(); const e = { t: now, xa: [] }; return [goldMult(e), !!tourRageLine(now)]; };
+          S.tour.res = {}; rageMem = { k: "" }; touch(); const base = goldMult({ t: now, xa: [] }); const o = { ruhig: tourRageLine(now) === "", wut: g(false, 0.7), rage: g(false, 0.9), aerger: g(false, 0.55), glueck: g(true, 0.2), wind: g(true, 0.45), normal: g(true, 0.8) };
+          for (const k in o) if (o[k][0]) o[k][0] = Math.round(o[k][0] / base * 1000) / 1000; S.tour.res = old; touch(); return o; }""")
+        want = dict(wut=1.5, rage=2, aerger=1.25, glueck=1.5, wind=1.1)
+        for k, v in want.items(): ok(r[k][0] == v and r[k][1], f"{k}: Gold ×{v} und Hinweis", r[k])
+        ok(r["normal"] == [1, False] and r["ruhig"], "ohne Anlass kein Zuschlag", r)
+        z = a.ev("""() => { const T = tourCreate(S.tour.start), v = []; T.id = "Ttest"; tourCMem.k = ""; tourCalc(T); for (let d = 1; d <= 19; d++) v.push(brolyRage(T, tourAt(T, d, 1))); return v; }"""); ok(all(b >= x for x, b in zip(z, z[1:])), "Brolys Zorn sinkt im Turnier nie", z); clean(a, "Rage")
+
+def t_rueckgaengig():
+    """Eintragen und Rückgängig: Gold, Level und Verlauf sind wieder wie vorher"""
+    with App(char="familienvater") as a:
+        bad = a.ev("""() => { const bad = [], st = () => { touch(); return [goldBalance(), Math.round(model().level * 1e6), Object.values(LOGS).flat().length, skPoints().total]; }; rng = () => 0.5; 0;
+          for (const id in S.tasks) { const b = JSON.stringify(st()); const r = logTask(id, S.tasks[id].step || 1); if (!r) continue; undoEntry(r.entry.id); const n = JSON.stringify(st()); if (b !== n) bad.push(S.tasks[id].name + " " + b + " → " + n); } return bad; }"""); ok(not bad, "Rückgängig ist exakt", bad[:4]); clean(a, "Rückgängig")
+
+def t_sicherung():
+    """Backup-Rundreise in einen leeren Browser ergibt denselben Stand"""
+    Q = "() => { touch(); return JSON.stringify([Math.round(model().level * 1e6), goldBalance(), skPoints().total, Object.values(LOGS).flat().length, S.tour && S.tour.id, Object.keys(S.raid.dex).length]); }"
+    with App(char="kraftsportler") as a: bk = a.ev("() => JSON.parse(JSON.stringify(backupData()))"); q = a.ev(Q)
+    with App(char=None) as b:
+        b.ev("o => { restoreBackup(o); }", bk); q2 = b.ev("() => { touch(); return JSON.stringify([goldBalance(), Object.values(LOGS).flat().length, S.tour && S.tour.id, Object.keys(S.raid.dex).length]); }")
+        import json; x = json.loads(q); ok(json.loads(q2) == [x[1], x[3], x[4], x[5]], "Gold, Verlauf, Turnier und Pokédex gleich", (q, q2)); b.page.reload(); b.page.wait_for_timeout(400); bad = b.ev(SEE, [TABS, False]); ok(not bad, "geladenes Backup: Ansichten", bad[:4]); clean(b, "Backup")
+
+def t_vorschau():
+    """Vorschau liest und schreibt den eigenen Stand nicht"""
+    with App(char="student", ls={"grind.state.v1": '{"marker":"GEHEIM"}', "grind.log.2027-01": '[{"name":"GEHEIM"}]'}) as a:
+        b = a.ev("() => JSON.stringify(localStorage)"); a.ev(SEE, [TABS, False]); a.ev("() => { const id = Object.keys(S.tasks)[0]; logTask(id, 1); saveState(); }")
+        ok(a.ev("() => JSON.stringify(localStorage)") == b, "Gerätespeicher unverändert"); ok("GEHEIM" not in a.ev("() => JSON.stringify(S) + JSON.stringify(LOGS) + document.body.innerText"), "nichts Eigenes sichtbar"); clean(a, "Vorschau")
+
+def t_kalender():
+    """Zeitumstellung, Monatsende, Silvester und Schalttag"""
+    for d in ("2027-03-28T02:30", "2027-10-31T02:30", "2028-02-29T23:50", "2026-12-31T23:59", "2027-01-01T00:01"):
+        with App(char="laeufer", start=d) as a: bad = a.ev(SEE, [TABS, False]); ok(not bad, f"{d}: Ansichten", bad[:4]); clean(a, d)
+
+def t_muster():
+    """Muster: findet eingebaute Zusammenhänge, behauptet bei Zufall nichts, Fehlerquote stimmt"""
+    with App(char="familienvater") as a:
+        n = a.ev("() => mzGet().R.filter(r => r.lv === 2).length"); ok(n == 0, "erfundener Zufalls-Alltag: kein „deutlich“", n)
+        c = a.ev("""() => { const rnd = pvRnd("eich"), T0 = dayStart(Date.now()), g = () => { let s = 0; for (let i = 0; i < 12; i++) s += rnd(); return s - 6; };
+          const run = (n, ph, ef) => { let f = 0; const N = 500; for (let k = 0; k < N; k++) { const x = [], y = [], d = []; let u = 0, v = 0; for (let i = 0; i < n; i++) { u = ph * u + g(); v = ph * v + g() + ef * u; x.push(u); y.push(v); d.push(dayAdd(T0, i - n)); } if (mzTest(x, y, d).p < 0.05) f++; } return 100 * f / N; };
+          return { z26: run(26, 0, 0), z90: run(90, 0, 0), a90: run(90, 0.6, 0), t60: run(60, 0, 0.5), p: mzP(2.228, 10) }; }""")
+        ok(all(c[k] <= 9 for k in ("z26", "z90", "a90")), "Zufall wird selten für ein Muster gehalten (Soll 5 %, höchstens 9 %)", c); ok(c["t60"] >= 80, "echter Zusammenhang wird meist gefunden", c); ok(abs(c["p"] - 0.05) < 0.0005, "p-Wert der t-Verteilung", c["p"])
+        f = a.ev("""() => { const al = S.nodes.ghClean1.srcParts[2][0], sl = S.nodes.ghSchDau.src[0], by = {}; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task") (by[dayStart(e.t)] = by[dayStart(e.t)] || []).push(e);
+          for (const d in by) if ((by[dayAdd(+d, -1)] || []).some(e => e.task === al)) { const s = by[d].find(e => e.task === sl); if (s) s.a = Math.max(4, s.a - 1.2); } touch(); UI.tab = "muster"; render(); const r = mzGet().R.find(r => r.o === "schlaf" && r.F.n === "Alkohol"); return [r.lv, r.hi < r.lo, document.querySelector("#view").innerText.includes("Alkohol, ohne")]; }"""); ok(f == [2, True, True], "eingebauter Alkohol-Effekt wird richtig herum gezeigt", f); clean(a, "Muster")
+
+def t_monat():
+    """Fünf Wochen mit echten Funktionen weiterspielen: Turnier, Wochenduell und Raid werden abgerechnet"""
+    with App(char="familienvater", start="2027-01-04T06:00") as a:
+        a.page.add_script_tag(path=str(ROOT / "test/jahr.js")); a.ev("() => { window.setTimeout = () => 0; }"); a.page.evaluate("o => jsRun(o, 0, 35)", {"q": 1, "skip": 0, "grow": 8, "save": 300, "raise": 0.03, "haus": 45, "tier": 1, "seed": 1, "buy": True}); r = a.ev("() => jsReport()")
+        ok(any(t[1] for t in r["tours"]), "Turnier abgerechnet", r["tours"]); ok(len(r["wd"]) >= 4, "Wochenduelle abgerechnet", len(r["wd"])); ok(len(r["raids"]) >= 2, "Raids abgerechnet", r["raids"]); ok(all(x["bal"] >= 0 for x in r["rows"]), "Gold nie im Minus")
+        ok(abs(r["b0"] + sum(r["G"].values()) - sum(r["spend"].values()) - r["bal"]) <= 2, "Kontostand = Einnahmen − Ausgaben", (r["b0"], r["bal"])); clean(a, "Monatslauf")
+
+ALL = {k[2:]: v for k, v in list(globals().items()) if k.startswith("t_")}
+if __name__ == "__main__":
+    want = [x for x in sys.argv[1:] if x in ALL] or [k for k in ALL if not ("schnell" in sys.argv and k == "monat")]
+    for k in want:
+        n0, t0 = len(BAD), time.time(); print(f"· {k}: {ALL[k].__doc__.splitlines()[0]}", flush=True)
+        try: ALL[k]()
+        except Exception as e: BAD.append(k); print(f"   ✗ Abbruch: {str(e)[:600]}")
+        print(f"   {'✓' if len(BAD) == n0 else '✗'} {time.time() - t0:.0f} s", flush=True)
+    print(f"\n{'ALLES GRÜN' if not BAD else f'{len(BAD)} FEHLER'} · {COUNT} Prüfungen"); sys.exit(1 if BAD else 0)
