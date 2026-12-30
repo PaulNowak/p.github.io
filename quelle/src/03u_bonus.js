@@ -69,6 +69,63 @@ function baRest(now = Date.now()) {
   const st = baStats(), from = st.last != null ? st.last : (S.ba.t0 || now), days = (now - from) / DAY, lim = baRestDays();
   return { rest: st.n > 0 && days > lim, days, left: Math.max(0, lim - days), lim };
 }
+/* ---------- ★ Überwindung (3.236, Pauls Wunsch 30.12.2026) ----------
+   „Die Umsetzung des Bonus-Attributs ist mir sehr wichtig und es ist auch ziemlich schwer, sich zu überwinden, deshalb würde ich es auch gern
+   nennenswert temporär für das Duelllevel zählen lassen.“ – Der dauerhafte Bonus aufs Attribut bleibt, wie er ist.
+   - Wer an einem Tag genug übt, kämpft bis zum Ende des nächsten Tages stärker: +2 Duelllevel, ab 3 Tagen in Folge +3, ab 7 Tagen +4.
+   - „Genug“ = die Hälfte deiner üblichen Menge (Median deiner Übungstage der letzten 28 Tage, ab 3 Übungstagen), mindestens ein Schritt und
+     mindestens Meisterschafts-Menge ÷ 12.000 (bei 2.000 Stunden = 10 Minuten). Die volle übliche Menge würde an der Hälfte aller Tage scheitern.
+   - Wirkt im Turnier, im Wochenduell und im Raid (über tourBoosts als Kampfwert; 1 Kampfwert = 1 Duelllevel, nachgemessen für Level 50–80).
+     Nicht in Rangliste, Liga-Duell, Lockruf und Raid-Stufen – dort zählt das dauerhafte Niveau. Kein Trank: Lugia und die Regis dämpfen sie nicht.
+   - Zählt auch schon beim vorbereiteten Bonus-Attribut: Belohnt wird das Üben, nicht der Kauf.
+   Alles wird aus dem Verlauf berechnet, darum wirken Rückgängig, Datum ändern und Backup von selbst. */
+const UEB = { st: [[7, 4], [3, 3], [1, 2]], part: 0.5, days: 28, min: 3, floor: 12000 };
+const uebStage = n => { const x = UEB.st.find(s => n >= s[0]); return x ? x[1] : 0; };
+let uebMem = { ver: -1 };
+function uebLog() {   // Einträge je Tag [Zeit, Menge], Summe je Tag, nötige Menge je Tag (zwischengespeichert bis zur nächsten Änderung)
+  if (uebMem.ver === ver && uebMem.S === S) return uebMem;
+  const d = {}, sum = {};
+  if (baCfg()) for (const mk in LOGS) for (const e of LOGS[mk]) if (baIsEntry(e) && !e.his && +e.a > 0) { const k = dayStart(e.t); (d[k] = d[k] || []).push([e.t, +e.a]); sum[k] = (sum[k] || 0) + +e.a; }
+  return uebMem = { ver, S, d, sum, need: {} };
+}
+/* So viel muss am Tag day zusammenkommen */
+function uebNeed(day) {
+  const M = uebLog(); if (M.need[day] != null) return M.need[day];
+  const tk = baTask(), step = (tk && +tk.step) || 1, from = dayAdd(day, -UEB.days), a = []; for (const k in M.sum) if (+k >= from && +k < day) a.push(M.sum[k]);
+  a.sort((x, y) => x - y); const h = a.length >> 1, med = a.length < UEB.min ? 0 : a.length % 2 ? a[h] : (a[h - 1] + a[h]) / 2;
+  const x = Math.max(step, (+(S.ba && S.ba.mastery) || 0) / UEB.floor, UEB.part * med);
+  return M.need[day] = step >= 1 ? Math.max(1, Math.round(x)) : Math.round(x * 100) / 100;
+}
+const uebAmt = (day, t = Infinity) => (uebLog().d[day] || []).reduce((s, e) => e[0] <= t ? s + e[1] : s, 0);
+/* Stand zum Zeitpunkt t. virt: Tage, die als geübt angenommen werden (für „was wäre, wenn“) */
+function uebAt(t = Date.now(), virt = null) {
+  const o = { v: 0, n: 0, today: false, until: null }; if (!baTask()) return o;
+  const d0 = dayStart(t), y = dayAdd(d0, -1), ok = d => !!(virt && virt.includes(d)) || uebAmt(d, t) >= uebNeed(d) - 1e-9;
+  o.today = ok(d0); let d = o.today ? d0 : ok(y) ? y : null; if (d == null) return o;
+  o.until = dayAdd(d, 2) - 1; while (ok(d)) { o.n++; d = dayAdd(d, -1); }
+  o.v = uebStage(o.n); return o;
+}
+/* Tage von heute bis zum Tag von t, für uebAt(t, …) */
+const uebTil = (t, from = dayStart(Date.now())) => { const L = []; for (let d = from; d <= dayStart(t) && L.length < 40; d = dayAdd(d, 1)) L.push(d); return L; };
+const uebUnit = () => esc((baTask() || {}).unit || "");
+const uebDays = n => `${n} ${n === 1 ? "Tag" : "Tage in Folge"}`;
+/* Kurzstand für jetzt: { v, todo, tx } – null ohne Bonus-Attribut */
+function uebTeaser(now = Date.now()) {
+  if (!baTask()) return null; const u = uebAt(now), d0 = dayStart(now), left = Math.round((uebNeed(d0) - uebAmt(d0, now)) * 100) / 100, m = `${fmtAmt(left)} ${(baTask().unit || "")}`.trim();
+  if (u.today) { const nx = UEB.st.slice().reverse().find(s => s[0] > u.n); return { v: u.v, tx: `+${u.v} Duelllevel bis morgen 24 Uhr · ${uebDays(u.n)}${nx ? ` · +${nx[1]} ab Tag ${nx[0]}` : ""}` }; }
+  const f = uebAt(now, [d0]);
+  if (u.v) return { v: u.v, tx: `+${u.v} Duelllevel noch bis heute 24 Uhr · noch ${m} für Tag ${f.n}${f.v > u.v ? ` (+${f.v})` : ""}` };
+  return { v: 0, todo: true, tx: `${uebAmt(d0, now) > 0 ? `noch ${m}` : `heute noch nicht geübt – ab ${m}`} warten +${f.v} Duelllevel` };
+}
+const uebChip = v => `<span class="small num" style="display:inline-block;padding:1px 8px;border-radius:9px;border:1px solid var(--gold);color:var(--gold);white-space:nowrap">★ Überwindung +${v}</span>`;
+/* Erklärung auf der Bonus-Seite */
+function uebHtml() {
+  const now = Date.now(), x = uebTeaser(now); if (!x) return ""; const u = uebAt(now), d0 = dayStart(now), need = uebNeed(d0), amt = uebAmt(d0, now);
+  const dots = [...Array(7)].map((_, i) => { const d = dayAdd(d0, i - 6), k = uebAmt(d) >= uebNeed(d) - 1e-9; return `<span style="display:grid;justify-items:center;gap:3px;flex:1"><i style="width:14px;height:14px;border-radius:50%;box-sizing:border-box;${k ? "background:var(--gold)" : `border:2px ${i === 6 ? "dashed var(--gold)" : "solid var(--line)"}`}"></i><span class="small muted" style="font-size:11px">${WD[(new Date(d).getDay() + 6) % 7]}</span></span>`; }).join("");
+  return `<section class="sheetcard" style="gap:8px;margin-top:12px"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><b>★ Überwindung</b><b class="num" style="color:${u.v ? "var(--gold)" : "var(--muted)"}">${u.v ? `+${u.v} Duelllevel` : "ruht"}</b></div>
+    <div style="display:flex">${dots}</div><div class="small"${x.todo ? ` style="color:var(--gold)"` : ""}>${esc(x.tx)}</div>
+    <div class="small muted">Heute ${fmtAmt(amt)} von ${fmtAmt(need)} ${uebUnit()}. An einem Tag genug üben macht dich bis zum Ende des nächsten Tages stärker: +2 Duelllevel, ab 3 Tagen in Folge +3, ab 7 Tagen +4 – im Turnier, im Wochenduell und im Raid. Genug ist die Hälfte deiner üblichen Menge. In der Rangliste zählt nur dein dauerhaftes Duelllevel.</div></section>`;
+}
 /* Bonus in Level aufs gewählte Attribut */
 function baBonus(now = Date.now()) {
   if (!baOn() || !baTask()) return 0;
@@ -244,7 +301,7 @@ function viewBonusAttr() {
       <div class="small">Dein Fortschritt wird <b>vorgemerkt</b>: Das Level wächst schon mit, zählt aber erst, wenn du freischaltest. Dann zählt Level ${fmt1(L)} sofort, mit Wertung 20 % bis zur Reife-Grenze ${BA.R[0]}, und die Fähigkeitspunkte kommen in den freien Topf (jetzt ${fmt(typeof baSkAt === "function" ? baSkAt(L) : 0)}).</div>
       <div class="btnrow">${tk ? `<button class="btn" data-act="logsheet" data-id="${esc(tk.id)}" style="flex:1">Eintragen</button>` : ""}<button class="btn" data-act="basetup">Bearbeiten</button></div>
       ${baDiscHtml()}
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span class="num">${baPriceTxt(BA.unlock, p)}</span><button class="btn primary" data-act="baunlockpre"${can ? "" : " disabled"}>${can ? "Freischalten" : `noch ${fmt(Math.max(0, p - goldBalance()))} Gold`}</button></div></section>` + baChoiceHtml();
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span class="num">${baPriceTxt(BA.unlock, p)}</span><button class="btn primary" data-act="baunlockpre"${can ? "" : " disabled"}>${can ? "Freischalten" : `noch ${fmt(Math.max(0, p - goldBalance()))} Gold`}</button></div></section>` + uebHtml() + baChoiceHtml();
     return h;
   }
   if (!baOn()) {
@@ -268,7 +325,7 @@ function viewBonusAttr() {
     ${L > c + 1e-9 ? `<div class="small" style="color:var(--gold)">${fmt(L - c)} Level warten über der Grenze ${c}${nx.r ? ` · Durchbruch für ${fmt(nx.r.price)} Gold: +${baF(nx.r.gain)} Bonus` : ""}</div>` : ""}
     <div class="small muted">${!rs.rest && st.n ? `ruht nach ${fmt(rs.lim)} Tagen ohne Eintrag (noch ${fmt(Math.ceil(rs.left))})` : `Ruhegrenze ${fmt(rs.lim)} Tage`}</div>
     <div class="btnrow">${tk ? `<button class="btn primary" data-act="logsheet" data-id="${esc(tk.id)}" style="flex:1">Eintragen</button>` : ""}<button class="btn" data-act="basetup">${tk ? "Bearbeiten" : "Aufgabe festlegen"}</button></div></section>`;
-  h += baChoiceHtml();
+  h += uebHtml() + baChoiceHtml();
   h += `<div class="small" style="margin:10px 4px 0">✨ <b>${fmt(baSkPts())} Fähigkeitspunkte</b> von 220 im freien Topf · ${baSkNext() != null ? `nächster bei Level ${fmt1(Math.ceil(baSkNext() * 10) / 10)}` : "alle erreicht"}</div>`;
   h += `<section class="sheetcard" style="gap:6px;margin-top:12px">${baDiscHtml()}${nx.best ? `<div class="small">Bester nächster Kauf: <b>${nx.best === "r" ? "Reife" : "Wertung"}</b> (+${baF(nx[nx.best].gain)} Bonus für ${fmt(nx[nx.best].price)} Gold)</div>` : ""}</section>`;
   const row = (k, title, now, nx1, sub, dis, why) => {
@@ -369,7 +426,10 @@ function baTasksHtml() {
   const d0 = dayStart(Date.now()); let today = 0; for (const mk in LOGS) for (const e of LOGS[mk]) if (baIsEntry(e) && e.t >= d0) today += +e.a || 0;
   const L = baLevel(), B = baBonus(), rs = baRest(), st = tk.step || 1;
   return `<section><div class="sechead"><h3>★ ${esc(S.ba.name)}</h3><button class="link" data-act="baopen">Level ${fmt(Math.floor(L))} ›</button></div><div class="sheetcard">
-    ${goalRow(esc(tk.name), `${today > 0 ? `heute ${fmtAmt(today)} ${esc(tk.unit)}` : "heute noch nichts"} · ${rs.rest ? "💤 ruht" : B >= 0.005 ? `Bonus +${baF(B)}` : "noch kein Bonus"}`, null, qBtn(tk.id, st, `+${fmtAmt(st)}`) + moreBtn(tk.id))}</div></section>`;
+    ${goalRow(esc(tk.name), `${today > 0 ? `heute ${fmtAmt(today)} ${esc(tk.unit)}` : "heute noch nichts"} · ${rs.rest ? "💤 ruht" : B >= 0.005 ? `Bonus +${baF(B)}` : "noch kein Bonus"}`, null, qBtn(tk.id, st, `+${fmtAmt(st)}`) + moreBtn(tk.id))}${(() => { const x = uebTeaser(); return x ? `<div class="small${x.todo ? "" : " muted"}"${x.todo ? ` style="color:var(--gold)"` : ""}>★ Überwindung: ${esc(x.tx)}</div>` : ""; })()}</div></section>`;
 }
 /* Zeile im Eintrags-Toast */
-function baToastLine(e) { if (!e || !e.bax) return ""; return `<br>★ <b>${esc(S.ba.name)}</b> <span class="num">+${fmt(e.bax)} XP</span> · Level ${fmt1(baLevel())}${(e.bab != null) ? " · neues Level!" : ""}`; }
+function baToastLine(e) { if (!e || !e.bax) return ""; return `<br>★ <b>${esc(S.ba.name)}</b> <span class="num">+${fmt(e.bax)} XP</span> · Level ${fmt1(baLevel())}${(e.bab != null) ? " · neues Level!" : ""}${uebToast(e)}`; }
+/* 3.236: nur melden, wenn dieser Eintrag den Tag geschafft hat, oder was noch fehlt */
+function uebToast(e) { const now = Date.now(), d0 = dayStart(now); if (dayStart(e.t) !== d0) return ""; const need = uebNeed(d0), a = uebAmt(d0); if (a >= need - 1e-9) { if (a - (+e.a || 0) >= need - 1e-9) return ""; const u = uebAt(now); return `<br>★ <b>Überwindung +${u.v} Duelllevel</b> bis morgen 24 Uhr · ${uebDays(u.n)}`; }
+  return `<br>Noch ${fmtAmt(Math.round((need - a) * 100) / 100)} ${uebUnit()} bis ★ Überwindung +${uebAt(now, [d0]).v}`; }

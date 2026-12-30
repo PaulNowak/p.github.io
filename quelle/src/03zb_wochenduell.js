@@ -117,7 +117,7 @@ function wdResolve(c) {
   const st = wdState(), t = wdFight(c.ws), wf = wdWeekForm(c.ws, t), bo = wdBoosts(t, wdKey(c)), o = wdOdds(c.pick.id, c.pick.To, wf.W, t, 1000, bo, undefined, c.W0 ?? null), r = RIVALS.find(x => x[0] === c.pick.id);
   if (bo.held && !bo.held.used) bo.held.used = wdKey(c);   // Heldentrank verbraucht
   const win = tourHash("wdu", c.ws, c.pick.id) < o.p, nm = r ? rivalName(r) : c.pick.id, tier = WDU.tiers[c.pick.tier];
-  c.res = { win, p: Math.round(o.p * 1000) / 1000, W: Math.round(wf.W * 1000) / 1000, Tp: r1(o.Tp), To: r1(o.To), t, pot: bo.dT || bo.gap ? 1 : 0 };
+  c.res = { win, p: Math.round(o.p * 1000) / 1000, W: Math.round(wf.W * 1000) / 1000, Tp: r1(o.Tp), To: r1(o.To), t, pot: bo.dT - (bo.ueb || 0) || bo.gap ? 1 : 0 }; if (bo.ueb) c.res.uv = bo.ueb;   // 3.236
   const e = { id: uid(), t, k: "tour", wd: true, his: true, name: "", g: 0 };
   if (win) {
     const bx = 1 + WDU.bountyX * (c.pick.bounty || 0), D = Math.max(10, rewardStats().avgDay || 0);
@@ -161,19 +161,23 @@ function wdCardHtml() {
     body += `</div>`;
   } else {
     const r = RIVALS.find(x => x[0] === c.pick.id), nm = r ? rivalName(r) : "?";
-    if (c.res) body += `<div style="display:flex;align-items:center;gap:10px" data-act="wdinfo" data-id="p" role="button">${wdAvatar(c.pick.id)}<div style="flex:1;min-width:0"><b>${c.res.win ? "✅ Sieg" : "❌ Niederlage"} gegen ${esc(nm)}</b><div class="small muted">Chance war ${Math.round(c.res.p * 100)} % · Wochenform ${fmt(c.res.W * 100)} %${c.res.g ? ` · +${fmt(c.res.g)} Gold` : ""}${c.res.sk ? " · ✨ +1 Fähigkeitspunkt" : ""}${!c.res.win && st.bounty[c.pick.id] ? ` · 🎯 Kopfgeld ×${fmt1(1 + WDU.bountyX * st.bounty[c.pick.id])}` : ""}</div><div class="small muted">Neue Herausforderer ab Montag.</div></div></div>`;
+    if (c.res) body += `<div style="display:flex;align-items:center;gap:10px" data-act="wdinfo" data-id="p" role="button">${wdAvatar(c.pick.id)}<div style="flex:1;min-width:0"><b>${c.res.win ? "✅ Sieg" : "❌ Niederlage"} gegen ${esc(nm)}</b><div class="small muted">Chance war ${Math.round(c.res.p * 100)} % · Wochenform ${fmt(c.res.W * 100)} %${c.res.uv ? ` · ★ Überwindung +${c.res.uv}` : ""}${c.res.g ? ` · +${fmt(c.res.g)} Gold` : ""}${c.res.sk ? " · ✨ +1 Fähigkeitspunkt" : ""}${!c.res.win && st.bounty[c.pick.id] ? ` · 🎯 Kopfgeld ×${fmt1(1 + WDU.bountyX * st.bounty[c.pick.id])}` : ""}</div><div class="small muted">Neue Herausforderer ab Montag.</div></div></div>`;
     else {
       const wf = wdWeekForm(c.ws, now), bo = wdBoosts(t, wdKey(c)), o = wdOdds(c.pick.id, c.pick.To, wf.W, t, 600, bo, undefined, c.W0 ?? null), rest = 7 - wf.n;   // heute bis Sonntag
       let pr = ""; if (rest > 0) { const Wg = Math.max(wf.W, (wf.sum + WDU.good * rest) / 7), og = wdOdds(c.pick.id, c.pick.To, Wg, t, 600, bo, undefined, c.W0 ?? null); if (og.p > o.p + 0.01) pr = ` · mit guten Tagen (80 %) bis Sonntag <b class="num">${Math.round(og.p * 100)} %</b>`; }
       body += `<div style="display:flex;align-items:center;gap:10px" data-act="wdinfo" data-id="p" role="button">${wdAvatar(c.pick.id)}<div style="flex:1;min-width:0"><b style="overflow-wrap:anywhere">Sonntag ${WDU.hour} Uhr gegen ${esc(nm)} ›</b>
         <div class="small muted">${WDU.tiers[c.pick.tier][1]}${c.pick.auto ? " (automatisch)" : ""} · Siegchance jetzt <b class="num" style="color:var(--ink)">${Math.round(o.p * 100)} %</b>${pr}</div>
-        <div class="small muted">Wochenform ${fmt(wf.W * 100)} %${bo.dT || bo.gap > boostV("routine") / 100 + 1e-9 ? " · mit Trank" : ""} · ${wdReward(c.pick)}</div></div></div>`;
+        <div class="small muted">Wochenform ${fmt(wf.W * 100)} %${bo.dT - (bo.ueb || 0) || bo.gap > boostV("routine") / 100 + 1e-9 ? " · mit Trank" : ""} · ${wdReward(c.pick)}</div>${wdUebHtml(t, bo)}</div></div>`;
     }
   }
   body += `<div class="small muted">Bezwungen ${nB} von ${nP}${st.streak >= 2 ? ` · Serie ×${st.streak}` : ""}${st.best >= 2 ? ` · beste Serie ×${st.best}` : ""}${Object.keys(st.bounty || {}).length ? ` · offene Rechnungen ${Object.keys(st.bounty).length}` : ""}</div>`;
   return `<section class="sheetcard" style="gap:8px"><div class="eyebrow">🗡 Wochenduell · ${fmtDate(c.ws)} – ${fmtDate(dayAdd(c.ws, 6))}</div>${body}
     <details class="small muted"><summary>So funktioniert's</summary>Montags werden drei Herausforderer ausgelost, gemessen an deiner Form der letzten 14 Tage: als Favorit gewinnst du bei dieser Form ≈ 65 %, im offenen Kampf ≈ 45 %, als Außenseiter höchstens ≈ 36 % – mit einer sehr guten Woche (knapp die Hälfte des Abstands zu 100 % aufgeholt) ≈ 55 %. Ist deine Form niedriger, sind auch die Gegner schwächer. Am Sonntag um 18 Uhr entscheidet deine Wochenform – der Schnitt deiner Tageswertungen von Montag bis zum Kampf, wie im Turnier; was sie über oder unter deiner normalen Form liegt, zählt im Wochenduell 1,5-fach. Der Gegner hat seine eigene Wochenform. Sieg als Favorit: eine gewöhnliche Truhe, im offenen Kampf 2 Ø-Tage Gold und eine seltene Truhe, als Außenseiter 4 Ø-Tage Gold und eine epische Truhe. Wer dich besiegt, bekommt ein Kopfgeld (+50 % Gold je Niederlage, höchstens ×2,5) und taucht bevorzugt wieder auf. Jeder 5. Sieg als Außenseiter bringt zusätzlich 1 Fähigkeitspunkt in den freien Topf.</details></section>`;
 }
+/* 3.236: gilt die ★ Überwindung am Sonntag um 18 Uhr? */
+function wdUebHtml(t, bo) { if (typeof uebAt !== "function" || !baTask()) return "";
+  if (bo.ueb) return `<div style="margin-top:3px">${uebChip(bo.ueb)} <span class="small muted">gilt für den Kampf</span></div>`;
+  const v = uebAt(t, uebTil(t)).v; return v ? `<div class="small muted">★ Überwindung: ${esc(baTask().name)} am Samstag oder Sonntag vor ${WDU.hour} Uhr bringt +2 Duelllevel${v > 2 ? `, täglich ab heute +${v}` : ""}.</div>` : ""; }
 /* Zeile in der Ruhmeshalle */
 function wdHallLine() { const st = S && S.wd; if (!st) return ""; const n = Object.keys(st.beaten || {}).length; if (!n && !(st.best >= 2)) return "";
   return `<div class="small" style="margin:6px 0 0">🗡 Wochenduell: <b>${n}</b> Rivalen bezwungen${st.best >= 2 ? ` · beste Serie ×${st.best}` : ""}</div>`; }
@@ -191,12 +195,15 @@ function wdInfo(k) {
   P("fokus", d => pt.push(`${esc(d.name)} <b class="num">${q(W, { gap: bo.gap + d.gap, dT: bo.dT })} %</b>`));
   P("meister", d => { const sk = typeof skParams === "function" ? skParams(t, false, d) : null; if (sk) pt.push(`${esc(d.name)} <b class="num">${q(W, bo, sk)} %</b>`); });
   if (!bo.held) P("held", d => pt.push(`${esc(d.name)} <b class="num">${q(W, { gap: bo.gap, dT: bo.dT + d.T })} %</b>`));
+  const uebTx = done || typeof uebAt !== "function" || !baTask() ? "" : (() => { const all = uebAt(t, uebTil(t)).v, one = uebAt(t, [dayStart(t)]).v, P2 = v => `<b class="num">${q(W, { gap: bo.gap, dT: bo.dT - (bo.ueb || 0) + v })} %</b>`;   // 3.236
+    return `<span class="small">★ Überwindung: ${bo.ueb ? `+${bo.ueb} zählt schon mit` : `nur am Sonntag üben (+${one}) ${P2(one)}`}${all > Math.max(bo.ueb || 0, bo.ueb ? 0 : one) ? ` · täglich bis Sonntag (+${all}) ${P2(all)}` : ""}</span>`; })();
   const extra = `<div class="sheetcard" style="gap:6px"><b class="small" style="color:var(--ink)">Was du bis Sonntag ${WDU.hour} Uhr tun kannst</b>
     <span class="small">Wochenform: ${ws}</span>
     ${done ? "" : `<span class="small">Mit Trank am Sonntag (heute ${base} %): ${pt.join(" · ")}</span>`}
+    ${uebTx}
     <span class="small muted">Die Wochenform ist der Schnitt deiner Tageswertungen von Montag bis zum Kampf (Tagesziele, Training der letzten 7 Tage, Haus, Rekorde) – der laufende Tag zählt nur, wenn er den Schnitt hebt. Kampfelixier, Konzentrationstrank und Trank der Meisterschaft musst du am Sonntag trinken, der Heldentrank wirkt im nächsten K.-o.-Kampf oder Wochenduell.</span></div>`;
-  const fc = `Gerechnet mit ${done ? "deiner Wochenform beim Kampf" : c.pick && k === "p" ? "deiner Wochenform bis jetzt" : "deiner Form der letzten 14 Tage"} (${fmt(W * 100)} %)${bo.dT || bo.gap > boostV("routine") / 100 + 1e-9 ? " und deinen Tränken" : ""}. ${esc(rivalName(r))} hat diese Woche ${fw >= 0.02 ? "starke" : fw <= -0.02 ? "schwache" : "normale"} Form (${fw >= 0 ? "+" : "−"}${fmt1(Math.abs(fw * 100))} % des Abstands zu 100)${o.adj > 0 ? " und tritt in Bestform an" : o.adj < 0 ? " und ist geschwächt" : ""}.`;
-  openDuel(o.id, null, { p: base / 100, To: o.To, W, t, gap: bo.gap, dT: bo.dT, when: `So ${fmtDate(dayAdd(c.ws, 6))} ${WDU.hour} Uhr · ${WDU.tiers[o.tier][1]}`, fc, extra });
+  const fc = `Gerechnet mit ${done ? "deiner Wochenform beim Kampf" : c.pick && k === "p" ? "deiner Wochenform bis jetzt" : "deiner Form der letzten 14 Tage"} (${fmt(W * 100)} %)${bo.dT - (bo.ueb || 0) || bo.gap > boostV("routine") / 100 + 1e-9 ? " und deinen Tränken" : ""}${bo.ueb ? ` und ★ Überwindung +${bo.ueb}` : ""}. ${esc(rivalName(r))} hat diese Woche ${fw >= 0.02 ? "starke" : fw <= -0.02 ? "schwache" : "normale"} Form (${fw >= 0 ? "+" : "−"}${fmt1(Math.abs(fw * 100))} % des Abstands zu 100)${o.adj > 0 ? " und tritt in Bestform an" : o.adj < 0 ? " und ist geschwächt" : ""}.`;
+  openDuel(o.id, null, { p: base / 100, To: o.To, W, t, gap: bo.gap, dT: bo.dT, ueb: bo.ueb || 0, when: `So ${fmtDate(dayAdd(c.ws, 6))} ${WDU.hour} Uhr · ${WDU.tiers[o.tier][1]}`, fc, extra });
 }
 document.addEventListener("click", ev => { const b = ev.target.closest("[data-act='wdinfo']"); if (!b || !S) return; wdInfo(b.dataset.id); });
 document.addEventListener("click", ev => {

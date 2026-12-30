@@ -1381,7 +1381,7 @@ function openDuel(id, sc = null, wd = null) {   // sc: Simulation (3.151); 3.200
     <div class="duel">
       ${vsHtml({ me: { pic: avatarHtml(), name: "Du", tr: tierOf(dMe.L), sub: `Level ${fmt1(L)}` }, rv: { pic: img ? `<img src="${img}" alt="">` : rivalSvg(id, tr[1]), name: esc(rn), tr, sub: esc(sc ? simNick(r, d.L) : rivalNick(r)) },
         big: `${pTxt}<small>%</small>`, col: pCol, cap: "Siegchance", p: sim.p, note: skPc ? `Deine Fähigkeiten bringen <b style="color:var(--${skPc > 0 ? "ok" : "warn"})">${skPc > 0 ? "+" : "−"}${Math.abs(skPc)}</b> Prozentpunkte` : "",
-        dl: [dMe.L, dRv.L], rows: [["Kampfwert", fmt1(vsR(sim.KW)), fmt1(vsR(d.L) - vsR(tcT))], ["Form", `${vsD(vsR(sim.K) - vsR(sim.KW))} <span class="small muted">${fmt(sim.W * 100)} %</span>`, ""], Math.abs(tcT) >= 0.05 ? ["Klasse", "", vsD(tcT)] : null, ["Fähigkeiten & Stil", vsD(dMe.L - vsR(sim.K)), vsD(dRv.L - vsR(d.L))]] })}
+        dl: [dMe.L, dRv.L], rows: [["Kampfwert", fmt1(vsR(sim.KW)), fmt1(vsR(d.L) - vsR(tcT))], ["Form", `${vsD(vsR(sim.K) - ((wd && wd.ueb) || 0) - vsR(sim.KW))} <span class="small muted">${fmt(sim.W * 100)} %</span>`, ""], wd && wd.ueb ? ["★ Überwindung", vsD(wd.ueb), ""] : null, Math.abs(tcT) >= 0.05 ? ["Klasse", "", vsD(tcT)] : null, ["Fähigkeiten & Stil", vsD(dMe.L - vsR(sim.K)), vsD(dRv.L - vsR(d.L))]] })}
       ${sim.skB ? vsSkills(sim.B, d.L, r[0], rn) : ""}
       ${typeof rivalFxNote === "function" && rivalFxNote(id) ? `<div class="sheetcard small" style="gap:4px">${rivalFxNote(id)}</div>` : ""}
       ${rep.length ? `<div class="sheetcard duelrep" style="gap:6px"><b class="small" style="color:var(--ink)">Kampfbericht</b>${rep.map(x => `<span class="small">${x}</span>`).join("")}</div>` : ""}

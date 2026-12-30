@@ -157,6 +157,25 @@ def t_lockruf():
         ok(L and all(x[2] <= x[3] + 2 + 1e-9 for x in L), "mit Lockruf nie mehr als 2 über dem Duelllevel", [x for x in L if x[2] > x[3] + 2][:4]); ok(all(x[1] == x[0] + 1 for x in L), "Lockruf bringt genau eine Stufe über dem Rang"); ok(far and all(x[1] <= x[0] for x in far), "außer Reichweite: Stufe nach Rang", far[:3])
         t = a.ev("""() => { const t0 = archRef, d0 = raidDayDL, s0 = raidRef; let L4 = 5; while (RANG_TX.indexOf(tierOf(L4)) !== 4) L4 += 0.5; archRef = () => L4; raidDayDL = () => 70; raidRef = () => 0.85; raidState().best = 4; raidStages(); const x = document.querySelector(".sheet").innerText; closeSheet(); archRef = t0; raidDayDL = d0; raidRef = s0; return x; }"""); ok("noch zu stark" in t and re.search(r"greift ab Duelllevel \d+", t) and "stehst bei 70" in t and "undefined" not in t, "Blatt Raid-Stufen erklärt es", t[-500:]); clean(a, "Lockruf")
 
+def t_ueberwindung():
+    """★ Überwindung: Stufen, Dauer, nötige Menge, wirkt im Turnier, Wochenduell und Raid, nicht in Rangliste und Lockruf (3.236)"""
+    with App(char="familienvater", start="2027-01-13T10:00") as a:
+        a.ev("""() => { window.uebSet = (days, hour = 9) => { const id = S.ba.task; for (const mk in LOGS) LOGS[mk] = LOGS[mk].filter(e => !(e.task === id && !e.his)); const d0 = dayStart(Date.now());
+          for (const [k, m] of days) { const t = dayAdd(d0, -k) + hour * 3600e3, mk = monthKey(t); (LOGS[mk] = LOGS[mk] || []).push({ id: uid(), t, k: "task", task: id, name: "x", unit: "Min", a: m, x: [], q: [] }); } touch(); };
+          Object.assign(S.ba, { mastery: 120000, t0: dayAdd(dayStart(Date.now()), -200) }); Object.assign(S.tasks[S.ba.task], { unit: "Min", step: 5 }); touch(); }""")
+        r = a.ev("""() => { const v = L => { uebSet(L); const u = uebAt(); return [u.v, u.n, u.today]; }, seq = (from, n, m = 30) => [...Array(n)].map((_, i) => [from + i, m]);
+          return { nichts: v([]), heute: v([[0, 30]]), gestern: v([[1, 30]]), vorgestern: v([[2, 30]]), zwei: v(seq(0, 2)), drei: v(seq(0, 3)), dreiGestern: v(seq(1, 3)), sechs: v(seq(0, 6)), sieben: v(seq(0, 7)), dreissig: v(seq(1, 30)), luecke: v([[0, 30], [2, 30], [3, 30]]), wenig: v([[0, 5]]), zweimal: v([[0, 5], [0, 5]]), halb: v([[0, 15]].concat(seq(2, 5))), unterHalb: v([[0, 14]].concat(seq(2, 5))) }; }""")
+        want = dict(nichts=[0, 0, False], heute=[2, 1, True], gestern=[2, 1, False], vorgestern=[0, 0, False], zwei=[2, 2, True], drei=[3, 3, True], dreiGestern=[3, 3, False], sechs=[3, 6, True], sieben=[4, 7, True], dreissig=[4, 30, False], luecke=[2, 1, True], wenig=[0, 0, False], zweimal=[2, 1, True], halb=[2, 1, True], unterHalb=[0, 0, False])
+        for k, v in want.items(): ok(r[k] == v, f"Stand „{k}“", (r[k], v))
+        z = a.ev("""() => { uebSet([[0, 30]], 9); const d0 = dayStart(Date.now()), at = h => uebAt(d0 + h * 3600e3).v; const o = [at(8.9), at(9.1), at(47.9), at(48.1)]; const pre = S.ba.on; S.ba.on = false; S.ba.pre = true; touch(); o.push(uebAt().v); S.ba.on = pre; delete S.ba.pre; touch(); return o; }""")
+        ok(z == [0, 2, 2, 0, 2], "gilt ab dem Eintrag bis zum Ende des nächsten Tages, auch vorbereitet", z)
+        w = a.ev("""() => { const now = Date.now(), L = {}, T = S.tour, c = tourCalc(T), n = tourNext(T, c, now), so = wdFight(weekStart(now)), reg = { pot: 0 }; const q = () => ({ t: tourChance(T, n.k, n.opp, n.day, 0.8, now), w: wdBoosts(so, "x"), wh: wdBoosts(now, "x"), r: raidDayDL(0.7, now), r0: raidDayDL(0.7, now, 0), m: raidLockMax(0.7, now), rang: archRef(now), duel: duelSim(RIVALS[20], duelStats(RIVALS[20], now), now).p });
+          uebSet([]); const A = q(); uebSet([0, 1, 2, 3, 4, 5, 6].map(k => [k, 30])); const B = q(); return { tp: B.t.Tp - A.t.Tp, p: B.t.p - A.t.p, so: B.w.dT - A.w.dT, heute: B.wh.dT - A.wh.dT, raid: B.r - A.r, regi: B.r0 - A.r0, lock: B.m - A.m, lvl: B.rang - A.rang, liga: B.duel - A.duel, soVirt: uebAt(so, uebTil(so)).v }; }""")
+        ok(3.9 <= w["tp"] <= 4.4 and w["p"] > 0.05, "Turnier +4", w); ok(w["so"] == 0 and abs(w["heute"] - 4) < 1e-9 and w["soVirt"] == 4, "Wochenduell nur, wenn sie am Sonntag noch gilt", w)
+        ok(3.3 <= w["raid"] <= 4.7 and 3.3 <= w["regi"] <= 4.7, "Raid ≈ +4, auch wo Tränke nicht wirken", w); ok(abs(w["lock"]) < 0.35 and abs(w["lvl"]) < 0.35 and abs(w["liga"]) < 0.03, "Rangliste, Lockruf und Liga-Duell ohne Schub", w)
+        u = a.ev("""() => { uebSet([]); const v0 = uebAt().v, r = logTask(S.ba.task, 30), v1 = uebAt().v; undoEntry(r.entry.id); return [v0, v1, uebAt().v]; }"""); ok(u == [0, 2, 0], "Eintragen und Rückgängig", u)
+        bad = a.ev(SEE, [["tasks", "arena", "tour", "bonus"], False]); ok(not bad, "Ansichten", bad); clean(a, "Überwindung")
+
 def t_ladung():
     """Künftige Kämpfe rechnen mit der Ladung von jetzt, vergangene mit der von damals (3.231: Wochenduell zeigte zu niedrige Chancen)"""
     with App(char="familienvater", start="2027-01-11T09:00") as a:

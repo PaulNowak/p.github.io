@@ -518,7 +518,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.235";
+const APP_VERSION = "3.236";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -6023,7 +6023,7 @@ function openDuel(id, sc = null, wd = null) {   // sc: Simulation (3.151); 3.200
     <div class="duel">
       ${vsHtml({ me: { pic: avatarHtml(), name: "Du", tr: tierOf(dMe.L), sub: `Level ${fmt1(L)}` }, rv: { pic: img ? `<img src="${img}" alt="">` : rivalSvg(id, tr[1]), name: esc(rn), tr, sub: esc(sc ? simNick(r, d.L) : rivalNick(r)) },
         big: `${pTxt}<small>%</small>`, col: pCol, cap: "Siegchance", p: sim.p, note: skPc ? `Deine Fähigkeiten bringen <b style="color:var(--${skPc > 0 ? "ok" : "warn"})">${skPc > 0 ? "+" : "−"}${Math.abs(skPc)}</b> Prozentpunkte` : "",
-        dl: [dMe.L, dRv.L], rows: [["Kampfwert", fmt1(vsR(sim.KW)), fmt1(vsR(d.L) - vsR(tcT))], ["Form", `${vsD(vsR(sim.K) - vsR(sim.KW))} <span class="small muted">${fmt(sim.W * 100)} %</span>`, ""], Math.abs(tcT) >= 0.05 ? ["Klasse", "", vsD(tcT)] : null, ["Fähigkeiten & Stil", vsD(dMe.L - vsR(sim.K)), vsD(dRv.L - vsR(d.L))]] })}
+        dl: [dMe.L, dRv.L], rows: [["Kampfwert", fmt1(vsR(sim.KW)), fmt1(vsR(d.L) - vsR(tcT))], ["Form", `${vsD(vsR(sim.K) - ((wd && wd.ueb) || 0) - vsR(sim.KW))} <span class="small muted">${fmt(sim.W * 100)} %</span>`, ""], wd && wd.ueb ? ["★ Überwindung", vsD(wd.ueb), ""] : null, Math.abs(tcT) >= 0.05 ? ["Klasse", "", vsD(tcT)] : null, ["Fähigkeiten & Stil", vsD(dMe.L - vsR(sim.K)), vsD(dRv.L - vsR(d.L))]] })}
       ${sim.skB ? vsSkills(sim.B, d.L, r[0], rn) : ""}
       ${typeof rivalFxNote === "function" && rivalFxNote(id) ? `<div class="sheetcard small" style="gap:4px">${rivalFxNote(id)}</div>` : ""}
       ${rep.length ? `<div class="sheetcard duelrep" style="gap:6px"><b class="small" style="color:var(--ink)">Kampfbericht</b>${rep.map(x => `<span class="small">${x}</span>`).join("")}</div>` : ""}
@@ -7692,8 +7692,8 @@ const tourTp = (KW, Wb, dT) => tourT(Math.min(100, KW), Wb) + Math.max(0, KW - 1
 /* Siegchance Paul gegen opp an Tag day mit Form W */
 /* 3.102 (Pauls Wunsch): skD = was deine eigenen Fähigkeiten an Siegchance bringen (gleiche Würfe mit/ohne, Ausrüstung und
    Gegner-Fähigkeiten gleich). Im Turnier zählt dieser Unterschied voll auf die Siegchance. Anzeige im Duell-Kopf (vsHtml). */
-function tourChance(T, key, opp, day, W, t, dL) {
-  const bo = typeof tourBoosts === "function" && t ? tourBoosts(t, /^k/.test(key), key) : { gap: 0, dT: 0 };   // Waffenkammer (2.48)
+function tourChance(T, key, opp, day, W, t, dL, uv = null) {   // uv: angenommene ★ Überwindung (3.236, Vorschau)
+  const bo = typeof tourBoosts === "function" && t ? tourBoosts(t, /^k/.test(key), key) : { gap: 0, dT: 0 }; if (uv != null) { bo.dT += uv - (bo.ueb || 0); bo.ueb = uv; }   // Waffenkammer (2.48)
   const v = tourMyVec(dL), KW = duelF(v), Wb = typeof tourWb === "function" ? tourWb(W, bo.gap) : W, Tp = tourTp(KW, Wb, bo.dT), To = tourNpcT(T, opp, day, t != null ? (hourOf(t) < 17 ? 0 : 1) : null, key);   // 3.192: Uhrzeit für Escanor/Broly
   bo.dW = Wb - W;
   const tid = tourTid(T, opp), A = tourShift(v, Tp), B = duelVer() === 2 ? rivalFitVec(tid, rvProf(tid) || [6, 6, 6, 6, 6], To) : duelFit(rvProf(tid) || [6, 6, 6, 6, 6], To, 200), skB = typeof rivalSk === "function" ? rivalSk(B, To, tid) : null;   // 3.55: Rivalen-Fähigkeiten
@@ -7718,6 +7718,7 @@ function tourResolve(T, key, opp, t, day, kind) {
   if (c.sk) { r.sk = c.sk; r.skD = r3(c.skD); if (c.gD) r.gD = r3(c.gD); }   // Fähigkeiten (3.23), Rüstung/Stiefel (3.40)
   r.dl = 1;   // 3.166: vollständig gespeichert → Duelllevel im Bericht
   T.res[key] = r;
+  if (c.bo.ueb) r.uv = c.bo.ueb;   // 3.236: ★ Überwindung im Kampfbericht
   if (win) {   // Belohnung je Sieg (nie XP)
     const D = Math.max(10, rewardStats().avgDay || 0) * tourCls(T).prize, g = goldCfg();   // ab 2.90 auch das Sieg- und Revanche-Gold mit Klassen-Zuschlag (Pauls Wunsch)
     const e = { id: uid(), t, k: "tour", his: true, name: `Turnier: Sieg gegen ${tourName(opp)}`, g: g.on ? Math.max(1, Math.round(D * 0.1)) : 0 };
@@ -7872,7 +7873,7 @@ function tourLive(T, n) {   // Chance jetzt und mit allen Tageszielen
 function tourSteps(T, n, lv) {
   const t = Math.min(Date.now(), n.t), sc0 = lv.w.sc, sc = Object.assign({}, sc0), out = [];
   let dL = null;
-  const calc = () => { sc.s = tourSOf(sc); const c = tourChance(T, n.k, n.opp, n.day, lv.Wof ? lv.Wof(sc) : tourWAt(t, sc).W, n.t, dL); return { p: c.p, Tp: c.Tp }; };
+  const calc = () => { sc.s = tourSOf(sc); const c = tourChance(T, n.k, n.opp, n.day, lv.Wof ? lv.Wof(sc) : tourWAt(t, sc).W, n.t, dL, uv); return { p: c.p, Tp: c.Tp }; }; let uv = null;
   if (sc.g < 0.999) { const gs = dayGoals(dayStart(t)), open = gs.filter(g => g[1] < 1 - 1e-9).length; sc.g = 1; out.push(Object.assign({ label: "Alle Tagesziele", sub: `noch ${open} von ${gs.length} offen` }, calc())); }
   if (sc.tr < 0.999) { const it = healthItem("ghTraini"), N = S.nodes.ghTraini, wd = ((new Date(dayStart(t)).getDay() + 6) % 7) + 1, miss = Math.max(0, 1 - (N ? trainCov(N, t).cov : 0));
     sc.tr = 1; out.push(Object.assign({ label: "+ Training", sub: `noch ${Math.max(1, Math.ceil(miss * it.parts[0].dose))} harte Sätze oder ${Math.max(1, Math.ceil(miss * it.parts[1].dose))} min Zone 2` }, calc())); }
@@ -7884,6 +7885,8 @@ function tourSteps(T, n, lv) {
       if (Z != null && A0 != null && Z < ORD.full) dS = Math.max(0, ordStatusGain(A0, Math.min(1, A0 + (ORD.full - Z) * Math.min(1, h / (ORD_AVG_DAYS * 24))))); }
     if (dS >= 0.05) dL = { fdd59cf2: dS };
     out.push(Object.assign({ label: "+ Haus", sub: `Zustand ${fmt(sc0.ha * ORD.full * 100)} → ${fmt(ORD.full * 100)} %${dS >= 0.05 ? ` · Status +${fmt1(dS)} bis zum Kampf` : ""}` }, calc())); }
+  if (typeof uebAt === "function" && baTask()) { const d0 = dayStart(Date.now()), a = uebAt(n.t).v, b = uebAt(n.t, [d0]).v;   // 3.236: heute noch üben
+    if (b > a) { uv = b; out.push(Object.assign({ label: "+ ★ Überwindung", sub: `noch ${fmtAmt(Math.round((uebNeed(d0) - uebAmt(d0)) * 100) / 100)} ${uebUnit()} ${esc(baTask().name)} → +${b} Duelllevel` }, calc())); } }
   if (sc.b < TOUR.bonusMax - 1e-9) { sc.b = Math.min(TOUR.bonusMax, sc.b + TOUR.pr); out.push(Object.assign({ label: "+ neuer Rekord", sub: "+25 % Tageswertung" }, calc())); }
   return out;
 }
@@ -7912,7 +7915,7 @@ function tourCardHtml() {
     const lv = tourLive(T, n), dl = tourDl(lv.c), rk = tourRang(dl.me), today = dayStart(n.t) === dayStart(now);
     body += `<div style="display:flex;align-items:center;gap:10px"><div style="flex:1;min-width:0"><div style="font-weight:700;overflow-wrap:anywhere">${today ? "Heute" : tourTimeTxt(n.t).split(" ").slice(0, 2).join(" ")} ${fmtClock(hourOf(n.t))} gegen ${esc(tourName(n.opp))} <span class="muted num" style="font-weight:600">${fmt1(dl.rv)} ${tourArrow(T, n.opp, n.day)}</span></div>
       <div class="small muted">${lv.fut ? "Siegchance, wenn heute so endet" : "Siegchance jetzt"} <b class="num" style="color:var(--ink)">${Math.round(lv.c.p * 100)} %</b>${lv.cm.p > lv.c.p + 0.005 && (today || lv.fut) ? ` · mit allen Tageszielen <b class="num" style="color:var(--ink)">${Math.round(lv.cm.p * 100)} %</b>` : ""}</div>
-      <div class="small muted">Form ${fmt((lv.fut ? lv.W0 : lv.w.W) * 100)} %${lv.fut ? " (nach heute)" : ""} → <b style="color:${rk[1]}">${rk[0]}</b> (Duelllevel ${fmt1(dl.me)})</div></div>${btn}</div>`;
+      <div class="small muted">Form ${fmt((lv.fut ? lv.W0 : lv.w.W) * 100)} %${lv.fut ? " (nach heute)" : ""} → <b style="color:${rk[1]}">${rk[0]}</b> (Duelllevel ${fmt1(dl.me)})</div>${lv.c.bo && lv.c.bo.ueb ? `<div style="margin-top:3px">${uebChip(lv.c.bo.ueb)}</div>` : ""}</div>${btn}</div>`;
   } else if (n) body += `<div style="display:flex;align-items:center;gap:10px"><div style="flex:1;min-width:0" class="small muted">${esc(n.label)} ${tourTimeTxt(n.t)} gegen ${esc(tourName(n.opp))}</div>${btn}</div>`;
   else body += `<div style="display:flex;align-items:center;gap:10px"><div style="flex:1;min-width:0" class="small muted">${c.done ? "Das nächste Turnier beginnt am Tag nach dem Finale." : c.place ? `Für dich ist das Turnier vorbei · ${tourPlaceTxt(c.place)}` : c.pi && row + 1 <= TOUR.direct ? `Gruppenphase geschafft: Platz ${row + 1} – sicher im Gold-K.-o. (ab Tag 23).` : c.pi && row + 1 > TOUR.direct + 1 && row + 1 <= TOUR.silver ? `Gruppenphase vorbei: Platz ${row + 1} – sicher im Silber-K.-o. um die Plätze 33–64 (ab Tag 23).` : c.pi && row + 1 > TOUR.silver + 1 ? `Gruppenphase vorbei: Platz ${row + 1} – ausgeschieden. Dein Endplatz (65–100) steht nach den Entscheidungsduellen fest.` : c.pi ? "Entscheidungsduelle laufen – warte auf deinen nächsten Kampf." : "Warte auf die nächste Runde."}</div>${btn}</div>`;
   const last = c.mine.filter(m => m.x).slice(-1)[0];
@@ -7949,10 +7952,10 @@ function viewTour() {
     <div class="small"><b>Turnierklasse: ${esc(cl.name)}</b>${cl.T ? ` <span class="muted">· Gegner +${cl.T} Kampfwert · Prämien +${Math.round((cl.prize - 1) * 100)} %</span>` : ""}${ncl ? `<span class="muted" style="display:block">Nächste Klasse „${esc(ncl.name)}“ nach dem ${esc(ncl.why)}: Gegner +${ncl.T}, Prämien +${Math.round((ncl.prize - 1) * 100)} %.</span>` : ""}</div>
     ${tourLadderHtml(T)}${tourHallHtml()}${tourHofHtml()}
     <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><div><div class="small muted">Deine Turnierform</div><div class="bignum num" style="font-size:36px;white-space:nowrap">${fmt(w.W * 100)} %</div></div>
-      <div style="text-align:right"><div class="small muted">Turnier-Rang (vorübergehend)</div><div style="font-weight:800;font-size:22px;color:${rk[1]}">${rk[0]}</div><div class="small muted num">Duelllevel <b style="color:var(--ink)">${fmt1(Dl)}</b></div><div class="small muted num">Kampfwert ${fmt1(KW)} · Form ${dlSign(Tp - KW)} · Fähigkeiten & Stil\u00a0${dlSign(Dl - Tp)}</div>${bo.gap || bo.dT ? `<div class="small muted num">inkl. ${bo.gap ? `Form ${fmt(w.W * 100)} → ${fmt(Wb * 100)} %` : ""}${bo.gap && bo.dT ? " · " : ""}${bo.dT ? `+${fmtAmt(bo.dT)} Kampfwert` : ""} aus der Waffenkammer</div>` : ""}</div></div>
+      <div style="text-align:right"><div class="small muted">Turnier-Rang (vorübergehend)</div><div style="font-weight:800;font-size:22px;color:${rk[1]}">${rk[0]}</div><div class="small muted num">Duelllevel <b style="color:var(--ink)">${fmt1(Dl)}</b></div><div class="small muted num">Kampfwert ${fmt1(KW)} · Form ${dlSign(Tp - KW)} · Fähigkeiten & Stil\u00a0${dlSign(Dl - Tp)}</div>${(x => bo.gap || x > 0.001 ? `<div class="small muted num">inkl. ${bo.gap ? `Form ${fmt(w.W * 100)} → ${fmt(Wb * 100)} %` : ""}${bo.gap && x > 0.001 ? " · " : ""}${x > 0.001 ? `+${fmtAmt(x)} Kampfwert` : ""} aus der Waffenkammer</div>` : "")(bo.dT - (bo.ueb || 0))}${bo.ueb ? `<div style="margin-top:3px">${uebChip(bo.ueb)}</div>` : ""}</div></div>
     ${bar(w.W)}
     <div class="small muted">Heute bisher: Tagesziele ${fmt(sc.g * 100)} % · Training ${fmt(sc.tr * 100)} % · Haus ${fmt(sc.ha * 100)} %${sc.wm === "work" || (sc.wm === "opt" && sc.wk) ? ` · ${esc(DEV.name)} ${fmt(sc.wk * 100)} %` : ""}${sc.b ? ` · Erfolge +${fmt(sc.b * 100)} %` : ""} → Tageswertung ${fmt(sc.s * 100)} %${sc.rg ? ` <b style="color:${sc.rgx.col || LOSS_COL}">(${sc.rgx.ic} ${sc.rgx.name} +${fmt(sc.rg * 100)} %)</b>` : ""} (Form bis gestern ${fmt(w.Wp * 100)} %)</div>${tourRageLine()}
-    <details class="duelhow"><summary class="small muted">So entsteht die Form</summary><p class="small muted">Jeden Tag: 55 % Tagesziele + 20 % Training (Wochendosis bis heute) + 25 % Haus (Zustand ÷ 90 %). An Arbeitstagen (Mo–Fr, nicht frei) zählt ${esc(DEV.name)} 25 % (7 h = 100 %, bis 10 h mehr), die übrigen Teile zusammen 75 %; am Wochenende zählt sie nur, wenn sie den Tag hebt. Ein neuer Rekord zählt +25 %, eine Bestwert-Bestätigung +10 %, ein 📈 Fortschritt (über der letzten Messung) +5 % (zusammen höchstens +25 % am Tag). Nach einer Niederlage trotz über 50 % Chance zählt 24 h lang, was die Tageswertung dazugewinnt, ×1,25 bis ×2 (Rage-Modus); nach einem Sieg mit unter 50 % Chance ×1,1 bis ×1,5 (🍀 Rückenwind, ✨ Höhenflug, ⚡ Siegesrausch). Die Form ist der gleitende Schnitt: jeder Tag zählt etwa ein Fünftel. Am Kampftag zählt der Tag bis zur Kampfzeit nur, wenn er die Form hebt – abgerechnet wird um Mitternacht. Die Form schließt einen Teil des Abstands zu 100: 50 % = dein Kampfwert, ${[0.6, 0.7, 0.8, 0.9, 0.95, 1].map(x => `${fmt(x * 100)} % → ${fmt(tourG(x) * 100)} %`).join(", ")} des Abstands; unter 50 % sinkt er (30 % → −10 %). Je höher die Form, desto mehr bringt jeder Prozentpunkt (am meisten zwischen 90 und 95 %). Weil höchstens ${fmt(tourG(1) * 100)} % des Abstands geschlossen werden, entscheidet dein Level immer mit. Ausrüstung (auch veredelt), Kampferfahrung und Lückenschluss heben den Kampfwert, Kampfelixier und Heldentrank (nur K.-o.) den Turnier-Kampfwert, Nervenstärke jeden K.-o.-Kampf; Turnierroutine und Konzentrationstrank heben die Form (Schatz → Waffenkammer und Talente). Kampfwert und Form zusammen reichen bis 100; Ausrüstung, Talente und Tränke können dich darüber heben. Deine Siegchance im Turnier: zu ⅔ aus dem Rundenkampf (alle fünf Werte, Erstschlag, Lücken), zu ⅓ aus dem Kampfwert-Abstand wie bei den Rivalen untereinander.</p></details></section>`;
+    <details class="duelhow"><summary class="small muted">So entsteht die Form</summary><p class="small muted">Jeden Tag: 55 % Tagesziele + 20 % Training (Wochendosis bis heute) + 25 % Haus (Zustand ÷ 90 %). An Arbeitstagen (Mo–Fr, nicht frei) zählt ${esc(DEV.name)} 25 % (7 h = 100 %, bis 10 h mehr), die übrigen Teile zusammen 75 %; am Wochenende zählt sie nur, wenn sie den Tag hebt. Ein neuer Rekord zählt +25 %, eine Bestwert-Bestätigung +10 %, ein 📈 Fortschritt (über der letzten Messung) +5 % (zusammen höchstens +25 % am Tag). Nach einer Niederlage trotz über 50 % Chance zählt 24 h lang, was die Tageswertung dazugewinnt, ×1,25 bis ×2 (Rage-Modus); nach einem Sieg mit unter 50 % Chance ×1,1 bis ×1,5 (🍀 Rückenwind, ✨ Höhenflug, ⚡ Siegesrausch). Die Form ist der gleitende Schnitt: jeder Tag zählt etwa ein Fünftel. Am Kampftag zählt der Tag bis zur Kampfzeit nur, wenn er die Form hebt – abgerechnet wird um Mitternacht. Die Form schließt einen Teil des Abstands zu 100: 50 % = dein Kampfwert, ${[0.6, 0.7, 0.8, 0.9, 0.95, 1].map(x => `${fmt(x * 100)} % → ${fmt(tourG(x) * 100)} %`).join(", ")} des Abstands; unter 50 % sinkt er (30 % → −10 %). Je höher die Form, desto mehr bringt jeder Prozentpunkt (am meisten zwischen 90 und 95 %). Weil höchstens ${fmt(tourG(1) * 100)} % des Abstands geschlossen werden, entscheidet dein Level immer mit. Ausrüstung (auch veredelt), Kampferfahrung und Lückenschluss heben den Kampfwert, Kampfelixier und Heldentrank (nur K.-o.) den Turnier-Kampfwert, Nervenstärke jeden K.-o.-Kampf; ★ Überwindung (Bonus-Attribut geübt) bringt bis zu +4 Duelllevel bis zum Ende des nächsten Tages; Turnierroutine und Konzentrationstrank heben die Form (Schatz → Waffenkammer und Talente). Kampfwert und Form zusammen reichen bis 100; Ausrüstung, Talente und Tränke können dich darüber heben. Deine Siegchance im Turnier: zu ⅔ aus dem Rundenkampf (alle fünf Werte, Erstschlag, Lücken), zu ⅓ aus dem Kampfwert-Abstand wie bei den Rivalen untereinander.</p></details></section>`;
   h += tourBetHtml(T, c, now);   // Einsatz (2.92)
   /* Pauls Kämpfe */
   const nx = tourNext(T, c, now);
@@ -7968,7 +7971,7 @@ function viewTour() {
   /* 3.01 (Pauls Wunsch): In der Gruppe steht bei dir der Turnier-Kampfwert von jetzt (inkl. Ausrüstung, Tränke, Form) und darunter, woraus er besteht. */
   const bon = Dl - (T.lv.me || 0), meLv = `<span class="small num" style="color:var(--ok);white-space:nowrap">⚔ ${fmt1(Dl)}</span> <span class="small muted num" style="white-space:nowrap">(${fmt1(T.lv.me || 0)} ${bon < 0 ? "−" : "+"} ${fmt1(Math.abs(bon))})</span>`;
   if (gi != null) { const g = c.groups[gi], day = clamp(tourDayOf(T, now), 1, TOUR.days);
-    h += `<section id="tour-gruppe" style="scroll-margin-top:70px"><div class="sechead"><h3>Gruppe ${TOUR_GN[gi]}</h3><span class="small muted">1–6 Gold · 7 Entscheidung Gold · 8–12 Silber · 13 Entscheidung Silber</span></div><div class="rlist">${g.map((x, i) => tapRow(x.id, `display:grid;grid-template-columns:28px minmax(0,1fr) auto${i === TOUR.direct - 1 ? ";border-bottom:2px solid #E3AE4A" : i === TOUR.direct ? ";border-bottom:2px dashed #E3AE4A" : i === TOUR.silver - 1 ? ";border-bottom:2px solid #AEB8C4" : i === TOUR.silver ? ";border-bottom:2px dashed #AEB8C4" : ""}`, `<span class="num muted">${i + 1}</span><span style="min-width:0;overflow-wrap:anywhere">${esc(tourName(x.id))} ${x.id === "me" ? meLv : `<span class="small muted num">${fmt1(T.lv[x.id] || 0)} ${tourArrow(T, x.id, day)}</span>`}</span><span class="num small" style="white-space:nowrap">${x.w}–${x.l}${chev(x.id)}</span>`)).join("")}</div><div class="small muted" style="margin-top:6px">Gegner antippen: Kampfvorschau des nächsten Kampfs gegen ihn. Bei den Gegnern steht ihr Level (= Kampfwert) ohne Tagesform, Pfeil = Formtrend. Bei dir ⚔ = dein Duelllevel jetzt (Level bei der Auslosung + Bonus aus Profil, Ausrüstung, Fähigkeiten, Tränken und Form).</div></section>`; }
+    h += `<section id="tour-gruppe" style="scroll-margin-top:70px"><div class="sechead"><h3>Gruppe ${TOUR_GN[gi]}</h3><span class="small muted">1–6 Gold · 7 Entscheidung Gold · 8–12 Silber · 13 Entscheidung Silber</span></div><div class="rlist">${g.map((x, i) => tapRow(x.id, `display:grid;grid-template-columns:28px minmax(0,1fr) auto${i === TOUR.direct - 1 ? ";border-bottom:2px solid #E3AE4A" : i === TOUR.direct ? ";border-bottom:2px dashed #E3AE4A" : i === TOUR.silver - 1 ? ";border-bottom:2px solid #AEB8C4" : i === TOUR.silver ? ";border-bottom:2px dashed #AEB8C4" : ""}`, `<span class="num muted">${i + 1}</span><span style="min-width:0;overflow-wrap:anywhere">${esc(tourName(x.id))} ${x.id === "me" ? meLv : `<span class="small muted num">${fmt1(T.lv[x.id] || 0)} ${tourArrow(T, x.id, day)}</span>`}</span><span class="num small" style="white-space:nowrap">${x.w}–${x.l}${chev(x.id)}</span>`)).join("")}</div><div class="small muted" style="margin-top:6px">Gegner antippen: Kampfvorschau des nächsten Kampfs gegen ihn. Bei den Gegnern steht ihr Level (= Kampfwert) ohne Tagesform, Pfeil = Formtrend. Bei dir ⚔ = dein Duelllevel jetzt (Level bei der Auslosung + Bonus aus Profil, Ausrüstung, Fähigkeiten, Tränken, ★ Überwindung und Form).</div></section>`; }
   /* Entscheidungsduelle und K.-o. */
   const piHtml = (pi, title, sub, n, col) => `<section><div class="sechead"><h3>${title}</h3><span class="small muted">${sub}</span></div><div class="rlist">${pi.list.map((x, i) => tapRow(x.id, `display:grid;grid-template-columns:28px minmax(0,1fr) auto${i === n - 1 ? `;border-bottom:2px solid ${col}` : ""}`, `<span class="num muted">${i + 1}</span><span style="min-width:0;overflow-wrap:anywhere">${esc(tourName(x.id))} <span class="small muted">Gruppe ${TOUR_GN[c.grpOf[x.id]]}</span></span><span class="num small" style="white-space:nowrap">${x.w} ${x.w === 1 ? "Sieg" : "Siege"}${chev(x.id)}</span>`)).join("")}</div></section>`;
   if (c.pi) h += piHtml(c.pi, "Entscheidung Gold", "die 5 Siebten · 2 kommen ins Gold-K.-o.", 2, "#E3AE4A");
@@ -7992,7 +7995,7 @@ function openTourDuel(k) {
     const bst = boostOf(r), skPc = Math.round((r.skD || 0) * 100), note = [tourUpset(r) ? `<b style="color:${UPSET_COL}">⚡ Überraschungssieg!</b>` : "", bst ? `<b style="color:${bst.col}">${bst.ic} ${bst.lbl} ${rageFmt(bst)}</b>` : "", skPc ? `Fähigkeiten <b style="color:var(--${skPc > 0 ? "ok" : "warn"})">${skPc > 0 ? "+" : "−"}${Math.abs(skPc)}</b> Prozentpunkte` : ""].filter(Boolean).join(" · ");
     body = `${vsHtml({ me: { pic: avatarHtml(), name: "Du", tr: tierOf(dl ? dl.me : r.Tp), sub: `Form ${fmt(r.W * 100)} %` }, rv: { pic, name: esc(rn), tr, sub: nick },
         big: r.win ? "Sieg" : "Niederlage", word: 1, col: tourResCol(r), cap: `Chance war ${Math.round(r.p * 100)} %`, p: r.p, note,
-        dl: dl ? [dl.me, dl.rv] : [r.Tp, r.To], dlName: dl ? "" : "Kampfwert", rows: dl ? [["Kampfwert mit Form", fmt1(vsR(r.Tp)), fmt1(vsR(r.To))], ["Fähigkeiten & Stil", vsD(dl.me - vsR(r.Tp)), vsD(dl.rv - vsR(r.To))]] : [] })}
+        dl: dl ? [dl.me, dl.rv] : [r.Tp, r.To], dlName: dl ? "" : "Kampfwert", rows: dl ? [["Kampfwert mit Form", fmt1(vsR(r.Tp) - (r.uv || 0)), fmt1(vsR(r.To))], r.uv ? ["★ Überwindung", vsD(r.uv), ""] : null, ["Fähigkeiten & Stil", vsD(dl.me - vsR(r.Tp)), vsD(dl.rv - vsR(r.To))]] : [] })}
       ${rskB ? vsSkills(r.B, r.To || T.lv[m.opp] || 0, tourTid(T, m.opp), rn, true) : ""}
       ${rep.length ? `<div class="sheetcard duelrep" style="gap:6px"><b class="small" style="color:var(--ink)">Kampfbericht</b>${rep.map(x => `<span class="small">${x}</span>`).join("")}</div>` : ""}
       ${hofCardHtml(m.opp, true)}
@@ -8001,12 +8004,12 @@ function openTourDuel(k) {
     const lv = tourLive(T, m), now = Date.now(), nx2 = c.mine.filter(x => !x.x && x.t > now - 60000).sort((a, b) => a.t - b.t).slice(0, 2), today = nx2.includes(m) || dayStart(m.t) === dayStart(now);   // 3.03: die nächsten zwei Kämpfe mit Schritten
     const gapD = Math.round((dayStart(m.t) - dayStart(now)) / DAY), dl = tourDl(lv.c);
     /* 3.180: Kampfwert + Form (+ Trank und Vorteile, Klasse) + Fähigkeiten & Stil = Duelllevel */
-    const q = lv.c, dT = vsR((q.bo && q.bo.dT) || 0), Lr = vsR(tourLvAt(T, m.opp, m.day)), cl = tourCls(T).T, skPc = Math.round((q.skD || 0) * 100), ar = tourArrow(T, m.opp, m.day);
+    const q = lv.c, uv = (q.bo && q.bo.ueb) || 0, dT = vsR(((q.bo && q.bo.dT) || 0) - uv), Lr = vsR(tourLvAt(T, m.opp, m.day)), cl = tourCls(T).T, skPc = Math.round((q.skD || 0) * 100), ar = tourArrow(T, m.opp, m.day);
     body = `${vsHtml({ me: { pic: avatarHtml(), name: "Du", tr: tierOf(dl.me), sub: `Level ${fmt1(model().level)}` }, rv: { pic, name: esc(rn), tr, sub: nick },
         big: `${Math.round(q.p * 100)}<small>%</small>`, col: q.p >= 0.5 ? "var(--ok)" : "", cap: "Siegchance", p: q.p,
         note: `${lv.fut ? "Wenn der heutige Tag so endet" : "Stand jetzt"}${skPc ? ` · Fähigkeiten <b style="color:var(--${skPc > 0 ? "ok" : "warn"})">${skPc > 0 ? "+" : "−"}${Math.abs(skPc)}</b> Prozentpunkte` : ""}`,
-        dl: [dl.me, dl.rv], rows: [["Kampfwert", fmt1(vsR(q.KW)), fmt1(Lr)], ["Form", `${vsD(vsR(q.Tp) - dT - vsR(q.KW))} <span class="small muted">${fmt(q.W * 100)} %</span>`, `${vsD(vsR(q.To) - cl - Lr)} <span class="small muted">${ar}</span>`],
-          Math.abs(dT) >= 0.05 ? ["Trank & Vorteile", vsD(dT), ""] : null, cl ? ["Klasse", "", vsD(cl)] : null, ["Fähigkeiten & Stil", vsD(dl.me - vsR(q.Tp)), vsD(dl.rv - vsR(q.To))]] })}
+        dl: [dl.me, dl.rv], rows: [["Kampfwert", fmt1(vsR(q.KW)), fmt1(Lr)], ["Form", `${vsD(vsR(q.Tp) - dT - uv - vsR(q.KW))} <span class="small muted">${fmt(q.W * 100)} %</span>`, `${vsD(vsR(q.To) - cl - Lr)} <span class="small muted">${ar}</span>`],
+          Math.abs(dT) >= 0.05 ? ["Trank & Vorteile", vsD(dT), ""] : null, uv ? ["★ Überwindung", vsD(uv), ""] : null, cl ? ["Klasse", "", vsD(cl)] : null, ["Fähigkeiten & Stil", vsD(dl.me - vsR(q.Tp)), vsD(dl.rv - vsR(q.To))]] })}
       ${q.skB ? vsSkills(q.B, q.To, tourTid(T, m.opp), rn) : ""}
       ${today ? tourStepsHtml(T, m, lv) + (lv.fut ? `<div class="small muted">Für diesen Kampf zählt der heutige Tag voll in die Form (etwa ein Fünftel, um Mitternacht abgerechnet) – auch nach unten, wenn er schwächer ist als deine Form.${gapD > 1 ? " Die Tage bis dahin sind als gleichbleibend angenommen." : ""} Am Kampftag zählt der Tag bis ${fmtClock(hourOf(m.t))} Uhr nur, wenn er die Form hebt. Die Chance hängt auch vom Kampfstil des Gegners ab.</div>` : `<div class="small muted">Der heutige Tag zählt etwa ein Fünftel in die Form und nur, wenn er sie hebt. Die Chance hängt auch vom Kampfstil des Gegners ab.</div>`) : `<div class="small muted">Tagesziele, Training (Wochendosis) und ein ordentliches Haus heben am Kampftag die Form, ein neuer Rekord gibt +25 % Tageswertung.</div>`}`;
   }
@@ -8712,7 +8715,8 @@ function tourBoosts(t, ko, key) {
   let gap = boostV("routine") / 100, dT = 0, held = null;
   for (const p of P) if (p.day === day) { const d = POTIONS.find(x => x.id === p.id); if (!d || d.ko) continue; gap += d.gap || 0; dT += d.T || 0; }
   if (ko) { dT += boostV("nerven"); held = P.find(p => p.id === "held" && p.t <= t && (!p.used || p.used === key)); if (held) dT += POTIONS.find(x => x.id === "held").T; }
-  return { gap, dT, held };
+  const ueb = typeof uebAt === "function" ? uebAt(t).v : 0; dT += ueb;   // 3.236: ★ Überwindung (Bonus-Attribut geübt), 1 Kampfwert = 1 Duelllevel
+  return { gap, dT, held, ueb };
 }
 const potionToday = () => ((S && S.potions) || []).find(p => p.day === dayStart(Date.now()));
 const potionHeldOpen = () => ((S && S.potions) || []).find(p => p.id === "held" && !p.used);
@@ -8905,6 +8909,63 @@ function baRest(now = Date.now()) {
   const st = baStats(), from = st.last != null ? st.last : (S.ba.t0 || now), days = (now - from) / DAY, lim = baRestDays();
   return { rest: st.n > 0 && days > lim, days, left: Math.max(0, lim - days), lim };
 }
+/* ---------- ★ Überwindung (3.236, Pauls Wunsch 30.12.2026) ----------
+   „Die Umsetzung des Bonus-Attributs ist mir sehr wichtig und es ist auch ziemlich schwer, sich zu überwinden, deshalb würde ich es auch gern
+   nennenswert temporär für das Duelllevel zählen lassen.“ – Der dauerhafte Bonus aufs Attribut bleibt, wie er ist.
+   - Wer an einem Tag genug übt, kämpft bis zum Ende des nächsten Tages stärker: +2 Duelllevel, ab 3 Tagen in Folge +3, ab 7 Tagen +4.
+   - „Genug“ = die Hälfte deiner üblichen Menge (Median deiner Übungstage der letzten 28 Tage, ab 3 Übungstagen), mindestens ein Schritt und
+     mindestens Meisterschafts-Menge ÷ 12.000 (bei 2.000 Stunden = 10 Minuten). Die volle übliche Menge würde an der Hälfte aller Tage scheitern.
+   - Wirkt im Turnier, im Wochenduell und im Raid (über tourBoosts als Kampfwert; 1 Kampfwert = 1 Duelllevel, nachgemessen für Level 50–80).
+     Nicht in Rangliste, Liga-Duell, Lockruf und Raid-Stufen – dort zählt das dauerhafte Niveau. Kein Trank: Lugia und die Regis dämpfen sie nicht.
+   - Zählt auch schon beim vorbereiteten Bonus-Attribut: Belohnt wird das Üben, nicht der Kauf.
+   Alles wird aus dem Verlauf berechnet, darum wirken Rückgängig, Datum ändern und Backup von selbst. */
+const UEB = { st: [[7, 4], [3, 3], [1, 2]], part: 0.5, days: 28, min: 3, floor: 12000 };
+const uebStage = n => { const x = UEB.st.find(s => n >= s[0]); return x ? x[1] : 0; };
+let uebMem = { ver: -1 };
+function uebLog() {   // Einträge je Tag [Zeit, Menge], Summe je Tag, nötige Menge je Tag (zwischengespeichert bis zur nächsten Änderung)
+  if (uebMem.ver === ver && uebMem.S === S) return uebMem;
+  const d = {}, sum = {};
+  if (baCfg()) for (const mk in LOGS) for (const e of LOGS[mk]) if (baIsEntry(e) && !e.his && +e.a > 0) { const k = dayStart(e.t); (d[k] = d[k] || []).push([e.t, +e.a]); sum[k] = (sum[k] || 0) + +e.a; }
+  return uebMem = { ver, S, d, sum, need: {} };
+}
+/* So viel muss am Tag day zusammenkommen */
+function uebNeed(day) {
+  const M = uebLog(); if (M.need[day] != null) return M.need[day];
+  const tk = baTask(), step = (tk && +tk.step) || 1, from = dayAdd(day, -UEB.days), a = []; for (const k in M.sum) if (+k >= from && +k < day) a.push(M.sum[k]);
+  a.sort((x, y) => x - y); const h = a.length >> 1, med = a.length < UEB.min ? 0 : a.length % 2 ? a[h] : (a[h - 1] + a[h]) / 2;
+  const x = Math.max(step, (+(S.ba && S.ba.mastery) || 0) / UEB.floor, UEB.part * med);
+  return M.need[day] = step >= 1 ? Math.max(1, Math.round(x)) : Math.round(x * 100) / 100;
+}
+const uebAmt = (day, t = Infinity) => (uebLog().d[day] || []).reduce((s, e) => e[0] <= t ? s + e[1] : s, 0);
+/* Stand zum Zeitpunkt t. virt: Tage, die als geübt angenommen werden (für „was wäre, wenn“) */
+function uebAt(t = Date.now(), virt = null) {
+  const o = { v: 0, n: 0, today: false, until: null }; if (!baTask()) return o;
+  const d0 = dayStart(t), y = dayAdd(d0, -1), ok = d => !!(virt && virt.includes(d)) || uebAmt(d, t) >= uebNeed(d) - 1e-9;
+  o.today = ok(d0); let d = o.today ? d0 : ok(y) ? y : null; if (d == null) return o;
+  o.until = dayAdd(d, 2) - 1; while (ok(d)) { o.n++; d = dayAdd(d, -1); }
+  o.v = uebStage(o.n); return o;
+}
+/* Tage von heute bis zum Tag von t, für uebAt(t, …) */
+const uebTil = (t, from = dayStart(Date.now())) => { const L = []; for (let d = from; d <= dayStart(t) && L.length < 40; d = dayAdd(d, 1)) L.push(d); return L; };
+const uebUnit = () => esc((baTask() || {}).unit || "");
+const uebDays = n => `${n} ${n === 1 ? "Tag" : "Tage in Folge"}`;
+/* Kurzstand für jetzt: { v, todo, tx } – null ohne Bonus-Attribut */
+function uebTeaser(now = Date.now()) {
+  if (!baTask()) return null; const u = uebAt(now), d0 = dayStart(now), left = Math.round((uebNeed(d0) - uebAmt(d0, now)) * 100) / 100, m = `${fmtAmt(left)} ${(baTask().unit || "")}`.trim();
+  if (u.today) { const nx = UEB.st.slice().reverse().find(s => s[0] > u.n); return { v: u.v, tx: `+${u.v} Duelllevel bis morgen 24 Uhr · ${uebDays(u.n)}${nx ? ` · +${nx[1]} ab Tag ${nx[0]}` : ""}` }; }
+  const f = uebAt(now, [d0]);
+  if (u.v) return { v: u.v, tx: `+${u.v} Duelllevel noch bis heute 24 Uhr · noch ${m} für Tag ${f.n}${f.v > u.v ? ` (+${f.v})` : ""}` };
+  return { v: 0, todo: true, tx: `${uebAmt(d0, now) > 0 ? `noch ${m}` : `heute noch nicht geübt – ab ${m}`} warten +${f.v} Duelllevel` };
+}
+const uebChip = v => `<span class="small num" style="display:inline-block;padding:1px 8px;border-radius:9px;border:1px solid var(--gold);color:var(--gold);white-space:nowrap">★ Überwindung +${v}</span>`;
+/* Erklärung auf der Bonus-Seite */
+function uebHtml() {
+  const now = Date.now(), x = uebTeaser(now); if (!x) return ""; const u = uebAt(now), d0 = dayStart(now), need = uebNeed(d0), amt = uebAmt(d0, now);
+  const dots = [...Array(7)].map((_, i) => { const d = dayAdd(d0, i - 6), k = uebAmt(d) >= uebNeed(d) - 1e-9; return `<span style="display:grid;justify-items:center;gap:3px;flex:1"><i style="width:14px;height:14px;border-radius:50%;box-sizing:border-box;${k ? "background:var(--gold)" : `border:2px ${i === 6 ? "dashed var(--gold)" : "solid var(--line)"}`}"></i><span class="small muted" style="font-size:11px">${WD[(new Date(d).getDay() + 6) % 7]}</span></span>`; }).join("");
+  return `<section class="sheetcard" style="gap:8px;margin-top:12px"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><b>★ Überwindung</b><b class="num" style="color:${u.v ? "var(--gold)" : "var(--muted)"}">${u.v ? `+${u.v} Duelllevel` : "ruht"}</b></div>
+    <div style="display:flex">${dots}</div><div class="small"${x.todo ? ` style="color:var(--gold)"` : ""}>${esc(x.tx)}</div>
+    <div class="small muted">Heute ${fmtAmt(amt)} von ${fmtAmt(need)} ${uebUnit()}. An einem Tag genug üben macht dich bis zum Ende des nächsten Tages stärker: +2 Duelllevel, ab 3 Tagen in Folge +3, ab 7 Tagen +4 – im Turnier, im Wochenduell und im Raid. Genug ist die Hälfte deiner üblichen Menge. In der Rangliste zählt nur dein dauerhaftes Duelllevel.</div></section>`;
+}
 /* Bonus in Level aufs gewählte Attribut */
 function baBonus(now = Date.now()) {
   if (!baOn() || !baTask()) return 0;
@@ -9080,7 +9141,7 @@ function viewBonusAttr() {
       <div class="small">Dein Fortschritt wird <b>vorgemerkt</b>: Das Level wächst schon mit, zählt aber erst, wenn du freischaltest. Dann zählt Level ${fmt1(L)} sofort, mit Wertung 20 % bis zur Reife-Grenze ${BA.R[0]}, und die Fähigkeitspunkte kommen in den freien Topf (jetzt ${fmt(typeof baSkAt === "function" ? baSkAt(L) : 0)}).</div>
       <div class="btnrow">${tk ? `<button class="btn" data-act="logsheet" data-id="${esc(tk.id)}" style="flex:1">Eintragen</button>` : ""}<button class="btn" data-act="basetup">Bearbeiten</button></div>
       ${baDiscHtml()}
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span class="num">${baPriceTxt(BA.unlock, p)}</span><button class="btn primary" data-act="baunlockpre"${can ? "" : " disabled"}>${can ? "Freischalten" : `noch ${fmt(Math.max(0, p - goldBalance()))} Gold`}</button></div></section>` + baChoiceHtml();
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span class="num">${baPriceTxt(BA.unlock, p)}</span><button class="btn primary" data-act="baunlockpre"${can ? "" : " disabled"}>${can ? "Freischalten" : `noch ${fmt(Math.max(0, p - goldBalance()))} Gold`}</button></div></section>` + uebHtml() + baChoiceHtml();
     return h;
   }
   if (!baOn()) {
@@ -9104,7 +9165,7 @@ function viewBonusAttr() {
     ${L > c + 1e-9 ? `<div class="small" style="color:var(--gold)">${fmt(L - c)} Level warten über der Grenze ${c}${nx.r ? ` · Durchbruch für ${fmt(nx.r.price)} Gold: +${baF(nx.r.gain)} Bonus` : ""}</div>` : ""}
     <div class="small muted">${!rs.rest && st.n ? `ruht nach ${fmt(rs.lim)} Tagen ohne Eintrag (noch ${fmt(Math.ceil(rs.left))})` : `Ruhegrenze ${fmt(rs.lim)} Tage`}</div>
     <div class="btnrow">${tk ? `<button class="btn primary" data-act="logsheet" data-id="${esc(tk.id)}" style="flex:1">Eintragen</button>` : ""}<button class="btn" data-act="basetup">${tk ? "Bearbeiten" : "Aufgabe festlegen"}</button></div></section>`;
-  h += baChoiceHtml();
+  h += uebHtml() + baChoiceHtml();
   h += `<div class="small" style="margin:10px 4px 0">✨ <b>${fmt(baSkPts())} Fähigkeitspunkte</b> von 220 im freien Topf · ${baSkNext() != null ? `nächster bei Level ${fmt1(Math.ceil(baSkNext() * 10) / 10)}` : "alle erreicht"}</div>`;
   h += `<section class="sheetcard" style="gap:6px;margin-top:12px">${baDiscHtml()}${nx.best ? `<div class="small">Bester nächster Kauf: <b>${nx.best === "r" ? "Reife" : "Wertung"}</b> (+${baF(nx[nx.best].gain)} Bonus für ${fmt(nx[nx.best].price)} Gold)</div>` : ""}</section>`;
   const row = (k, title, now, nx1, sub, dis, why) => {
@@ -9205,10 +9266,13 @@ function baTasksHtml() {
   const d0 = dayStart(Date.now()); let today = 0; for (const mk in LOGS) for (const e of LOGS[mk]) if (baIsEntry(e) && e.t >= d0) today += +e.a || 0;
   const L = baLevel(), B = baBonus(), rs = baRest(), st = tk.step || 1;
   return `<section><div class="sechead"><h3>★ ${esc(S.ba.name)}</h3><button class="link" data-act="baopen">Level ${fmt(Math.floor(L))} ›</button></div><div class="sheetcard">
-    ${goalRow(esc(tk.name), `${today > 0 ? `heute ${fmtAmt(today)} ${esc(tk.unit)}` : "heute noch nichts"} · ${rs.rest ? "💤 ruht" : B >= 0.005 ? `Bonus +${baF(B)}` : "noch kein Bonus"}`, null, qBtn(tk.id, st, `+${fmtAmt(st)}`) + moreBtn(tk.id))}</div></section>`;
+    ${goalRow(esc(tk.name), `${today > 0 ? `heute ${fmtAmt(today)} ${esc(tk.unit)}` : "heute noch nichts"} · ${rs.rest ? "💤 ruht" : B >= 0.005 ? `Bonus +${baF(B)}` : "noch kein Bonus"}`, null, qBtn(tk.id, st, `+${fmtAmt(st)}`) + moreBtn(tk.id))}${(() => { const x = uebTeaser(); return x ? `<div class="small${x.todo ? "" : " muted"}"${x.todo ? ` style="color:var(--gold)"` : ""}>★ Überwindung: ${esc(x.tx)}</div>` : ""; })()}</div></section>`;
 }
 /* Zeile im Eintrags-Toast */
-function baToastLine(e) { if (!e || !e.bax) return ""; return `<br>★ <b>${esc(S.ba.name)}</b> <span class="num">+${fmt(e.bax)} XP</span> · Level ${fmt1(baLevel())}${(e.bab != null) ? " · neues Level!" : ""}`; }
+function baToastLine(e) { if (!e || !e.bax) return ""; return `<br>★ <b>${esc(S.ba.name)}</b> <span class="num">+${fmt(e.bax)} XP</span> · Level ${fmt1(baLevel())}${(e.bab != null) ? " · neues Level!" : ""}${uebToast(e)}`; }
+/* 3.236: nur melden, wenn dieser Eintrag den Tag geschafft hat, oder was noch fehlt */
+function uebToast(e) { const now = Date.now(), d0 = dayStart(now); if (dayStart(e.t) !== d0) return ""; const need = uebNeed(d0), a = uebAmt(d0); if (a >= need - 1e-9) { if (a - (+e.a || 0) >= need - 1e-9) return ""; const u = uebAt(now); return `<br>★ <b>Überwindung +${u.v} Duelllevel</b> bis morgen 24 Uhr · ${uebDays(u.n)}`; }
+  return `<br>Noch ${fmtAmt(Math.round((need - a) * 100) / 100)} ${uebUnit()} bis ★ Überwindung +${uebAt(now, [d0]).v}`; }
 
 /* ========== Spezialfähigkeiten (3.23, Pauls Konzept vom 18.12.2026, Doku grind-konzept-spezialfaehigkeiten.md) ==========
    - Etappen: Jeder Messwert eines Attributs hat Etappen bei Messwert-Level 50, 55 … 100 (11). Jede erreichte Etappe bringt
@@ -10903,7 +10967,7 @@ function wdResolve(c) {
   const st = wdState(), t = wdFight(c.ws), wf = wdWeekForm(c.ws, t), bo = wdBoosts(t, wdKey(c)), o = wdOdds(c.pick.id, c.pick.To, wf.W, t, 1000, bo, undefined, c.W0 ?? null), r = RIVALS.find(x => x[0] === c.pick.id);
   if (bo.held && !bo.held.used) bo.held.used = wdKey(c);   // Heldentrank verbraucht
   const win = tourHash("wdu", c.ws, c.pick.id) < o.p, nm = r ? rivalName(r) : c.pick.id, tier = WDU.tiers[c.pick.tier];
-  c.res = { win, p: Math.round(o.p * 1000) / 1000, W: Math.round(wf.W * 1000) / 1000, Tp: r1(o.Tp), To: r1(o.To), t, pot: bo.dT || bo.gap ? 1 : 0 };
+  c.res = { win, p: Math.round(o.p * 1000) / 1000, W: Math.round(wf.W * 1000) / 1000, Tp: r1(o.Tp), To: r1(o.To), t, pot: bo.dT - (bo.ueb || 0) || bo.gap ? 1 : 0 }; if (bo.ueb) c.res.uv = bo.ueb;   // 3.236
   const e = { id: uid(), t, k: "tour", wd: true, his: true, name: "", g: 0 };
   if (win) {
     const bx = 1 + WDU.bountyX * (c.pick.bounty || 0), D = Math.max(10, rewardStats().avgDay || 0);
@@ -10947,19 +11011,23 @@ function wdCardHtml() {
     body += `</div>`;
   } else {
     const r = RIVALS.find(x => x[0] === c.pick.id), nm = r ? rivalName(r) : "?";
-    if (c.res) body += `<div style="display:flex;align-items:center;gap:10px" data-act="wdinfo" data-id="p" role="button">${wdAvatar(c.pick.id)}<div style="flex:1;min-width:0"><b>${c.res.win ? "✅ Sieg" : "❌ Niederlage"} gegen ${esc(nm)}</b><div class="small muted">Chance war ${Math.round(c.res.p * 100)} % · Wochenform ${fmt(c.res.W * 100)} %${c.res.g ? ` · +${fmt(c.res.g)} Gold` : ""}${c.res.sk ? " · ✨ +1 Fähigkeitspunkt" : ""}${!c.res.win && st.bounty[c.pick.id] ? ` · 🎯 Kopfgeld ×${fmt1(1 + WDU.bountyX * st.bounty[c.pick.id])}` : ""}</div><div class="small muted">Neue Herausforderer ab Montag.</div></div></div>`;
+    if (c.res) body += `<div style="display:flex;align-items:center;gap:10px" data-act="wdinfo" data-id="p" role="button">${wdAvatar(c.pick.id)}<div style="flex:1;min-width:0"><b>${c.res.win ? "✅ Sieg" : "❌ Niederlage"} gegen ${esc(nm)}</b><div class="small muted">Chance war ${Math.round(c.res.p * 100)} % · Wochenform ${fmt(c.res.W * 100)} %${c.res.uv ? ` · ★ Überwindung +${c.res.uv}` : ""}${c.res.g ? ` · +${fmt(c.res.g)} Gold` : ""}${c.res.sk ? " · ✨ +1 Fähigkeitspunkt" : ""}${!c.res.win && st.bounty[c.pick.id] ? ` · 🎯 Kopfgeld ×${fmt1(1 + WDU.bountyX * st.bounty[c.pick.id])}` : ""}</div><div class="small muted">Neue Herausforderer ab Montag.</div></div></div>`;
     else {
       const wf = wdWeekForm(c.ws, now), bo = wdBoosts(t, wdKey(c)), o = wdOdds(c.pick.id, c.pick.To, wf.W, t, 600, bo, undefined, c.W0 ?? null), rest = 7 - wf.n;   // heute bis Sonntag
       let pr = ""; if (rest > 0) { const Wg = Math.max(wf.W, (wf.sum + WDU.good * rest) / 7), og = wdOdds(c.pick.id, c.pick.To, Wg, t, 600, bo, undefined, c.W0 ?? null); if (og.p > o.p + 0.01) pr = ` · mit guten Tagen (80 %) bis Sonntag <b class="num">${Math.round(og.p * 100)} %</b>`; }
       body += `<div style="display:flex;align-items:center;gap:10px" data-act="wdinfo" data-id="p" role="button">${wdAvatar(c.pick.id)}<div style="flex:1;min-width:0"><b style="overflow-wrap:anywhere">Sonntag ${WDU.hour} Uhr gegen ${esc(nm)} ›</b>
         <div class="small muted">${WDU.tiers[c.pick.tier][1]}${c.pick.auto ? " (automatisch)" : ""} · Siegchance jetzt <b class="num" style="color:var(--ink)">${Math.round(o.p * 100)} %</b>${pr}</div>
-        <div class="small muted">Wochenform ${fmt(wf.W * 100)} %${bo.dT || bo.gap > boostV("routine") / 100 + 1e-9 ? " · mit Trank" : ""} · ${wdReward(c.pick)}</div></div></div>`;
+        <div class="small muted">Wochenform ${fmt(wf.W * 100)} %${bo.dT - (bo.ueb || 0) || bo.gap > boostV("routine") / 100 + 1e-9 ? " · mit Trank" : ""} · ${wdReward(c.pick)}</div>${wdUebHtml(t, bo)}</div></div>`;
     }
   }
   body += `<div class="small muted">Bezwungen ${nB} von ${nP}${st.streak >= 2 ? ` · Serie ×${st.streak}` : ""}${st.best >= 2 ? ` · beste Serie ×${st.best}` : ""}${Object.keys(st.bounty || {}).length ? ` · offene Rechnungen ${Object.keys(st.bounty).length}` : ""}</div>`;
   return `<section class="sheetcard" style="gap:8px"><div class="eyebrow">🗡 Wochenduell · ${fmtDate(c.ws)} – ${fmtDate(dayAdd(c.ws, 6))}</div>${body}
     <details class="small muted"><summary>So funktioniert's</summary>Montags werden drei Herausforderer ausgelost, gemessen an deiner Form der letzten 14 Tage: als Favorit gewinnst du bei dieser Form ≈ 65 %, im offenen Kampf ≈ 45 %, als Außenseiter höchstens ≈ 36 % – mit einer sehr guten Woche (knapp die Hälfte des Abstands zu 100 % aufgeholt) ≈ 55 %. Ist deine Form niedriger, sind auch die Gegner schwächer. Am Sonntag um 18 Uhr entscheidet deine Wochenform – der Schnitt deiner Tageswertungen von Montag bis zum Kampf, wie im Turnier; was sie über oder unter deiner normalen Form liegt, zählt im Wochenduell 1,5-fach. Der Gegner hat seine eigene Wochenform. Sieg als Favorit: eine gewöhnliche Truhe, im offenen Kampf 2 Ø-Tage Gold und eine seltene Truhe, als Außenseiter 4 Ø-Tage Gold und eine epische Truhe. Wer dich besiegt, bekommt ein Kopfgeld (+50 % Gold je Niederlage, höchstens ×2,5) und taucht bevorzugt wieder auf. Jeder 5. Sieg als Außenseiter bringt zusätzlich 1 Fähigkeitspunkt in den freien Topf.</details></section>`;
 }
+/* 3.236: gilt die ★ Überwindung am Sonntag um 18 Uhr? */
+function wdUebHtml(t, bo) { if (typeof uebAt !== "function" || !baTask()) return "";
+  if (bo.ueb) return `<div style="margin-top:3px">${uebChip(bo.ueb)} <span class="small muted">gilt für den Kampf</span></div>`;
+  const v = uebAt(t, uebTil(t)).v; return v ? `<div class="small muted">★ Überwindung: ${esc(baTask().name)} am Samstag oder Sonntag vor ${WDU.hour} Uhr bringt +2 Duelllevel${v > 2 ? `, täglich ab heute +${v}` : ""}.</div>` : ""; }
 /* Zeile in der Ruhmeshalle */
 function wdHallLine() { const st = S && S.wd; if (!st) return ""; const n = Object.keys(st.beaten || {}).length; if (!n && !(st.best >= 2)) return "";
   return `<div class="small" style="margin:6px 0 0">🗡 Wochenduell: <b>${n}</b> Rivalen bezwungen${st.best >= 2 ? ` · beste Serie ×${st.best}` : ""}</div>`; }
@@ -10977,12 +11045,15 @@ function wdInfo(k) {
   P("fokus", d => pt.push(`${esc(d.name)} <b class="num">${q(W, { gap: bo.gap + d.gap, dT: bo.dT })} %</b>`));
   P("meister", d => { const sk = typeof skParams === "function" ? skParams(t, false, d) : null; if (sk) pt.push(`${esc(d.name)} <b class="num">${q(W, bo, sk)} %</b>`); });
   if (!bo.held) P("held", d => pt.push(`${esc(d.name)} <b class="num">${q(W, { gap: bo.gap, dT: bo.dT + d.T })} %</b>`));
+  const uebTx = done || typeof uebAt !== "function" || !baTask() ? "" : (() => { const all = uebAt(t, uebTil(t)).v, one = uebAt(t, [dayStart(t)]).v, P2 = v => `<b class="num">${q(W, { gap: bo.gap, dT: bo.dT - (bo.ueb || 0) + v })} %</b>`;   // 3.236
+    return `<span class="small">★ Überwindung: ${bo.ueb ? `+${bo.ueb} zählt schon mit` : `nur am Sonntag üben (+${one}) ${P2(one)}`}${all > Math.max(bo.ueb || 0, bo.ueb ? 0 : one) ? ` · täglich bis Sonntag (+${all}) ${P2(all)}` : ""}</span>`; })();
   const extra = `<div class="sheetcard" style="gap:6px"><b class="small" style="color:var(--ink)">Was du bis Sonntag ${WDU.hour} Uhr tun kannst</b>
     <span class="small">Wochenform: ${ws}</span>
     ${done ? "" : `<span class="small">Mit Trank am Sonntag (heute ${base} %): ${pt.join(" · ")}</span>`}
+    ${uebTx}
     <span class="small muted">Die Wochenform ist der Schnitt deiner Tageswertungen von Montag bis zum Kampf (Tagesziele, Training der letzten 7 Tage, Haus, Rekorde) – der laufende Tag zählt nur, wenn er den Schnitt hebt. Kampfelixier, Konzentrationstrank und Trank der Meisterschaft musst du am Sonntag trinken, der Heldentrank wirkt im nächsten K.-o.-Kampf oder Wochenduell.</span></div>`;
-  const fc = `Gerechnet mit ${done ? "deiner Wochenform beim Kampf" : c.pick && k === "p" ? "deiner Wochenform bis jetzt" : "deiner Form der letzten 14 Tage"} (${fmt(W * 100)} %)${bo.dT || bo.gap > boostV("routine") / 100 + 1e-9 ? " und deinen Tränken" : ""}. ${esc(rivalName(r))} hat diese Woche ${fw >= 0.02 ? "starke" : fw <= -0.02 ? "schwache" : "normale"} Form (${fw >= 0 ? "+" : "−"}${fmt1(Math.abs(fw * 100))} % des Abstands zu 100)${o.adj > 0 ? " und tritt in Bestform an" : o.adj < 0 ? " und ist geschwächt" : ""}.`;
-  openDuel(o.id, null, { p: base / 100, To: o.To, W, t, gap: bo.gap, dT: bo.dT, when: `So ${fmtDate(dayAdd(c.ws, 6))} ${WDU.hour} Uhr · ${WDU.tiers[o.tier][1]}`, fc, extra });
+  const fc = `Gerechnet mit ${done ? "deiner Wochenform beim Kampf" : c.pick && k === "p" ? "deiner Wochenform bis jetzt" : "deiner Form der letzten 14 Tage"} (${fmt(W * 100)} %)${bo.dT - (bo.ueb || 0) || bo.gap > boostV("routine") / 100 + 1e-9 ? " und deinen Tränken" : ""}${bo.ueb ? ` und ★ Überwindung +${bo.ueb}` : ""}. ${esc(rivalName(r))} hat diese Woche ${fw >= 0.02 ? "starke" : fw <= -0.02 ? "schwache" : "normale"} Form (${fw >= 0 ? "+" : "−"}${fmt1(Math.abs(fw * 100))} % des Abstands zu 100)${o.adj > 0 ? " und tritt in Bestform an" : o.adj < 0 ? " und ist geschwächt" : ""}.`;
+  openDuel(o.id, null, { p: base / 100, To: o.To, W, t, gap: bo.gap, dT: bo.dT, ueb: bo.ueb || 0, when: `So ${fmtDate(dayAdd(c.ws, 6))} ${WDU.hour} Uhr · ${WDU.tiers[o.tier][1]}`, fc, extra });
 }
 document.addEventListener("click", ev => { const b = ev.target.closest("[data-act='wdinfo']"); if (!b || !S) return; wdInfo(b.dataset.id); });
 document.addEventListener("click", ev => {
@@ -11227,11 +11298,12 @@ function raidRef(ws) { const ds = []; for (let k = RAID.ref; k >= 1; k--) ds.pus
 /* Duelllevel eines Raid-Tages: Tageswertung als Form, Tränke des Tages (pf = Wirkung, Lugia ½, Regis 0), Fähigkeiten, Ausrüstung, Relikte.
    potO: angenommener Trank (für „Mit Trank heute“), null = ohne Trank, undefined = was wirklich getrunken wurde */
 const raidDlMem = {};
-function raidDayDL(s, t, pf = 1, potO) {
+function raidDayDL(s, t, pf = 1, potO, uv) {   // uv: angenommene ★ Überwindung (3.236); ohne Angabe die echte, beim Maßstab (potO null) keine
   const perk = typeof boostV === "function" ? boostV("routine") / 100 : 0; let gP = 0, dT = 0, pm = null;
   if (potO !== undefined) { if (potO) { gP = potO.gap || 0; dT = potO.T || 0; pm = potO.sk ? potO : null; } }
-  else { const bo = typeof tourBoosts === "function" ? tourBoosts(t, false, "raid") : { gap: perk, dT: 0 }; gP = bo.gap - perk; dT = bo.dT; pm = typeof potionSkToday === "function" ? potionSkToday(t) : null; }
+  else { const bo = typeof tourBoosts === "function" ? tourBoosts(t, false, "raid") : { gap: perk, dT: 0 }; gP = bo.gap - perk; dT = bo.dT - (bo.ueb || 0); pm = typeof potionSkToday === "function" ? potionSkToday(t) : null; }
   gP *= pf; dT *= pf; if (pm && pf < 1) pm = pf > 0 ? { sk: 1 + (pm.sk - 1) * pf, skMax: 1 + (pm.skMax - 1) * pf } : null;
+  dT += uv != null ? uv : potO === null || typeof uebAt !== "function" ? 0 : uebAt(t).v;   // kein Trank: Lugia und die Regis dämpfen sie nicht
   const KW = duelF(tourMyVec()), Tp = tourTp(KW, tourWb(clamp(s, 0, 1), perk + gP), dT);
   const k = `${ver}|${r1(Tp)}|${dayStart(t)}|${pm ? pm.sk + "/" + pm.skMax : 0}`; if (raidDlMem[k] != null) return raidDlMem[k];
   return raidDlMem[k] = duelRate(tourShift(tourMyVec(), Tp), Tp, skParams(t, false, pm), typeof gearSk === "function" ? gearSk() : null).L;
@@ -11265,7 +11337,7 @@ function raidCalc(R, now = Date.now()) {
   if (won == null && lost == null && ss.length >= maxD) lost = maxD - 1;
   let today = null; const ti = ss.length, prevDl = ti ? dls[ti - 1] : null;
   if (won == null && lost == null && now < dayAdd(R.ws, maxD)) { const d0 = dayAdd(R.ws, ti), s = tourScore(d0, now).s, dl = raidDayDL(s, now, pf), r = step(St, ti, s, dl, prevDl);
-    today = { i: ti, s, dl, dm: r.dm, he: r.he, ll: r.ll, req: r.req, pot: raidPot(d0) ? 1 : 0, flee: !!(M.flee && r.below && St.prevBelow) }; }
+    today = { i: ti, s, dl, dm: r.dm, he: r.he, ll: r.ll, req: r.req, pot: raidPot(d0) ? 1 : 0, uv: typeof uebAt === "function" ? uebAt(now).v : 0, flee: !!(M.flee && r.below && St.prevBelow) }; }
   const dmgAt = (dl, s) => step(St, Math.min(ti, maxD - 1), s, dl, prevDl).dm;
   return { M, hp0, hp: St.hp, lives: St.lives, won, lost, fled, days, today, maxD, pf, bud, req: today ? today.req : reqOf(Math.min(ti, maxD - 1), prevDl), dmgAt };
 }
@@ -11339,7 +11411,7 @@ function raidCardHtml() {
       <div style="display:flex;align-items:center;gap:10px;padding:10px;border:1px solid var(--line);border-radius:12px"><span style="font-size:28px" class="${anim ? "rd-ball" : ""}">🔴</span><div class="small ${anim ? "rd-reveal" : ""}" style="flex:1;min-width:0">${R.res.balls} Pokébälle · Fangchance ${Math.round(R.res.cp * 100)} %<br>${R.res.caught ? `<b style="color:var(--ok)">✅ ${esc(nm)} gefangen!</b> Es wartet im Pokédex und kann dich begleiten.` : `<b>💨 ${esc(nm)} ist entkommen</b> – es taucht in einer späteren Runde wieder auf.`}</div></div>`
       : `<div class="small">💨 <b>${esc(nm)} ${R.res.fled ? "ist weitergezogen" : R.res.lives > 0 && M.gone ? M.gone : "ist entkommen"}</b> – noch ${fmt(R.res.hp)} % Lebenspunkte. Beim nächsten Raid gibt es eine neue Chance.</div>`;
   } else {
-    if (c.today) body += `<div class="small">Dein Angriff heute: Duelllevel <b class="num">${fmt1(c.today.dl)}</b> (Tageswertung ${fmt(c.today.s * 100)} %${c.today.pot ? ", mit Trank" : ""}) → <b class="num">${c.today.dm > 0 ? `−${fmt(c.today.dm)} %` : "kein Schaden"}</b>${c.today.he ? ` · er heilt +${fmt(c.today.he)} %` : ""}${c.today.ll ? ` · du verlierst ${c.today.ll === 1 ? "ein Leben" : `${c.today.ll} Leben`}` : ""}, wenn der Tag so endet.${c.today.flee ? ` <b style="color:var(--warn)">⚠️ So zieht er heute Nacht weiter.</b>` : ""}</div>`;
+    if (c.today) body += `<div class="small">Dein Angriff heute: Duelllevel <b class="num">${fmt1(c.today.dl)}</b> (Tageswertung ${fmt(c.today.s * 100)} %${c.today.pot ? ", mit Trank" : ""}) → <b class="num">${c.today.dm > 0 ? `−${fmt(c.today.dm)} %` : "kein Schaden"}</b>${c.today.he ? ` · er heilt +${fmt(c.today.he)} %` : ""}${c.today.ll ? ` · du verlierst ${c.today.ll === 1 ? "ein Leben" : `${c.today.ll} Leben`}` : ""}, wenn der Tag so endet.${c.today.flee ? ` <b style="color:var(--warn)">⚠️ So zieht er heute Nacht weiter.</b>` : ""}</div>${(x => x ? (c.today.uv ? `<div>${uebChip(c.today.uv)} <span class="small muted">im Angriff${uebAt(now).today ? " heute und morgen" : " heute noch dabei"}</span></div>` : `<div class="small" style="color:var(--gold)">★ Überwindung: ${esc(x.tx)}</div>`) : "")(typeof uebTeaser === "function" ? uebTeaser(now) : null)}`;
     body += `<div class="small muted">Mit Duelllevel ${fmt1(c.req)} verliert er ein Siebtel seiner Lebenspunkte, jeder Punkt mehr ≈ +1 %. Unter ${fmt((M.lifeAt || RAID.bad) * 100)} % Tageswertung heilt er, und du verlierst ein Leben.</div>`;
     const D = Math.max(10, rewardStats().avgDay || 0), gTx = goldCfg().on ? `${fmt(Math.round(D * raidGoldDays(P, 0)))}–${fmt(Math.round(D * raidGoldDays(P, RAID.lives)))} Gold` : "Gold", sk = R.prize === "sk";
     const skTx = P.sk[0] ? `${raidSkTx(P.sk[0])}<span class="small" style="display:block;font-weight:400">${P.sk[1]} ohne verlorenes Leben</span>` : `${raidSkTx(P.sk[1])}<span class="small" style="display:block;font-weight:400">nur ohne verlorenes Leben</span>`;
@@ -11356,7 +11428,7 @@ function raidCardHtml() {
     body += `<button type="button" class="link small" style="text-align:left" data-act="raidinfo">Was bringt heute am meisten? ›</button>`;
   }
   body += stgL + dexL;
-  body += `<details class="small muted"><summary>So funktioniert's</summary>Jede 2. Woche taucht ein Pokémon auf. Welche Sterne möglich sind, hängt von deinem Rang und deinen Raid-Siegen ab (🪜 Raid-Stufen): ★2 ab Rang C, ★3 ab B, ★4 ab A, ★5 ab S – und nie mehr als eine Stufe über deinem besten besiegten Pokémon. Lockruf (starke Form, makelloser letzter Raid oder zwei Siege in Folge) holt eine Stufe über deinem Rang. Jeden Tag greifst du mit deinem Duelllevel an: Kampfwert aus Attributen und Ausrüstung, die Tageswertung als Form, dazu Fähigkeiten, Waffe, Rüstung, Relikte und der Trank des Tages. Abgerechnet wird um Mitternacht: Erreichst du seine Stärke, verliert es ein Siebtel seiner Lebenspunkte, je Duelllevel mehr oder weniger ≈ 1 % (höchstens das 1,5-Fache). Jedes Pokémon hat ein festes Duelllevel im Band seiner Sterne – ★2 52–57, ★3 60–64, ★4 66–70, ★5 78–84 (wie die Ränge, mit den Klassen-Zuschlägen verschoben) – wer wächst, macht mehr Schaden. Unter 40 % Tageswertung heilt es 5 %, und du verlierst eines von drei Leben. Jedes Pokémon hat eine Eigenheit. Sieg: Gold oder ab ★3 Fähigkeitspunkte bei makellosem Raid (bis Dienstag gewählt) und eine Truhe (★2 selten, ★3 episch, ★4 legendär, ★5 mythisch). Danach wirfst du Pokébälle – einen plus je übrigem Leben und je übrigem Tag; gefangene Pokémon kommen in den Pokédex und können dich als Begleiter begleiten: Ist einer ihrer Typen sehr effektiv gegen den Boss, machst du jeden Tag +10 % Schaden (doppelt sehr effektiv +20 %).${monUpOn() ? " Bilder: 📷 im Bild oder im Pokédex – auch animierte GIFs bis 4,5 MB; sie bleiben nur auf diesem Gerät." : ""}</details>`;
+  body += `<details class="small muted"><summary>So funktioniert's</summary>Jede 2. Woche taucht ein Pokémon auf. Welche Sterne möglich sind, hängt von deinem Rang und deinen Raid-Siegen ab (🪜 Raid-Stufen): ★2 ab Rang C, ★3 ab B, ★4 ab A, ★5 ab S – und nie mehr als eine Stufe über deinem besten besiegten Pokémon. Lockruf (starke Form, makelloser letzter Raid oder zwei Siege in Folge) holt eine Stufe über deinem Rang. Jeden Tag greifst du mit deinem Duelllevel an: Kampfwert aus Attributen und Ausrüstung, die Tageswertung als Form, dazu Fähigkeiten, Waffe, Rüstung, Relikte, der Trank des Tages und ★ Überwindung (Bonus-Attribut geübt, bis +4). Abgerechnet wird um Mitternacht: Erreichst du seine Stärke, verliert es ein Siebtel seiner Lebenspunkte, je Duelllevel mehr oder weniger ≈ 1 % (höchstens das 1,5-Fache). Jedes Pokémon hat ein festes Duelllevel im Band seiner Sterne – ★2 52–57, ★3 60–64, ★4 66–70, ★5 78–84 (wie die Ränge, mit den Klassen-Zuschlägen verschoben) – wer wächst, macht mehr Schaden. Unter 40 % Tageswertung heilt es 5 %, und du verlierst eines von drei Leben. Jedes Pokémon hat eine Eigenheit. Sieg: Gold oder ab ★3 Fähigkeitspunkte bei makellosem Raid (bis Dienstag gewählt) und eine Truhe (★2 selten, ★3 episch, ★4 legendär, ★5 mythisch). Danach wirfst du Pokébälle – einen plus je übrigem Leben und je übrigem Tag; gefangene Pokémon kommen in den Pokédex und können dich als Begleiter begleiten: Ist einer ihrer Typen sehr effektiv gegen den Boss, machst du jeden Tag +10 % Schaden (doppelt sehr effektiv +20 %).${monUpOn() ? " Bilder: 📷 im Bild oder im Pokédex – auch animierte GIFs bis 4,5 MB; sie bleiben nur auf diesem Gerät." : ""}</details>`;
   return `<section class="sheetcard" style="gap:8px;border-color:${PK_STAR_C[M.st]}"><div class="eyebrow">🐉 Raid ${raidStars(M.st)} · ${fmtDate(R.ws)} – ${fmtDate(dayAdd(R.ws, c.maxD - 1))}</div>${body}</section>`;
 }
 function raidHallLine() { const st = S && S.raid; if (!st) return ""; const cg = raidCaught(), old = Object.keys(st.won || {});
@@ -11443,11 +11515,13 @@ function raidInfo() {
   let pots = ""; if (!c.pf) pots = `<span class="small muted">Tränke wirken bei ${esc(nm)} nicht.</span>`;
   else if (!raidPot(d0)) { const L = []; for (const d of POTIONS) { if (d.ko) continue; const v = raidDayDL(s, now, c.pf, d); if (v - dl0 >= 0.05) L.push(`${esc(d.name)} +${fmt1(v - dl0)} Duelllevel → +${fmt1(Math.max(0, c.dmgAt(v, s) - dm0))} %`); }
     pots = L.length ? `<span class="small">Mit Trank heute${c.pf < 1 ? " (wirkt nur halb)" : ""}: ${L.join(" · ")}</span>` : ""; }
+  if (typeof uebAt === "function" && baTask()) { const a = uebAt(now).v, b = uebAt(now, [d0]).v;   // 3.236
+    if (b > a) { const v = raidDayDL(s, now, c.pf, undefined, b); pots += `<span class="small">★ Überwindung (noch ${fmtAmt(Math.round((uebNeed(d0) - uebAmt(d0)) * 100) / 100)} ${uebUnit()} ${esc(baTask().name)}): +${fmt1(v - dl0)} Duelllevel → +${fmt1(Math.max(0, c.dmgAt(v, s) - dm0))} %</span>`; } }
   const leftD = c.today ? c.maxD - c.today.i : 0, needDl = leftD ? c.req - RAID.band + RAID.band * Math.max(0, c.hp) / leftD / (100 / 7) / (1 + c.bud) : 0;
   openSheet(`${sheetHead("Raid", `${esc(nm)} · ${fmtDate(R.ws)} – ${fmtDate(dayAdd(R.ws, c.maxD - 1))}`)}
     <div style="display:flex;align-items:center;gap:10px">${monAvatar(R.id, 56)}<div style="flex:1;min-width:0"><b>${esc(nm)}</b> <span class="small" style="color:${PK_STAR_C[M.st]}">${raidStars(M.st)}</span> · ${fmt(Math.max(0, c.hp))} % · ${"❤️".repeat(Math.max(0, c.lives))}<div style="margin:2px 0">${monTypes(M)}</div><div class="small muted">Stärke Duelllevel ${fmt1(c.req)} · ${esc(M.tr)}: ${esc(M.tx)}</div><div class="small muted">Schwach gegen: ${monWeakTx(M)}${c.bud ? ` · Begleiter +${fmt(c.bud * 100)} % Schaden` : ""}</div></div></div>
     <div class="sheetcard" style="gap:6px"><b class="small" style="color:var(--ink)">Dein Angriff heute: Duelllevel ${fmt1(dl0)} → ${dm0 > 0 ? `−${fmt(dm0)} %` : "kein Schaden"}</b>
-      <span class="small muted">Tageswertung bisher ${fmt(s * 100)} % als Form, dazu Fähigkeiten, Waffe, Rüstung und Relikte.</span>
+      <span class="small muted">Tageswertung bisher ${fmt(s * 100)} % als Form, dazu Fähigkeiten, Waffe, Rüstung${c.today && c.today.uv ? `, Relikte und ★ Überwindung +${c.today.uv}` : " und Relikte"}.</span>
       ${rows.map(x => `<span class="small" style="display:flex;justify-content:space-between;gap:8px"><span>${esc(x.n)} <span class="muted">(${fmt((x.k === "wk" ? x.w : x.w * (sc.wm === "work" && typeof DEV !== "undefined" ? 1 - DEV.w : 1)) * 100)} % der Wertung)</span></span><b class="num">${fmt(x.v * 100)} %</b></span>`).join("")}
       ${sc.b ? `<span class="small" style="display:flex;justify-content:space-between"><span>Rekorde und Bestätigungen</span><b class="num">+${fmt(sc.b * 100)} %</b></span>` : ""}</div>
     <div class="sheetcard" style="gap:6px"><b class="small" style="color:var(--ink)">Größte Hebel heute</b>
@@ -11501,8 +11575,9 @@ function arenaTodayHtml() {
   try { const t = typeof tourTileTxt === "function" ? tourTileTxt() : ""; if (t) rows.push(["⚔️", "Turnier", t]); } catch (e) { console.error(e); }
   try { const w = typeof wdTeaser === "function" ? wdTeaser() : null; if (w) rows.push(["🗡️", "Wochenduell", w.tx, w.todo]); } catch (e) { console.error(e); }
   try { const r = typeof raidTeaser === "function" ? raidTeaser() : null; if (r) rows.push(["🐉", "Raid", r.tx, r.todo]); } catch (e) { console.error(e); }
+  try { const u = typeof uebTeaser === "function" ? uebTeaser() : null; if (u) rows.push(["★", "Überwindung", u.tx, u.todo, `data-act="logsheet" data-id="${esc(S.ba.task)}"`]); } catch (e) { console.error(e); }   // 3.236: tippen trägt ein
   if (!rows.length) return "";
-  return `<section class="sheetcard" style="gap:2px;padding-top:12px;padding-bottom:10px"><div class="eyebrow" style="margin-bottom:4px">Arena</div>${rows.map(([ic, n, tx, todo]) => `<button type="button" data-act="tab" data-tab="arena" style="display:flex;align-items:center;gap:10px;width:100%;padding:7px 0;border:0;background:none;color:inherit;font:inherit;text-align:left;border-top:1px solid var(--line)"><span style="font-size:18px;flex:none;width:24px;text-align:center">${ic}</span><span class="small" style="flex:1;min-width:0"><b>${n}</b> <span class="${todo ? "" : "muted"}" style="${todo ? "color:var(--gold)" : ""}">${esc(tx)}</span></span><span class="muted" style="flex:none">›</span></button>`).join("")}</section>`;
+  return `<section class="sheetcard" style="gap:2px;padding-top:12px;padding-bottom:10px"><div class="eyebrow" style="margin-bottom:4px">Arena</div>${rows.map(([ic, n, tx, todo, act]) => `<button type="button" ${act || 'data-act="tab" data-tab="arena"'} style="display:flex;align-items:center;gap:10px;width:100%;padding:7px 0;border:0;background:none;color:inherit;font:inherit;text-align:left;border-top:1px solid var(--line)"><span style="font-size:18px;flex:none;width:24px;text-align:center">${ic}</span><span class="small" style="flex:1;min-width:0"><b>${n}</b> <span class="${todo ? "" : "muted"}" style="${todo ? "color:var(--gold)" : ""}">${esc(tx)}</span></span><span class="muted" style="flex:none">›</span></button>`).join("")}</section>`;
 }
 function viewArena() {
   let h = topbar(`<h2>Arena</h2>`);

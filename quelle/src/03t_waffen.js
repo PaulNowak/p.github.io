@@ -163,7 +163,8 @@ function tourBoosts(t, ko, key) {
   let gap = boostV("routine") / 100, dT = 0, held = null;
   for (const p of P) if (p.day === day) { const d = POTIONS.find(x => x.id === p.id); if (!d || d.ko) continue; gap += d.gap || 0; dT += d.T || 0; }
   if (ko) { dT += boostV("nerven"); held = P.find(p => p.id === "held" && p.t <= t && (!p.used || p.used === key)); if (held) dT += POTIONS.find(x => x.id === "held").T; }
-  return { gap, dT, held };
+  const ueb = typeof uebAt === "function" ? uebAt(t).v : 0; dT += ueb;   // 3.236: ★ Überwindung (Bonus-Attribut geübt), 1 Kampfwert = 1 Duelllevel
+  return { gap, dT, held, ueb };
 }
 const potionToday = () => ((S && S.potions) || []).find(p => p.day === dayStart(Date.now()));
 const potionHeldOpen = () => ((S && S.potions) || []).find(p => p.id === "held" && !p.used);
