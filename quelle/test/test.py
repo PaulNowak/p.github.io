@@ -174,6 +174,9 @@ def t_ueberwindung():
         ok(3.9 <= w["tp"] <= 4.4 and w["p"] > 0.05, "Turnier +4", w); ok(w["so"] == 0 and abs(w["heute"] - 4) < 1e-9 and w["soVirt"] == 4, "Wochenduell nur, wenn sie am Sonntag noch gilt", w)
         ok(3.3 <= w["raid"] <= 4.7 and 3.3 <= w["regi"] <= 4.7, "Raid ≈ +4, auch wo Tränke nicht wirken", w); ok(abs(w["lock"]) < 0.35 and abs(w["lvl"]) < 0.35 and abs(w["liga"]) < 0.03, "Rangliste, Lockruf und Liga-Duell ohne Schub", w)
         u = a.ev("""() => { uebSet([]); const v0 = uebAt().v, r = logTask(S.ba.task, 30), v1 = uebAt().v; undoEntry(r.entry.id); return [v0, v1, uebAt().v]; }"""); ok(u == [0, 2, 0], "Eintragen und Rückgängig", u)
+        s = a.ev("""() => { const tk = S.tasks[S.ba.task], out = []; for (const [unit, step, mas] of [["Sekunden", 5, 7200000], ["Sek", 300, 100000], ["s", 1, 5000], ["Seiten", 1, 40000]]) { Object.assign(tk, { unit, step }); S.ba.mastery = mas; uebSet([]); out.push(uebNeed(dayStart(Date.now()))); }
+          Object.assign(tk, { unit: "Sek", step: 5 }); uebSet([[0, 59]]); out.push(uebAt().v); uebSet([[0, 60]]); out.push(uebAt().v); uebSet([[1, 300], [2, 300], [3, 300]]); out.push(uebNeed(dayStart(Date.now()))); return out; }""")
+        ok(s == [60, 60, 60, 3, 0, 2, 150], "in Sekunden gemessen mindestens 60", s)
         bad = a.ev(SEE, [["tasks", "arena", "tour", "bonus"], False]); ok(not bad, "Ansichten", bad); clean(a, "Überwindung")
 
 def t_ladung():

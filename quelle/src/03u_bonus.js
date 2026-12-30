@@ -79,7 +79,7 @@ function baRest(now = Date.now()) {
      Nicht in Rangliste, Liga-Duell, Lockruf und Raid-Stufen – dort zählt das dauerhafte Niveau. Kein Trank: Lugia und die Regis dämpfen sie nicht.
    - Zählt auch schon beim vorbereiteten Bonus-Attribut: Belohnt wird das Üben, nicht der Kauf.
    Alles wird aus dem Verlauf berechnet, darum wirken Rückgängig, Datum ändern und Backup von selbst. */
-const UEB = { st: [[7, 4], [3, 3], [1, 2]], part: 0.5, days: 28, min: 3, floor: 12000 };
+const UEB = { st: [[7, 4], [3, 3], [1, 2]], part: 0.5, days: 28, min: 3, floor: 12000, sec: 60 };
 const uebStage = n => { const x = UEB.st.find(s => n >= s[0]); return x ? x[1] : 0; };
 let uebMem = { ver: -1 };
 function uebLog() {   // Einträge je Tag [Zeit, Menge], Summe je Tag, nötige Menge je Tag (zwischengespeichert bis zur nächsten Änderung)
@@ -93,7 +93,8 @@ function uebNeed(day) {
   const M = uebLog(); if (M.need[day] != null) return M.need[day];
   const tk = baTask(), step = (tk && +tk.step) || 1, from = dayAdd(day, -UEB.days), a = []; for (const k in M.sum) if (+k >= from && +k < day) a.push(M.sum[k]);
   a.sort((x, y) => x - y); const h = a.length >> 1, med = a.length < UEB.min ? 0 : a.length % 2 ? a[h] : (a[h - 1] + a[h]) / 2;
-  const x = Math.max(step, (+(S.ba && S.ba.mastery) || 0) / UEB.floor, UEB.part * med);
+  const sec = /^(s|sek\.?|sekunden?|sec|seconds?)$/i.test(String((tk && tk.unit) || "").trim());   // 3.237 (Paul): in Sekunden gemessen gilt fest „mindestens 60 Sekunden“
+  const x = Math.max(sec ? UEB.sec : Math.max(step, (+(S.ba && S.ba.mastery) || 0) / UEB.floor), UEB.part * med);
   return M.need[day] = step >= 1 ? Math.max(1, Math.round(x)) : Math.round(x * 100) / 100;
 }
 const uebAmt = (day, t = Infinity) => (uebLog().d[day] || []).reduce((s, e) => e[0] <= t ? s + e[1] : s, 0);
