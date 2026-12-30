@@ -137,6 +137,22 @@ def t_muster():
         f = a.ev("""() => { const al = S.nodes.ghClean1.srcParts[2][0], sl = S.nodes.ghSchDau.src[0], by = {}; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.k === "task") (by[dayStart(e.t)] = by[dayStart(e.t)] || []).push(e);
           for (const d in by) if ((by[dayAdd(+d, -1)] || []).some(e => e.task === al)) { const s = by[d].find(e => e.task === sl); if (s) s.a = Math.max(4, s.a - 1.2); } touch(); UI.tab = "muster"; render(); const r = mzGet().R.find(r => r.o === "schlaf" && r.F.n === "Alkohol"); return [r.lv, r.hi < r.lo, document.querySelector("#view").innerText.includes("Alkohol, ohne")]; }"""); ok(f == [2, True, True], "eingebauter Alkohol-Effekt wird richtig herum gezeigt", f); clean(a, "Muster")
 
+def t_lockruf():
+    """Lockruf bringt nur Pokémon in Reichweite, sonst gilt die normale Reihenfolge (3.231: gute Form wurde bestraft)"""
+    with App(char="kraftsportler") as a:
+        r = a.ev("""() => { const now = Date.now(), dl0 = raidDayDL, ar0 = archRef, lvOf = ri => { for (let L = 5; L < 130; L += 0.5) if (RANG_TX.indexOf(tierOf(L)) === ri) return L; }, st = raidState(), out = []; st.cur = null;
+          for (let ri = 1; ri <= 5; ri++) for (let best = 1; best <= 5; best++) for (let dl = 50; dl <= 90; dl += 2.5) for (const f of [0.6, 0.85]) { const L = lvOf(ri); archRef = () => L; raidDayDL = () => dl; st.best = best; const s = raidStage(2, f, now); if (!s.star) { out.push([ri, 0, 0, dl, 0]); continue; } const M = raidPick(s.star, s.max); out.push([s.rankCap, M.st, raidMonLv(M), dl, s.lockUp ? 1 : 0, s.far ? 1 : 0, s.star]); }
+          raidDayDL = dl0; archRef = ar0; return out; }""")
+        L = [x for x in r if x[4]]; far = [x for x in r if len(x) > 5 and x[5]]
+        ok(L and all(x[2] <= x[3] + 2 + 1e-9 for x in L), "mit Lockruf nie mehr als 2 über dem Duelllevel", [x for x in L if x[2] > x[3] + 2][:4]); ok(all(x[1] == x[0] + 1 for x in L), "Lockruf bringt genau eine Stufe über dem Rang"); ok(far and all(x[1] <= x[0] for x in far), "außer Reichweite: Stufe nach Rang", far[:3])
+        t = a.ev("""() => { const t0 = archRef, d0 = raidDayDL, s0 = raidRef; let L4 = 5; while (RANG_TX.indexOf(tierOf(L4)) !== 4) L4 += 0.5; archRef = () => L4; raidDayDL = () => 70; raidRef = () => 0.85; raidState().best = 4; raidStages(); const x = document.querySelector(".sheet").innerText; closeSheet(); archRef = t0; raidDayDL = d0; raidRef = s0; return x; }"""); ok("noch zu stark" in t and re.search(r"greift ab Duelllevel \d+", t) and "stehst bei 70" in t and "undefined" not in t, "Blatt Raid-Stufen erklärt es", t[-500:]); clean(a, "Lockruf")
+
+def t_ladung():
+    """Künftige Kämpfe rechnen mit der Ladung von jetzt, vergangene mit der von damals (3.231: Wochenduell zeigte zu niedrige Chancen)"""
+    with App(char="familienvater", start="2027-01-11T09:00") as a:
+        r = a.ev("""() => { const now = Date.now(), so = wdFight(weekStart(now)), q = t => SK_AB.map(ab => skCharge(ab, t)); const J = q(now), Z = q(so), V = q(now - 20 * DAY); const alt = [...Array(5)].map((_, i) => q(now - i * DAY)); return { J, Z, gleich: JSON.stringify(skParams(so)) === JSON.stringify(skParams(now)), wechsel: new Set(alt.map(x => x.map(y => y.toFixed(2)).join())).size, V }; }""")
+        ok(r["J"] == r["Z"] and r["gleich"], "Sonntag = Stand jetzt", r); ok(r["wechsel"] > 1, "Vergangenheit bleibt eigenständig", r); clean(a, "Ladung")
+
 def t_monat():
     """Fünf Wochen mit echten Funktionen weiterspielen: Turnier, Wochenduell und Raid werden abgerechnet"""
     with App(char="familienvater", start="2027-01-04T06:00") as a:

@@ -518,7 +518,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.230";
+const APP_VERSION = "3.231";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -9419,6 +9419,7 @@ const skSlotPct = i => { const st = (S && S.sk && S.sk.slot ? S.sk.slot[i] : i =
 /* Ladung 0,3–1 je Attribut zum Zeitpunkt t */
 let skChMem = { k: "" };
 function skCharge(ab, t = Date.now()) {
+  t = Math.min(t, Date.now());   // 3.231: für künftige Kämpfe zählt der Stand jetzt. Vorher sah die Ladung für Sonntag schon am Montag nur leere Tage (30 %): Wochenduell-Chancen zu niedrig, Gegner zu schwach
   const k = `${ver}|${Math.floor(t / 3600e3)}`; if (skChMem.k !== k || skChMem.S !== S) skChMem = { k, S, v: {} };
   if (skChMem.v[ab] != null) return skChMem.v[ab];
   let x = 1;
@@ -11030,7 +11031,12 @@ const raidCaught = () => RAID_MON.filter(m => ((S && S.raid && S.raid.dex) || {}
    - Lockruf = eine Stufe über deinem Rang (wenn die Leiter sie erlaubt), garantiert für diesen Raid: starke Form (Ø-Tageswertung der 28 Tage ≥ 80 %),
      ein makelloser letzter Raid (kein Leben verloren) oder zwei Raid-Siege in Folge.
    - Ohne Lockruf wechseln die Sterne nach RAID.pattern, begrenzt auf die freigeschaltete Stufe. Festgelegt wird am Montag des Raids. */
-RAID.lockForm = 0.8;
+/* 3.231 (Pauls Ja, 30.12.2026, nach der Jahressimulation): Der Lockruf greift nur, wenn ein Pokémon der höheren Stufe in Reichweite ist – höchstens RAID.lockGap
+   über dem Duelllevel bei deiner Form der 28 Tage. Vorher kam ab 80 % Form garantiert eine Stufe höher, auch unschlagbar: 48 solche Raids, kein Sieg;
+   das normale Jahr fing 6 Pokémon, das schwache 14. Jetzt 23 statt 8 Siege von 26. Ist nichts in Reichweite, gilt die normale Reihenfolge (far). */
+RAID.lockForm = 0.8; RAID.lockGap = 2;
+const raidLockMax = (ref, now = Date.now()) => raidDayDL(clamp(ref, 0.3, 0.97), now, 1, null) + RAID.lockGap;
+const raidStarMin = star => Math.min(...RAID_MON.filter(m => m.st === star && !m.secret).map(raidMonLv));
 const raidRankIdx = (now = Date.now()) => { try { return Math.max(0, RANG_TX.indexOf(tierOf(archRef(now)))); } catch (e) { return 3; } };
 const raidDoneL = st => (st.hist || []).filter(r => r.res && raidMon(r.id));
 function raidLock(ref, st) { const L = raidDoneL(st).slice(-2), last = L[L.length - 1];
@@ -11039,19 +11045,20 @@ function raidLock(ref, st) { const L = raidDoneL(st).slice(-2), last = L[L.lengt
 const RAID_LOCK_TX = { form: "starke Form", clean: "makelloser letzter Raid", streak: "zwei Raid-Siege in Folge" };
 function raidStage(k, ref, now = Date.now()) {
   const st = raidState(), ri = raidRankIdx(now), rankCap = Math.min(5, ri), ladder = Math.min(5, Math.max(1, st.best || 1) + 1), lock = raidLock(ref, st);
-  const base = Math.min(ladder, rankCap), up = Math.min(ladder, rankCap + 1), lockUp = lock.on && up > base && up >= 2;
+  const base = Math.min(ladder, rankCap), up = Math.min(ladder, rankCap + 1), want = lock.on && up > base && up >= 2;
+  const max = want ? raidLockMax(ref, now) : null, need = want ? raidStarMin(up) : null, lockUp = want && need <= max;
   const star = lockUp ? up : base >= 2 ? Math.min(base, RAID.pattern[k % RAID.pattern.length]) : null;
-  return { ri, rankCap, ladder, lock, base, up, lockUp, ref, star };
+  return { ri, rankCap, ladder, lock, base, up, lockUp, ref, star, max: lockUp ? max : null, far: want && !lockUp ? { need: need - RAID.lockGap, dl: max - RAID.lockGap } : null };   // max: stärkstes erlaubtes Pokémon beim Lockruf; far: Lockruf bereit, aber nichts in Reichweite
 }
 /* Ø-Tageswertung der letzten 28 Tage bis heute – für die Vorschau vor dem Raid */
 const raidRefNow = (now = Date.now()) => raidRef(dayAdd(dayStart(now), 1));
 /* 3.219: Reihenfolge der ★3 – Pauls Wünsche früh, Glurak bleibt der erste (übrige Sterne in Listenreihenfolge) */
 const RAID_ROT = { 3: ["glurak", "brutalanda", "impergator", "metagross", "tornupto", "lapras", "arkani", "turtok", "gengar", "bisaflor", "garados", "machomei", "relaxo", "simsala", "meganie", "gewaldro", "lohgock", "sumpex"] };
 /* Welches Pokémon kommt im Raid Nr. k? Sterne nach RAID.pattern; innerhalb der Sterne der Reihe nach, noch nicht gefangene zuerst – wer entkommt, kommt später wieder */
-function raidPick(star) {
-  const st = raidState(), dex = st.dex;
-  if (star === 5 && raidCaught().length >= RAID.mewAt && !(dex.mew && dex.mew.seen)) return raidMon("mew");
-  const R0 = RAID_ROT[star] || [], L = R0.map(raidMon).filter(Boolean).concat(RAID_MON.filter(m => m.st === star && !m.secret && !R0.includes(m.id))), n = (st.cnt && st.cnt[star]) || 0;
+function raidPick(star, max = null) {   // max: höchste Stärke (Lockruf, 3.231)
+  const st = raidState(), dex = st.dex, fits = m => max == null || raidMonLv(m) <= max;
+  if (star === 5 && raidCaught().length >= RAID.mewAt && !(dex.mew && dex.mew.seen) && fits(raidMon("mew"))) return raidMon("mew");
+  const R0 = RAID_ROT[star] || [], L = R0.map(raidMon).filter(Boolean).concat(RAID_MON.filter(m => m.st === star && !m.secret && !R0.includes(m.id))).filter(fits), n = (st.cnt && st.cnt[star]) || 0;
   for (let a = 0; a < L.length; a++) { const m = L[(n + a) % L.length]; if (!(dex[m.id] && dex[m.id].caught)) return m; }
   return L[n % L.length];
 }
@@ -11174,7 +11181,7 @@ function raidTick(now = Date.now()) {
   if (st.cur && st.cur.ws < ws) { st.hist.push(st.cur); st.hist = st.hist.slice(-26); st.cur = null; touch(); }
   if (!st.cur && idx != null && st.skip !== ws) { const ref = raidRef(ws), sg = raidStage(idx, ref, now);
     if (!sg.star) { st.skip = ws; touch(); return; }
-    const M = raidPick(sg.star), B0 = raidMonLv(M), dx = st.dex[M.id] = st.dex[M.id] || {};
+    const M = raidPick(sg.star, sg.max), B0 = raidMonLv(M), dx = st.dex[M.id] = st.dex[M.id] || {};
     st.cnt = st.cnt || {}; st.cnt[M.st] = (st.cnt[M.st] || 0) + 1;
     dx.seen = (dx.seen || 0) + 1; const bud = st.buddy && st.dex[st.buddy] && st.dex[st.buddy].caught ? st.buddy : null;
     st.cur = { ws, idx, id: M.id, star: M.st, ref: Math.round(ref * 1000) / 1000, B0, B: B0, dl: {}, buddy: bud, prize: st.prize === "sk" && RAID.star[M.st].sk[1] ? "sk" : "gold", rank: sg.ri, lock: sg.lockUp ? Object.keys(RAID_LOCK_TX).filter(k => sg.lock[k]) : null }; touch(); }
@@ -11218,9 +11225,9 @@ function raidCardHtml() {
   if (!R) {   // Vorschau in der Woche davor – Stand jetzt, festgelegt am Montag
     const nx = dayAdd(ws, 7), i = raidIdx(nx); if (i == null) return ""; const sg = raidStage(i, raidRefNow(now), now);
     if (!sg.star) return `<section class="sheetcard" style="gap:8px"><div class="eyebrow">🐉 Raid ab Montag ${fmtDate(nx)}</div><div class="small">Noch zeigt sich kein Pokémon – Raids gibt es ab <b>Rang C</b> (du: ${RANG_TX[sg.ri][0]}), mit Lockruf ab Rang D.</div>${stgL}${dexL}</section>`;
-    const M = raidPick(sg.star);
+    const M = raidPick(sg.star, sg.max);
     return `<section class="sheetcard" style="gap:8px;border-color:${PK_STAR_C[M.st]}"><div class="eyebrow">🐉 Raid ab Montag ${fmtDate(nx)}</div>${raidHero(M, { preview: true, tag: "erscheint am Montag", req: raidMonLv(M), hp: M.hp || 100, hp0: M.hp || 100 })}
-      ${sg.lockUp ? `<div class="small" style="padding:6px 9px;border-radius:10px;background:color-mix(in srgb,${PK_STAR_C[M.st]} 18%,transparent);border:1px solid ${PK_STAR_C[M.st]}">✨ <b>Lockruf:</b> ${Object.keys(RAID_LOCK_TX).filter(k => sg.lock[k]).map(k => RAID_LOCK_TX[k]).join(" und ")} – ein ${raidStars(M.st)}-Pokémon folgt dir, eine Stufe über deinem Rang.</div>` : ""}
+      ${sg.lockUp ? `<div class="small" style="padding:6px 9px;border-radius:10px;background:color-mix(in srgb,${PK_STAR_C[M.st]} 18%,transparent);border:1px solid ${PK_STAR_C[M.st]}">✨ <b>Lockruf:</b> ${Object.keys(RAID_LOCK_TX).filter(k => sg.lock[k]).map(k => RAID_LOCK_TX[k]).join(" und ")} – ein ${raidStars(M.st)}-Pokémon folgt dir, eine Stufe über deinem Rang.</div>` : sg.far ? `<div class="small muted">✨ ${raidFarTx(sg)}</div>` : ""}
       ${M.secret ? "" : `<div class="small"><b>${esc(M.tr)}:</b> <span class="muted">${esc(M.tx)}</span></div>`}${raidRewardHtml(M)}<div class="small muted">Eine Woche lang greifst du jeden Tag mit deinem Duelllevel an – Level, Fähigkeiten, Ausrüstung, Relikte und die Form des Tages. Stand jetzt; welches Pokémon kommt, steht am Montag fest. Dann wählst du Hauptpreis und Begleiter.</div>${stgL}${dexL}</section>`;
   }
   const c = raidCalc(R, now), M = c.M, nm = M.n, P = RAID.star[M.st], top = 100 / 7 * RAID.maxDay * 1.3;
@@ -11300,12 +11307,13 @@ async function readMonImg(file, id, ctx) {
   toast(!ok ? "Bild nur bis zum Neuladen gespeichert" : d.still ? "Das GIF ist größer als 4,5 MB – als Standbild gespeichert." : "Bild gespeichert");
 }
 /* 3.220: Raid-Stufen – was ist freigeschaltet, was fehlt noch, Lockruf */
+const raidFarTx = sg => `Lockruf bereit, aber ${raidStars(sg.up)} ist noch zu stark: Er greift ab Duelllevel <b class="num">${fmt1(sg.far.need)}</b> bei deiner Form, du stehst bei <b class="num">${fmt1(sg.far.dl)}</b>.`;
 function raidStages() {
   const now = Date.now(), st = raidState(), sg = raidStage(0, raidRefNow(now), now), dl = (() => { try { return archRef(now); } catch (e) { return null; } })(), rk = RANG_TX[sg.ri];
   const ok = b => b ? `<b style="color:var(--ok)">✓</b>` : `<span class="muted">✗</span>`, rkN = i => RANG_TX[i][0];
   const row = s => { const rankOk = sg.ri >= s, rankLock = sg.ri >= s - 1, ladOk = (st.best || 1) >= s - 1, open = ladOk && rankOk, lockOpen = ladOk && !rankOk && rankLock;
     const tx = s === 2 ? `ab ${rkN(2)} ${ok(sg.ri >= 2)}${sg.ri < 2 ? ` · mit Lockruf ab ${rkN(1)}` : ""}` : `★${s - 1} besiegt ${ok(ladOk)} · ${rkN(s)} ${ok(rankOk)}${!rankOk ? ` oder ${rkN(s - 1)} + Lockruf ${ok(rankLock && sg.lock.on)}` : ""}`;
-    return `<div style="display:flex;align-items:center;gap:10px;padding:7px 0;border-top:1px solid var(--line)"><b style="color:${PK_STAR_C[s]};min-width:62px">${raidStars(s)}</b><div class="small" style="flex:1;min-width:0">${tx}</div><span class="small" style="white-space:nowrap;${open ? "color:var(--ok)" : lockOpen && sg.lock.on ? `color:${PK_STAR_C[s]}` : ""}">${open ? "offen" : lockOpen && sg.lock.on ? "✨ Lockruf" : "zu"}</span></div>`; };
+    return `<div style="display:flex;align-items:center;gap:10px;padding:7px 0;border-top:1px solid var(--line)"><b style="color:${PK_STAR_C[s]};min-width:62px">${raidStars(s)}</b><div class="small" style="flex:1;min-width:0">${tx}</div><span class="small" style="white-space:nowrap;${open ? "color:var(--ok)" : lockOpen && sg.lock.on ? `color:${PK_STAR_C[s]}` : ""}">${open ? "offen" : lockOpen && sg.lock.on ? (sg.far && s === sg.up ? "noch zu stark" : "✨ Lockruf") : "zu"}</span></div>`; };
   openSheet(`${sheetHead("Raid-Stufen", `freigeschaltet bis ${raidStars(Math.max(2, sg.base))}`)}
     <div class="sheetcard" style="gap:4px"><span class="small">Dein Rang: <b style="color:${rk[1]}">${rk[0]}</b>${dl != null ? ` · Duelllevel ${fmt1(dl)}` : ""} → bis ${sg.rankCap >= 2 ? raidStars(sg.rankCap) : "noch keine Sterne"}</span>
       <span class="small">Bestes besiegtes Pokémon: ${st.best ? `<b>${raidStars(st.best)}</b>` : "noch keins"} → bis ${raidStars(sg.ladder)}</span>
@@ -11315,7 +11323,7 @@ function raidStages() {
       <span class="small">Starke Form: Ø-Tageswertung der letzten 28 Tage <b class="num">${fmt(sg.ref * 100)} %</b> (ab ${fmt(RAID.lockForm * 100)} %) ${ok(sg.lock.form)}</span>
       <span class="small">Makelloser letzter Raid (kein Leben verloren) ${ok(sg.lock.clean)}</span>
       <span class="small">Zwei Raid-Siege in Folge ${ok(sg.lock.streak)}</span>
-      <span class="small muted">Eine Bedingung reicht. Erlaubt die Leiter die Stufe, kommt mit Lockruf garantiert ein Pokémon dieser Stufe. ${sg.lockUp ? `<b style="color:var(--ink)">Stand jetzt aktiv: ${raidStars(sg.up)}.</b>` : sg.lock.on ? "Stand jetzt aktiv – aber erst die Stufe darunter besiegen." : ""}</span></div>
+      <span class="small muted">Eine Bedingung reicht. Erlaubt die Leiter die Stufe, kommt mit Lockruf garantiert ein Pokémon dieser Stufe, das höchstens ${RAID.lockGap} über deinem Duelllevel liegt. ${sg.far ? `<b style="color:var(--ink)">${raidFarTx(sg)}</b>` : sg.lockUp ? `<b style="color:var(--ink)">Stand jetzt aktiv: ${raidStars(sg.up)}.</b>` : sg.lock.on ? "Stand jetzt aktiv – aber erst die Stufe darunter besiegen." : ""}</span></div>
     <div class="small muted">Ohne Lockruf wechseln die Sterne von Raid zu Raid (bis zur freigeschalteten Stufe). Festgelegt wird am Montag der Raid-Woche.</div>
     <div class="btnrow"><button class="btn" data-act="raiddex" style="flex:1">📕 Pokédex</button><button class="btn" data-act="close" style="flex:1">Schließen</button></div>`, { kind: "raidstages" });
 }
@@ -11379,7 +11387,7 @@ function raidTeaser(now = Date.now()) {
     const c = raidCalc(R, now), t = c.today;
     return { tx: `${M.n} ${raidStars(M.st)} · noch ${fmt(Math.max(0, c.hp))} %${t ? ` · heute ${t.dm > 0 ? `−${fmt(t.dm)} %` : "kein Schaden"}${t.ll ? " · Leben in Gefahr" : ""}` : ""}`, todo: !!(t && t.ll) }; }
   const nx = dayAdd(ws, 7), i = raidIdx(nx); if (i == null) return null; const sg = raidStage(i, raidRefNow(now), now); if (!sg.star) return null;
-  const M = raidPick(sg.star); return { tx: `ab Montag: ${M.secret ? "ein geheimnisvolles Pokémon" : M.n} ${raidStars(M.st)}${sg.lockUp ? " · ✨ Lockruf" : ""}` };
+  const M = raidPick(sg.star, sg.max); return { tx: `ab Montag: ${M.secret ? "ein geheimnisvolles Pokémon" : M.n} ${raidStars(M.st)}${sg.lockUp ? " · ✨ Lockruf" : ""}` };
 }
 
 /* ========== 3.221 Tab „Arena“ (Pauls Wunsch, 29.12.2026) ==========

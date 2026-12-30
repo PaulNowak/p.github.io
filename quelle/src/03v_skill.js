@@ -298,6 +298,7 @@ const skSlotPct = i => { const st = (S && S.sk && S.sk.slot ? S.sk.slot[i] : i =
 /* Ladung 0,3–1 je Attribut zum Zeitpunkt t */
 let skChMem = { k: "" };
 function skCharge(ab, t = Date.now()) {
+  t = Math.min(t, Date.now());   // 3.231: für künftige Kämpfe zählt der Stand jetzt. Vorher sah die Ladung für Sonntag schon am Montag nur leere Tage (30 %): Wochenduell-Chancen zu niedrig, Gegner zu schwach
   const k = `${ver}|${Math.floor(t / 3600e3)}`; if (skChMem.k !== k || skChMem.S !== S) skChMem = { k, S, v: {} };
   if (skChMem.v[ab] != null) return skChMem.v[ab];
   let x = 1;
