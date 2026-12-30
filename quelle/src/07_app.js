@@ -255,7 +255,7 @@ document.addEventListener("click", e => {
     case "export": exportBackup(); break;
     case "reloadapp": location.reload(); break;
     case "checkupdate": checkUpdate(true); break;
-    case "wipe": if (!armed(b, "Wirklich alles löschen? Nochmal tippen.")) return; for (const k of store.keys()) if (k.startsWith("grind.")) store.del(k); S = null; LOGS = {}; AVATAR = null; closeSheet(); render(); break;
+    case "wipe": if (!armed(b, "Wirklich alles löschen? Nochmal tippen.")) return; for (const k of store.keys()) if (k.startsWith("grind.")) store.del(k); S = null; LOGS = {}; AVATAR = null; RVDB.wipe(); closeSheet(); render(); break;
   }
 });
 document.addEventListener("toggle", e => { const d = e.target; if (d && d.dataset && d.dataset.ui) UI[d.dataset.ui] = d.open; }, true);   // auf-/zugeklappte Bereiche merken (1.41)
@@ -327,7 +327,13 @@ document.addEventListener("change", e => {
 document.addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && e.target.matches && e.target.matches("[role=button][data-act]")) { e.preventDefault(); e.target.click(); return; } if (e.key === "Escape") { if ($("#levelup")) $("#levelup").remove(); else sheetBack(); } });
 
 /* ========== Start ========== */
-function boot() {
+/* 3.232: zuerst die Rivalen-Bilder aus IndexedDB, höchstens 2,5 s. Kommen sie später, erscheinen sie dann */
+async function boot() {
+  let late = false; const pics = RVDB.load(); await Promise.race([pics, new Promise(r => setTimeout(r, 2500))]).catch(() => {}); if (!RVDB.ready) late = true;
+  bootApp();
+  pics.then(ok => { if (late && ok) render(); if (!ok && !PREVIEW && Object.values(rivalEditLoad()).some(x => x && x._i)) toast("Die Rivalen-Bilder sind gerade nicht lesbar. Schließ die App ganz und öffne sie neu. Bis dahin bitte kein Backup speichern."); setTimeout(() => RVDB.move(), 1200); });
+}
+function bootApp() {
   loadAll();
   if (!PREVIEW) try { const u = JSON.parse(localStorage.getItem(KEY_UI) || "null"); if (u) { UI.tab = u.tab || "held"; UI.stack = Array.isArray(u.stack) ? u.stack : []; UI.cat = u.cat || "prio"; UI.sort = ["group", "xpdesc", "xpasc", "name"].includes(u.sort) ? u.sort : "group"; } } catch (e) {}
   applyTheme();

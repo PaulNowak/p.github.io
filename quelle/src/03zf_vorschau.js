@@ -13,7 +13,7 @@ const pvU = s => hashStr(s + ":pv~");   // fester Zufall 0–1; der Anhang verte
 function pvRnd(seed) { let a = Math.floor(hashStr(seed) * 4294967296) >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 /* Eigene Rivalen (Namen, Beinamen, Bilder) bleiben auch in der Vorschau (Pauls Wunsch, 30.12.2026). Nur gelesen – Änderungen in der Vorschau landen in PV_MEM */
 function pvRivalPics() {
-  const out = {}; try { const E = JSON.parse(localStorage.getItem(KEY_RIVALS) || "{}") || {};
+  const out = {}; try { const E = RVDB.fill(JSON.parse(localStorage.getItem(KEY_RIVALS) || "{}") || {});
     for (const id in E) if (E[id] && !/^pk:/.test(id)) out[id] = Object.assign({}, E[id]); } catch (e) {}
   for (const [id, name] of [["rvA1", "Katsuki Bakugo"], ["rvA2", "Sung Jinwoo"]]) if (!(out[id] || {}).name) out[id] = Object.assign(out[id] || {}, { name });   // ohne eigenen Namen: so nennt sie auch der Saga-Text der App
   return out;

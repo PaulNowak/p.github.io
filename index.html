@@ -518,7 +518,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.231";
+const APP_VERSION = "3.232";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -4705,8 +4705,41 @@ function rivalLevel(r, t = Date.now(), noSan = false, dk) {   // noSan: Simulati
    nie im öffentlichen Code. Eigener Speicher-Schlüssel, damit die Bilder nicht bei jedem Speichern mitgeschrieben werden. */
 const KEY_RIVALS = "grind.rivals.v1";
 let RIVAL_EDIT = null;
-function rivalEditLoad() { if (RIVAL_EDIT) return RIVAL_EDIT; if (PREVIEW) return RIVAL_EDIT = pvRivalPics(); try { RIVAL_EDIT = JSON.parse(store.get(KEY_RIVALS) || "{}") || {}; } catch (e) { RIVAL_EDIT = {}; } return RIVAL_EDIT; }
-function rivalEditSave(obj) { if (obj) RIVAL_EDIT = obj; const ok = store.set(KEY_RIVALS, JSON.stringify(RIVAL_EDIT || {})); if (!ok) toast("Speicher voll – Bild konnte nicht gespeichert werden."); return ok; }
+/* 3.232 (Pauls Ja, 30.12.2026): Die Bilder der Rivalen liegen in IndexedDB („grind-rivals“). Im localStorage (Safari: 5 MB für alles) belegten sie drei
+   Viertel des Platzes und hätten das Speichern neuer Einträge ab März 2027 verhindert. Dort bleiben nur Namen, Beinamen und je Rivale die Liste _i seiner Bilder.
+   - Im Speicher (RIVAL_EDIT) und im Backup ist alles wie vorher vollständig. boot() wartet kurz auf die Bilder.
+   - Nichts geht verloren: Erst in IndexedDB schreiben, zurücklesen und vergleichen, dann die Kopie im localStorage weglassen.
+   - Sind die Bilder einmal nicht lesbar, bleibt _i stehen und nichts wird gelöscht. Ohne IndexedDB gilt der alte Weg.
+   - Alte Sicherungskopien (grind.rivals.v1.vor…) ziehen in den Speicher „old“ um. */
+const rvIsPic = v => typeof v === "string" && v.startsWith("data:");
+const rvKeys = x => (rvIsPic(x && x.img) ? ["img"] : []).concat(Object.keys((x && x.forms) || {}).filter(k => rvIsPic(x.forms[k])).map(k => "f:" + k));
+const rvPic = (x, k) => (k === "img" ? x.img : (x.forms || {})[k.slice(2)]);
+const RVDB = { db: null, ready: false, disk: {}, busy: null, again: false,
+  open() { return new Promise(res => { try { const r = indexedDB.open("grind-rivals", 1); r.onupgradeneeded = () => { r.result.createObjectStore("img"); r.result.createObjectStore("old"); }; r.onsuccess = () => res(r.result); r.onerror = r.onblocked = () => res(null); } catch (e) { res(null); } }); },
+  all(st) { return new Promise((res, rej) => { const o = {}, q = this.db.transaction(st, "readonly").objectStore(st).openCursor(); q.onsuccess = () => { const c = q.result; if (c) { o[c.key] = c.value; c.continue(); } else res(o); }; q.onerror = () => rej(q.error); }); },
+  write(st, put, del = []) { return new Promise((res, rej) => { const tx = this.db.transaction(st, "readwrite"), o = tx.objectStore(st); for (const k in put) o.put(put[k], k); for (const k of del) o.delete(k); tx.oncomplete = () => res(true); tx.onerror = tx.onabort = () => rej(tx.error || new Error("IndexedDB")); }); },
+  async load() { try { this.db = await this.open(); if (this.db) { this.disk = await this.all("img"); this.ready = true; } } catch (e) { console.warn("Rivalen-Bilder:", e); }
+    if (this.ready && RIVAL_EDIT) this.fill(RIVAL_EDIT); return this.ready; },
+  fill(E) { for (const id in E) { const x = E[id]; if (!x || !x._i) continue; const rest = []; for (const k of x._i) { if (rvIsPic(rvPic(x, k))) continue; const v = this.disk[id + "|" + k]; if (!v) rest.push(k); else if (k === "img") x.img = v; else (x.forms = x.forms || {})[k.slice(2)] = v; } if (rest.length) x._i = rest; else delete x._i; } return E; },
+  flat(E) { const o = {}; for (const id in E) for (const k of rvKeys(E[id])) o[id + "|" + k] = rvPic(E[id], k); return o; },
+  /* Fassung für den localStorage: Bilder, die sicher in IndexedDB liegen, nur als Name in _i */
+  slim(E) { const o = {}; for (const id in E) { const x = E[id]; if (!x) continue; const y = Object.assign({}, x), i = new Set(x._i || []); if (x.forms) y.forms = Object.assign({}, x.forms);
+      for (const k of rvKeys(x)) if (this.disk[id + "|" + k] === rvPic(x, k)) { i.add(k); if (k === "img") delete y.img; else delete y.forms[k.slice(2)]; } else i.delete(k);
+      if (y.forms && !Object.keys(y.forms).length) delete y.forms; if (i.size) y._i = [...i]; else delete y._i; o[id] = y; } return o; },
+  save() { if (this.busy) { this.again = true; return this.busy; } return this.busy = this.run().catch(e => { console.warn("Rivalen-Bilder:", e); return false; }).then(ok => { this.busy = null; if (this.again) { this.again = false; return this.save(); } if (!ok && !store.set(KEY_RIVALS, JSON.stringify(this.slim(RIVAL_EDIT || {})))) toast("Speicher voll – Bild konnte nicht gespeichert werden."); return ok; }); },
+  async run() { const E = RIVAL_EDIT || {}, F = this.flat(E), put = {}; for (const k in F) if (this.disk[k] !== F[k]) put[k] = F[k];
+    if (Object.keys(put).length) { await this.write("img", put); const back = await this.all("img"); for (const k in put) if (back[k] !== put[k]) throw new Error("Kontrolle fehlgeschlagen: " + k); Object.assign(this.disk, put); }
+    const L = this.slim(RIVAL_EDIT || {}); if (!store.set(KEY_RIVALS, JSON.stringify(L))) return false;
+    const keep = new Set(); for (const id in L) for (const k of L[id]._i || []) keep.add(id + "|" + k); const del = Object.keys(this.disk).filter(k => !keep.has(k)); if (del.length) { await this.write("img", {}, del); for (const k of del) delete this.disk[k]; } return true; },
+  /* nach dem Start: Bilder aus dem localStorage und alte Sicherungskopien umziehen */
+  async move() { if (!this.ready || PREVIEW || !S) return; try { const raw = store.get(KEY_RIVALS); if (raw && raw.includes("data:")) { rivalEditLoad(); await this.save(); }
+      if (!(S.rivals && S.rivals.nm237)) return; const old = store.keys().filter(k => k.startsWith(KEY_RIVALS + ".vor")); if (!old.length) return; const have = await this.all("old"), put = {}, to = {};
+      for (const k of old) { const v = store.get(k); to[k] = have[k] != null && have[k] !== v ? k + "~" + Date.now() : k; put[to[k]] = v; } await this.write("old", put); const back = await this.all("old"); for (const k of old) if (back[to[k]] === store.get(k)) store.del(k); } catch (e) { console.warn("Rivalen-Bilder:", e); } },
+  async wipe() { RIVAL_EDIT = null; if (!this.ready) return; try { if (this.busy) await this.busy; const a = Object.keys(await this.all("img")), b = Object.keys(await this.all("old")); await this.write("img", {}, a); await this.write("old", {}, b); this.disk = {}; } catch (e) { console.warn("Rivalen-Bilder:", e); } } };
+function rivalEditLoad() { if (RIVAL_EDIT) return RIVAL_EDIT; if (PREVIEW) return RIVAL_EDIT = pvRivalPics(); try { RIVAL_EDIT = JSON.parse(store.get(KEY_RIVALS) || "{}") || {}; } catch (e) { RIVAL_EDIT = {}; } return RVDB.fill(RIVAL_EDIT); }
+function rivalEditSave(obj) { if (obj) RIVAL_EDIT = RVDB.fill(obj); if (!RVDB.ready || PREVIEW) { const ok = store.set(KEY_RIVALS, JSON.stringify(RIVAL_EDIT || {})); if (!ok) toast("Speicher voll – Bild konnte nicht gespeichert werden."); return ok; }
+  const t = JSON.stringify(RVDB.slim(RIVAL_EDIT || {})); if (t.length < 3e5) store.set(KEY_RIVALS, t);   // einzelnes neues Bild sofort sichern; große Mengen (Backup) erst, wenn sie in IndexedDB liegen
+  RVDB.save(); return true; }
 const rivalName = r => (rivalEditLoad()[r[0]] || {}).name || r[1];
 const rivalNick = r => (rivalEditLoad()[r[0]] || {}).nick || rivalNickDefault(r);
 const rivalNickDefault = r => r[0] === "rvA2" ? archStage(rivalLevel(r)) : r[0] === "rv41" ? dekuStage(rivalLevel(r)) : r[2];
@@ -6019,7 +6052,7 @@ document.addEventListener("click", async ev => {
   else if (a === "autofile") { const v = await autoGet(id); if (v && await shareJson(`grind-backup-${id}.json`, v.data)) { S.lastExport = Date.now(); saveState(); } }
   else if (a === "autorestore") { if (!armed(b, "Wirklich?")) return; const v = await autoGet(id); if (!v) { toast("Sicherung nicht gefunden."); return; }
     await autoSave("vor dem Laden", "vor-" + Date.now());
-    try { restoreBackup(JSON.parse(v.data)); RIVAL_EDIT = null; closeSheet(); render(); toast(`Sicherung vom ${esc(fmtDay(v.t))} geladen.<br><span class="small">Der Stand davor ist als „vor dem Laden“ gesichert.</span>`); } catch (e) { toast("Laden fehlgeschlagen: " + esc(e.message)); } }
+    try { restoreBackup(JSON.parse(v.data)); closeSheet(); render(); toast(`Sicherung vom ${esc(fmtDay(v.t))} geladen.<br><span class="small">Der Stand davor ist als „vor dem Laden“ gesichert.</span>`); } catch (e) { toast("Laden fehlgeschlagen: " + esc(e.message)); } }
 });
 
 /* ========== System (2.23, Pauls Wunsch „mehr Solo-Leveling-Gefühl“) ==========
@@ -11572,7 +11605,7 @@ const pvU = s => hashStr(s + ":pv~");   // fester Zufall 0–1; der Anhang verte
 function pvRnd(seed) { let a = Math.floor(hashStr(seed) * 4294967296) >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 /* Eigene Rivalen (Namen, Beinamen, Bilder) bleiben auch in der Vorschau (Pauls Wunsch, 30.12.2026). Nur gelesen – Änderungen in der Vorschau landen in PV_MEM */
 function pvRivalPics() {
-  const out = {}; try { const E = JSON.parse(localStorage.getItem(KEY_RIVALS) || "{}") || {};
+  const out = {}; try { const E = RVDB.fill(JSON.parse(localStorage.getItem(KEY_RIVALS) || "{}") || {});
     for (const id in E) if (E[id] && !/^pk:/.test(id)) out[id] = Object.assign({}, E[id]); } catch (e) {}
   for (const [id, name] of [["rvA1", "Katsuki Bakugo"], ["rvA2", "Sung Jinwoo"]]) if (!(out[id] || {}).name) out[id] = Object.assign(out[id] || {}, { name });   // ohne eigenen Namen: so nennt sie auch der Saga-Text der App
   return out;
@@ -13011,7 +13044,7 @@ document.addEventListener("click", e => {
     case "export": exportBackup(); break;
     case "reloadapp": location.reload(); break;
     case "checkupdate": checkUpdate(true); break;
-    case "wipe": if (!armed(b, "Wirklich alles löschen? Nochmal tippen.")) return; for (const k of store.keys()) if (k.startsWith("grind.")) store.del(k); S = null; LOGS = {}; AVATAR = null; closeSheet(); render(); break;
+    case "wipe": if (!armed(b, "Wirklich alles löschen? Nochmal tippen.")) return; for (const k of store.keys()) if (k.startsWith("grind.")) store.del(k); S = null; LOGS = {}; AVATAR = null; RVDB.wipe(); closeSheet(); render(); break;
   }
 });
 document.addEventListener("toggle", e => { const d = e.target; if (d && d.dataset && d.dataset.ui) UI[d.dataset.ui] = d.open; }, true);   // auf-/zugeklappte Bereiche merken (1.41)
@@ -13083,7 +13116,13 @@ document.addEventListener("change", e => {
 document.addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && e.target.matches && e.target.matches("[role=button][data-act]")) { e.preventDefault(); e.target.click(); return; } if (e.key === "Escape") { if ($("#levelup")) $("#levelup").remove(); else sheetBack(); } });
 
 /* ========== Start ========== */
-function boot() {
+/* 3.232: zuerst die Rivalen-Bilder aus IndexedDB, höchstens 2,5 s. Kommen sie später, erscheinen sie dann */
+async function boot() {
+  let late = false; const pics = RVDB.load(); await Promise.race([pics, new Promise(r => setTimeout(r, 2500))]).catch(() => {}); if (!RVDB.ready) late = true;
+  bootApp();
+  pics.then(ok => { if (late && ok) render(); if (!ok && !PREVIEW && Object.values(rivalEditLoad()).some(x => x && x._i)) toast("Die Rivalen-Bilder sind gerade nicht lesbar. Schließ die App ganz und öffne sie neu. Bis dahin bitte kein Backup speichern."); setTimeout(() => RVDB.move(), 1200); });
+}
+function bootApp() {
   loadAll();
   if (!PREVIEW) try { const u = JSON.parse(localStorage.getItem(KEY_UI) || "null"); if (u) { UI.tab = u.tab || "held"; UI.stack = Array.isArray(u.stack) ? u.stack : []; UI.cat = u.cat || "prio"; UI.sort = ["group", "xpdesc", "xpasc", "name"].includes(u.sort) ? u.sort : "group"; } } catch (e) {}
   applyTheme();

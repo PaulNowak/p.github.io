@@ -153,6 +153,29 @@ def t_ladung():
         r = a.ev("""() => { const now = Date.now(), so = wdFight(weekStart(now)), q = t => SK_AB.map(ab => skCharge(ab, t)); const J = q(now), Z = q(so), V = q(now - 20 * DAY); const alt = [...Array(5)].map((_, i) => q(now - i * DAY)); return { J, Z, gleich: JSON.stringify(skParams(so)) === JSON.stringify(skParams(now)), wechsel: new Set(alt.map(x => x.map(y => y.toFixed(2)).join())).size, V }; }""")
         ok(r["J"] == r["Z"] and r["gleich"], "Sonntag = Stand jetzt", r); ok(r["wechsel"] > 1, "Vergangenheit bleibt eigenständig", r); clean(a, "Ladung")
 
+RV_LS = "() => { let n = 0; for (const k of Object.keys(localStorage)) if (k.startsWith('grind.rivals')) n += localStorage[k].length; return n; }"
+RV_ALL = "() => JSON.stringify(rivalEditLoad(), (k, v) => v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort()) : v)"
+def t_bilder():
+    """Rivalen-Bilder ziehen verlustfrei nach IndexedDB um und lassen sich auch bei Fehlern nicht verlieren (3.232)"""
+    import json, random; rnd = random.Random(4); pic = lambda n=9000: "data:image/jpeg;base64," + "".join(rnd.choices("ABCDEFGHabcdefgh0123456789+/", k=n))
+    E = {f"rv{i:02d}": {"img": pic()} for i in range(1, 80)}; E["rvA2"] = {"name": "Mein Jäger ⚔", "img": pic(), "forms": {"s0": pic(), "s3": pic()}}; E["rv05"]["nick"] = "Nick"; soll = json.dumps({k: dict(sorted(v.items())) for k, v in sorted(E.items())}, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    with App(char=None) as q: q.page.fill("#ob-name", "Bild"); q.page.click("text=Anlegen"); q.page.wait_for_timeout(300); q.ev("() => { S.rivals.nm237 = S.rivals.nm236 = S.rivals.nm235 = S.rivals.sw233 = S.rivals.nm232 = 1; saveState(); }"); st = q.ev("() => localStorage['grind.state.v1']")
+    ls = {"grind.state.v1": st, "grind.rivals.v1": json.dumps(E), "grind.rivals.v1.vor235": json.dumps({"alt": pic()})}
+    with App(char=None, ls=ls) as a:
+        ok(a.ev(RV_ALL) == soll, "beim ersten Start alles da"); a.page.wait_for_timeout(2500); n = a.ev(RV_LS); ok(n < 6000, "localStorage ist frei", n); ok(a.ev("async () => Object.keys(await RVDB.all('old')).length") == 1, "alte Sicherungskopie ist umgezogen")
+        a.page.reload(); a.page.wait_for_timeout(500); ok(a.ev(RV_ALL) == soll, "nach dem Neuladen Bild für Bild gleich"); ok(json.loads(a.ev("() => JSON.stringify(backupData().rivals)")) == E, "Backup enthält alle Bilder")
+        neu = pic(); a.ev("u => { const E = rivalEditLoad(); E.rv01.img = u; delete E.rv02.img; delete E.rv03; rivalEditSave(); }", neu); a.page.wait_for_timeout(500); a.page.reload(); a.page.wait_for_timeout(500)
+        ok(a.ev("() => rivalEditLoad().rv01.img") == neu and a.ev("() => !rivalEditLoad().rv02?.img && !rivalEditLoad().rv03") and a.ev("() => Object.keys(RVDB.disk).length") == 80, "ändern und löschen bleiben", a.ev("() => Object.keys(RVDB.disk).length"))
+        a.ev("r => { restoreBackup(Object.assign(backupData(), { rivals: r })); }", E); a.page.wait_for_timeout(900); a.page.reload(); a.page.wait_for_timeout(500); ok(a.ev(RV_ALL) == soll, "Backup laden bringt alle Bilder zurück"); ok(a.ev(RV_LS) < 6000, "auch danach ist localStorage frei")
+        a.ev("() => { localStorage['grind.preview.v1'] = 'student'; }"); a.page.reload(); a.page.wait_for_timeout(600); ok(a.ev("() => [rivalEditLoad().rv40.img, rivalEditLoad().rvA2.forms.s3]") == [E["rv40"]["img"], E["rvA2"]["forms"]["s3"]], "Vorschau zeigt die eigenen Bilder"); a.ev("() => { delete localStorage['grind.preview.v1']; }")
+        clean(a, "Bilder")
+        a.ctx.add_init_script("if (sessionStorage.kaputt) IDBFactory.prototype.open = () => { throw new Error('gesperrt'); };"); a.ev("() => { sessionStorage.kaputt = 1; }"); a.page.reload(); a.page.wait_for_timeout(600); a.ev("u => { const E = rivalEditLoad(); E.rv10 = Object.assign({}, E.rv10, { img: u }); E.rv11.name = 'Neu'; rivalEditSave(); }", neu); a.ev("() => { delete sessionStorage.kaputt; }"); a.page.reload(); a.page.wait_for_timeout(1500)
+        r = a.ev("() => [rivalEditLoad().rv10.img, rivalEditLoad().rv11.name, rivalEditLoad().rv11.img, rivalEditLoad().rv40.img]"); ok(r == [neu, "Neu", E["rv11"]["img"], E["rv40"]["img"]], "IndexedDB zeitweise gesperrt: nichts verloren, Änderungen bleiben")
+    with App(char=None, ls=ls, inject="RVDB.write = async function () { throw new Error('voll'); };") as b:
+        b.page.wait_for_timeout(2500); ok(b.ev("() => localStorage['grind.rivals.v1'].length") > 500000, "schlägt das Umziehen fehl, bleibt das Original"); b.page.reload(); b.page.wait_for_timeout(400); ok(b.ev(RV_ALL) == soll, "und alle Bilder sind weiter da")
+    with App(char=None, ls=ls, inject="RVDB.all = (f => async function (s) { const o = await f.call(this, s); if (window.__move) for (const k in o) { o[k] = 'x'; break; } window.__move = 1; return o; })(RVDB.all);") as c:
+        c.page.wait_for_timeout(2500); ok(c.ev("() => localStorage['grind.rivals.v1'].length") > 500000, "liest die Kontrolle etwas anderes zurück, bleibt das Original")
+
 def t_monat():
     """Fünf Wochen mit echten Funktionen weiterspielen: Turnier, Wochenduell und Raid werden abgerechnet"""
     with App(char="familienvater", start="2027-01-04T06:00") as a:
