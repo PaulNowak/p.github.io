@@ -88,6 +88,18 @@ def t_vorschau():
         b = a.ev("() => JSON.stringify(localStorage)"); a.ev(SEE, [TABS, False]); a.ev("() => { const id = Object.keys(S.tasks)[0]; logTask(id, 1); saveState(); }")
         ok(a.ev("() => JSON.stringify(localStorage)") == b, "Gerätespeicher unverändert"); ok("GEHEIM" not in a.ev("() => JSON.stringify(S) + JSON.stringify(LOGS) + document.body.innerText"), "nichts Eigenes sichtbar"); clean(a, "Vorschau")
 
+def t_rivalenbilder():
+    """Eigene Rivalen (Name, Beiname, Bild, Bilder je Form) kommen in der Vorschau vollständig an (3.227: Deku, Broly, Gon, Escanor und sechs weitere fehlten)"""
+    import json
+    with App(char="student") as a: F = a.ev("() => Object.fromEntries(RIVALS.map(r => [r[0], RIVAL_FORMS[r[0]] ? RIVAL_FORMS[r[0]].list().map(f => f[0]) : []]))")
+    pic = lambda t: f"data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' id='{t}'/%3E"
+    E = {i: {"name": "N" + i, "nick": "B" + i, "img": pic(i), **({"forms": {k: pic(i + "-" + k) for k in ks}} if ks else {})} for i, ks in F.items()}
+    for c in CHARS:
+        with App(char=c, ls={"grind.rivals.v1": json.dumps(E)}) as a:
+            r = a.ev("""E => { const same = () => Object.keys(E).filter(id => JSON.stringify(E[id]) !== JSON.stringify(rivalEditLoad()[id])), out = { start: same() }; for (const t of ["held", "arena", "tour", "rank", "loot"]) { UI.tab = t; UI.stack = []; render(); } out.danach = same();
+              out.form = Object.keys(RIVAL_FORMS).filter(id => { const x = RIVALS.find(y => y[0] === id), k = rivalFormKey(x); return rivalImg(x) !== (k ? E[id].forms[k] : E[id].img); }); return out; }""", E)
+            ok(not r["start"] and not r["danach"] and not r["form"], f"{c}: Bilder und Namen der Rivalen", r)
+
 def t_kalender():
     """Zeitumstellung, Monatsende, Silvester und Schalttag"""
     for d in ("2027-03-28T02:30", "2027-10-31T02:30", "2028-02-29T23:50", "2026-12-31T23:59", "2027-01-01T00:01"):

@@ -68,6 +68,7 @@ function pvBase(P, start) {
   S.fin = Object.assign({}, P.fin, { rate: 0, restschuld: loans.reduce((a, l) => a + l.b, 0), loans, car: P.car ? { kind: P.car } : {}, equip: eq(P.equip, true).concat(eq(P.ideas, false)) });
   S.fin.ausstattung = equipSum();
   LOGS = {}; migrate(); LOGS = {};   // legt Gesundheit, Status und alle übrigen Bausteine an wie bei einem neuen Charakter
+  RIVAL_EDIT = null; delete PV_MEM[KEY_RIVALS];   // 3.229: migrate() trennt bei einst ausgetauschten Figuren (Deku, Broly, Gon, Escanor …) die Bilder ab – danach die eigenen Rivalen frisch lesen
   for (const id in S.tasks) if (S.tasks[id].ord) delete S.tasks[id];
   Object.assign(S, { createdAt: start, decayAt: Date.now(), focus: [], workOff: {}, refund260: undefined, chRecheck: undefined, cleanupNews: undefined, persistAsked: 1, autoBk: Date.now(), lastExport: Date.now() });
   /* Texte ohne Bezug auf Pauls Region und Beruf */
