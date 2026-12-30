@@ -488,7 +488,8 @@ document.addEventListener("submit", ev => { const f = ev.target.closest('form[da
    - Frei (Urlaub, krank, Feiertag): S.workOff[Tagesbeginn] = 1, der Tag zählt nirgends.
    - Turnier-Tageswertung: an Arbeitstagen 25 % Softwareanalyse (h ÷ 7), die übrigen Teile rücken auf 75 % (Tagesziele 41,25 · Training 15 · Haus 18,75);
      freie Tage und Wochenende wie bisher (55/20/25). Samstag zählt nur, wenn es den Tag hebt. */
-const DEV = { node: "stLeist1", task: "tStEntw1", full: 7, max: 10, goal: 6, mid: 4, days: 28, w: 0.25 };
+const DEV = { node: "stLeist1", task: "tStEntw1", full: 7, max: 10, goal: 6, mid: 4, days: 28, w: 0.25,
+  name: "Softwareanalyse", ic: "💻", note: "Nur Softwareanalyse: Analyse, Umsetzung, Tests, Doku an Stories. Austausch, Termine, Boards und Sprintplanung zählen nicht." };   // name, ic, note: in der Vorschau der Beruf des Beispiel-Charakters (3.227)
 /* 3.12 (Pauls Wunsch): 7 h = 100 %, aber mehr bleibt nicht unbelohnt. Stunden über 7 zählen je Tag bis 10 h mit (`DEV.max`):
    im 28-Tage-Schnitt (ein 8-h-Tag gleicht einen 6-h-Tag aus; Level höchstens 100) und in der Turnier-Tageswertung (8 h = 114 %, 10 h = 143 %). */
 const devTid = () => S && S.tasks && S.tasks[DEV.task] ? DEV.task : null;
@@ -529,8 +530,8 @@ function devCardHtml() {
   const chip = `<span class="lchips"><button type="button" class="lchip" data-act="devoff" data-id="${t0}" aria-pressed="${off}" aria-label="Heute frei (Urlaub, krank, Feiertag)" title="Frei">🏖</button><span>${off ? "heute frei · zählt nirgends" : "frei? (Urlaub, krank, Feiertag)"}</span></span>`;
   const sub = off ? `heute frei${h ? ` · ${fmtAmt(h)} h eingetragen, zählen nicht` : ""}` : `${h ? `heute ${fmtAmt(h)} h · ${fmt(pct * 100)} %${h > DEV.full ? " 🔥" : ""}` : "heute noch nichts"} · 4 h mittel · 6 h Ziel · 7 h = 100 % · bis 10 h zählt mehr${opt ? `<br>${wd === 6 ? "Sonntag" : "Samstag"} freiwillig: zählt, wenn es hilft` : ""}`;
   const a = devAvg(), i = model().info[DEV.node];
-  const row = goalRow("💻 Softwareanalyse", sub + chip, off ? null : frac, off ? "" : qBtn(tid, 0.5, "+½ h") + qBtn(tid, 1, "+1 h") + moreBtn(tid));
-  return `<section class="sheetcard" style="gap:12px;--pc:${colorOf("fdd59cf2")}"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><h3 style="margin:0">Arbeit</h3><button class="link small" data-act="open" data-id="${DEV.node}">${a ? `Ø ${fmtAmt(Math.round(a.v * 10) / 10)} h · Level ${fmt1(i.level)}` : "Softwareanalyse ›"}</button></div>${row}<div class="small muted">Nur Softwareanalyse: Analyse, Umsetzung, Tests, Doku an Stories. Austausch, Termine, Boards und Sprintplanung zählen nicht.</div></section>`;
+  const row = goalRow(`${DEV.ic} ${esc(DEV.name)}`, sub + chip, off ? null : frac, off ? "" : qBtn(tid, 0.5, "+½ h") + qBtn(tid, 1, "+1 h") + moreBtn(tid));
+  return `<section class="sheetcard" style="gap:12px;--pc:${colorOf("fdd59cf2")}"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><h3 style="margin:0">Arbeit</h3><button class="link small" data-act="open" data-id="${DEV.node}">${a ? `Ø ${fmtAmt(Math.round(a.v * 10) / 10)} h · Level ${fmt1(i.level)}` : `${esc(DEV.name)} ›`}</button></div>${row}<div class="small muted">${esc(DEV.note)}</div></section>`;
 }
 /* Messwert-Seite */
 function devPageHtml() {
@@ -539,7 +540,7 @@ function devPageHtml() {
     rows += `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span class="small"><b>${WD[wdOf(d)]} ${new Date(d).getDate()}.${new Date(d).getMonth() + 1}.</b> <span class="muted">${off ? "frei" : wd < 5 ? "Arbeitstag" : "freiwillig"}</span></span><span class="small num" style="white-space:nowrap">${h ? fmtAmt(h) + " h" : "–"} <button type="button" class="lchip" data-act="devoff" data-id="${d}" aria-pressed="${off}" aria-label="${off ? "Frei aufheben" : "Als frei markieren"}" title="Frei">🏖</button></span></div>`; }
   return `<section><div class="sechead"><h3>Messwert</h3></div><div class="sheetcard" style="gap:12px">
     <div class="kv"><div class="stat"><b class="num">${a ? fmtAmt(Math.round(a.v * 10) / 10) : "–"}</b><span>Ø h pro Arbeitstag</span></div><div class="stat"><b class="num">3</b><span>Referenz = Lvl 30</span></div><div class="stat"><b class="num">7</b><span>Ziel = Lvl 100</span></div></div>
-    <div class="small muted">${a ? `Letzte 28 Tage: ${a.n} Arbeitstage, ${fmtAmt(Math.round((a.sum + a.extra) * 10) / 10)} h${a.extra ? ` (davon ${fmtAmt(a.extra)} h am Wochenende)` : ""}.` : "Noch kein abgeschlossener Arbeitstag – der Messwert zählt ab dem ersten vorbeigegangenen Arbeitstag mit Eintrag, Status rechnet bis dahin wie bisher."} 4 h ≈ Level 47,5 · 5 h ≈ 65 · 6 h (Ziel) ≈ 82,5 · 7 h = 100. Mo–Fr zählen als Arbeitstage, außer „Frei“. Mehr als 7 h zählt je Tag bis 10 h mit (8 h = 114 %). Wochenend-Stunden kommen dazu, ohne einen Tag zu zählen. Heute zählt, sobald es den Schnitt hebt. Im Turnier zählt die Softwareanalyse an Arbeitstagen 25 % der Tageswertung.</div>
+    <div class="small muted">${a ? `Letzte 28 Tage: ${a.n} Arbeitstage, ${fmtAmt(Math.round((a.sum + a.extra) * 10) / 10)} h${a.extra ? ` (davon ${fmtAmt(a.extra)} h am Wochenende)` : ""}.` : "Noch kein abgeschlossener Arbeitstag – der Messwert zählt ab dem ersten vorbeigegangenen Arbeitstag mit Eintrag, Status rechnet bis dahin wie bisher."} 4 h ≈ Level 47,5 · 5 h ≈ 65 · 6 h (Ziel) ≈ 82,5 · 7 h = 100. Mo–Fr zählen als Arbeitstage, außer „Frei“. Mehr als 7 h zählt je Tag bis 10 h mit (8 h = 114 %). Wochenend-Stunden kommen dazu, ohne einen Tag zu zählen. Heute zählt, sobald es den Schnitt hebt. Im Turnier zählt ${esc(DEV.name)} an Arbeitstagen 25 % der Tageswertung.</div>
     <div style="display:grid;gap:6px">${rows}</div>
     <div class="small muted">🏖 = frei (Urlaub, krank, Feiertag): Der Tag zählt weder im Schnitt noch im Turnier. Eintragen unter Erledigen → Arbeit.</div></div></section>`;
 }

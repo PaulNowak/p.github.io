@@ -257,14 +257,14 @@ function simVal(D, E, k) { return k.startsWith("a:") ? E.attrs[k.slice(2)].L : +
 const simUnit = d => d.u && d.u !== "s" ? " " + d.u : "";
 function simHint(D, E, N, k) {
   const at = k.startsWith("a:"), now = at ? N.attrs[k.slice(2)].L : simLive()[k], ch = at ? E.attrs[k.slice(2)].ms.some(x => D.ov["m:" + x.id] !== undefined) : D.ov[k] !== undefined, d = simKind(k);
-  const pv = PREVIEW && k === "z", tx = `heute ${pv ? "•••" : esc(simShow(k, now)) + esc(simUnit(d))}`;
+  const tx = `heute ${esc(simShow(k, now)) + esc(simUnit(d))}`;
   const lv = d.val ? (() => { for (const ab in E.attrs) { const x = E.attrs[ab].ms.find(y => "m:" + y.id === k); if (x) return ` · Level ${fmt1(x.L)}`; } return ""; })() : "";
   return ch ? `<button type="button" class="simback" data-act="simback" data-id="${esc(k)}" aria-label="Zurück auf ${tx}">↺ ${tx}</button><span class="muted">${lv}</span>` : `<span class="muted">${tx}${lv}</span>`;
 }
 function simRow(D, E, N, k, label, sub) {
   const d = simKind(k), st = d.st != null;
   return `<div class="simrow"><label for="si-${esc(k)}"><b>${label}</b>${sub ? ` <span class="small muted">${sub}</span>` : ""}${d.u === "s" ? ` <span class="small muted">min:s</span>` : ""}<span class="small simhint" id="so-h-${esc(k)}">${simHint(D, E, N, k)}</span></label>
-    <span class="simstep">${st ? `<button type="button" data-act="simstep" data-id="${esc(k)}|-1" aria-label="${label} verringern">−</button>` : ""}<input class="input num" id="si-${esc(k)}" data-sim="${esc(k)}" type="text" inputmode="${d.u === "s" ? "text" : "decimal"}" autocomplete="off" value="${esc(simShow(k, simVal(D, E, k)))}"${PREVIEW && (k === "z" || /€/.test(d.u)) ? ` style="-webkit-text-security:disc"` : ""}>${st ? `<button type="button" data-act="simstep" data-id="${esc(k)}|1" aria-label="${label} erhöhen">+</button>` : ""}</span></div>`;
+    <span class="simstep">${st ? `<button type="button" data-act="simstep" data-id="${esc(k)}|-1" aria-label="${label} verringern">−</button>` : ""}<input class="input num" id="si-${esc(k)}" data-sim="${esc(k)}" type="text" inputmode="${d.u === "s" ? "text" : "decimal"}" autocomplete="off" value="${esc(simShow(k, simVal(D, E, k)))}">${st ? `<button type="button" data-act="simstep" data-id="${esc(k)}|1" aria-label="${label} erhöhen">+</button>` : ""}</span></div>`;
 }
 const simSel = (D, k, label, opts) => { const v = String(simGet(D, k)), ch = D.ov[k] !== undefined; return `<div class="simrow"><label for="si-${k}"><b>${label}</b>${ch ? `<span class="small simhint"><button type="button" class="simback" data-act="simback" data-id="${k}" aria-label="${label.replace(/<[^>]+>/g, "")} zurücksetzen">↺ heute ${esc((opts.find(o => String(o[0]) === String(simLive()[k])) || ["", "–"])[1])}</button></span>` : ""}</label><select class="input" id="si-${k}" data-sim="${k}">${opts.map(([a, b]) => `<option value="${esc(String(a))}"${String(a) === v ? " selected" : ""}>${esc(b)}</option>`).join("")}</select></div>`; };
 const simList = () => (S.sims || []).slice().sort((a, b) => b.t - a.t);

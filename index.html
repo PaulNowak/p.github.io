@@ -61,9 +61,9 @@ button{cursor:pointer}
 .wrap{max-width:600px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:calc(8px + env(safe-area-inset-top,0px)) calc(var(--tab-h) + 28px + env(safe-area-inset-bottom,0px))}
 .topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-block:6px 10px}
 .brand{font-family:var(--f-display);font-weight:800;font-size:26px;letter-spacing:.06em;text-transform:uppercase;line-height:1}
-.status{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
+.status{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)} .pvbtn{background:none;border:1px solid color-mix(in srgb,var(--accent,#6EA8FF) 45%,var(--line));border-radius:999px;padding:6px 10px;font:inherit;font-size:12px;color:var(--ink);cursor:pointer} .topbar:has(h2) .pvbtn #savelbl{display:none} @media (max-width:350px){.topbar:has(h2) .pvbtn{display:none}}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--ok)}
-.dot.saving{background:var(--gold)} .dot.local{background:var(--p7)} .dot.err{background:var(--warn)} .dot.pv{background:var(--accent,#6EA8FF);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent,#6EA8FF) 30%,transparent)}
+.dot.saving{background:var(--gold)} .dot.local{background:var(--p7)} .dot.err{background:var(--warn)}
 .iconbtn{display:inline-grid;place-items:center;width:40px;height:40px;border-radius:12px;border:1px solid var(--line);background:var(--raised)}
 .iconbtn svg{width:20px;height:20px}
 h1,h2,h3{font-family:var(--f-display);font-weight:700;line-height:1.05;margin:0;text-wrap:balance}
@@ -508,7 +508,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.226";
+const APP_VERSION = "3.227";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -677,7 +677,7 @@ function isFrozen(id) { let n = S.nodes[id], g = 0; while (n && g++ < 50) { if (
    + Strom + Heizung (Monatsschnitt) + Kreditrate (Summe der laufenden Kredite, ein abbezahlter Kredit fällt weg).
    Passives Einkommen = Einspeisevergütung PV + sonstiges. PV und PortaSplit zählen zusätzlich in Autarkie (Notfall-Tage), dort geht es nicht um Geld.
    Startwerte: Claudes Prognose vom 14.12.2026 mit PV + PortaSplit (Pauls Prognose 29 € / 119 € / 15 € war beim Gas zu optimistisch, siehe Projekt-Doku). */
-const FIN_BASE_EXP = 2152;
+let FIN_BASE_EXP = 2152;   // let: die Beispiel-Charaktere der Vorschau bringen eigene Grundkosten mit (3.227)
 const FIN_ENERGY_PLAN = { stromkosten: 45, heizkosten: 135, einspeisung: 20 };
 const finRate = f => Array.isArray(f.loans) && f.loans.length ? Math.round(f.loans.reduce((s, l) => s + ((+l.b || 0) > 0 ? +l.rate || 0 : 0), 0) * 100) / 100 : (+f.rate || 0);
 const finPassiv = f => (+f.passiv || 0) + (+f.einspeisung || 0);
@@ -686,7 +686,7 @@ const finPassiv = f => (+f.passiv || 0) + (+f.einspeisung || 0);
 const KWH_PER_L_BENZIN = 1.75, KWH_PER_KG_GAS = 12.87, HEAT_PER_DAY = 24;
 const powerKwh = f => (+f.strom || 0) + (+f.benzin || 0) * KWH_PER_L_BENZIN;
 const gasKwh = f => (+f.gas || 0) * KWH_PER_KG_GAS;
-const WATER_PER_DAY = 4;             // 2 Personen × 2 L (BBK)
+let HOUSE_PERS = 2, WATER_PER_DAY = 4;             // 2 Personen × 2 L (BBK)
 const POWER_NET_PER_DAY = 1.5;       // Grundbedarf 2,5 kWh − ca. 1 kWh PV bei Winter-Dunkelflaute
 const FIN_DEFAULTS = { passiv: 0, rate: 1400, stromkosten: 89, heizkosten: 159, einspeisung: 0,   // Energie: Stand vor PV (ergibt die bisherigen 2.400 €), 2.73 setzt die Prognose
   ruecklagen: 35000, sachwerte: 5500, restschuld: 323000, wasser: 386, strom: 9.6, benzin: 0, gas: 0, heizbasis: 1,
@@ -709,19 +709,19 @@ function otBalance(e) {
 function overtimeYear() { const from = Date.now() - 365 * 864e5; let h = 0; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.t >= from && e.k === "task" && e.task === WORK_TASK) h += +e.a || 0; return h; }
 /* 3.99 (Pauls Angabe): Der Dienstwagen kostet 150 € im Monat und steckt schon in den Grundkosten. Ein anderes Auto ändert die Ausgaben
    um (Monatskosten − 150 €), z. B. Mietauto 450 € → +300 € im Monat, solange die Miete läuft. */
-const CAR_BASE_RATE = 150;
+let CAR_BASE_RATE = 150;
 const finCarExtra = f => { const c = (S && S.fin && S.fin.car) || {}; if (c.until && c.until < Date.now()) return 0; return (f.carrate != null ? +f.carrate : CAR_BASE_RATE) - CAR_BASE_RATE; };
 const finExp = f => FIN_BASE_EXP + (+f.stromkosten || 0) + (+f.heizkosten || 0) + finRate(f) + finCarExtra(f);
 const INPUTS = {
   "fpassiv1": { fields: [["einspeisung", "Einspeisevergütung PV", "€ / Monat"], ["passiv", "Sonstiges passives Einkommen", "€ / Monat"], ["stromkosten", "Stromkosten", "€ / Monat"], ["heizkosten", "Heizkosten", "€ / Monat"], ["rate", "Kreditrate Haus", "€ / Monat"]],
     uses: ["carrate"], calc: f => finPassiv(f) / finExp(f) * 100,
     how: f => `passiv ${fmtAmt(finPassiv(f))} € ÷ Ausgaben ${fmtAmt(finExp(f))} € (Grundkosten ${fmtAmt(FIN_BASE_EXP)} € + Strom ${fmtAmt(+f.stromkosten || 0)} € + Heizung ${fmtAmt(+f.heizkosten || 0)} € + Rate ${fmtAmt(finRate(f))} €${finCarExtra(f) ? ` + Auto ${fmtAmt(finCarExtra(f))} €` : ""})`,
-    note: () => `Strom und Heizung als Monatsschnitt: Abschlag oder Jahresabrechnung ÷ 12, Strom ohne Einspeisung. Startwerte sind Claudes Prognose mit PV und PortaSplit (Strom ${fmtAmt(FIN_ENERGY_PLAN.stromkosten)} €, Heizung ${fmtAmt(FIN_ENERGY_PLAN.heizkosten)} €, Einspeisung ${fmtAmt(FIN_ENERGY_PLAN.einspeisung)} €; vorher 89 € und 159 €). Korrigiere sie, sobald echte Zahlen da sind.` },
+    note: () => PREVIEW ? "Strom und Heizung als Monatsschnitt: Abschlag oder Jahresabrechnung ÷ 12, Strom ohne Einspeisung." : `Strom und Heizung als Monatsschnitt: Abschlag oder Jahresabrechnung ÷ 12, Strom ohne Einspeisung. Startwerte sind Claudes Prognose mit PV und PortaSplit (Strom ${fmtAmt(FIN_ENERGY_PLAN.stromkosten)} €, Heizung ${fmtAmt(FIN_ENERGY_PLAN.heizkosten)} €, Einspeisung ${fmtAmt(FIN_ENERGY_PLAN.einspeisung)} €; vorher 89 € und 159 €). Korrigiere sie, sobald echte Zahlen da sind.` },
   "05ad260a": { fields: [["ruecklagen", "Rücklagen", "€"], ["sachwerte", "Sachwerte", "€"]], uses: ["einspeisung", "passiv", "stromkosten", "heizkosten", "rate", "carrate"],
     calc: f => { const net = finExp(f) - finPassiv(f); return net > 0 ? ((+f.ruecklagen || 0) + (+f.sachwerte || 0)) / net : 999; },
     how: f => `(${fmtAmt(+f.ruecklagen || 0)} € + ${fmtAmt(+f.sachwerte || 0)} €) ÷ (Ausgaben ${fmtAmt(finExp(f))} € − passiv ${fmtAmt(finPassiv(f))} €)` },
   "80d926d7": { fields: [["restschuld", "Restschuld Haus", "€"]], calc: f => +f.restschuld || 0, how: () => "Summe der Kredite, Tilgung automatisch zu jeder Abbuchung" },
-  "7f675a15": { fields: [["wasser", "Trinkwasser und Getränke", "Liter"]], calc: f => (+f.wasser || 0) / WATER_PER_DAY, how: f => `${fmtAmt(+f.wasser || 0)} L ÷ ${WATER_PER_DAY} L pro Tag (2 Personen)` },
+  "7f675a15": { fields: [["wasser", "Trinkwasser und Getränke", "Liter"]], calc: f => (+f.wasser || 0) / WATER_PER_DAY, how: f => `${fmtAmt(+f.wasser || 0)} L ÷ ${WATER_PER_DAY} L pro Tag (${HOUSE_PERS} ${HOUSE_PERS === 1 ? "Person" : "Personen"})` },
   /* ab 1.81: Benzin (Generator) und Gas (Heizofen) werden automatisch in kWh umgerechnet */
   "284c52b5": { fields: [["strom", "Speicher + Powerstation", "kWh"], ["benzin", "Benzin für Generator", "Liter"]],
     calc: f => powerKwh(f) / POWER_NET_PER_DAY,
@@ -738,7 +738,7 @@ const INPUTS = {
     how: f => `${fmtAmt(+f.ruecklagen || 0)} € + ${fmtAmt(+f.sachwerte || 0)} € + ${fmtAmt(+f.hauswert || 0)} € − ${fmtAmt(+f.restschuld || 0)} €` },
   "stLebSum": { fields: [["hauswert", "Haus (Kauf + Ausbau)", "€"], ["auto", "Auto (Marktwert)", "€"], ["ausstattung", "Ausstattung (Kaufpreise)", "€"]],   // Ausstattung ab 2.27 aus der Checkliste (03o)
     calc: f => (+f.hauswert || 0) * houseFactor() + (+f.auto || 0) + (+f.ausstattung || 0),   // ab 1.76: Haus zählt nach Hauszustand (25–100 %, Ordnung)
-    how: f => `Haus ${fmtAmt(+f.hauswert || 0)} € × ${typeof PREVIEW !== "undefined" && PREVIEW ? "•••" : fmt(houseFactor() * 100)} % (Hauszustand, Schnitt 7 Tage) + Auto ${fmtAmt(+f.auto || 0)} € + Ausstattung ${fmtAmt(+f.ausstattung || 0)} €` }
+    how: f => `Haus ${fmtAmt(+f.hauswert || 0)} € × ${fmt(houseFactor() * 100)} % (Hauszustand, Schnitt 7 Tage) + Auto ${fmtAmt(+f.auto || 0)} € + Ausstattung ${fmtAmt(+f.ausstattung || 0)} €` }
 };
 const AUTO_WERT = { "49ace320": autoWorkWeek };
 for (const id in INPUTS) AUTO_WERT[id] = () => INPUTS[id].calc(finCfg());
@@ -862,18 +862,21 @@ document.addEventListener("focusout", () => setTimeout(() => { const a = documen
 window.visualViewport?.addEventListener("resize", () => { const a = document.activeElement; if (window.scrollY && (!a || !a.matches || !a.matches("input,textarea,select"))) window.scrollTo(0, 0); });
 
 /* ========== Speichern (nur auf diesem Gerät) ========== */
-/* 3.122 Appvorschau (Pauls Wunsch, zum Zeigen bei Freunden): Solange sie an ist, wird nichts gespeichert (Spielwiese) und persönliche
-   Angaben (Geldbeträge, Körperwerte, Profilbild) sind verdeckt. Beim Beenden lädt die App neu – alles aus der Vorschau ist verworfen. */
+/* 3.227 Vorschau mit Beispiel-Charakteren (Pauls Wunsch, ersetzt die verdeckte Appvorschau aus 3.122): PREVIEW = ID des gewählten
+   Charakters oder null. Solange sie an ist, kommt alles aus PV_MEM (nur Arbeitsspeicher) – der echte Stand wird weder gelesen noch
+   geschrieben, es gibt also nichts zu verdecken. Beim Beenden lädt die App neu und alles aus der Vorschau ist weg (03ze_vorschau.js). */
 const KEY_PREVIEW = "grind.preview.v1";
-let PREVIEW = false; try { PREVIEW = localStorage.getItem(KEY_PREVIEW) === "1"; } catch (e) {}
+let PREVIEW = null; try { PREVIEW = localStorage.getItem(KEY_PREVIEW) || null; } catch (e) {}
+const PV_MEM = Object.create(null);
 const store = {
-  get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
-  set(k, v) { if (PREVIEW && k !== KEY_PREVIEW) return true; try { localStorage.setItem(k, v); return true; } catch (e) { return false; } },
-  del(k) { if (PREVIEW && k !== KEY_PREVIEW) return; try { localStorage.removeItem(k); } catch (e) {} },
-  keys() { try { return Object.keys(localStorage); } catch (e) { return []; } },
+  get(k) { if (PREVIEW) return k in PV_MEM ? PV_MEM[k] : null; try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { if (PREVIEW) { PV_MEM[k] = v; return true; } try { localStorage.setItem(k, v); return true; } catch (e) { return false; } },
+  del(k) { if (PREVIEW) { delete PV_MEM[k]; return; } try { localStorage.removeItem(k); } catch (e) {} },
+  keys() { if (PREVIEW) return Object.keys(PV_MEM); try { return Object.keys(localStorage); } catch (e) { return []; } },
 };
 let saveOk = true;
 function loadAll() {
+  if (PREVIEW) { pvLoad(); return; }   // 3.227: Beispiel-Charakter statt des eigenen Stands
   const raw = store.get(KEY_STATE);
   if (raw) { try { S = JSON.parse(raw); } catch (e) { S = null; } }
   AVATAR = store.get(KEY_AVATAR);
@@ -1311,7 +1314,7 @@ function migrateStatus() {
 function saveState() { touch(); saveOk = store.set(KEY_STATE, JSON.stringify(S)) && saveOk; flagSave(); }
 function saveLog(mk) { const arr = LOGS[mk] || []; if (arr.length) saveOk = store.set(KEY_LOG + mk, JSON.stringify(arr)) && saveOk; else store.del(KEY_LOG + mk); touch(); flagSave(); }
 function saveAvatar() { if (AVATAR) saveOk = store.set(KEY_AVATAR, AVATAR) && saveOk; else store.del(KEY_AVATAR); flagSave(); }
-function flagSave() { const d = $("#savedot"), l = $("#savelbl"); if (!d) return; d.className = "dot" + (saveOk ? "" : " err"); l.textContent = PREVIEW ? "Vorschau" : saveOk ? "Auf dem Gerät" : "Speicher voll"; if (PREVIEW) d.className = "dot pv"; if (!saveOk) toast("Speichern fehlgeschlagen. Exportiere ein Backup unter Einstellungen."); saveOk = true; }
+function flagSave() { const d = $("#savedot"), l = $("#savelbl"); if (!d) return; d.className = "dot" + (saveOk ? "" : " err"); l.textContent = saveOk ? "Auf dem Gerät" : "Speicher voll"; if (!saveOk) toast("Speichern fehlgeschlagen. Exportiere ein Backup unter Einstellungen."); saveOk = true; }
 
 /* ========== Aktionen ========== */
 function levelsSnapshot() { const m = model(); const o = { __char: m.level }; for (const id in m.info) o[id] = m.info[id].level; return o; }
@@ -3356,7 +3359,6 @@ function markPts(e) {
   return null;
 }
 function markFmt(e) {
-  if (PREVIEW) return "••• " + (markDef(e.m)?.unit || "");   // 3.122: Appvorschau
   const v = e.v || [], d = markDef(e.m);
   if (e.m === "bp") return `${v[0]}/${v[1]} mmHg`;
   if (e.m === "waist") return `${fmtAmt(v[0])} cm bei ${fmtAmt(v[1])} cm · ${dec(v[0] / v[1], 2)}`;
@@ -3687,9 +3689,8 @@ function ordFullLevel(id) {
   if (id === "fdd59cf2") { const i = m.info.fdd59cf2; if (!i || i.base == null) return null; return i.base + ordStatusLoss().ls; }
   return null;
 }
-/* 3.123 (Pauls Wunsch): In der Appvorschau ist der Schnitt der letzten 7 Tage verdeckt – und alles, was daraus folgt (Anteil im Lebensstandard, Status-Verlust). */
-const pvH = (v, c) => PREVIEW ? `<span style="color:var(--muted)">•••</span>` : c ? `<b style="color:${c}">${v}</b>` : `<b>${v}</b>`;
-const ordLossHtml = () => { if (PREVIEW) return `<span class="muted">Unordnung kostet Status ••• Level (Schnitt 7 Tage verdeckt)</span>`; const l = ordStatusLoss(); return l.total < 0.05 ? `<b style="color:${ordColor(1)}">Status bekommt den vollen Wert.</b>` : `<b style="color:${ordColor(0)}">Unordnung kostet Status −${fmt1(l.total)} Level</b> <span class="muted">(Schnitt 7 Tage: Malus −${fmt1(l.malus)}, Lebensstandard −${fmt1(l.ls)})</span>`; };
+const pvH = (v, c) => c ? `<b style="color:${c}">${v}</b>` : `<b>${v}</b>`;
+const ordLossHtml = () => { const l = ordStatusLoss(); return l.total < 0.05 ? `<b style="color:${ordColor(1)}">Status bekommt den vollen Wert.</b>` : `<b style="color:${ordColor(0)}">Unordnung kostet Status −${fmt1(l.total)} Level</b> <span class="muted">(Schnitt 7 Tage: Malus −${fmt1(l.malus)}, Lebensstandard −${fmt1(l.ls)})</span>`; };
 const ordFactorOf = Z => Z == null ? 1 : ORD.floor + (1 - ORD.floor) * Math.min(1, Z / ORD.full);
 function houseFactor(now = Date.now()) { if (!S || !S.ord) return 1; return ordFactorOf(ordHouseZAvg(now)); }   // 2.25: 7-Tage-Schnitt
 const ordPct = v => v == null ? "–" : Math.round(v * 100) + " %";
@@ -3781,7 +3782,7 @@ function ordGainOf(t, c, now = Date.now()) {
 /* ---------- Fokus-Etage (3.91, Pauls Wunsch): „Ich bin gerade im OG“ – Aufgaben dieser Etage zuerst (Am dringendsten, Blitz, Nächster Schritt), 3 Stunden lang ---------- */
 const ORD_FOCUS = ["eg", "og", "dg", "haus", "garten"], ORD_FOCUS_H = 3;   // 3.93: auch Ganzes Haus und Garten
 const ordFocusName = f => f === "haus" ? "ganzen Haus" : f === "garten" ? "Garten" : f.toUpperCase();
-const ordFocusShort = f => f === "haus" ? "Ganzes Haus" : f === "garten" ? "Garten" : f.toUpperCase();
+const ordFocusShort = f => PREVIEW ? (ORD_FLOORS.find(x => x[0] === f) || [, f])[1] : f === "haus" ? "Ganzes Haus" : f === "garten" ? "Garten" : f.toUpperCase();   // Vorschau: Etagen des Beispiel-Charakters
 function ordFocus(now = Date.now()) { const f = S && S.ord && S.ord.focus; return f && f.until > now && ORD_FOCUS.includes(f.f) ? f.f : null; }
 function ordFloorOf(t) { const z = t && t.ord && ordZone(t.ord.z); if (!z) return null; if (["eg", "og", "dg"].includes(z[1])) return z[1]; const m = /\b(EG|OG|DG)\b/.exec(t.name || ""); return m ? m[1].toLowerCase() : z[1]; }   // Treppe OG wischen → OG, sonst Ganzes Haus / Garten
 function ordFocusSet(f, now = Date.now()) { if (!S.ord) return; if (ORD_FOCUS.includes(f) && ordFocus(now) !== f) { S.ord.focus = { f, until: now + ORD_FOCUS_H * 3600e3 }; UI.ordFloor = f; } else delete S.ord.focus; saveState(); }
@@ -4694,7 +4695,7 @@ function rivalLevel(r, t = Date.now(), noSan = false, dk) {   // noSan: Simulati
    nie im öffentlichen Code. Eigener Speicher-Schlüssel, damit die Bilder nicht bei jedem Speichern mitgeschrieben werden. */
 const KEY_RIVALS = "grind.rivals.v1";
 let RIVAL_EDIT = null;
-function rivalEditLoad() { if (RIVAL_EDIT) return RIVAL_EDIT; try { RIVAL_EDIT = JSON.parse(store.get(KEY_RIVALS) || "{}") || {}; } catch (e) { RIVAL_EDIT = {}; } return RIVAL_EDIT; }
+function rivalEditLoad() { if (RIVAL_EDIT) return RIVAL_EDIT; if (PREVIEW) return RIVAL_EDIT = pvRivalPics(); try { RIVAL_EDIT = JSON.parse(store.get(KEY_RIVALS) || "{}") || {}; } catch (e) { RIVAL_EDIT = {}; } return RIVAL_EDIT; }
 function rivalEditSave(obj) { if (obj) RIVAL_EDIT = obj; const ok = store.set(KEY_RIVALS, JSON.stringify(RIVAL_EDIT || {})); if (!ok) toast("Speicher voll – Bild konnte nicht gespeichert werden."); return ok; }
 const rivalName = r => (rivalEditLoad()[r[0]] || {}).name || r[1];
 const rivalNick = r => (rivalEditLoad()[r[0]] || {}).nick || rivalNickDefault(r);
@@ -5953,10 +5954,11 @@ function autoDb() {
 async function autoTx(mode, fn) { const db = await autoDb(); return new Promise((res, rej) => { const tx = db.transaction("snaps", mode), st = tx.objectStore("snaps"); let out; Promise.resolve(fn(st)).then(v => out = v); tx.oncomplete = () => { db.close(); res(out); }; tx.onerror = () => { db.close(); rej(tx.error); }; }); }
 const idbReq = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
 async function autoList() {
+  if (PREVIEW) return [];   // 3.227: Sicherungen des eigenen Stands tauchen in der Vorschau nicht auf
   try { return await autoTx("readonly", async st => { const keys = await idbReq(st.getAllKeys()); const out = []; for (const k of keys) { const v = await idbReq(st.get(k)); out.push({ k, t: v.t, size: v.data.length, why: v.why || "täglich" }); } return out.sort((a, b) => b.t - a.t); }); } catch (e) { return []; }
 }
 async function autoSave(why = "täglich", key) {
-  if (PREVIEW) return false;   // 3.122: in der Appvorschau keine Sicherung
+  if (PREVIEW) return false;   // in der Vorschau keine Sicherung
   if (!S) return false;
   const now = Date.now(), k = key || toDateInput(now), data = JSON.stringify(backupData());
   try {
@@ -5977,7 +5979,7 @@ function autoTick() {
 }
 /* Erinnerung an ein Datei-Backup */
 function exportCardHtml() {
-  if (!S) return "";
+  if (!S || PREVIEW) return "";
   const last = S.lastExport || 0, days = last ? Math.floor((Date.now() - last) / DAY) : null;
   if (last && days < EXPORT_REMIND_DAYS) return "";
   if (S.exportSnooze && Date.now() < S.exportSnooze) return "";
@@ -5988,6 +5990,7 @@ function exportCardHtml() {
 /* Einstellungen → Daten */
 async function autoListHtml() {
   const list = await autoList();
+  if (PREVIEW) return `<div class="small muted">In der Vorschau ausgeschaltet.</div>`;
   if (!list.length) return `<div class="small muted">Noch keine automatische Sicherung. Sie entsteht einmal am Tag beim Öffnen der App.</div>`;
   return list.map(x => `<div style="display:flex;align-items:center;gap:8px;justify-content:space-between;padding:8px 0;border-top:1px solid var(--line)"><div style="min-width:0"><b>${esc(fmtDay(x.t))}</b> <span class="small muted num">${fmtTime(x.t)} · ${fmt(x.size / 1024)} KB · ${esc(x.why)}</span></div>
     <div style="display:flex;gap:6px;flex:none"><button type="button" class="btn" style="width:auto;padding:7px 10px;font-size:13px" data-act="autofile" data-id="${esc(x.k)}">Datei</button><button type="button" class="btn" style="width:auto;padding:7px 10px;font-size:13px" data-act="autorestore" data-id="${esc(x.k)}">Laden</button></div></div>`).join("");
@@ -6007,35 +6010,6 @@ document.addEventListener("click", async ev => {
   else if (a === "autorestore") { if (!armed(b, "Wirklich?")) return; const v = await autoGet(id); if (!v) { toast("Sicherung nicht gefunden."); return; }
     await autoSave("vor dem Laden", "vor-" + Date.now());
     try { restoreBackup(JSON.parse(v.data)); RIVAL_EDIT = null; closeSheet(); render(); toast(`Sicherung vom ${esc(fmtDay(v.t))} geladen.<br><span class="small">Der Stand davor ist als „vor dem Laden“ gesichert.</span>`); } catch (e) { toast("Laden fehlgeschlagen: " + esc(e.message)); } }
-});
-
-/* ---------- 3.122 Appvorschau ---------- */
-function previewSettingsHtml() {
-  return `<label class="switch"><span><b>👀 Appvorschau</b><br><span class="small muted">Zum Zeigen bei Freunden: Attribute, Level, Ränge und alle Funktionen bleiben sichtbar, Geldbeträge, Körperwerte und dein Profilbild werden verdeckt. Backup, Laden und Löschen sind gesperrt. Was in der Vorschau passiert, wird <b>nicht gespeichert</b> – beim Ausschalten lädt die App neu und alles ist wie vorher. Eigene Einträge also erst danach machen.</span></span><input type="checkbox" id="st-preview" ${PREVIEW ? "checked" : ""}></label>`;
-}
-const PV_MONEY = /\d{1,3}(?:[.\u202f\u00a0 ]\d{3})*(?:,\d+)?(\s?(?:Mio\.?|Tsd\.?|k)?\s?€)/g;
-function pvMaskText(root) {
-  if (!PREVIEW || !root) return;
-  if (root.nodeType === 3) { const v = root.nodeValue; if (v && v.includes("€") && /\d/.test(v)) { const n = v.replace(PV_MONEY, "•••$1"); if (n !== v) root.nodeValue = n; } return; }
-  if (root.nodeType !== 1) return;
-  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); const list = []; while (w.nextNode()) list.push(w.currentNode); list.forEach(pvMaskText);
-  const ins = root.tagName === "INPUT" ? [root] : root.querySelectorAll ? root.querySelectorAll("input") : [];
-  for (const i of ins) { if (i.type === "checkbox" || i.type === "radio" || i.type === "file" || i.type === "date" || i.type === "time") continue;
-    const lb = (i.id && document.querySelector(`label[for="${CSS.escape(i.id)}"]`)) || i.closest(".field")?.querySelector("label,.lbl");
-    if (/^mk-/.test(i.id || "") || /€/.test(lb ? lb.textContent : "") || /€/.test(i.placeholder || "")) i.style.webkitTextSecurity = "disc"; }
-}
-if (PREVIEW) { const mo = new MutationObserver(ms => { for (const m of ms) { if (m.type === "characterData") pvMaskText(m.target); else m.addedNodes.forEach(pvMaskText); } });
-  const go = () => { pvMaskText(document.body); mo.observe(document.body, { childList: true, subtree: true, characterData: true }); };
-  if (document.body) go(); else document.addEventListener("DOMContentLoaded", go); }
-const PV_BLOCK = ["export", "autofile", "autorestore", "wipe", "avatar", "rmavatar"];
-document.addEventListener("click", ev => {
-  if (!PREVIEW) return; const b = ev.target.closest("[data-act]"), fl = ev.target.closest('label[for="st-file"],#st-file');
-  if (fl || (b && PV_BLOCK.includes(b.dataset.act))) { ev.preventDefault(); ev.stopImmediatePropagation(); toast("In der Appvorschau gesperrt"); }
-}, true);
-document.addEventListener("change", ev => {
-  if (!ev.target || ev.target.id !== "st-preview") return;
-  if (ev.target.checked) { store.set(KEY_PREVIEW, "1"); location.reload(); }   // neu laden, damit alles verdeckt startet
-  else { PREVIEW = false; store.del(KEY_PREVIEW); location.reload(); }          // Vorschau verwerfen: gespeicherten Stand neu laden
 });
 
 /* ========== System (2.23, Pauls Wunsch „mehr Solo-Leveling-Gefühl“) ==========
@@ -7313,7 +7287,8 @@ document.addEventListener("submit", ev => { const f = ev.target.closest('form[da
    - Frei (Urlaub, krank, Feiertag): S.workOff[Tagesbeginn] = 1, der Tag zählt nirgends.
    - Turnier-Tageswertung: an Arbeitstagen 25 % Softwareanalyse (h ÷ 7), die übrigen Teile rücken auf 75 % (Tagesziele 41,25 · Training 15 · Haus 18,75);
      freie Tage und Wochenende wie bisher (55/20/25). Samstag zählt nur, wenn es den Tag hebt. */
-const DEV = { node: "stLeist1", task: "tStEntw1", full: 7, max: 10, goal: 6, mid: 4, days: 28, w: 0.25 };
+const DEV = { node: "stLeist1", task: "tStEntw1", full: 7, max: 10, goal: 6, mid: 4, days: 28, w: 0.25,
+  name: "Softwareanalyse", ic: "💻", note: "Nur Softwareanalyse: Analyse, Umsetzung, Tests, Doku an Stories. Austausch, Termine, Boards und Sprintplanung zählen nicht." };   // name, ic, note: in der Vorschau der Beruf des Beispiel-Charakters (3.227)
 /* 3.12 (Pauls Wunsch): 7 h = 100 %, aber mehr bleibt nicht unbelohnt. Stunden über 7 zählen je Tag bis 10 h mit (`DEV.max`):
    im 28-Tage-Schnitt (ein 8-h-Tag gleicht einen 6-h-Tag aus; Level höchstens 100) und in der Turnier-Tageswertung (8 h = 114 %, 10 h = 143 %). */
 const devTid = () => S && S.tasks && S.tasks[DEV.task] ? DEV.task : null;
@@ -7354,8 +7329,8 @@ function devCardHtml() {
   const chip = `<span class="lchips"><button type="button" class="lchip" data-act="devoff" data-id="${t0}" aria-pressed="${off}" aria-label="Heute frei (Urlaub, krank, Feiertag)" title="Frei">🏖</button><span>${off ? "heute frei · zählt nirgends" : "frei? (Urlaub, krank, Feiertag)"}</span></span>`;
   const sub = off ? `heute frei${h ? ` · ${fmtAmt(h)} h eingetragen, zählen nicht` : ""}` : `${h ? `heute ${fmtAmt(h)} h · ${fmt(pct * 100)} %${h > DEV.full ? " 🔥" : ""}` : "heute noch nichts"} · 4 h mittel · 6 h Ziel · 7 h = 100 % · bis 10 h zählt mehr${opt ? `<br>${wd === 6 ? "Sonntag" : "Samstag"} freiwillig: zählt, wenn es hilft` : ""}`;
   const a = devAvg(), i = model().info[DEV.node];
-  const row = goalRow("💻 Softwareanalyse", sub + chip, off ? null : frac, off ? "" : qBtn(tid, 0.5, "+½ h") + qBtn(tid, 1, "+1 h") + moreBtn(tid));
-  return `<section class="sheetcard" style="gap:12px;--pc:${colorOf("fdd59cf2")}"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><h3 style="margin:0">Arbeit</h3><button class="link small" data-act="open" data-id="${DEV.node}">${a ? `Ø ${fmtAmt(Math.round(a.v * 10) / 10)} h · Level ${fmt1(i.level)}` : "Softwareanalyse ›"}</button></div>${row}<div class="small muted">Nur Softwareanalyse: Analyse, Umsetzung, Tests, Doku an Stories. Austausch, Termine, Boards und Sprintplanung zählen nicht.</div></section>`;
+  const row = goalRow(`${DEV.ic} ${esc(DEV.name)}`, sub + chip, off ? null : frac, off ? "" : qBtn(tid, 0.5, "+½ h") + qBtn(tid, 1, "+1 h") + moreBtn(tid));
+  return `<section class="sheetcard" style="gap:12px;--pc:${colorOf("fdd59cf2")}"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><h3 style="margin:0">Arbeit</h3><button class="link small" data-act="open" data-id="${DEV.node}">${a ? `Ø ${fmtAmt(Math.round(a.v * 10) / 10)} h · Level ${fmt1(i.level)}` : `${esc(DEV.name)} ›`}</button></div>${row}<div class="small muted">${esc(DEV.note)}</div></section>`;
 }
 /* Messwert-Seite */
 function devPageHtml() {
@@ -7364,7 +7339,7 @@ function devPageHtml() {
     rows += `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span class="small"><b>${WD[wdOf(d)]} ${new Date(d).getDate()}.${new Date(d).getMonth() + 1}.</b> <span class="muted">${off ? "frei" : wd < 5 ? "Arbeitstag" : "freiwillig"}</span></span><span class="small num" style="white-space:nowrap">${h ? fmtAmt(h) + " h" : "–"} <button type="button" class="lchip" data-act="devoff" data-id="${d}" aria-pressed="${off}" aria-label="${off ? "Frei aufheben" : "Als frei markieren"}" title="Frei">🏖</button></span></div>`; }
   return `<section><div class="sechead"><h3>Messwert</h3></div><div class="sheetcard" style="gap:12px">
     <div class="kv"><div class="stat"><b class="num">${a ? fmtAmt(Math.round(a.v * 10) / 10) : "–"}</b><span>Ø h pro Arbeitstag</span></div><div class="stat"><b class="num">3</b><span>Referenz = Lvl 30</span></div><div class="stat"><b class="num">7</b><span>Ziel = Lvl 100</span></div></div>
-    <div class="small muted">${a ? `Letzte 28 Tage: ${a.n} Arbeitstage, ${fmtAmt(Math.round((a.sum + a.extra) * 10) / 10)} h${a.extra ? ` (davon ${fmtAmt(a.extra)} h am Wochenende)` : ""}.` : "Noch kein abgeschlossener Arbeitstag – der Messwert zählt ab dem ersten vorbeigegangenen Arbeitstag mit Eintrag, Status rechnet bis dahin wie bisher."} 4 h ≈ Level 47,5 · 5 h ≈ 65 · 6 h (Ziel) ≈ 82,5 · 7 h = 100. Mo–Fr zählen als Arbeitstage, außer „Frei“. Mehr als 7 h zählt je Tag bis 10 h mit (8 h = 114 %). Wochenend-Stunden kommen dazu, ohne einen Tag zu zählen. Heute zählt, sobald es den Schnitt hebt. Im Turnier zählt die Softwareanalyse an Arbeitstagen 25 % der Tageswertung.</div>
+    <div class="small muted">${a ? `Letzte 28 Tage: ${a.n} Arbeitstage, ${fmtAmt(Math.round((a.sum + a.extra) * 10) / 10)} h${a.extra ? ` (davon ${fmtAmt(a.extra)} h am Wochenende)` : ""}.` : "Noch kein abgeschlossener Arbeitstag – der Messwert zählt ab dem ersten vorbeigegangenen Arbeitstag mit Eintrag, Status rechnet bis dahin wie bisher."} 4 h ≈ Level 47,5 · 5 h ≈ 65 · 6 h (Ziel) ≈ 82,5 · 7 h = 100. Mo–Fr zählen als Arbeitstage, außer „Frei“. Mehr als 7 h zählt je Tag bis 10 h mit (8 h = 114 %). Wochenend-Stunden kommen dazu, ohne einen Tag zu zählen. Heute zählt, sobald es den Schnitt hebt. Im Turnier zählt ${esc(DEV.name)} an Arbeitstagen 25 % der Tageswertung.</div>
     <div style="display:grid;gap:6px">${rows}</div>
     <div class="small muted">🏖 = frei (Urlaub, krank, Feiertag): Der Tag zählt weder im Schnitt noch im Turnier. Eintragen unter Erledigen → Arbeit.</div></div></section>`;
 }
@@ -7441,7 +7416,7 @@ function tourLadderHtml(T) {
 const tourClsNext = () => tourCls({ cls: tourClassOf(S.tourBest), star: tourClassOf(S.tourBest) === 3 ? tourStarsOf(tourWinsNow()) : 0, rep: tourRepNow() });
 const TOUR_ORDER = [1, 32, 16, 17, 9, 24, 8, 25, 5, 28, 12, 21, 13, 20, 4, 29, 3, 30, 14, 19, 11, 22, 6, 27, 7, 26, 10, 23, 15, 18, 2, 31];
 const TOUR_GN = ["A", "B", "C", "D", "E", "F", "G", "H"];
-const tourFirst = () => new Date(2026, 11, 14).getTime();
+const tourFirst = () => PV.tour0 || new Date(2026, 11, 14).getTime();   // PV.tour0: Vorschau (3.227), damit das Turnier immer mitten im Lauf ist
 /* 2.99 (Pauls Wunsch „damit das eigentliche Level noch etwas wichtiger ist“): Der positive Teil der Formkurve wirkt 20 % schwächer
    (100 % → 40 % statt 50 % des Abstands; der Abzug unter 50 % bleibt). Auf Pauls Wunsch sofort, auch im laufenden Turnier T1;
    schon ausgetragene Kämpfe (T.res) bleiben. Betrifft nur Pauls Form, nicht die Rivalen. */
@@ -7474,7 +7449,7 @@ function tourStartFor(now) {
    so bestimmen durchgehend die Fähigkeiten das Turnier, der persönliche Fokus (Säulen-Gewichte) wirkt nicht hinein. Rivalen: ihr Level (= ihr Kampfwert). */
 function tourSeedMe() { try { const v = duelF(tourMyVec()); if (isFinite(v) && v > 0) return v; } catch (e) {} return model().level; }
 function tourCreate(start) {
-  const id = "T" + toDateInput(start), seed = Math.floor(tourHash(id, S.createdAt || 0) * 4294967296), now = Date.now();
+  const id = "T" + toDateInput(start), seed = PV.seed || Math.floor(tourHash(id, S.createdAt || 0) * 4294967296), now = Date.now();
   const list = RIVALS.map(r => ({ id: r[0], L: rivalLv(r, Math.min(now, start)) })).concat([{ id: "me", L: tourSeedMe() }]).sort((a, b) => b.L - a.L);
   const lv = {}; for (const x of list) lv[x.id] = Math.round(x.L * 100) / 100;
   const G = TOUR.groups, groups = [...Array(G)].map(() => []);
@@ -7800,7 +7775,7 @@ function tourSteps(T, n, lv) {
   if (sc.g < 0.999) { const gs = dayGoals(dayStart(t)), open = gs.filter(g => g[1] < 1 - 1e-9).length; sc.g = 1; out.push(Object.assign({ label: "Alle Tagesziele", sub: `noch ${open} von ${gs.length} offen` }, calc())); }
   if (sc.tr < 0.999) { const it = healthItem("ghTraini"), N = S.nodes.ghTraini, wd = ((new Date(dayStart(t)).getDay() + 6) % 7) + 1, miss = Math.max(0, 1 - (N ? trainCov(N, t).cov : 0));
     sc.tr = 1; out.push(Object.assign({ label: "+ Training", sub: `noch ${Math.max(1, Math.ceil(miss * it.parts[0].dose))} harte Sätze oder ${Math.max(1, Math.ceil(miss * it.parts[1].dose))} min Zone 2` }, calc())); }
-  if (sc.wm === "work" && sc.wk < 0.999) { const left = Math.max(0.5, Math.ceil((1 - sc.wk) * DEV.full * 2) / 2); sc.wk = 1; out.push(Object.assign({ label: "+ Softwareanalyse", sub: `noch ${fmtAmt(left)} h Softwareanalyse (7 h = 100 %)` }, calc())); }
+  if (sc.wm === "work" && sc.wk < 0.999) { const left = Math.max(0.5, Math.ceil((1 - sc.wk) * DEV.full * 2) / 2); sc.wk = 1; out.push(Object.assign({ label: "+ " + DEV.name, sub: `noch ${fmtAmt(left)} h ${DEV.name} (7 h = 100 %)` }, calc())); }
   if (sc.ha < 0.999) { sc.ha = 1;
     /* 3.04 (Pauls Wunsch): Ein ordentliches Haus hebt nicht nur die Tageswertung (Form), sondern über den 7-Tage-Schnitt auch Status und damit
        den Kampfwert. Annahme: Haus jetzt auf 90 % und so gehalten bis zur Kampfzeit; der Schnitt steigt um (90 % − Zustand) × Stunden ÷ 168. */
@@ -7875,8 +7850,8 @@ function viewTour() {
     <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><div><div class="small muted">Deine Turnierform</div><div class="bignum num" style="font-size:36px;white-space:nowrap">${fmt(w.W * 100)} %</div></div>
       <div style="text-align:right"><div class="small muted">Turnier-Rang (vorübergehend)</div><div style="font-weight:800;font-size:22px;color:${rk[1]}">${rk[0]}</div><div class="small muted num">Duelllevel <b style="color:var(--ink)">${fmt1(Dl)}</b></div><div class="small muted num">Kampfwert ${fmt1(KW)} · Form ${dlSign(Tp - KW)} · Fähigkeiten & Stil\u00a0${dlSign(Dl - Tp)}</div>${bo.gap || bo.dT ? `<div class="small muted num">inkl. ${bo.gap ? `Form ${fmt(w.W * 100)} → ${fmt(Wb * 100)} %` : ""}${bo.gap && bo.dT ? " · " : ""}${bo.dT ? `+${fmtAmt(bo.dT)} Kampfwert` : ""} aus der Waffenkammer</div>` : ""}</div></div>
     ${bar(w.W)}
-    <div class="small muted">Heute bisher: Tagesziele ${fmt(sc.g * 100)} % · Training ${fmt(sc.tr * 100)} % · Haus ${fmt(sc.ha * 100)} %${sc.wm === "work" || (sc.wm === "opt" && sc.wk) ? ` · Softwareanalyse ${fmt(sc.wk * 100)} %` : ""}${sc.b ? ` · Erfolge +${fmt(sc.b * 100)} %` : ""} → Tageswertung ${fmt(sc.s * 100)} %${sc.rg ? ` <b style="color:${sc.rgx.col || LOSS_COL}">(${sc.rgx.ic} ${sc.rgx.name} +${fmt(sc.rg * 100)} %)</b>` : ""} (Form bis gestern ${fmt(w.Wp * 100)} %)</div>${tourRageLine()}
-    <details class="duelhow"><summary class="small muted">So entsteht die Form</summary><p class="small muted">Jeden Tag: 55 % Tagesziele + 20 % Training (Wochendosis bis heute) + 25 % Haus (Zustand ÷ 90 %). An Arbeitstagen (Mo–Fr, nicht frei) zählt die Softwareanalyse 25 % (7 h = 100 %, bis 10 h mehr), die übrigen Teile zusammen 75 %; am Wochenende zählt sie nur, wenn sie den Tag hebt. Ein neuer Rekord zählt +25 %, eine Bestwert-Bestätigung +10 %, ein 📈 Fortschritt (über der letzten Messung) +5 % (zusammen höchstens +25 % am Tag). Nach einer Niederlage trotz über 50 % Chance zählt 24 h lang, was die Tageswertung dazugewinnt, ×1,25 bis ×2 (Rage-Modus); nach einem Sieg mit unter 50 % Chance ×1,1 bis ×1,5 (🍀 Rückenwind, ✨ Höhenflug, ⚡ Siegesrausch). Die Form ist der gleitende Schnitt: jeder Tag zählt etwa ein Fünftel. Am Kampftag zählt der Tag bis zur Kampfzeit nur, wenn er die Form hebt – abgerechnet wird um Mitternacht. Die Form schließt einen Teil des Abstands zu 100: 50 % = dein Kampfwert, ${[0.6, 0.7, 0.8, 0.9, 0.95, 1].map(x => `${fmt(x * 100)} % → ${fmt(tourG(x) * 100)} %`).join(", ")} des Abstands; unter 50 % sinkt er (30 % → −10 %). Je höher die Form, desto mehr bringt jeder Prozentpunkt (am meisten zwischen 90 und 95 %). Weil höchstens ${fmt(tourG(1) * 100)} % des Abstands geschlossen werden, entscheidet dein Level immer mit. Ausrüstung (auch veredelt), Kampferfahrung und Lückenschluss heben den Kampfwert, Kampfelixier und Heldentrank (nur K.-o.) den Turnier-Kampfwert, Nervenstärke jeden K.-o.-Kampf; Turnierroutine und Konzentrationstrank heben die Form (Schatz → Waffenkammer und Talente). Kampfwert und Form zusammen reichen bis 100; Ausrüstung, Talente und Tränke können dich darüber heben. Deine Siegchance im Turnier: zu ⅔ aus dem Rundenkampf (alle fünf Werte, Erstschlag, Lücken), zu ⅓ aus dem Kampfwert-Abstand wie bei den Rivalen untereinander.</p></details></section>`;
+    <div class="small muted">Heute bisher: Tagesziele ${fmt(sc.g * 100)} % · Training ${fmt(sc.tr * 100)} % · Haus ${fmt(sc.ha * 100)} %${sc.wm === "work" || (sc.wm === "opt" && sc.wk) ? ` · ${esc(DEV.name)} ${fmt(sc.wk * 100)} %` : ""}${sc.b ? ` · Erfolge +${fmt(sc.b * 100)} %` : ""} → Tageswertung ${fmt(sc.s * 100)} %${sc.rg ? ` <b style="color:${sc.rgx.col || LOSS_COL}">(${sc.rgx.ic} ${sc.rgx.name} +${fmt(sc.rg * 100)} %)</b>` : ""} (Form bis gestern ${fmt(w.Wp * 100)} %)</div>${tourRageLine()}
+    <details class="duelhow"><summary class="small muted">So entsteht die Form</summary><p class="small muted">Jeden Tag: 55 % Tagesziele + 20 % Training (Wochendosis bis heute) + 25 % Haus (Zustand ÷ 90 %). An Arbeitstagen (Mo–Fr, nicht frei) zählt ${esc(DEV.name)} 25 % (7 h = 100 %, bis 10 h mehr), die übrigen Teile zusammen 75 %; am Wochenende zählt sie nur, wenn sie den Tag hebt. Ein neuer Rekord zählt +25 %, eine Bestwert-Bestätigung +10 %, ein 📈 Fortschritt (über der letzten Messung) +5 % (zusammen höchstens +25 % am Tag). Nach einer Niederlage trotz über 50 % Chance zählt 24 h lang, was die Tageswertung dazugewinnt, ×1,25 bis ×2 (Rage-Modus); nach einem Sieg mit unter 50 % Chance ×1,1 bis ×1,5 (🍀 Rückenwind, ✨ Höhenflug, ⚡ Siegesrausch). Die Form ist der gleitende Schnitt: jeder Tag zählt etwa ein Fünftel. Am Kampftag zählt der Tag bis zur Kampfzeit nur, wenn er die Form hebt – abgerechnet wird um Mitternacht. Die Form schließt einen Teil des Abstands zu 100: 50 % = dein Kampfwert, ${[0.6, 0.7, 0.8, 0.9, 0.95, 1].map(x => `${fmt(x * 100)} % → ${fmt(tourG(x) * 100)} %`).join(", ")} des Abstands; unter 50 % sinkt er (30 % → −10 %). Je höher die Form, desto mehr bringt jeder Prozentpunkt (am meisten zwischen 90 und 95 %). Weil höchstens ${fmt(tourG(1) * 100)} % des Abstands geschlossen werden, entscheidet dein Level immer mit. Ausrüstung (auch veredelt), Kampferfahrung und Lückenschluss heben den Kampfwert, Kampfelixier und Heldentrank (nur K.-o.) den Turnier-Kampfwert, Nervenstärke jeden K.-o.-Kampf; Turnierroutine und Konzentrationstrank heben die Form (Schatz → Waffenkammer und Talente). Kampfwert und Form zusammen reichen bis 100; Ausrüstung, Talente und Tränke können dich darüber heben. Deine Siegchance im Turnier: zu ⅔ aus dem Rundenkampf (alle fünf Werte, Erstschlag, Lücken), zu ⅓ aus dem Kampfwert-Abstand wie bei den Rivalen untereinander.</p></details></section>`;
   h += tourBetHtml(T, c, now);   // Einsatz (2.92)
   /* Pauls Kämpfe */
   const nx = tourNext(T, c, now);
@@ -9267,7 +9242,7 @@ function rivalSk(v, L, id) { const l = rivalSkList(v, L, id); if (!l.length) ret
 const skTxt = (d, x) => d.id === "sinn" && x.eva != null ? `${pct0(x.counter)} Konter · weicht aus: gegnerische Treffer ≈ −${fmt(x.eva * 25)} Prozentpunkte`
   : d.id === "vern" && x.koS != null ? `${pct0(x.ko)} je Treffer sofort K.o., bei Wucht-Treffern ${pct0(Math.min(0.75, x.ko + x.koS))}` : d.txt(x);
 const SK_AB = ["STR", "AGI", "VIT", "INT", "PER"];
-const SK_CHARGE_TXT = { STR: "≥ 6 harte Sätze in 7 Tagen", AGI: "2 Läufe oder 90 min Zone 2 in 7 Tagen", VIT: "Tagesziele der letzten 7 Tage ≥ 60 %", INT: "Softwareanalyse Ø 5,5 h an den letzten 5 Arbeitstagen", PER: "Arbeitszeit im Schnitt höchstens 42 h" };
+const SK_CHARGE_TXT = { STR: "≥ 6 harte Sätze in 7 Tagen", AGI: "2 Läufe oder 90 min Zone 2 in 7 Tagen", VIT: "Tagesziele der letzten 7 Tage ≥ 60 %", get INT() { return `${DEV.name} Ø 5,5 h an den letzten 5 Arbeitstagen`; }, PER: "Arbeitszeit im Schnitt höchstens 42 h" };
 function skState() { if (!S.sk) S.sk = { start: Date.now(), base: {}, et: {}, rk: {}, slot: [1, 0, 0, 0, 0], act: [null, null, null, null, null], sw: 0, rkLog: [] }; return S.sk; }
 /* 3.32 (Pauls Wunsch „fairer verteilen“): Langsame Messwerte (Einkommen, Vermögen, Rücklagen, Restschuld, passives Einkommen) haben
    Etappen alle 2,5 Level (21 statt 11, je halbe Punkte). (Bis 3.78: jedes Attribut vom Startstand bis Level 100 genau 220 Punkte wert, seit 3.79 je Messwert 220 × Anteil):
@@ -10005,14 +9980,14 @@ function simVal(D, E, k) { return k.startsWith("a:") ? E.attrs[k.slice(2)].L : +
 const simUnit = d => d.u && d.u !== "s" ? " " + d.u : "";
 function simHint(D, E, N, k) {
   const at = k.startsWith("a:"), now = at ? N.attrs[k.slice(2)].L : simLive()[k], ch = at ? E.attrs[k.slice(2)].ms.some(x => D.ov["m:" + x.id] !== undefined) : D.ov[k] !== undefined, d = simKind(k);
-  const pv = PREVIEW && k === "z", tx = `heute ${pv ? "•••" : esc(simShow(k, now)) + esc(simUnit(d))}`;
+  const tx = `heute ${esc(simShow(k, now)) + esc(simUnit(d))}`;
   const lv = d.val ? (() => { for (const ab in E.attrs) { const x = E.attrs[ab].ms.find(y => "m:" + y.id === k); if (x) return ` · Level ${fmt1(x.L)}`; } return ""; })() : "";
   return ch ? `<button type="button" class="simback" data-act="simback" data-id="${esc(k)}" aria-label="Zurück auf ${tx}">↺ ${tx}</button><span class="muted">${lv}</span>` : `<span class="muted">${tx}${lv}</span>`;
 }
 function simRow(D, E, N, k, label, sub) {
   const d = simKind(k), st = d.st != null;
   return `<div class="simrow"><label for="si-${esc(k)}"><b>${label}</b>${sub ? ` <span class="small muted">${sub}</span>` : ""}${d.u === "s" ? ` <span class="small muted">min:s</span>` : ""}<span class="small simhint" id="so-h-${esc(k)}">${simHint(D, E, N, k)}</span></label>
-    <span class="simstep">${st ? `<button type="button" data-act="simstep" data-id="${esc(k)}|-1" aria-label="${label} verringern">−</button>` : ""}<input class="input num" id="si-${esc(k)}" data-sim="${esc(k)}" type="text" inputmode="${d.u === "s" ? "text" : "decimal"}" autocomplete="off" value="${esc(simShow(k, simVal(D, E, k)))}"${PREVIEW && (k === "z" || /€/.test(d.u)) ? ` style="-webkit-text-security:disc"` : ""}>${st ? `<button type="button" data-act="simstep" data-id="${esc(k)}|1" aria-label="${label} erhöhen">+</button>` : ""}</span></div>`;
+    <span class="simstep">${st ? `<button type="button" data-act="simstep" data-id="${esc(k)}|-1" aria-label="${label} verringern">−</button>` : ""}<input class="input num" id="si-${esc(k)}" data-sim="${esc(k)}" type="text" inputmode="${d.u === "s" ? "text" : "decimal"}" autocomplete="off" value="${esc(simShow(k, simVal(D, E, k)))}">${st ? `<button type="button" data-act="simstep" data-id="${esc(k)}|1" aria-label="${label} erhöhen">+</button>` : ""}</span></div>`;
 }
 const simSel = (D, k, label, opts) => { const v = String(simGet(D, k)), ch = D.ov[k] !== undefined; return `<div class="simrow"><label for="si-${k}"><b>${label}</b>${ch ? `<span class="small simhint"><button type="button" class="simback" data-act="simback" data-id="${k}" aria-label="${label.replace(/<[^>]+>/g, "")} zurücksetzen">↺ heute ${esc((opts.find(o => String(o[0]) === String(simLive()[k])) || ["", "–"])[1])}</button></span>` : ""}</label><select class="input" id="si-${k}" data-sim="${k}">${opts.map(([a, b]) => `<option value="${esc(String(a))}"${String(a) === v ? " selected" : ""}>${esc(b)}</option>`).join("")}</select></div>`; };
 const simList = () => (S.sims || []).slice().sort((a, b) => b.t - a.t);
@@ -10428,7 +10403,7 @@ function mbState(n) { const x = n * mbVol(); return x < 2 ? ["zu wenig", "var(--
 function mbAgo(t) { if (!t) return "noch nie mit dieser Gruppe eingetragen"; const d = Math.round((dayStart(Date.now()) - dayStart(t)) / DAY); return `zuletzt ${d === 0 ? "heute" : d === 1 ? "gestern" : `vor ${d} Tagen`}`; }
 /* Gewichtstrend nachvollziehbar (3.173, Paul: „Der Anteil des Gewichtstrends ist aktuell noch nicht nachvollziehbar“): was noch fehlt, ab wann er zählt, welcher Trend wie viele Punkte gibt */
 const mbSg = (x, f) => `${x > 0 ? "+" : x < 0 ? "−" : ""}${f(Math.abs(x))}`;
-const mbTrendTxt = (kgw, pct) => PREVIEW ? `${mbSg(pct, fmt2)} % pro Woche` : `${mbSg(kgw, fmt2)} kg pro Woche (${mbSg(pct, fmt2)} %)`;
+const mbTrendTxt = (kgw, pct) => `${mbSg(kgw, fmt2)} kg pro Woche (${mbSg(pct, fmt2)} %)`;
 function mbKgMiss(K) {
   if (!K.n) return `Zeigt, ob du genug isst. Er zählt, sobald du an ${MB.wMin} Tagen über mindestens 2 Wochen gewogen hast.`;
   const okN = K.n >= MB.wMin, okS = K.span >= MB.wSpan - 1, at = dayAdd(K.first, MB.wSpan - 1), need = Math.max(1, MB.wMin - K.n);
@@ -10440,13 +10415,13 @@ function mbKgSay(K) {
 }
 function mbKgScale(K) {
   const w = K.avg || bodyW(), C = K.fat ? MB.kgFat : MB.kg, L = K.fat ? [[-0.5], [-0.25], [0, 0.25], [0.5], [1]] : [[-0.5], [-0.25], [0], [0.1, 0.5], [1]];
-  const one = p => PREVIEW ? `${mbSg(p, fmt2)} %` : p ? `${mbSg(p / 100 * w, fmt1)} kg` : "0 kg";
+  const one = p => p ? `${mbSg(p / 100 * w, fmt1)} kg` : "0 kg";
   return `<details${UI.mbKg ? " open" : ""} data-ui="mbKg"><summary class="small muted" style="cursor:pointer">So zählt der Gewichtstrend</summary><div class="small muted" style="display:grid;gap:6px;margin-top:8px"><div>Er ersetzt das Kalorienzählen: Dein Gewicht zeigt, ob du mehr isst, als du verbrauchst.</div>
     ${L.map(r => `<div style="display:flex;justify-content:space-between;gap:10px"><span>${r.map(one).join(" bis ")} pro Woche</span><b class="num" style="flex:none">${fmt(plin(r[0], C))} Punkte</b></div>`).join("")}
     <div>Dazwischen wird fließend gerechnet.${K.fat ? " Bei deinem Körperfett gibt schon Gewicht halten volle Punkte." : ""} Gemessen wird die Richtung über 28 Tage, nicht der einzelne Wert.</div></div></details>`;
 }
 function mbKgRow(M, share) {
-  const K = M.kg, on = M.pts.kg != null, last = K.last ? `zuletzt ${PREVIEW ? "•••" : markFmt(K.last)} (${fmtShort(K.last.t)})` : "noch keine Messung";
+  const K = M.kg, on = M.pts.kg != null, last = K.last ? `zuletzt ${markFmt(K.last)} (${fmtShort(K.last.t)})` : "noch keine Messung";
   return `<div style="display:grid;gap:6px">${goalRow(`Gewichtstrend <span class="small muted" style="font-weight:400">${on ? `${fmt(share)} %` : "zählt noch nicht"}</span>`, on ? `${mbTrendTxt(K.kgw, K.pct)} · <b>${fmt(M.pts.kg)} Punkte</b>` : last, null, markBtn("weight"))}
     <div class="small muted num">${on ? `${mbKgSay(K)} ${last[0].toUpperCase() + last.slice(1)}.` : mbKgMiss(K)}</div>${on ? bar(M.pts.kg / 100, "thin") : ""}${mbKgScale(K)}</div>`;
 }
@@ -11084,7 +11059,7 @@ const PKDB = { db: null, map: {}, type: {}, ready: false,
   show(id, blob) { if (this.map[id]) try { URL.revokeObjectURL(this.map[id]); } catch (e) {} if (!blob) { delete this.map[id]; delete this.type[id]; return; } this.map[id] = URL.createObjectURL(blob); this.type[id] = blob.type || ""; },
   async load() { const db = await this.open(), conv = []; const done = () => { this.ready = true; conv.forEach(([k, v]) => this.put(k, dataToBlob(v))); this.migrate(); try { if (S && Object.keys(this.map).length && typeof render === "function") render(); } catch (e) {} };
     if (!db) return done(); try { const q = db.transaction("pk", "readonly").objectStore("pk").openCursor(); q.onsuccess = () => { const c = q.result; if (c) { const v = c.value; if (typeof v === "string") { try { this.show(c.key, dataToBlob(v)); conv.push([c.key, v]); } catch (e) {} } else if (v) this.show(c.key, v); c.continue(); } else done(); }; q.onerror = done; } catch (e) { done(); } },
-  put(id, blob) { this.show(id, blob); if (!this.db) return Promise.resolve(false);
+  put(id, blob) { this.show(id, blob); if (PREVIEW || !this.db) return Promise.resolve(false);
     return new Promise(res => { try { const tx = this.db.transaction("pk", "readwrite"), o = tx.objectStore("pk"); if (blob == null) o.delete(id); else o.put(blob, id); tx.oncomplete = () => res(true); tx.onerror = () => res(false); tx.onabort = () => res(false); } catch (e) { res(false); } }); },
   migrate() { try { const E = typeof rivalEditLoad === "function" ? rivalEditLoad() : null; if (!E) return; let ch = false;   // Bilder aus 3.215 (localStorage) umziehen
     for (const k of Object.keys(E)) if (k.startsWith("pk:")) { const id = k.slice(3); if (E[k] && E[k].img && !this.map[id]) this.put(id, dataToBlob(E[k].img)); delete E[k]; ch = true; }
@@ -11347,7 +11322,7 @@ function raidInfo() {
   const st = raidState(), R = st.cur; if (!R) return; const now = Date.now(), c = raidCalc(R, now), M = c.M, nm = M.n;
   const d0 = dayStart(now), sc = tourScoreBase(d0, now), s = tourSOf(sc), dl0 = raidDayDL(s, now, c.pf), dmg = s2 => c.dmgAt(raidDayDL(s2, now, c.pf), s2), dm0 = dmg(s);
   const parts = [["g", "Tagesziele", TOUR.w.g], ["tr", "Training (letzte 7 Tage)", TOUR.w.tr], ["ha", "Haus", TOUR.w.ha]];
-  if (sc.wm === "work" || sc.wm === "opt") parts.push(["wk", "Softwareanalyse", typeof DEV !== "undefined" ? DEV.w : 0]);
+  if (sc.wm === "work" || sc.wm === "opt") parts.push(["wk", DEV.name, DEV.w]);
   const rows = parts.map(([k, n, w]) => { const s2 = tourSOf(Object.assign({}, sc, { [k]: 1 })); return { k, n, w, v: sc[k] || 0, gain: s2 - s, dm: dmg(s2) - dm0 }; });
   const best = rows.filter(x => x.gain > 0.005).sort((a, b) => b.dm - a.dm || b.gain - a.gain);
   const trTip = (() => { const it = typeof healthItem === "function" ? healthItem("ghTraini") : null, N = S.nodes.ghTraini; if (!it || !N || sc.tr >= 0.999) return ""; const miss = 1 - trainCov(N, now).cov; return ` – noch ${Math.max(1, Math.ceil(miss * it.parts[0].dose))} harte Sätze oder ${Math.max(1, Math.ceil(miss * it.parts[1].dose))} min Zone 2`; })();
@@ -11428,6 +11403,402 @@ function viewArena() {
   return h;
 }
 
+/* ========== Beispiel-Charaktere der Vorschau (3.227, Pauls Wunsch, 30.12.2026) ==========
+   „… sodass eine Vorschau von verschieden auswählbaren Stereotypen von Männern möglich ist … z. B. einen erfolgreichen Geschäftsmann und der hat dann
+   unter anderem viel Status … wichtig ist, dass die gezeigten Daten dann nichts mehr mit mir zu tun haben.“
+   Alle Angaben sind frei erfunden und stehen nur hier. Aus jedem Eintrag baut 03zf_vorschau.js einen vollständigen Spielstand.
+   Neuer Charakter: Eintrag in PV_CHARS ergänzen, sonst nichts.
+
+   Felder: fin (Euro-Angaben), base (Grundkosten pro Monat), pers (Personen im Haushalt), work (Arbeitsvertrag), food (Lebensmittel-Vorrat in Tagen)
+   dev = Berufs-Messwert statt „Softwareanalyse“ (null = kein Beruf) · kraft/aus = [Wert vor 6 Monaten, Wert jetzt] · hp = Level der Gesundheits-Talente
+   marks = Körperwerte · day = Alltag (Gewohnheiten) · haus = Etagen, Bereiche, Aufgaben, Ordnungsliebe disc (0–1), help = Anteil, den andere erledigen
+   ba = Bonus-Attribut · tour = Tag im laufenden Turnier und frühere Plätze (ältester zuerst) · raid = gefangene Pokémon · grow = Zuwachs der Attribute in 6 Monaten */
+const PV_KRAFT = [["111", "Hex Bar Kreuzheben", 80, 220], ["113", "Kniebeugen", 65, 160], ["115", "Klimmzüge", 65, 140], ["5ec37f29", "Dips", 75, 160], ["112", "Farmers Walk (30 s)", 48, 145], ["114", "Überkopfdrücken", 35, 80]];
+const PV_AUS = [["2e9072ac", "5 km", 1900, 1200, "s"], ["1a52b79d", "1 km", 330, 210, "s"], ["5e9f28c6", "Heart Rate Recovery", 18, 35, "Schläge/min"]];
+
+const PV_CHARS = [
+  {
+    id: "unternehmer", ic: "👨‍💼", typ: "Der erfolgreiche Geschäftsmann", name: "Viktor Stein", age: 47, cm: 184, kg: 91, accent: "gold", bg: ["#3A2C12", "#C79A3A"],
+    tx: "Geschäftsführer, Villa am See, volles Konto, leerer Kalender nur im Urlaub.", plus: "Status, Vermögen", minus: "Freizeit, Schlaf",
+    fin: { brutto: 185000, ruecklagen: 420000, sachwerte: 95000, hauswert: 1150000, auto: 92000, passiv: 3900, einspeisung: 0, stromkosten: 210, heizkosten: 340, wasser: 60, strom: 0, benzin: 0, gas: 0, heizbasis: 1 },
+    loans: [["Immobilienkredit Villa", 310000, 2.1, 2450, 1]], base: 5200, pers: 2, car: "buy", carRate: 420, work: { hours: 55, ho: false, commute: 1 }, ot: 2.5, food: 12,
+    dev: { name: "Strategie & Abschlüsse", ic: "🤝", h: 6.6, note: "Nur Arbeit, die das Unternehmen voranbringt: Verhandlungen, Strategie, Abschlüsse. E-Mails und Routine-Termine zählen nicht." },
+    kraft: { "111": [85, 95], "113": [66, 72], "115": [78, 82], "5ec37f29": [82, 88], "112": [55, 62], "114": [35, 38] }, aus: { "2e9072ac": [1790, 1680], "1a52b79d": [318, 300], "5e9f28c6": [20, 22] },
+    hp: { ghLymph1: 24, ghSchlaf: 46, ghErnaeh: 52, ghTraini: 50, ghHautHa: 76 }, marks: { bp: [139, 88], waist: 101, kfa: 24.5, rhr: 64, kgw: -0.15 },
+    day: { bed: 23.9, bedSd: 0.7, sleep: 6.2, steps: 5800, prot: 98, fib: 17, veg: 2.4, water: 1.8, sweet: 22, junk: 0.08, alc: 6, caf: [[7.4, 1], [10.5, 1], [14.6, 0.8]], meal: 20.6, light: 9, screen: 0.4, suppl: ["Vitamin D3", "Omega-3"], supplP: 0.75, mob: 0.1, sets: { 1: [["druecken", 4], ["beine", 3]], 5: [["ziehen", 4], ["heben", 2]] }, zone: { 6: [45, 1], 2: [25, 0] } },
+    haus: { name: "Villa am See", disc: 0.93, help: 0.8, floors: [["eg", "Erdgeschoss"], ["og", "Obergeschoss"], ["dg", "Souterrain"], ["haus", "Haus & Garage"], ["garten", "Garten & Pool"]],
+      zones: [["eg", "Küche"], ["eg", "Wohnhalle"], ["eg", "Esszimmer"], ["eg", "Gäste-WC"], ["og", "Schlafzimmer"], ["og", "Bad en suite"], ["og", "Arbeitszimmer"], ["dg", "Heimkino"], ["dg", "Weinkeller"], ["dg", "Wellness"], ["haus", "Garage"], ["haus", "Fenster & Technik"], ["garten", "Rasen & Hecken"], ["garten", "Pool & Terrasse"]],
+      tasks: [[0, "Küche und Kochinsel reinigen", 1, 3, 15], [0, "Weinkühlschrank und Geräte pflegen", 30, 1, 15], [1, "Böden saugen und wischen", 3, 3, 40], [1, "Kamin reinigen", 14, 1, 20, , [10, 4]], [2, "Tafel polieren", 7, 1, 10], [3, "Gäste-WC putzen", 4, 2, 10], [4, "Bettwäsche wechseln", 7, 2, 10], [4, "Anzüge in die Reinigung geben", 7, 2, 10], [5, "Bad gründlich putzen", 4, 3, 25], [6, "Schreibtisch frei räumen", 3, 2, 5], [6, "Unterlagen ablegen", 14, 2, 20], [7, "Heimkino saugen", 14, 1, 15], [8, "Weinbestand prüfen", 30, 1, 10], [9, "Sauna reinigen", 14, 2, 20], [10, "Auto waschen lassen", 14, 1, 10], [11, "Fenster putzen", 60, 2, 90], [11, "Alarmanlage testen", 30, 2, 5], [12, "Rasen mähen", 7, 3, 60, , [3, 10]], [12, "Hecken schneiden", 60, 1, 60, , [4, 9]], [13, "Pool reinigen", 7, 2, 25, , [5, 9]], [13, "Terrasse fegen", 14, 1, 15]] },
+    equip: [["kueche", "Einbauküche mit Kochinsel", 32000, "Kochen, Gäste, Wochenende – das Herz des Hauses."], ["wohnen", "Heimkino mit Dolby Atmos", 14500, "Filmabende mit Geschäftsfreunden."], ["schlaf", "Sauna im Souterrain", 9800, "Abschalten nach langen Tagen."], ["wohnen", "Designer-Ledersessel", 4200, "Der Platz für das Glas Rotwein am Abend."], ["mobil", "Golfausrüstung", 3600, "Die besten Abschlüsse macht man auf dem Platz."], ["haus", "Smart-Home-Anlage", 7400, "Licht, Heizung und Alarm per Fingertipp."]],
+    ideas: [["mobil", "Motorboot", 38000, "Liegeplatz ist schon reserviert."], ["fit", "Eigener Trainingsraum", 9000, "Weniger Ausreden vor dem Training."]],
+    ba: { name: "Golf", ab: "GLF", task: "Golf spielen", unit: "Std", step: 0.5, mastery: 2000, prior: 290, day: 6, amt: 4, to: "S2", r: 4 },
+    tour: { day: 14, log: [52, 41, 33, 18, 12] }, raid: ["quappo", "psiana", "glurak", "garados", "tohaido", "aquana"], raidBest: 3, wd: "WLWWLW", weeks: [9, 14, 7, 11, 5, 8],
+    gear: { waffe: 0, ruestung: 1, amulett: 2, ring: 1 }, perks: { goldader: 4, zins: 4, feilschen: 2, siegpraemie: 2, schmied: 1, erfahrung: 1 }, skills: [["vorb", 5]], slot: [1, 0, 0, 0, 0],
+    arts: { aRing: 4, aFeder: 3, aKompass: 1, aKelch: 1, aSchl: 2 }, gold: 48650, shop: [["Neue Armbanduhr", 60000, "Belohnung nach dem nächsten großen Abschluss."], ["Golfwochenende", 9000, "Zwei Tage ohne Telefon."], ["Zigarrenabend", 1200, ""]],
+    grow: { "8ade31d0": 5, S1: 9, "6bc7c5ac": 6, fdd59cf2: 5, S2: 7 }
+  },
+  {
+    id: "kraftsportler", ic: "🏋️‍♂️", typ: "Der Bodybuilder", name: "Marco Brandt", age: 31, cm: 183, kg: 102, accent: "red", bg: ["#3B1210", "#E5493D"],
+    tx: "Personal Trainer, sechs Einheiten pro Woche, Reis und Hähnchen im Sechserpack.", plus: "Kraft, Ernährung", minus: "Ausdauer, Vermögen",
+    fin: { brutto: 41000, ruecklagen: 21000, sachwerte: 17000, hauswert: 0, auto: 24000, passiv: 0, einspeisung: 0, stromkosten: 78, heizkosten: 72, wasser: 48, strom: 0.5, benzin: 0, gas: 0, heizbasis: 1 },
+    loans: [], base: 1950, pers: 1, car: "buy", carRate: 280, work: { hours: 38, ho: false, commute: 0.6 }, ot: 0.5, food: 24,
+    dev: { name: "Kundentraining", ic: "🥇", h: 5.8, note: "Stunden mit Kunden auf der Fläche: Trainingspläne, Technik, Betreuung. Thekendienst und Aufräumen zählen nicht." },
+    kraft: { "111": [225, 245], "113": [178, 195], "115": [142, 150], "5ec37f29": [170, 185], "112": [148, 165], "114": [88, 97] }, aus: { "2e9072ac": [1960, 1880], "1a52b79d": [338, 328], "5e9f28c6": [22, 24] },
+    hp: { ghLymph1: 57, ghSchlaf: 78, ghErnaeh: 90, ghTraini: 98, ghHautHa: 66 }, marks: { bp: [127, 79], waist: 88, kfa: 11.5, rhr: 56, kgw: 0.22 },
+    day: { bed: 22.4, bedSd: 0.35, sleep: 8.2, steps: 11200, prot: 212, fib: 33, veg: 4.4, water: 4.1, sweet: 6, junk: 0.03, alc: 0.3, caf: [[6.6, 1], [12.8, 1.5]], meal: 19.4, light: 22, screen: 0.6, suppl: ["Creatin", "Vitamin D3", "Omega-3", "Magnesium"], supplP: 0.95, mob: 0.5, sets: { 0: [["druecken", 8], ["seit", 3]], 1: [["ziehen", 8], ["iso", 3]], 2: [["beine", 9], ["heben", 3]], 3: [["druecken", 6], ["iso", 4]], 4: [["ziehen", 6], ["tragen", 3]], 5: [["beine", 5], ["heben", 5], ["seit", 3]] }, zone: { 6: [25, 0] } },
+    haus: { name: "3-Zimmer-Wohnung mit Home-Gym", disc: 0.74, help: 0, floors: [["eg", "Wohnung"], ["og", "Home-Gym"], ["haus", "Keller & Auto"]],
+      zones: [["eg", "Küche"], ["eg", "Wohnzimmer"], ["eg", "Schlafzimmer"], ["eg", "Bad"], ["eg", "Flur"], ["og", "Geräte"], ["og", "Boden & Spiegel"], ["haus", "Kellerabteil"], ["haus", "Auto"]],
+      tasks: [[0, "Meal-Prep-Boxen spülen", 1, 3, 10], [0, "Herd und Reiskocher putzen", 5, 2, 10], [0, "Kühlschrank auswischen", 21, 1, 15], [1, "Aufräumen und saugen", 4, 3, 15], [1, "Staub wischen", 14, 1, 10], [2, "Bett beziehen", 14, 2, 10], [2, "Sportwäsche waschen", 7, 3, 15, 3], [3, "Bad putzen", 7, 3, 20], [3, "Handtücher wechseln", 4, 1, 3], [4, "Sporttaschen ausräumen", 2, 2, 5], [5, "Hanteln zurückräumen", 2, 2, 5], [5, "Geräte abwischen", 7, 2, 10], [6, "Gummiboden wischen", 7, 2, 15], [6, "Spiegel putzen", 14, 1, 8], [7, "Kellerabteil ordnen", 90, 1, 40], [8, "Auto aussaugen", 30, 1, 20]] },
+    equip: [["fit", "Power Rack mit Latzug", 2900, "Schwere Kniebeugen ohne Anstehen."], ["fit", "Hantelset bis 50 kg", 3400, "Alles griffbereit, 365 Tage im Jahr."], ["kueche", "Reiskocher und Küchenwaage", 180, "Jede Mahlzeit auf das Gramm genau."], ["schlaf", "Boxspringbett", 2200, "Muskeln wachsen im Schlaf."], ["wohnen", "Massagepistole", 260, "Für Beine nach dem Beintag."]],
+    ideas: [["fit", "Beinpresse", 3200, "Der letzte Baustein im Home-Gym."], ["schlaf", "Infrarotkabine", 2800, "Regeneration im Winter."]],
+    ba: { name: "Meal Prep", ab: "KOC", task: "Vorkochen", unit: "Mal", step: 1, mastery: 2000, prior: 420, day: 6, amt: 2, to: "6bc7c5ac", r: 5 },
+    tour: { day: 17, log: [28, 14, 9, 3, 1] }, raid: ["machomei", "skaraborn", "quappo", "relaxo", "turtok", "scherox", "flamara", "raikou", "impergator"], raidBest: 4, wd: "WWWLWW", weeks: [3, 5, 2, 6, 1, 4],
+    gear: { waffe: 4, stiefel: 1, ruestung: 3, amulett: 1, ring: 1 }, perks: { goldader: 3, fund: 2, glueck: 2, rekord: 3, bestaetigt: 2, siegpraemie: 2, erfahrung: 2, luecke: 1 }, skills: [["bers", 7], ["vern", 6], ["haut", 5]], slot: [1, 3, 1, 1, 0],
+    arts: { aHantel: 5, aGuertel: 4, aKraeut: 2, aStiefel: 1 }, relic: { klinge: 1 }, gold: 21340, shop: [["Neuer Trainingsgürtel", 2500, "Leder, 10 mm."], ["Cheat Day", 800, "Einmal alles, was sonst nicht auf dem Plan steht."], ["Trainingslager auf Mallorca", 26000, "Eine Woche nur Eisen und Sonne."]],
+    grow: { "8ade31d0": 13, S1: 4, "6bc7c5ac": 9, fdd59cf2: 4, S2: 3 }
+  },
+  {
+    id: "laeufer", ic: "🏃‍♂️", typ: "Der Marathonläufer", name: "Jonas Reiter", age: 36, cm: 181, kg: 68, accent: "cyan", bg: ["#0C2E36", "#2FD3B0"],
+    tx: "Ingenieur, sammelt Kilometer statt Dinge, um 5:40 Uhr schon auf der Strecke.", plus: "Ausdauer, Gesundheit", minus: "Kraft, Lebensstandard",
+    fin: { brutto: 68000, ruecklagen: 74000, sachwerte: 14000, hauswert: 0, auto: 9500, passiv: 90, einspeisung: 0, stromkosten: 52, heizkosten: 64, wasser: 90, strom: 2, benzin: 0, gas: 0, heizbasis: 2 },
+    loans: [], base: 1720, pers: 1, car: "buy", carRate: 120, work: { hours: 37, ho: true, commute: 0.5 }, ot: 0.5, food: 31,
+    dev: { name: "Konstruktion", ic: "📐", h: 6.1, note: "Konzentrierte Arbeit am Entwurf: Berechnen, Zeichnen, Prüfen. Besprechungen zählen nicht." },
+    kraft: { "111": [102, 110], "113": [78, 85], "115": [84, 88], "5ec37f29": [86, 90], "112": [64, 70], "114": [39, 42] }, aus: { "2e9072ac": [1105, 1050], "1a52b79d": [194, 186], "5e9f28c6": [40, 44] },
+    hp: { ghLymph1: 61, ghSchlaf: 86, ghErnaeh: 86, ghTraini: 95, ghHautHa: 50 }, marks: { bp: [114, 71], waist: 77, kfa: 9.8, rhr: 42, kgw: -0.03 },
+    day: { bed: 21.9, bedSd: 0.25, sleep: 8.4, steps: 19500, prot: 118, fib: 41, veg: 5.6, water: 3.4, sweet: 12, junk: 0.05, alc: 0.8, caf: [[6.9, 0.6], [9.8, 1]], meal: 18.9, light: 34, screen: 0.75, suppl: ["Vitamin D3", "Omega-3", "Magnesium"], supplP: 0.85, mob: 0.65, sets: { 1: [["beine", 3], ["heben", 3]], 4: [["druecken", 3], ["ziehen", 3], ["tragen", 2]] }, zone: { 0: [50, 1], 2: [60, 1], 3: [45, 1], 5: [40, 1], 6: [110, 1] } },
+    haus: { name: "Altbauwohnung", disc: 0.86, help: 0.1, floors: [["eg", "Wohnung"], ["haus", "Gemeinschaft"], ["garten", "Balkon"]],
+      zones: [["eg", "Küche"], ["eg", "Wohnzimmer"], ["eg", "Schlafzimmer"], ["eg", "Bad"], ["eg", "Laufschrank"], ["haus", "Fahrradkeller"], ["haus", "Treppenhaus"], ["garten", "Balkon"]],
+      tasks: [[0, "Küche aufräumen", 1, 3, 10], [0, "Herd und Spüle putzen", 7, 2, 10], [0, "Kühlschrank auswischen", 30, 1, 15], [1, "Dielen saugen", 4, 3, 15], [1, "Dielen wischen", 14, 2, 20], [1, "Pflanzen gießen", 5, 1, 5], [2, "Bett beziehen", 14, 2, 10], [2, "Lüften und Staub wischen", 7, 1, 8], [3, "Bad putzen", 7, 3, 20], [4, "Laufsachen waschen", 7, 3, 10, 3], [4, "Laufschuhe reinigen", 14, 1, 10], [5, "Rad putzen und Kette ölen", 21, 1, 20], [6, "Treppenhausdienst", 28, 2, 20], [7, "Balkon fegen", 21, 1, 8, , [3, 10]]] },
+    equip: [["mobil", "Rennrad", 3900, "Für die Tage zwischen den Läufen."], ["mobil", "GPS-Laufuhr", 650, "Puls, Pace, Höhenmeter."], ["fit", "Vier Paar Laufschuhe", 620, "Straße, Bahn, Trail, Wettkampf."], ["schlaf", "Gute Matratze", 1300, "Neun Stunden sind Teil des Trainings."], ["kueche", "Mixer", 380, "Der Smoothie nach dem langen Lauf."]],
+    ideas: [["fit", "Laufband", 2400, "Für Glatteis und Gewitter."], ["fit", "Kompressionsstiefel", 700, "Schnellere Beine nach dem Marathon."]],
+    ba: { name: "Bergtouren", ab: "BER", task: "Höhenmeter-Tour", unit: "Std", step: 1, mastery: 2000, prior: 360, day: 5, amt: 3, to: "S1", r: 3 },
+    tour: { day: 12, log: [33, 22, 16, 9, 7] }, raid: ["blitza", "arkani", "aquana", "lapras", "nachtara", "tornupto", "zapdos", "suicune"], raidBest: 4, wd: "WWLWWW", weeks: [4, 2, 7, 3, 3, 2],
+    gear: { waffe: 0, stiefel: 2, ruestung: 1, amulett: 0, ring: 1 }, perks: { goldader: 3, zins: 2, asket: 1, praemie: 2, routine: 2, siegpraemie: 1 }, skills: [["blitz", 5], ["unv", 3]], slot: [1, 1, 0, 0, 0],
+    arts: { aStiefel: 5, aAtem: 4, aKelch: 2, aBesen: 1, aKraeut: 2 }, gold: 17920, shop: [["Startplatz Berglauf", 6000, "42 km und 1.800 Höhenmeter."], ["Neue Laufschuhe", 2200, ""], ["Sonntag ohne Wecker", 600, "Einmal nicht vor Sonnenaufgang los."]],
+    grow: { "8ade31d0": 5, S1: 12, "6bc7c5ac": 8, fdd59cf2: 4, S2: 4 }
+  },
+  {
+    id: "familienvater", ic: "👨‍👧‍👦", typ: "Der Familienvater", name: "Thomas Berg", age: 42, cm: 181, kg: 89, accent: "green", bg: ["#143321", "#5DBE8B"],
+    tx: "Projektleiter, drei Kinder, Doppelhaushälfte und immer eine Brotdose zu wenig.", plus: "Ausgeglichen, Status", minus: "Freizeit, Schlaf",
+    fin: { brutto: 64000, ruecklagen: 28000, sachwerte: 9000, hauswert: 385000, auto: 21000, passiv: 0, einspeisung: 0, stromkosten: 125, heizkosten: 145, wasser: 130, strom: 0, benzin: 5, gas: 5, heizbasis: 1 },
+    loans: [["Baufinanzierung", 241500, 1.9, 1180, 1]], base: 2650, pers: 5, car: "buy", carRate: 260, work: { hours: 39, ho: false, commute: 0.8 }, ot: 1.5, food: 18,
+    dev: { name: "Projektarbeit", ic: "📋", h: 5.1, note: "Ungestörte Arbeit an den eigenen Projekten. Besprechungen und E-Mails zählen nicht." },
+    kraft: { "111": [108, 120], "113": [80, 90], "115": [90, 92], "5ec37f29": [90, 95], "112": [66, 75], "114": [42, 45] }, aus: { "2e9072ac": [1810, 1720], "1a52b79d": [324, 312], "5e9f28c6": [21, 23] },
+    hp: { ghLymph1: 35, ghSchlaf: 60, ghErnaeh: 62, ghTraini: 56, ghHautHa: 40 }, marks: { bp: [129, 84], waist: 97, kfa: 22, rhr: 62, kgw: -0.2 },
+    day: { bed: 23.1, bedSd: 0.6, sleep: 6.8, steps: 8900, prot: 112, fib: 24, veg: 3.4, water: 2.2, sweet: 26, junk: 0.12, alc: 2, caf: [[7, 1], [9.6, 1], [13.2, 0.8]], meal: 19.3, light: 15, screen: 0.3, suppl: ["Vitamin D3", "Magnesium"], supplP: 0.7, mob: 0.2, sets: { 1: [["druecken", 4], ["ziehen", 3]], 3: [["beine", 4], ["heben", 3]], 6: [["tragen", 3], ["ziehen", 2]] }, zone: { 5: [40, 1], 2: [20, 0] } },
+    haus: { name: "Doppelhaushälfte", disc: 0.7, help: 0.4, floors: [["eg", "Erdgeschoss"], ["og", "1. Stock"], ["dg", "Keller"], ["haus", "Ums Haus"], ["garten", "Garten"]],
+      zones: [["eg", "Wohnküche"], ["eg", "Wohnzimmer"], ["eg", "Diele"], ["og", "Kinderbad"], ["og", "Elternzimmer"], ["og", "Kinderzimmer"], ["dg", "Waschküche"], ["dg", "Hobbykeller"], ["haus", "Carport"], ["haus", "Tonnen & Technik"], ["garten", "Spielwiese"], ["garten", "Beete"]],
+      tasks: [[0, "Brotdosen spülen und Küche klarmachen", 1, 3, 15], [0, "Esstisch und Kinderstühle abwischen", 1, 2, 5], [0, "Backofen reinigen", 45, 1, 25], [1, "Spielzeug wegräumen", 2, 2, 10], [1, "Teppich saugen", 4, 2, 15], [2, "Schuhe und Ranzen sortieren", 2, 2, 5], [3, "Kinderbad putzen", 5, 3, 20], [4, "Betten beziehen", 14, 2, 15], [5, "Kinderzimmer aufräumen (gemeinsam)", 4, 2, 20], [5, "Hochbett absaugen", 21, 1, 10], [6, "Waschmaschine laufen lassen", 7, 3, 10, 5], [6, "Socken zusammenlegen", 7, 1, 15], [7, "Werkbank aufräumen", 30, 1, 25], [8, "Familienauto aussaugen", 21, 1, 25], [9, "Tonnen rausstellen", 14, 2, 5], [9, "Regenrinne prüfen", 180, 1, 40], [10, "Rasen mähen", 10, 3, 45, , [3, 10]], [10, "Laub vom Trampolin holen", 14, 1, 15, , [10, 12]], [11, "Hochbeet jäten", 14, 2, 20, , [4, 10]]] },
+    equip: [["mobil", "Lastenrad", 5200, "Drei Kinder, ein Einkauf, kein Parkplatz."], ["kueche", "Großer Geschirrspüler", 900, "Läuft zweimal am Tag."], ["haus", "Trampolin im Garten", 550, "Eine Stunde Ruhe für 550 €."], ["haus", "Gasgrill", 780, "Samstags mit den Nachbarn."], ["wohnen", "Großes Familiensofa", 2400, "Platz für fünf und ein Kissenlager."]],
+    ideas: [["haus", "Mähroboter", 1200, "Eine Stunde mehr am Samstag."], ["schlaf", "Lichtwecker", 120, "Sanfter als drei Kinder um 6 Uhr."]],
+    ba: { name: "Grillmeister", ab: "GRL", task: "Grillen", unit: "Mal", step: 1, mastery: 2000, prior: 150, day: 5, amt: 1, to: "fdd59cf2", r: 3 },
+    tour: { day: 15, log: [78, 66, 60, 48, 41] }, raid: ["quappo", "rizeros", "bisaflor", "nachtara"], raidBest: 2, wd: "LWLWWL", weeks: [12, 9, 15, 10, 8, 11],
+    gear: { waffe: 1, stiefel: 1, ruestung: 2, amulett: 1, ring: 0 }, perks: { goldader: 2, praemie: 3, blitz: 2, rueckblick: 1, feilschen: 1 }, skills: [["ana", 3], ["unv", 3]], slot: [1, 1, 0, 0, 0],
+    arts: { aBesen: 3, aSchl: 3, aKiste: 2, aKelch: 1 }, gold: 6480, shop: [["Ein Abend ohne Kinder", 2500, "Babysitter ist gebucht."], ["Ausschlafen bis neun", 900, ""], ["Neue Werkbank", 7000, "Für den Hobbykeller."]],
+    grow: { "8ade31d0": 7, S1: 8, "6bc7c5ac": 9, fdd59cf2: 5, S2: 4 }
+  },
+  {
+    id: "student", ic: "👨‍🎓", typ: "Der Student und Zocker", name: "Leon Vogt", age: 23, cm: 179, kg: 74, accent: "violet", bg: ["#25143D", "#A988DD"],
+    tx: "Siebtes Semester, WG-Zimmer, Tiefkühlpizza und um drei Uhr noch eine letzte Runde.", plus: "Freizeit, Gaming", minus: "Status, Schlaf, Ordnung",
+    fin: { brutto: 12800, ruecklagen: 1900, sachwerte: 1400, hauswert: 0, auto: 0, passiv: 0, einspeisung: 0, stromkosten: 24, heizkosten: 28, wasser: 9, strom: 0.2, benzin: 0, gas: 0, heizbasis: 1 },
+    loans: [], base: 880, pers: 1, car: null, carRate: 0, work: { hours: 21, ho: false, commute: 0.4 }, ot: 0, food: 5,
+    dev: { name: "Lernen & Vorlesungen", ic: "🎓", h: 5.3, note: "Prüfungsphase! Zeit am Stoff: Vorlesung, Skript, Übungsblätter. Mensa und Kaffeepausen zählen nicht." },
+    kraft: { "111": [75, 88], "113": [55, 66], "115": [74, 78], "5ec37f29": [74, 80], "112": [44, 52], "114": [30, 34] }, aus: { "2e9072ac": [1910, 1800], "1a52b79d": [330, 312], "5e9f28c6": [21, 24] },
+    hp: { ghLymph1: 17, ghSchlaf: 36, ghErnaeh: 30, ghTraini: 18, ghHautHa: 14 }, marks: { bp: [124, 78], waist: 87, kfa: 21, rhr: 71, kgw: 0.15 },
+    day: { bed: 25.9, bedSd: 1, sleep: 7.1, steps: 5200, prot: 66, fib: 12, veg: 1.1, water: 1.3, sweet: 55, junk: 0.5, alc: 7, caf: [[11.4, 1.5], [17.5, 1.5]], meal: 23.2, light: 6, screen: 0.12, suppl: ["Vitamin D3"], supplP: 0.3, mob: 0.03, sets: { 2: [["druecken", 3], ["iso", 2]] }, zone: { 4: [20, 0] } },
+    haus: { name: "WG-Zimmer", disc: 0.08, help: 0.15, floors: [["eg", "Mein Zimmer"], ["haus", "WG"]],
+      zones: [["eg", "Schreibtisch & Setup"], ["eg", "Bett"], ["eg", "Boden"], ["haus", "WG-Küche"], ["haus", "WG-Bad"], ["haus", "Pfand & Müll"]],
+      tasks: [[0, "Tassen und Dosen wegräumen", 2, 2, 5], [0, "Tastatur und Monitor putzen", 14, 1, 5], [1, "Bett beziehen", 14, 2, 10], [2, "Klamotten vom Boden räumen", 3, 2, 5], [2, "Zimmer saugen", 7, 3, 10], [3, "Abwasch (WG-Plan)", 2, 3, 15], [3, "Kühlschrankfach ausmisten", 14, 1, 10], [4, "Bad putzen (WG-Plan)", 14, 3, 25], [5, "Pfand wegbringen", 14, 2, 15], [5, "Müll runterbringen", 3, 2, 5], [1, "Wäsche waschen", 10, 3, 15]] },
+    equip: [["wohnen", "Gaming-PC", 1450, "Teurer als alles andere im Zimmer zusammen."], ["wohnen", "144-Hz-Monitor", 280, "Man sieht den Unterschied. Wirklich."], ["wohnen", "Gaming-Stuhl", 190, "Auch für die Bachelorarbeit."], ["kueche", "Pizzaofen vom Flohmarkt", 25, "Bestes Preis-Leistungs-Verhältnis."]],
+    ideas: [["schlaf", "Verdunkelungsvorhang", 60, "Damit der Schlaf bis elf Uhr hält."], ["mobil", "Gebrauchtes Fahrrad", 150, "Zur Uni in acht Minuten."]],
+    ba: { name: "Gaming", ab: "GMG", task: "Ranked spielen", unit: "Std", step: 0.5, mastery: 2000, prior: 1150, day: 0, amt: 3, to: "S2", r: 3, daily: 1 },
+    tour: { day: 13, log: [97, 94, 90, 88, 84] }, raid: [], raidBest: 0, wd: "LLWLLL", weeks: [5, 9, 8, 6, 10, 7],
+    gear: { waffe: 1, stiefel: 0, ring: 2 }, perks: { fund: 1, glueck: 1 }, skills: [["sinn", 4]], slot: [1, 0, 0, 0, 0],
+    arts: { aKompass: 1 }, gold: 870, shop: [["Neues Spiel", 1500, "Nur wenn die Hausarbeit abgegeben ist."], ["Pizza bestellen", 250, ""], ["Konzertkarte", 3000, ""]],
+    grow: { "8ade31d0": 8, S1: 9, "6bc7c5ac": 4, fdd59cf2: 1, S2: 2 }
+  },
+  {
+    id: "aussteiger", ic: "🧔‍♂️", typ: "Der finanziell freie Aussteiger", name: "Henrik Lund", age: 55, cm: 182, kg: 78, accent: "blue", bg: ["#10261C", "#4FC2CF"],
+    tx: "Hat mit 50 aufgehört zu arbeiten: Holzhaus am Waldrand, Werkstatt, voller Vorratskeller.", plus: "Freiheit, Vorräte, Ruhe", minus: "Einkommen",
+    fin: { brutto: 30000, ruecklagen: 655000, sachwerte: 38000, hauswert: 285000, auto: 6500, passiv: 2950, einspeisung: 65, stromkosten: 30, heizkosten: 55, wasser: 420, strom: 28, benzin: 20, gas: 22, heizbasis: 45 },
+    loans: [], base: 1450, pers: 1, car: "buy", carRate: 90, work: { hours: 8, ho: true, commute: 0 }, ot: 0, food: 105,
+    dev: null,
+    kraft: { "111": [122, 130], "113": [92, 100], "115": [97, 100], "5ec37f29": [100, 105], "112": [90, 100], "114": [47, 50] }, aus: { "2e9072ac": [1610, 1530], "1a52b79d": [284, 272], "5e9f28c6": [27, 30] },
+    hp: { ghLymph1: 54, ghSchlaf: 90, ghErnaeh: 88, ghTraini: 86, ghHautHa: 60 }, marks: { bp: [117, 74], waist: 85, kfa: 14.5, rhr: 52, kgw: 0.02 },
+    day: { bed: 22, bedSd: 0.2, sleep: 8.7, steps: 14800, prot: 124, fib: 38, veg: 6, water: 3, sweet: 8, junk: 0.01, alc: 0.6, caf: [[7.8, 0.6]], meal: 17.9, light: 60, screen: 0.92, suppl: ["Vitamin D3", "Magnesium"], supplP: 0.9, mob: 0.6, sets: { 0: [["beine", 4], ["tragen", 3]], 2: [["ziehen", 4], ["heben", 3]], 4: [["druecken", 4], ["tragen", 3]], 6: [["heben", 3]] }, zone: { 1: [45, 0], 3: [40, 1], 5: [70, 0] } },
+    haus: { name: "Holzhaus am Waldrand", disc: 0.92, help: 0, floors: [["eg", "Haus"], ["og", "Werkstatt"], ["haus", "Vorrat & Technik"], ["garten", "Hof & Garten"]],
+      zones: [["eg", "Wohnküche"], ["eg", "Schlafkammer"], ["eg", "Bad"], ["eg", "Ofenecke"], ["og", "Hobelbank"], ["og", "Holzlager"], ["haus", "Vorratskeller"], ["haus", "Solaranlage"], ["garten", "Gemüsebeete"], ["garten", "Hühnerstall"], ["garten", "Obstbäume"]],
+      tasks: [[0, "Küche aufräumen", 1, 3, 10], [0, "Dielen fegen", 3, 2, 10], [1, "Bett beziehen", 14, 2, 10], [2, "Bad putzen", 7, 3, 15], [3, "Ofen auskehren", 3, 2, 10, , [10, 4]], [3, "Brennholz holen", 2, 2, 10, , [10, 4]], [4, "Werkbank frei räumen", 4, 2, 10], [4, "Werkzeug schärfen", 21, 1, 30], [5, "Holz stapeln", 14, 2, 45], [6, "Vorräte prüfen und umräumen", 30, 2, 25], [6, "Eingemachtes beschriften", 30, 1, 10], [7, "Solarmodule abkehren", 30, 1, 20], [8, "Beete pflegen", 5, 3, 30, , [3, 10]], [9, "Hühnerstall ausmisten", 7, 3, 20], [9, "Eier einsammeln", 1, 1, 5], [10, "Bäume schneiden", 90, 2, 60, , [11, 3]]] },
+    equip: [["haus", "Solaranlage mit Speicher", 14500, "Strom auch dann, wenn im Dorf das Licht ausgeht."], ["haus", "Holzofen mit Backfach", 5200, "Wärme, Brot und Feierabend."], ["fit", "Hobelbank und Handwerkzeug", 3100, "Möbel statt Abos."], ["kueche", "Einkochtöpfe und Räucherofen", 640, "Der Sommer im Glas."]],
+    ideas: [["haus", "Gewächshaus", 2600, "Tomaten schon im Mai."], ["mobil", "E-Bike", 2900, "Zehn Kilometer bis zum nächsten Laden."]],
+    ba: { name: "Holzhandwerk", ab: "HOL", task: "In der Werkstatt", unit: "Std", step: 0.5, mastery: 2000, prior: 900, day: 3, amt: 3, to: "8ade31d0", r: 6 },
+    tour: { day: 16, log: [31, 22, 14, 11, 6] }, raid: ["nachtara", "psiana", "meganie", "bisaflor", "lapras", "gewaldro", "aquana", "relaxo", "suicune", "arktos", "entei", "dragoran"], raidBest: 4, wd: "WWWWLW", weeks: [2, 3, 1, 4, 2, 1],
+    gear: { waffe: 0, stiefel: 0, ruestung: 1, ring: 2 }, perks: { goldader: 4, zins: 4, spuersinn: 2, praemie: 3, asket: 3, routine: 1 }, skills: [["sinn", 4]], slot: [1, 0, 0, 0, 0],
+    arts: { aKompass: 5, aKiste: 5, aBesen: 3, aKelch: 3, aAtem: 2 }, gold: 63200, shop: [["Neues Hobeleisen", 1800, "Aus Japan."], ["Drei Tage in der Hütte", 2400, "Ohne Empfang."], ["Imkerkurs", 5000, "Der nächste Schritt zur Selbstversorgung."]],
+    fast: 1, grow: { "8ade31d0": 5, S1: 7, "6bc7c5ac": 8, fdd59cf2: 4, S2: 9 }
+  }
+];
+
+/* ========== Vorschau mit Beispiel-Charakteren (3.227, Pauls Wunsch, 30.12.2026) ==========
+   Ersetzt die Appvorschau aus 3.122 (eigene Daten, teilweise verdeckt). Wer die Vorschau einschaltet, wählt einen Stereotyp aus PV_CHARS; die App
+   lädt neu und zeigt überall nur dessen Daten: Level, Historie, Erledigen, Arena, Haus, Schatz.
+   - Eigene Daten: In der Vorschau liest store nur aus PV_MEM. Der echte Stand, der Verlauf, das Profilbild und die Sicherungen werden gar nicht erst
+     geladen. Einzige Ausnahme auf Pauls Wunsch: eigene Namen und Bilder der Rivalen sowie Bilder der Pokémon (Spielfiguren, keine persönlichen Angaben).
+   - Gebaut wird der Spielstand beim Start aus festen Vorgaben und festem Zufall je Charakter, immer bezogen auf heute. Dadurch sieht die Vorschau an
+     jedem Tag gleich aus und wirkt nie veraltet. Turnier, Wochenduell und Raid rechnen die normalen Regeln der App (Uhr dabei kurz zurückgestellt).
+   - Spielwiese: Alles lässt sich antippen und eintragen, gespeichert wird nichts. Neu laden = wieder der Ausgangszustand.
+   PV.tour0 / PV.seed: Start und Auslosung des Turniers der Vorschau (tourFirst, tourCreate). */
+const PV = { tour0: 0, seed: 0, days: 63, hist: 182 };
+const pvChar = () => PV_CHARS.find(c => c.id === PREVIEW) || PV_CHARS[0];
+const pvU = s => hashStr(s + ":pv~");   // fester Zufall 0–1; der Anhang verteilt auch bei fortlaufenden Nummern gut
+function pvRnd(seed) { let a = Math.floor(hashStr(seed) * 4294967296) >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+/* Eigene Rivalen (Namen, Beinamen, Bilder) bleiben auch in der Vorschau (Pauls Wunsch, 30.12.2026). Nur gelesen – Änderungen in der Vorschau landen in PV_MEM */
+function pvRivalPics() {
+  const out = {}; try { const E = JSON.parse(localStorage.getItem(KEY_RIVALS) || "{}") || {};
+    for (const id in E) if (E[id] && !/^pk:/.test(id)) out[id] = Object.assign({}, E[id]); } catch (e) {}
+  for (const [id, name] of [["rvA1", "Katsuki Bakugo"], ["rvA2", "Sung Jinwoo"]]) if (!(out[id] || {}).name) out[id] = Object.assign(out[id] || {}, { name });   // ohne eigenen Namen: so nennt sie auch der Saga-Text der App
+  return out;
+}
+const pvAvatar = P => "data:image/svg+xml;utf8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${P.bg[1]}"/><stop offset="1" stop-color="${P.bg[0]}"/></linearGradient></defs><rect width="120" height="120" fill="url(#g)"/><text x="60" y="60" dy=".36em" font-size="62" text-anchor="middle">${P.ic}</text></svg>`);
+
+/* Einstieg aus loadAll(). Schlägt der Aufbau fehl, bleibt S leer und es erscheint pvErrorHtml – nie der echte Stand. */
+function pvLoad() {
+  const keep = { now: Date.now, rnd: Math.random, tmo: window.setTimeout, rng }, real = Date.now(); let clock = real;
+  S = null; LOGS = {}; AVATAR = null;
+  try {
+    Date.now = () => clock; Math.random = rng = pvRnd("pv:" + pvChar().id); window.setTimeout = () => 0;   // fester Zufall, keine Meldungen aus dem Aufbau
+    pvBuild(pvChar(), real, t => { clock = t; touch(); });
+  } catch (e) { console.error(e); S = null; LOGS = {}; AVATAR = null; }
+  finally { Date.now = keep.now; Math.random = keep.rnd; window.setTimeout = keep.tmo; rng = keep.rng; }
+  touch();
+}
+
+/* ---------- Grundgerüst: Attribute, Messwerte, Aufgaben ---------- */
+function pvConfig(P) {   // Vorgaben, die sonst fest im Code stehen und zu Pauls Haushalt und Beruf gehören
+  FIN_BASE_EXP = P.base; HOUSE_PERS = P.pers; WATER_PER_DAY = 2 * P.pers; CAR_BASE_RATE = P.carRate;
+  Object.assign(DEV, P.dev ? { name: P.dev.name, ic: P.dev.ic, note: P.dev.note } : { name: "Berufliche Arbeit", ic: "💼", note: "" });
+  ORD_FLOORS.splice(0, ORD_FLOORS.length, ...P.haus.floors); ORD_ZONES.splice(0, ORD_ZONES.length, ...P.haus.zones.map((z, i) => ["pz" + i, z[0], z[1]])); ORD_TASKS.length = 0;
+  ORD_FOCUS.splice(0, ORD_FOCUS.length, ...P.haus.floors.map(f => f[0]));
+  const nm = { ghDermGe: "Gesichtspflege", ghDermHa: "Haare & Bart" }, hd = "Pflege mit festem Wochenrhythmus.";
+  for (const it of HEALTH_ITEMS) if (nm[it.id]) it.name = nm[it.id];
+  for (const T of HEALTH) if (T.id === "ghHautHa") { T.desc = hd; for (const it of T.items) if (nm[it.id]) it.name = nm[it.id]; }
+  const T0 = dayStart(Date.now()); PV.tour0 = dayAdd(T0, 1 - P.tour.day); PV.seed = Math.floor(hashStr("tour:" + P.id) * 4294967296) || 1;
+  RAID.first = dayAdd(weekStart(Date.now()), -7 * RAID.every * 6);   // diese Woche läuft ein Raid
+}
+function pvBase(P, start) {
+  S = emptyState(P.name); S.createdAt = 0;   // bis zum Ende 0: Migrationen und Ticks halten still
+  S.character = { name: P.name, title: "", startDate: toDateInput(start) };
+  Object.assign(S.settings, { theme: "dark", accent: P.accent, weight: P.kg, height: P.cm, byear: new Date(start).getFullYear() - P.age });
+  const N = S.nodes, node = (id, name, parent, kind, x) => { N[id] = Object.assign({ id, name, parent, weight: 0, order: Object.keys(N).length, xp: 0, kind }, x); };
+  node("8ade31d0", "Kraft", null, "container", { color: 1 }); node("181f50d7012026", "Kraft", "8ade31d0", "container");
+  for (const [id, name, ref, goal] of PV_KRAFT) node(id, name, "181f50d7012026", "wert", { ref, goal, unit: "kg", cur: P.kraft[id][1], decay: { rate: 0.08, mode: "abs" }, desc: "Bestes Gewicht für eine saubere Wiederholung. Klimmzüge und Dips mit Körpergewicht." });
+  node("S1", "Ausdauer", null, "container", { color: 2 }); node("281f50d7012026", "Ausdauer", "S1", "container");
+  for (const [id, name, ref, goal, unit] of PV_AUS) node(id, name, "281f50d7012026", "wert", { ref, goal, unit, cur: P.aus[id][1] });
+  node("fdd59cf2", "Status", null, "container", { color: 4 }); node("6bc7c5ac", "Gesundheit", null, "container", { color: 3 });
+  node("S2", "Freiheit", null, "container", { color: 5, desc: "Geld, Zeit und Vorräte: wie lange du ohne Arbeit und ohne Laden auskommst." });
+  node("ce6d30ae", "Finanzen", "S2", "container"); node("648c0705", "Freizeit", "S2", "container", { work: Object.assign({}, P.work) }); node("27c9c37e", "Autarkie", "S2", "container");
+  const w = (id, name, par, ref, goal, unit, desc) => node(id, name, par, "wert", { ref, goal, unit, cur: null, desc });
+  w("fpassiv1", "Passives Einkommen", "ce6d30ae", 0, 100, "% der Ausgaben", "Passives Einkommen ÷ monatliche Ausgaben."); w("05ad260a", "Reichweite Rücklagen", "ce6d30ae", 3, 24, "Monate", "So viele Monate reichen die Rücklagen ohne Gehalt.");
+  w("80d926d7", "Restschuld Haus", "ce6d30ae", 376000, 0, "€", "Restschuld der Hauskredite, sinkt mit jeder Rate."); w("49ace320", "Arbeitszeit inkl. Weg", "648c0705", 45, 20, "h/Woche", "Wochenstunden laut Vertrag, Arbeitsweg und Mehrarbeit im Schnitt der letzten 28 Tage. Weniger ist besser.");
+  w("7f675a15", "Wasser", "27c9c37e", 7, 90, "Tage", "Trinkwasser und Getränke im Vorrat."); w("fd91e183", "Lebensmittel", "27c9c37e", 7, 90, "Tage", "Haltbare Lebensmittel im Vorrat."); w("284c52b5", "Strom", "27c9c37e", 7, 90, "Tage", "Tage mit eigenem Strom."); w("51c9f91f", "Heizung", "27c9c37e", 7, 90, "Tage", "Tage mit eigener Wärme.");
+  N.fd91e183.cur = P.food;
+  S.tasks[WORK_TASK] = { id: WORK_TASK, name: "Mehrarbeit", unit: "h", step: 0.5, tag: "ohne", links: [], count: 0 };
+  const loans = P.loans.map(([name, b, zins, rate, day], i) => ({ id: "pl" + i, name, b, zins, rate, day }));
+  for (const l of loans) { let d = loanDue(l, dayAdd(Date.now(), -40)); for (let g = 0; g < 3; g++) { const n = loanDue(l, d); if (n > Date.now()) break; d = n; } l.last = d; }
+  const eq = (L, on) => L.map(([cat, name, v, note], i) => ({ id: "pe" + (on ? "a" : "b") + i, cat, name, v, on, note }));
+  S.fin = Object.assign({}, P.fin, { rate: 0, restschuld: loans.reduce((a, l) => a + l.b, 0), loans, car: P.car ? { kind: P.car } : {}, equip: eq(P.equip, true).concat(eq(P.ideas, false)) });
+  S.fin.ausstattung = equipSum();
+  LOGS = {}; migrate(); LOGS = {};   // legt Gesundheit, Status und alle übrigen Bausteine an wie bei einem neuen Charakter
+  for (const id in S.tasks) if (S.tasks[id].ord) delete S.tasks[id];
+  Object.assign(S, { createdAt: start, decayAt: Date.now(), focus: [], workOff: {}, refund260: undefined, chRecheck: undefined, cleanupNews: undefined, persistAsked: 1, autoBk: Date.now(), lastExport: Date.now() });
+  /* Texte ohne Bezug auf Pauls Region und Beruf */
+  const D = (id, x) => { if (N[id]) N[id].desc = x; };
+  D("fdd59cf2", "Was du verdienst, besitzt und nutzt, dazu deine berufliche Leistung. Level 30 = mittlerer Haushalt, Level 100 = Top 10 %."); D("stBrutto", "Grundgehalt und Mehrarbeit der letzten 12 Monate."); D("stNetto1", "Rücklagen + Sachwerte + Hauswert − Restschuld. Jede Verdopplung zählt gleich viel.");
+  D("stLebSum", "Haus, Auto und Ausstattung, die du nutzt. Jede Verdopplung zählt gleich viel. Das Haus zählt nach Hauszustand: ab 90 % voll."); D("ghHautHa", "Pflege mit festem Wochenrhythmus."); D("fpassiv1", "Passives Einkommen ÷ monatliche Ausgaben (Grundkosten, Strom, Heizung, Kreditraten).");
+  if (P.dev) { Object.assign(N.stLeist1, { name: P.dev.name, desc: P.dev.note + " Schnitt der letzten 28 Arbeitstage: 4 h = mittelmäßig, 6 h = Ziel, 7 h = 100 %." }); Object.assign(S.tasks.tStEntw1, { name: P.dev.name, desc: P.dev.note, count: 0 }); S.devStart = dayAdd(dayStart(Date.now()), -PV.days); }
+  else { delete N.stLeist1; delete S.tasks.tStEntw1; }
+  /* Nahrungsergänzung des Charakters statt der Standardliste */
+  for (const id of N.ghVitami.src || []) delete S.tasks[id];
+  N.ghVitami.src = P.day.suppl.map((name, i) => { const id = "pvSup" + i; S.tasks[id] = { id, name, unit: "Mal", tag: "ohne", links: [], count: 0, since: start }; return id; });
+  Object.assign(S.tasks.tghDermGe, { name: "Gesichtspflege" }); Object.assign(S.tasks.tghDermHa, { name: "Haare & Bart pflegen" }); N.ghDermGe.name = "Gesichtspflege"; N.ghDermHa.name = "Haare & Bart";
+  S.tasks.tghLymRou.name = "Lymph-Routine (Massage)"; for (const [id, st] of [["tghSchrit", 1000], ["tghTrampo", 5], ["tghAtemMo", 10], ["tghWasser", 0.5], ["tghBallas", 5], ["tghTraini1", 10], ["tghLicht1", 15]]) if (S.tasks[id]) S.tasks[id].step = st;
+  S.tasks.tghLicht1.unit = "min"; S.screenStart = start; S.markStart = start;
+  /* Haus und Garten */
+  S.ord = { start: dayAdd(dayStart(Date.now()), -PV.days), del: [], c0: Math.max(0.3, P.haus.disc) }; S.tags.ordnung = "Haus & Garten";
+  P.haus.tasks.forEach(([z, name, d, wt, min, n, m], k) => { const id = "pvo" + k; S.tasks[id] = { id, order: 900 + k, name, tag: "ordnung", unit: "Mal", step: 1, limit: null, count: 0, prio: false, desc: "", links: [], synced: true, ord: Object.assign({ z: "pz" + z, d, w: wt, min, s: S.ord.start }, n ? { n } : {}, m ? { m } : {}) }; });
+}
+
+/* ---------- Verlauf: neun Wochen Alltag ---------- */
+function pvLogs(P, now) {
+  const T0 = dayStart(now), D = P.day, H = "6bc7c5ac", ST = "fdd59cf2", X = 0.8 + P.hp.ghErnaeh / 200, F = Math.min(1, 1.25 - P.hp.ghErnaeh / 250);
+  let no = 0; const h = (k, s) => pvU(`${P.id}:${k}:${s}`), g = (k, s) => (h(k, s) + h(k, s + "b") + h(k, s + "c") - 1.5) / 1.5;   // −1 … 1, Mitte häufiger
+  const push = e => { if (e.t > now) return null; const mk = monthKey(e.t); (LOGS[mk] = LOGS[mk] || []).push(e); return e; };
+  const add = (d0, hr, tid, a, attr, xp, gold, o) => { const t = S.tasks[tid]; if (!t || !(a > 0)) return null; const n = no++;
+    const e = Object.assign({ id: "p" + n.toString(36), t: Math.round(d0 + hr * 3600e3 + h(n, "s") * 5e4), k: "task", task: tid, name: t.name, unit: t.unit, a, x: [], q: [] }, o || {});
+    if (!e.his) { const v = Math.round(xp * X * (0.8 + 0.4 * h(n, "x"))); if (v) { e.xl = v; e.xa = [[attr, v]]; } if (gold > 0) e.g = Math.max(1, Math.round(gold)); if (xp > 0 && h(n, "l") < 0.05) { e.m = 2; e.r = "krit"; e.xl = Math.round((e.xl || 0) * 2); if (e.xa) e.xa[0][1] = e.xl; } }
+    const p = push(e); if (p) t.count = (t.count || 0) + a; return p; };
+  const r5 = x => Math.round(x * 2) / 2, src = id => (S.nodes[id].src || [])[0], J = S.nodes.ghClean1.srcParts;
+  for (let k = PV.days - 1; k >= 0; k--) {
+    const d0 = dayAdd(T0, -k), wd = wdOf(d0), we = wd >= 5, wake = clamp(D.bed - 24 + D.sleep + g(k, "w") * 0.4, 5, 11.5);
+    /* Schlaf */
+    const sl = clamp(D.sleep + g(k, "sl") * 0.9 + (we ? 0.4 : 0), 3.5, 10.5); add(d0, wake, src("ghSchDau"), Math.round(sl * 4) / 4, H, 900 * F, 10 * Math.min(1, sl / 9));
+    const bed = D.bed + g(k, "bd") * D.bedSd * 1.6 + (we ? 0.3 : 0); if (h(k, "bs") < D.screen) add(d0, bed - 0.35 - 0.6 * h(k, "bo"), S.nodes.ghLicht1.src.find(t => /bildschirm/i.test(S.tasks[t].name)), 1, H, 120, 3); add(d0, bed, src("ghBettZt"), 1, H, 260 * F, 5);
+    if (h(k, "li") < 0.35 + D.light / 60) add(d0, Math.max(wake + 0.6, 7.2 + h(k, "lh") * 3), src("ghLicht1"), Math.max(5, Math.round(D.light * (0.6 + 0.8 * h(k, "lm")) / 5) * 5), H, 140 * F, 4);
+    D.caf.forEach(([hr, a], i) => { if (h(k, "c" + i) < 0.85) add(d0, Math.max(hr + g(k, "ch" + i) * 0.5, wake + 0.3), src("ghKoffe1"), a, H, i > 1 || hr > 14 ? -90 : 0, 0); });
+    if (h(k, "me") < 0.8) add(d0, Math.min(23.8, D.meal + g(k, "mh") * 0.6), src("ghMahlz1"), 1, H, 70, 2);
+    /* Essen und Trinken: zwei bis drei Einträge am Tag */
+    const pr = D.prot * (0.82 + 0.36 * h(k, "pr")), nP = D.prot > 150 ? 3 : 2; for (let i = 0; i < nP; i++) add(d0, [8.2, 12.8, 19][nP === 2 ? i * 2 : i] + g(k, "ph" + i) * 0.5, src("ghEiweis"), Math.round(pr / nP / 5) * 5, H, 150 * F, 10 * Math.min(1, pr / S.nodes.ghEiweis.goal) / nP);
+    add(d0, 19.2 + g(k, "fh") * 0.4, src("ghBallas"), Math.max(2, Math.round(D.fib * (0.75 + 0.5 * h(k, "fi")))), H, 170 * F, 8 * Math.min(1, D.fib / 30));
+    const vg = r5(D.veg * (0.6 + 0.8 * h(k, "vg"))); if (vg >= 2) add(d0, 12.6, src("ghObstGe"), r5(vg / 2), H, 190 * F, 4); add(d0, 19.1, src("ghObstGe"), vg >= 2 ? vg - r5(vg / 2) : vg, H, 170 * F, 4);
+    const wa = D.water * (0.8 + 0.4 * h(k, "wa")); add(d0, 11, src("ghWasser"), r5(wa / 2) || 0.5, H, 40, 2); add(d0, 18, src("ghWasser"), r5(wa / 2) || 0.5, H, 40, 2);
+    if (h(k, "sw") < Math.min(0.8, D.sweet / 45)) add(d0, 16 + 5 * h(k, "sh"), J[0][0], Math.max(5, Math.round(D.sweet * (0.7 + h(k, "sg")) / 5) * 5), H, -D.sweet * 4, 0);
+    if (h(k, "jf") < D.junk) add(d0, 20.2, J[1][0], h(k, "jg") < 0.6 ? 0.5 : 1, H, -320, 0);
+    if (we || wd === 2) { const a = D.alc / 3 * (0.5 + h(k, "al")); if (a >= 0.5) add(d0, 21, J[2][0], Math.round(a), H, -260, 0); }
+    D.suppl.forEach((nm, i) => { if (/vitamin ?d/i.test(nm) ? k % 5 === 0 && h(k, "s" + i) < D.supplP + 0.15 : h(k, "s" + i) < D.supplP) add(d0, wake + 0.5, "pvSup" + i, 1, H, 60, 10 / D.suppl.length); });
+    /* Bewegung und Training */
+    add(d0, 21.2, "tghSchrit", Math.round(D.steps * (0.65 + 0.7 * h(k, "st")) / 100) * 100, H, 420 * F, 9 * Math.min(1, D.steps / 14000)); if (h(k, "mo") < D.mob) add(d0, wake + 0.9, "tghAtemMo", 10 + 5 * Math.floor(3 * h(k, "mm")), H, 160, 3);
+    const z = D.zone[wd]; if (z && h(k, "zo") < 0.92) add(d0, we ? 9.5 : z[0] >= 40 && wake < 7 ? wake + 0.6 : 18.2, zoneMainTid(), Math.round(z[0] * (0.85 + 0.3 * h(k, "zm")) / 5) * 5, H, z[0] * 9, 6 + z[0] / 12, z[1] ? { run: 1 } : {});
+    (D.sets[wd] || []).forEach(([mg, n], i) => { if (h(k, "se") < 0.94) add(d0, (we ? 10.5 : 17.4) + i * 0.4, setMainTid(), n, H, n * 130, n * 1.6, { mg }); });
+    if (wd === 6) { if (h(k, "p1") < P.hp.ghHautHa / 70) add(d0, 10.2, "tghDermGe", 1, H, 120, 4); if (h(k, "p2") < P.hp.ghHautHa / 80) add(d0, 10.4, "tghDermHa", 1, H, 120, 4); }
+    /* Beruf */
+    if (P.dev && wd < 5) { const a = Math.max(1, Math.round((P.dev.h + g(k, "dv") * 1.3) * 2) / 2), v = r5(a * 0.55); add(d0, 12, "tStEntw1", v, ST, v * 190, v * 15); add(d0, 17, "tStEntw1", a - v, ST, (a - v) * 190, (a - v) * 15); }
+    if (P.ot > 0 && (wd === 1 || wd === 3) && h(k, "ot") < 0.75) add(d0, 19.6, WORK_TASK, Math.max(0.5, r5(P.ot * (0.6 + 0.7 * h(k, "oh")))), ST, 380, P.ot * 15);
+    /* Bonus-Attribut */
+    if (P.ba.daily ? h(k, "ba") < 0.72 : wd === P.ba.day || (P.ba.day !== 5 && wd === 5 && h(k, "b2") < 0.35)) add(d0, P.ba.daily ? 21.8 : 14, "pvBonus", Math.max(S.tasks.pvBonus.step, r5(P.ba.amt * (0.7 + 0.6 * h(k, "bm"))) || 1), S.ba.to, 240, 12);
+  }
+  /* Haus: jede Aufgabe in ihrem Rhythmus, Unordentliche kommen später dazu */
+  const late = 1 - P.haus.disc;
+  for (const t of ordTasks()) { const o = t.ord, step = o.d / ordGoal(o); let k = PV.days - 1 - h(t.id, "0") * step, i = 0;
+    while (k > -1) { const d0 = dayAdd(T0, -Math.ceil(k)); if (d0 <= T0 && ordActive(o, d0 + DAY / 2)) { const by = h(t.id, "y" + i) < P.haus.help; add(d0, (wdOf(d0) >= 5 ? 10.5 : by ? 9.5 : 18.4) + 2 * h(t.id, "t" + i), t.id, 1, ST, 260 * o.w * F, 3 + 3 * o.w, by ? { his: true, by: "andere", xl: 0 } : null); }
+      k -= step * Math.max(0.5, 1 + late * (4.6 * h(t.id, "l" + i) - 0.7)); i++; } }
+  if (P.fast) for (const k of [46, 32, 18, 6]) add(dayAdd(T0, -k), 9, "tghFasten", 36, H, 900, 40);
+  /* Körperwerte: Gewicht alle drei Tage, der Rest monatlich */
+  const mark = (k, m, v, o) => { const e = push(Object.assign({ id: "pm" + no++, t: dayAdd(T0, -k) + 7.2 * 3600e3, k: "mark", m, name: markDef(m).name, v }, o || {})); return e; }, M = P.marks;
+  for (let k = 61; k >= 1; k -= 3) mark(k, "weight", [Math.round((P.kg * (1 - M.kgw / 100 * k / 7) + g(k, "kg") * 0.5) * 10) / 10]);
+  for (const [i, k] of [[2, 58], [1, 31], [0, 5]]) { const dw = i * P.grow["6bc7c5ac"] * 0.12; mark(k, "bp", [Math.round(M.bp[0] + dw * 1.4), Math.round(M.bp[1] + dw * 0.8)]); mark(k, "waist", [Math.round((M.waist + dw) * 2) / 2, P.cm]); mark(k, "kfa", [Math.round((M.kfa + dw * 0.6) * 10) / 10], { src: "cal" }); mark(k, "rhr", [Math.round(M.rhr + dw)]); }
+  /* Kraft- und Ausdauer-Tests: sieben je Wert in sechs Monaten, zuletzt vor ein bis zwei Wochen */
+  const tests = (id, a, b, i0) => { const n = S.nodes[id], low = n.goal < n.ref, st = n.unit === "kg" ? 2.5 : 1, days = [172, 141, 112, 84, 57, 33, 6 + i0]; n.hist = []; let best = null;
+    days.forEach((k, i) => { const f = i / (days.length - 1), dip = i > 0 && i < 6 && h(id, "d" + i) < 0.3 ? 0.18 : 0, v = i === 6 ? b : Math.round((a + (b - a) * Math.max(0, f - dip)) / st) * st, t = dayAdd(T0, -k) + 18.1 * 3600e3 + i0 * 6e5, nw = best == null || (low ? v < best : v > best), d = best == null ? 0 : Math.abs(prLevel(n, v) - prLevel(n, best));
+      n.hist.push([t, v]); const e = { id: "pw" + no++, t, k: "wert", node: id, name: n.name, unit: n.unit, from: i ? n.hist[i - 1][1] : v, to: v }, root = rootOfNode(id);
+      if (k >= PV.days) e.his = true; else { e.xl = Math.round(300 + d * 380); e.xa = [[root, e.xl]]; e.g = Math.round(20 + d * 25); } if (nw && best != null && d > 0.05) e.pr = { b: best, d: Math.round(d * 10) / 10 }; if (nw) best = v; push(e); }); n.cur = b; };
+  PV_KRAFT.forEach(([id], i) => tests(id, P.kraft[id][0], P.kraft[id][1], i)); PV_AUS.forEach(([id], i) => tests(id, P.aus[id][0], P.aus[id][1], 2 + i * 2));
+  for (const mk in LOGS) LOGS[mk].sort((a, b) => a.t - b.t);
+}
+
+/* ---------- Turnier, Wochenduell, Raid, Rangliste ---------- */
+function pvArena(P, now, at) {
+  const T0 = dayStart(now), start = S.createdAt, ws = weekStart(now), h = s => pvU(P.id + ":a:" + s), places = P.tour.log, best = Math.min(...places);
+  S.tourBest = best; S.tourWins = places.filter(p => p === 1).length; S.tourStreak = 0; for (const p of places) S.tourStreak = p === 1 ? S.tourStreak + 1 : 0; S.tourStreakBest = S.tourWins ? 1 : 0; S.tourRep = Math.max(0, places.filter(p => p <= TOUR_REP.place && p > 1).length - 1);
+  const Tb = tourClsNext().T; if (Tb) S.clsB = [{ t0: start, t1: start + CLS_RAMP * DAY, d: Tb }];
+  touch();
+  /* frühere Turniere: Endplätze aller Teilnehmer nach Level mit etwas Zufall, der Charakter auf seinem festen Platz */
+  const hof = [], log = [], hall = [];
+  places.forEach((p, i) => { const st = dayAdd(PV.tour0, -TOUR.cycle * (places.length - i)), id = "T" + toDateInput(st), r = RIVALS.map(x => [x[0], rivalLv(x, st) + 14 * (h(x[0] + i) + h(x[0] + i + "b") - 1)]).sort((a, b) => b[1] - a[1]).map(x => x[0]); r.splice(p - 1, 0, "me");
+    hof.push({ id, start: st, cls: tourCls({ cls: tourClassOf(i ? Math.min(...places.slice(0, i)) : 999) }).name, pl: Object.fromEntries(r.map((x, j) => [x, j + 1])) });
+    log.push({ id, start: st, place: p, pl: [p, p], w: Math.round(38 * clamp(0.92 - p / 130, 0.12, 0.9)), W: 0.7 }); if (hallKind(p)) hall.push({ id, start: st, place: p, cls: hof[i].cls, opp: r[p === 1 ? 1 : p - 2] }); });
+  Object.assign(S, { hof, tourLog: log, hallLog: hall, hallLv: S.tourWins ? 2 : hall.length ? 1 : 0, bets: [] });
+  if (P.relic) S.relic = { own: Object.assign({}, P.relic), eq: Object.keys(P.relic), pend: [] };
+  /* Rangliste und Saga: Erzrivalen wachsen Tag für Tag neben dem Charakter her */
+  const R1 = archRef(now), R0 = R1 - 5, A = { t: start, P: R0, R: R0, mv: RVG.v, bk: R0 - 3, jw: Math.max(10, R0 - 9), dk: Math.max(20, R0 - 6), h: {}, msg: {}, chest: {} }; S.rivals = { passed: {}, arch: A, nm232: 1, sw233: 1, nm235: 1, nm236: 1, nm237: 1 };   // nm/sw: alte Namens-Umstellungen gelten als erledigt, sonst löscht lgMigrate eigene Namen
+  for (let d = dayAdd(start, 1); d <= T0; d = dayAdd(d, 1)) { const f = (d - start) / (T0 - start), R = R0 + (R1 - R0) * f + Math.sin(d / DAY / 5) * 0.4; const pre = { bk: A.bk, jw: A.jw, dk: A.dk, P: A.P }; archStep(A, R, d); try { archSaga(pre, A, R, d, R); } catch (e) {} A.h[dayKey(d)] = [A.bk, A.jw, A.dk, R].map(x => Math.round(x * 100) / 100); }
+  rankTick(); S.rivals.init = start;
+  const got = RIVALS.filter(r => S.rivals.passed[r[0]]).sort((a, b) => rivalLevel(b) - rivalLevel(a)); got.forEach((r, i) => { S.rivals.passed[r[0]] = i < 9 ? dayAdd(T0, -3 - i * 13) + (9 + 11 * h(r[0])) * 3600e3 : start; });
+  const X = shadowEnsure(); X.c = {}; X.seeded = 1; got.forEach((r, i) => { if (i < 3) X.c[r[0]] = S.rivals.passed[r[0]]; else if (i < 19) { const L = rivalLevel(r); X.s[r[0]] = { t: S.rivals.passed[r[0]] + DAY, g: SHADOW_GRADES.reduce((a, q, j) => L >= q[0] ? j : a, 0), L: Math.round(L * 10) / 10 }; } });
+  S.rivals.weeks = P.weeks.map((pos, i) => ({ ws: dayAdd(ws, -7 * (P.weeks.length - i)), pos, n: 25, li: leagueIdx(R1), xp: Math.round(myWeekXp(dayAdd(ws, -7 * (P.weeks.length - i)))) }));
+  /* laufendes Turnier: Auslosung am Starttag, Kämpfe bis heute nach den normalen Regeln */
+  at(PV.tour0 + 3600e3); S.tour = tourCreate(PV.tour0); at(now); tourTick(now);
+  /* Wochenduell: sechs frühere Wochen, diese Woche am Montag ausgelost und angenommen */
+  const pool = wdPool().filter(r => Math.abs(rivalLevel(r) - R1) < 16), W = wdState(); let sk = 0;
+  [...P.wd].forEach((x, i) => { const w = dayAdd(ws, -7 * (P.wd.length - i)), r = pool[Math.floor(h("wd" + i) * pool.length)] || wdPool()[i], tier = Math.floor(h("wt" + i) * 3), win = x === "W", p = clamp([0.65, 0.46, 0.33][tier] + 0.1 * h("wp" + i), 0.2, 0.8), W0 = 0.55 + 0.3 * h("ww" + i);
+    W.hist.push({ ws: w, v: 4, offers: [], W0, pick: { id: r[0], tier, To: rivalLevel(r), p0: p, pG: Math.min(0.9, p + 0.15) }, res: { win, p: Math.round(p * 1000) / 1000, W: W0, Tp: r1(R1), To: r1(rivalLevel(r)), t: wdFight(w), pot: 0, g: win ? 250 * WDU.tiers[tier][3] : 0 } });
+    sk = win ? sk + 1 : 0; W.streak = sk; W.best = Math.max(W.best, sk); if (win) { W.beaten[r[0]] = (W.beaten[r[0]] || 0) + 1; delete W.bounty[r[0]]; if (tier === 2) W.au = (W.au || 0) + 1; } else W.bounty[r[0]] = 1; });
+  at(ws + 3600e3); wdTick(ws + 3600e3); const o = wdMakeOffers(ws); Object.assign(W.cur, { offers: o.offers, W0: Math.round(o.W * 1000) / 1000, WG: Math.round(o.WG * 1000) / 1000, v: 4 });
+  const pk = o.offers.find(q => q.tier === 1) || o.offers[0]; if (pk) W.cur.pick = Object.assign({}, pk);
+  /* Raid: gefangene Pokémon, frühere Raids und der Boss dieser Woche */
+  const Q = raidState(); Q.best = P.raidBest || undefined; Q.cnt = {}; P.raid.forEach((id, i) => { const M = raidMon(id), n = P.raid.length - i, w = dayAdd(ws, -14 * n), day = 4 + Math.floor(h("rd" + i) * 3), lives = 1 + Math.floor(h("rl" + i) * 2), balls = 1 + lives + Math.max(0, 6 - day); Q.dex[id] = { seen: 1, won: 1, caught: dayAdd(w, day) + 20 * 3600e3 }; Q.cnt[M.st] = (Q.cnt[M.st] || 0) + 1;
+    if (n <= 6) Q.hist.push({ ws: w, idx: 6 - n, id, star: M.st, ref: 0.7, B0: raidMonLv(M), B: raidMonLv(M), dl: {}, buddy: null, prize: "gold", rank: 3, lock: null, res: { win: true, day, hp: 0, lives, t: dayAdd(w, day + 1) - 1000, fled: false, g: Math.round(250 * raidGoldDays(RAID.star[M.st], lives)), balls, cp: 0.8, caught: true } }); });
+  if (P.raid.length > 2) Q.buddy = P.raid[P.raid.length - 1];
+  raidTick(ws + 3600e3); at(now); wdTick(now); raidTick(now);
+}
+
+/* ---------- Tagesstände für die Historie ---------- */
+function pvHist(P, now) {
+  const m = model(), T0 = dayStart(now), ids = histNodeIds(m), h = (k, s) => pvU(`${P.id}:h:${k}:${s}`); S.hist = {};
+  const wave = (id, k) => (Math.sin(k / 9 + hashStr(id) * 6) + Math.sin(k / 23 + hashStr(id) * 3)) * 0.35 * Math.min(1, k / 12), f = k => Math.pow(k / PV.hist, 0.85);
+  const step = n => n.hist && n.hist.length > 3 && /^(kg|s|Schläge)/.test(n.unit || "") ? n.hist : null;
+  for (let k = PV.hist; k >= 1; k--) { const t = dayAdd(T0, -k) + 21 * 3600e3, a = {}, n = {}; let c = m.level;
+    for (const r of m.roots) { const i = m.info[r.id]; if (!(i.share > 0)) continue; const d = (P.grow[r.id] || 3) * f(k) + wave(r.id, k); a[r.id] = Math.round(clamp(i.level - d, 0, LV_MAX) * 100) / 100; c -= (i.level - a[r.id]) * i.share; }
+    for (const id of ids) { const i = m.info[id], N = S.nodes[id], H = step(N); let L; if (H) { const p = H.filter(x => x[0] <= t).pop() || H[0]; L = prLevel(N, p[1]); } else L = i.level - (P.grow[i.path[0]] || 3) * f(k) * (0.5 + h(id, "g")) - wave(id, k) * 1.5; n[id] = Math.round(clamp(L, 0, LV_MAX) * 10) / 10; }
+    S.hist[dayKey(t)] = { t, c: Math.round(clamp(c, 0, LV_MAX) * 100) / 100, a, n }; }
+  for (const id of Object.keys(INPUTS).concat("49ace320", "fd91e183")) { const n = S.nodes[id]; if (!n || n.cur == null || n.cur >= 999) continue; const e = (id === "49ace320" || id === "80d926d7" ? 1 : -1) * 0.02; n.hist = [160, 128, 97, 66, 35, 4].map(k => [dayAdd(T0, -k) + 19 * 3600e3, Math.round(n.cur * (1 + e * k / 35 * (0.6 + 0.8 * h(id, k))) * 10) / 10]); n.hist[5][1] = n.cur; }
+}
+
+/* ---------- Alles zusammen ---------- */
+function pvBuild(P, now, at) {
+  const T0 = dayStart(now), start = dayAdd(T0, -PV.hist) + 8 * 3600e3, h = s => pvU(P.id + ":" + s);
+  pvConfig(P); pvBase(P, start); AVATAR = pvAvatar(P);
+  /* Bonus-Attribut: früher Gesammeltes als ein historischer Eintrag, dazu die letzten Wochen */
+  S.tags.bonus = "★ Bonus-Attribut"; S.tasks.pvBonus = { id: "pvBonus", order: 990, since: start, name: P.ba.task, tag: "bonus", unit: P.ba.unit, step: P.ba.step, limit: null, count: P.ba.prior, prio: false, desc: `★ ${P.ba.name}: zählt für das Bonus-Attribut`, links: [], synced: true, ba: true };
+  S.ba = { on: true, name: P.ba.name, ab: P.ba.ab, task: "pvBonus", mastery: P.ba.mastery, to: P.ba.to, t0: start, w: 0, r: P.ba.r, z: 1, best: 0, bt: 999 };
+  /* Gesundheit: Level der Talente und der laufende 28-Tage-Zyklus */
+  const cyc = 6, into = 13; S.hprog = { start: dayAdd(T0, -(cyc * HPROG.cycle + into)), done: cyc, day: T0, full: 5, fullAll: 0, t: {} };
+  for (const T of HEALTH) { const L = P.hp[T.id], up = P.grow["6bc7c5ac"] / 6; S.hprog.t[T.id] = { L, c0: Math.round((L - up * 0.4) * 10) / 10, floor: Math.min(HPROG.start, Math.floor(L * 0.6)), hist: [...Array(cyc)].map((_, i) => { const x = L - up * (cyc - i) * 0.8; return [dayAdd(S.hprog.start, (i + 1) * HPROG.cycle) - 1, Math.round(Math.min(100, x + 6 + 5 * h(T.id + i)) * 10) / 10, Math.round(x * 10) / 10]; }) }; }
+  touch(); pvLogs(P, now);
+  LOGS[monthKey(start + DAY)] = [{ id: "pbonus", t: start + DAY, k: "task", task: "pvBonus", name: P.ba.task, unit: P.ba.unit, a: P.ba.prior, x: [], q: [], his: true }].concat(LOGS[monthKey(start + DAY)] || []);
+  touch(); S.ba.best = Math.floor(baLevel());
+  /* Ausrüstung, Talente, Artefakte, Belohnungen */
+  Object.assign(S, { gear: Object.assign({}, P.gear), perks: Object.assign({}, P.perks), arts: Object.assign({}, P.arts), potions: [], shop: P.shop.map(([name, price, desc], i) => ({ id: "pvr" + i, name, price, desc })) });
+  for (const id in S.perks) S.perks[id] = Math.min(S.perks[id], (perkDef(id) || { max: 0 }).max);
+  /* Fähigkeiten: Etappen zählen ab Level 50 bzw. dem ersten Test, Ränge soweit die Punkte reichen */
+  S.sk = { start, base: {}, et: {}, from: {}, kfloor: {}, rk: {}, slot: P.slot.slice(), act: [null, null, null, null, null], sw: 0, rkLog: [], fromV: 2, vstepV: 1, lowV: 1, crvV: 1 };
+  { const m = model(); for (const id of histNodeIds(m)) { S.sk.from[id] = SK_ET.from; const at = m.info[id].level - 0.6 * (P.grow[m.info[id].path[0]] || 3) - 3; S.sk.base[id] = Math.max(0, Math.min(skIdx(at, id), skNof(id) - 1)); } for (const [id] of PV_KRAFT) S.sk.kfloor[id] = 0; } touch();   // nur der Zuwachs seit dem Start zählt
+  for (const [id, r] of P.skills) { const d = skDef(id); for (let q = r; q > 0; q--) if (SK_COST[q] <= skPoints().free[d.ab]) { S.sk.rk[id] = q; break; } touch(); }
+  { let i = 0; for (const [id] of P.skills) { while (i < 5 && !S.sk.slot[i]) i++; if (i < 5 && S.sk.rk[id]) S.sk.act[i++] = id; } }
+  /* freier Topf aufs stärkste Attribut, der Rest der Punkte in Fähigkeiten, die gerade nicht aktiv sind */
+  { const Q = skPoints(), top = SK_AB.slice().sort((a, b) => Q.earn[b] - Q.earn[a])[0], n = Math.floor(Q.poolFree * 0.9); if (n > 0) { S.sk.fx = [{ ab: top, n }]; touch(); }
+    for (const d of SKILLS) { if (S.sk.act.includes(d.id)) continue; for (let q = 8; q > skRank(d.id); q--) if (SK_COST[q] - SK_COST[skRank(d.id)] <= skPoints().free[d.ab]) { S.sk.rk[d.id] = q; touch(); break; } } }
+  /* Titel aus Prüfungen nach dem Stand der Attribute */
+  { const m = model(), got = {}; let top = null; for (const a of jobAttrs()) { const L = m.info[a.id].level, n = Math.max(0, JOB_AT.filter(x => L >= x).length - (h("job" + a.id) < 0.35 ? 1 : 0)); if (n) { got[a.id] = n; if (!top || L > top[1]) top = [a.id, L, n - 1]; } } S.job = { got, act: null, next: dayAdd(T0, 2), title: top ? `${top[0]}:${top[2]}` : null }; }
+  S.dq = { start, chk: T0, won: {} };
+  { let n = 0; for (let k = 1; k <= 40; k++) { const d = dayAdd(T0, -k), q = dqState(d); if (q && q.done) { S.dq.won[d] = 1; if (n === k - 1) n = k; } } if (n) { S.dq.sn = n; S.dq.sd = dayAdd(T0, -1); } }
+  S.gate = { cur: null, next: 0, n: 38, red: 2, log: [...Array(8)].map((_, i) => ({ t: dayAdd(T0, -3 - i * 4), rank: "DCCBCDCB"[i], red: i === 5 ? 1 : 0, res: h("gt" + i) < 0.7 ? "ok" : "zu" })) }; S.secret = {}; S.rivals = undefined;
+  touch(); pvArena(P, now, at);
+  pvHist(P, now);
+  /* Truhen: geöffnete aus den letzten Wochen, ein paar warten noch */
+  const why = ["Perfekter Tag", "Zufälliger Fund", `Wochenrennen: Platz ${P.weeks[P.weeks.length - 1]} in ${LEAGUES[S.rivals.league || 0][1]}`, "Zufälliger Fund", "Wochenduell: Sieg gegen " + rivalName(wdPool()[Math.floor(h("cw") * 30) + 20]), "Schönes Haus", "Zufälliger Fund"], nO = P.hp.ghErnaeh > 60 ? 58 : 27;
+  const own = S.ch || []; S.ch = own.slice(-1).concat([...Array(nO)].map((_, i) => { const tier = h("ct" + i) < 0.62 ? 1 : h("ct" + i) < 0.9 ? 2 : 3, t = dayAdd(T0, -1 - Math.floor(i * 1.05)) + (10 + 9 * h("ch" + i)) * 3600e3, D = 210 * (0.6 + P.hp.ghErnaeh / 150); return { id: "pc" + i, tier, why: why[i % why.length], t, open: true, ot: t + 3600e3, g: Math.round(D * [0, 0.18, 0.7, 1.8][tier] * (0.65 + 0.7 * h("cg" + i))) }; }), [[2, "Schönes Haus"], [1, "Zufälliger Fund"], [3, "Abzeichen: " + BADGES[2].name]].slice(P.haus.disc > 0.6 ? 0 : 1).map(([tier, w], i) => ({ id: "pn" + i, tier, why: w, t: T0 - (i + 0.3) * DAY })));
+  /* erreichte Höchststände und Abzeichen, damit beim Öffnen nichts nachgemeldet wird */
+  touch(); { const m = model(); S.best = { __char: Math.floor(m.level) }; S.lvMax = { __char: Math.floor(m.level) }; for (const id in m.info) { S.best[id] = Math.floor(m.info[id].level); S.lvMax[id] = Math.floor(m.info[id].level); } }
+  S.badgesInit = true; S.badges = {}; { const st = badgeStats(); let i = 0; for (const b of BADGES) if (badgeDone(b, st)) { S.badges[b.id] = { t: dayAdd(T0, -2 - Math.floor(h("bd" + b.id) * 150)) + 18 * 3600e3 }; i++; } }
+  Object.assign(S, { zinsT: now, seen: now, wr: { seen: wrLast() }, goldCarry: 0 }); touch();
+  for (const f of [healthTick, tourTick, baTick, histTick, rankTick, dqTick, jobTick, gateTick, secretTick, loanTick, lvTick, checkBadges]) try { f(); } catch (e) { console.error(e); }
+  S.ch = S.ch.filter(c => c.open || /^p/.test(c.id)); touch(); S.goldCarry = Math.round(P.gold - goldBalance()); if (S.tour) S.tour.seen = tourCalc(S.tour, now).mine.filter(x => x.x).length;
+  touch(); S.seenSnap = awaySnap(); PV_MEM[KEY_STATE] = "";
+}
+
+/* ---------- Auswahl und Bedienung ---------- */
+const pvFace = (P, z = 48) => `<span aria-hidden="true" style="width:${z}px;height:${z}px;flex:none;border-radius:50%;display:grid;place-items:center;font-size:${Math.round(z * 0.5)}px;background:linear-gradient(135deg,${P.bg[1]},${P.bg[0]})">${P.ic}</span>`;
+function pvListHtml() {
+  return `<div class="list" style="gap:8px">${PV_CHARS.map(P => { const on = PREVIEW && pvChar() === P; return `<button type="button" class="sheetcard pvcard" data-act="pvstart" data-id="${P.id}" aria-pressed="${on}" style="flex-direction:row;display:flex;align-items:center;gap:12px;text-align:left;color:inherit;width:100%;padding:12px;border:1px solid ${on ? "var(--gold)" : "var(--line)"}">${pvFace(P)}<span style="flex:1;min-width:0;display:grid;gap:2px"><b>${esc(P.typ)}${on ? ` <span class="small" style="color:var(--gold)">· läuft</span>` : ""}</b><span class="small muted">${esc(P.tx)}</span><span class="small"><span style="color:var(--ok)">▲ ${esc(P.plus)}</span> <span class="muted">▼ ${esc(P.minus)}</span></span></span></button>`; }).join("")}</div>`;
+}
+const pvNote = () => `<p class="small muted" style="margin:0">Alle Daten sind erfunden: Level, Historie, Haus, Arena und Schatz gehören zum gewählten Charakter. Deine eigenen Daten werden dabei nicht geladen und bleiben unverändert; nur deine Namen und Bilder der Rivalen sind auch hier zu sehen. Ausprobieren ist erlaubt, gespeichert wird in der Vorschau nichts.</p>`;
+const pvEndBtn = () => `<button type="button" class="btn primary" data-act="pvend">Zurück zu meinen Daten</button>`;
+function previewSettingsHtml() {   // Einstellungen → Daten
+  return `<div style="display:grid;gap:10px"><h3>👀 Vorschau</h3>${PREVIEW ? `<p class="small" style="margin:0">Du siehst gerade <b>${esc(pvChar().name)}</b>: ${esc(pvChar().typ)}.</p>${pvEndBtn()}` : `<p class="small muted" style="margin:0">Zum Zeigen bei Freunden: Die ganze App läuft mit den erfundenen Daten eines Beispiel-Charakters, zum Beispiel eines erfolgreichen Geschäftsmanns. Deine eigenen Daten sind dabei nirgends zu sehen.</p>`}
+    <button type="button" class="btn" data-act="pvmenu">${PREVIEW ? "Anderen Charakter wählen" : "Charakter wählen"}</button></div>`;
+}
+function openPreviewMenu() { openSheet(`${sheetHead("Vorschau", PREVIEW ? esc(pvChar().name) : "Charakter wählen")}<div style="display:grid;gap:14px">${PREVIEW ? pvEndBtn() : ""}${pvListHtml()}${pvNote()}</div>`, { kind: "pvmenu" }); }
+const pvErrorHtml = () => `<div class="topbar"><div class="brand">Grind</div></div><div class="hero" style="margin-top:20px"><div class="eyebrow">Vorschau</div><h1 style="font-size:32px">Der Charakter konnte nicht geladen werden</h1><p class="muted">Deine eigenen Daten sind unverändert.</p>${pvEndBtn()}</div>`;
+/* Schreibt am Speicher-Wächter vorbei: der Schalter ist das Einzige, was die Vorschau auf dem Gerät ändert */
+function pvSwitch(id) { try { if (id) localStorage.setItem(KEY_PREVIEW, id); else localStorage.removeItem(KEY_PREVIEW); } catch (e) { toast("Umschalten nicht möglich – der Speicher ist voll."); return; } location.reload(); }
+const PV_BLOCK = ["export", "autofile", "autorestore", "wipe", "avatar", "rmavatar"];
+document.addEventListener("click", ev => {
+  const b = ev.target.closest && ev.target.closest("[data-act]"), a = b && b.dataset.act;
+  if (a === "pvstart" || a === "pvend" || a === "pvmenu") { ev.preventDefault(); ev.stopImmediatePropagation(); if (a === "pvmenu") openPreviewMenu(); else pvSwitch(a === "pvstart" ? b.dataset.id : null); return; }
+  if (!PREVIEW) return; const fl = ev.target.closest('label[for="st-file"],#st-file,label[for="ob-file"],#ob-file');
+  if (fl || PV_BLOCK.includes(a)) { ev.preventDefault(); ev.stopImmediatePropagation(); toast("In der Vorschau gesperrt"); }
+}, true);
+
 /* ========== Ansichten ========== */
 const UI = { histRange: "30", sort: "group", profileOpen: false, tab: "held", stack: [], q: "", lq: "", cat: "prio", showDone: false, logLimit: 60 };
 const ICON = {
@@ -11453,11 +11824,11 @@ const ICON = {
 };
 const bar = (p, cls = "") => `<div class="bar ${cls}"><i style="width:${clamp(p * 100, 0, 100).toFixed(1)}%;--w:${Math.max(1, clamp(p * 100, 0, 100)).toFixed(1)}"></i></div>`;
 const frac = L => L - Math.floor(L);
-const avatarHtml = () => AVATAR && !PREVIEW ? `<img src="${esc(AVATAR)}" alt="Profilbild">` : `<span>${esc((S.character.name || "?").trim().charAt(0).toUpperCase())}</span>`;
+const avatarHtml = () => AVATAR ? `<img src="${esc(AVATAR)}" alt="Profilbild">` : `<span>${esc((S.character.name || "?").trim().charAt(0).toUpperCase())}</span>`;
 
 function render() {
   const v = $("#view");
-  if (!S) { v.innerHTML = viewOnboarding(); $("#tabs").hidden = true; return; }
+  if (!S) { v.innerHTML = PREVIEW ? pvErrorHtml() : viewOnboarding(); $("#tabs").hidden = true; return; }
   $("#tabs").hidden = false;
   const hn = healthTick();   // Gesundheits-Zyklen auswerten (ab 1.35)
   try { if (typeof tourTick === "function") tourTick(); } catch (e) { console.error(e); }   // Turnier (2.46): Kämpfe auflösen
@@ -11499,12 +11870,12 @@ function render() {
   document.querySelectorAll("#tabs button").forEach(b => b.setAttribute("aria-current", b.dataset.tab === curTab ? "page" : "false"));
   const lb = document.querySelector('#tabs [data-tab="loot"]'), nc = goldCfg().on ? rewardStats().closed.length : 0;   // ungeöffnete Truhen als Zähler am Tab
   if (lb) { if (nc) lb.dataset.count = nc > 9 ? "9+" : nc; else delete lb.dataset.count; }
-  try { localStorage.setItem(KEY_UI, JSON.stringify({ tab: UI.tab, stack: UI.stack, cat: UI.cat, sort: UI.sort })); } catch (e) {}
+  if (!PREVIEW) try { localStorage.setItem(KEY_UI, JSON.stringify({ tab: UI.tab, stack: UI.stack, cat: UI.cat, sort: UI.sort })); } catch (e) {}
 }
 
 function topbar(left) {
   const gold = goldCfg().on && UI.tab !== "loot" ? `<button class="goldchip num" data-act="tab" data-tab="loot" aria-label="Gold: ${fmt(goldBalance())}">${coin}${fmt(goldBalance())}</button>` : "";
-  return `<div class="topbar">${left || '<div class="brand">Grind</div>'}<div class="btnrow" style="align-items:center;flex-wrap:nowrap">${gold}<span class="status"><span id="savedot" class="dot${PREVIEW ? " pv" : ""}"></span><span id="savelbl">${PREVIEW ? "Vorschau" : "Auf dem Gerät"}</span></span><button class="iconbtn" data-act="settings" aria-label="Einstellungen">${ICON.gear}</button></div></div>`;
+  return `<div class="topbar">${left || '<div class="brand">Grind</div>'}<div class="btnrow" style="align-items:center;flex-wrap:nowrap">${gold}${PREVIEW ? `<button class="status pvbtn" data-act="pvmenu" aria-label="Vorschau: Charakter wechseln oder beenden"><span aria-hidden="true">👀</span><span id="savelbl">Vorschau</span></button>` : `<span class="status"><span id="savedot" class="dot"></span><span id="savelbl">Auf dem Gerät</span></span>`}<button class="iconbtn" data-act="settings" aria-label="Einstellungen">${ICON.gear}</button></div></div>`;
 }
 
 function viewHome() {
@@ -12425,7 +12796,7 @@ document.addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === 
 /* ========== Start ========== */
 function boot() {
   loadAll();
-  try { const u = JSON.parse(localStorage.getItem(KEY_UI) || "null"); if (u) { UI.tab = u.tab || "held"; UI.stack = Array.isArray(u.stack) ? u.stack : []; UI.cat = u.cat || "prio"; UI.sort = ["group", "xpdesc", "xpasc", "name"].includes(u.sort) ? u.sort : "group"; } } catch (e) {}
+  if (!PREVIEW) try { const u = JSON.parse(localStorage.getItem(KEY_UI) || "null"); if (u) { UI.tab = u.tab || "held"; UI.stack = Array.isArray(u.stack) ? u.stack : []; UI.cat = u.cat || "prio"; UI.sort = ["group", "xpdesc", "xpasc", "name"].includes(u.sort) ? u.sort : "group"; } } catch (e) {}
   applyTheme();
   let lost = 0;
   if (S) lost = applyDecay();

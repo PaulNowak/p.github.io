@@ -139,7 +139,7 @@ function mbState(n) { const x = n * mbVol(); return x < 2 ? ["zu wenig", "var(--
 function mbAgo(t) { if (!t) return "noch nie mit dieser Gruppe eingetragen"; const d = Math.round((dayStart(Date.now()) - dayStart(t)) / DAY); return `zuletzt ${d === 0 ? "heute" : d === 1 ? "gestern" : `vor ${d} Tagen`}`; }
 /* Gewichtstrend nachvollziehbar (3.173, Paul: „Der Anteil des Gewichtstrends ist aktuell noch nicht nachvollziehbar“): was noch fehlt, ab wann er zählt, welcher Trend wie viele Punkte gibt */
 const mbSg = (x, f) => `${x > 0 ? "+" : x < 0 ? "−" : ""}${f(Math.abs(x))}`;
-const mbTrendTxt = (kgw, pct) => PREVIEW ? `${mbSg(pct, fmt2)} % pro Woche` : `${mbSg(kgw, fmt2)} kg pro Woche (${mbSg(pct, fmt2)} %)`;
+const mbTrendTxt = (kgw, pct) => `${mbSg(kgw, fmt2)} kg pro Woche (${mbSg(pct, fmt2)} %)`;
 function mbKgMiss(K) {
   if (!K.n) return `Zeigt, ob du genug isst. Er zählt, sobald du an ${MB.wMin} Tagen über mindestens 2 Wochen gewogen hast.`;
   const okN = K.n >= MB.wMin, okS = K.span >= MB.wSpan - 1, at = dayAdd(K.first, MB.wSpan - 1), need = Math.max(1, MB.wMin - K.n);
@@ -151,13 +151,13 @@ function mbKgSay(K) {
 }
 function mbKgScale(K) {
   const w = K.avg || bodyW(), C = K.fat ? MB.kgFat : MB.kg, L = K.fat ? [[-0.5], [-0.25], [0, 0.25], [0.5], [1]] : [[-0.5], [-0.25], [0], [0.1, 0.5], [1]];
-  const one = p => PREVIEW ? `${mbSg(p, fmt2)} %` : p ? `${mbSg(p / 100 * w, fmt1)} kg` : "0 kg";
+  const one = p => p ? `${mbSg(p / 100 * w, fmt1)} kg` : "0 kg";
   return `<details${UI.mbKg ? " open" : ""} data-ui="mbKg"><summary class="small muted" style="cursor:pointer">So zählt der Gewichtstrend</summary><div class="small muted" style="display:grid;gap:6px;margin-top:8px"><div>Er ersetzt das Kalorienzählen: Dein Gewicht zeigt, ob du mehr isst, als du verbrauchst.</div>
     ${L.map(r => `<div style="display:flex;justify-content:space-between;gap:10px"><span>${r.map(one).join(" bis ")} pro Woche</span><b class="num" style="flex:none">${fmt(plin(r[0], C))} Punkte</b></div>`).join("")}
     <div>Dazwischen wird fließend gerechnet.${K.fat ? " Bei deinem Körperfett gibt schon Gewicht halten volle Punkte." : ""} Gemessen wird die Richtung über 28 Tage, nicht der einzelne Wert.</div></div></details>`;
 }
 function mbKgRow(M, share) {
-  const K = M.kg, on = M.pts.kg != null, last = K.last ? `zuletzt ${PREVIEW ? "•••" : markFmt(K.last)} (${fmtShort(K.last.t)})` : "noch keine Messung";
+  const K = M.kg, on = M.pts.kg != null, last = K.last ? `zuletzt ${markFmt(K.last)} (${fmtShort(K.last.t)})` : "noch keine Messung";
   return `<div style="display:grid;gap:6px">${goalRow(`Gewichtstrend <span class="small muted" style="font-weight:400">${on ? `${fmt(share)} %` : "zählt noch nicht"}</span>`, on ? `${mbTrendTxt(K.kgw, K.pct)} · <b>${fmt(M.pts.kg)} Punkte</b>` : last, null, markBtn("weight"))}
     <div class="small muted num">${on ? `${mbKgSay(K)} ${last[0].toUpperCase() + last.slice(1)}.` : mbKgMiss(K)}</div>${on ? bar(M.pts.kg / 100, "thin") : ""}${mbKgScale(K)}</div>`;
 }

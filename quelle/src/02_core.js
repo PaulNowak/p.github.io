@@ -1,6 +1,6 @@
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.226";
+const APP_VERSION = "3.227";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -169,7 +169,7 @@ function isFrozen(id) { let n = S.nodes[id], g = 0; while (n && g++ < 50) { if (
    + Strom + Heizung (Monatsschnitt) + Kreditrate (Summe der laufenden Kredite, ein abbezahlter Kredit fällt weg).
    Passives Einkommen = Einspeisevergütung PV + sonstiges. PV und PortaSplit zählen zusätzlich in Autarkie (Notfall-Tage), dort geht es nicht um Geld.
    Startwerte: Claudes Prognose vom 14.12.2026 mit PV + PortaSplit (Pauls Prognose 29 € / 119 € / 15 € war beim Gas zu optimistisch, siehe Projekt-Doku). */
-const FIN_BASE_EXP = 2152;
+let FIN_BASE_EXP = 2152;   // let: die Beispiel-Charaktere der Vorschau bringen eigene Grundkosten mit (3.227)
 const FIN_ENERGY_PLAN = { stromkosten: 45, heizkosten: 135, einspeisung: 20 };
 const finRate = f => Array.isArray(f.loans) && f.loans.length ? Math.round(f.loans.reduce((s, l) => s + ((+l.b || 0) > 0 ? +l.rate || 0 : 0), 0) * 100) / 100 : (+f.rate || 0);
 const finPassiv = f => (+f.passiv || 0) + (+f.einspeisung || 0);
@@ -178,7 +178,7 @@ const finPassiv = f => (+f.passiv || 0) + (+f.einspeisung || 0);
 const KWH_PER_L_BENZIN = 1.75, KWH_PER_KG_GAS = 12.87, HEAT_PER_DAY = 24;
 const powerKwh = f => (+f.strom || 0) + (+f.benzin || 0) * KWH_PER_L_BENZIN;
 const gasKwh = f => (+f.gas || 0) * KWH_PER_KG_GAS;
-const WATER_PER_DAY = 4;             // 2 Personen × 2 L (BBK)
+let HOUSE_PERS = 2, WATER_PER_DAY = 4;             // 2 Personen × 2 L (BBK)
 const POWER_NET_PER_DAY = 1.5;       // Grundbedarf 2,5 kWh − ca. 1 kWh PV bei Winter-Dunkelflaute
 const FIN_DEFAULTS = { passiv: 0, rate: 1400, stromkosten: 89, heizkosten: 159, einspeisung: 0,   // Energie: Stand vor PV (ergibt die bisherigen 2.400 €), 2.73 setzt die Prognose
   ruecklagen: 35000, sachwerte: 5500, restschuld: 323000, wasser: 386, strom: 9.6, benzin: 0, gas: 0, heizbasis: 1,
@@ -201,19 +201,19 @@ function otBalance(e) {
 function overtimeYear() { const from = Date.now() - 365 * 864e5; let h = 0; for (const mk in LOGS) for (const e of LOGS[mk]) if (e.t >= from && e.k === "task" && e.task === WORK_TASK) h += +e.a || 0; return h; }
 /* 3.99 (Pauls Angabe): Der Dienstwagen kostet 150 € im Monat und steckt schon in den Grundkosten. Ein anderes Auto ändert die Ausgaben
    um (Monatskosten − 150 €), z. B. Mietauto 450 € → +300 € im Monat, solange die Miete läuft. */
-const CAR_BASE_RATE = 150;
+let CAR_BASE_RATE = 150;
 const finCarExtra = f => { const c = (S && S.fin && S.fin.car) || {}; if (c.until && c.until < Date.now()) return 0; return (f.carrate != null ? +f.carrate : CAR_BASE_RATE) - CAR_BASE_RATE; };
 const finExp = f => FIN_BASE_EXP + (+f.stromkosten || 0) + (+f.heizkosten || 0) + finRate(f) + finCarExtra(f);
 const INPUTS = {
   "fpassiv1": { fields: [["einspeisung", "Einspeisevergütung PV", "€ / Monat"], ["passiv", "Sonstiges passives Einkommen", "€ / Monat"], ["stromkosten", "Stromkosten", "€ / Monat"], ["heizkosten", "Heizkosten", "€ / Monat"], ["rate", "Kreditrate Haus", "€ / Monat"]],
     uses: ["carrate"], calc: f => finPassiv(f) / finExp(f) * 100,
     how: f => `passiv ${fmtAmt(finPassiv(f))} € ÷ Ausgaben ${fmtAmt(finExp(f))} € (Grundkosten ${fmtAmt(FIN_BASE_EXP)} € + Strom ${fmtAmt(+f.stromkosten || 0)} € + Heizung ${fmtAmt(+f.heizkosten || 0)} € + Rate ${fmtAmt(finRate(f))} €${finCarExtra(f) ? ` + Auto ${fmtAmt(finCarExtra(f))} €` : ""})`,
-    note: () => `Strom und Heizung als Monatsschnitt: Abschlag oder Jahresabrechnung ÷ 12, Strom ohne Einspeisung. Startwerte sind Claudes Prognose mit PV und PortaSplit (Strom ${fmtAmt(FIN_ENERGY_PLAN.stromkosten)} €, Heizung ${fmtAmt(FIN_ENERGY_PLAN.heizkosten)} €, Einspeisung ${fmtAmt(FIN_ENERGY_PLAN.einspeisung)} €; vorher 89 € und 159 €). Korrigiere sie, sobald echte Zahlen da sind.` },
+    note: () => PREVIEW ? "Strom und Heizung als Monatsschnitt: Abschlag oder Jahresabrechnung ÷ 12, Strom ohne Einspeisung." : `Strom und Heizung als Monatsschnitt: Abschlag oder Jahresabrechnung ÷ 12, Strom ohne Einspeisung. Startwerte sind Claudes Prognose mit PV und PortaSplit (Strom ${fmtAmt(FIN_ENERGY_PLAN.stromkosten)} €, Heizung ${fmtAmt(FIN_ENERGY_PLAN.heizkosten)} €, Einspeisung ${fmtAmt(FIN_ENERGY_PLAN.einspeisung)} €; vorher 89 € und 159 €). Korrigiere sie, sobald echte Zahlen da sind.` },
   "05ad260a": { fields: [["ruecklagen", "Rücklagen", "€"], ["sachwerte", "Sachwerte", "€"]], uses: ["einspeisung", "passiv", "stromkosten", "heizkosten", "rate", "carrate"],
     calc: f => { const net = finExp(f) - finPassiv(f); return net > 0 ? ((+f.ruecklagen || 0) + (+f.sachwerte || 0)) / net : 999; },
     how: f => `(${fmtAmt(+f.ruecklagen || 0)} € + ${fmtAmt(+f.sachwerte || 0)} €) ÷ (Ausgaben ${fmtAmt(finExp(f))} € − passiv ${fmtAmt(finPassiv(f))} €)` },
   "80d926d7": { fields: [["restschuld", "Restschuld Haus", "€"]], calc: f => +f.restschuld || 0, how: () => "Summe der Kredite, Tilgung automatisch zu jeder Abbuchung" },
-  "7f675a15": { fields: [["wasser", "Trinkwasser und Getränke", "Liter"]], calc: f => (+f.wasser || 0) / WATER_PER_DAY, how: f => `${fmtAmt(+f.wasser || 0)} L ÷ ${WATER_PER_DAY} L pro Tag (2 Personen)` },
+  "7f675a15": { fields: [["wasser", "Trinkwasser und Getränke", "Liter"]], calc: f => (+f.wasser || 0) / WATER_PER_DAY, how: f => `${fmtAmt(+f.wasser || 0)} L ÷ ${WATER_PER_DAY} L pro Tag (${HOUSE_PERS} ${HOUSE_PERS === 1 ? "Person" : "Personen"})` },
   /* ab 1.81: Benzin (Generator) und Gas (Heizofen) werden automatisch in kWh umgerechnet */
   "284c52b5": { fields: [["strom", "Speicher + Powerstation", "kWh"], ["benzin", "Benzin für Generator", "Liter"]],
     calc: f => powerKwh(f) / POWER_NET_PER_DAY,
@@ -230,7 +230,7 @@ const INPUTS = {
     how: f => `${fmtAmt(+f.ruecklagen || 0)} € + ${fmtAmt(+f.sachwerte || 0)} € + ${fmtAmt(+f.hauswert || 0)} € − ${fmtAmt(+f.restschuld || 0)} €` },
   "stLebSum": { fields: [["hauswert", "Haus (Kauf + Ausbau)", "€"], ["auto", "Auto (Marktwert)", "€"], ["ausstattung", "Ausstattung (Kaufpreise)", "€"]],   // Ausstattung ab 2.27 aus der Checkliste (03o)
     calc: f => (+f.hauswert || 0) * houseFactor() + (+f.auto || 0) + (+f.ausstattung || 0),   // ab 1.76: Haus zählt nach Hauszustand (25–100 %, Ordnung)
-    how: f => `Haus ${fmtAmt(+f.hauswert || 0)} € × ${typeof PREVIEW !== "undefined" && PREVIEW ? "•••" : fmt(houseFactor() * 100)} % (Hauszustand, Schnitt 7 Tage) + Auto ${fmtAmt(+f.auto || 0)} € + Ausstattung ${fmtAmt(+f.ausstattung || 0)} €` }
+    how: f => `Haus ${fmtAmt(+f.hauswert || 0)} € × ${fmt(houseFactor() * 100)} % (Hauszustand, Schnitt 7 Tage) + Auto ${fmtAmt(+f.auto || 0)} € + Ausstattung ${fmtAmt(+f.ausstattung || 0)} €` }
 };
 const AUTO_WERT = { "49ace320": autoWorkWeek };
 for (const id in INPUTS) AUTO_WERT[id] = () => INPUTS[id].calc(finCfg());

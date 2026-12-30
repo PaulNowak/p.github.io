@@ -159,7 +159,7 @@ const PKDB = { db: null, map: {}, type: {}, ready: false,
   show(id, blob) { if (this.map[id]) try { URL.revokeObjectURL(this.map[id]); } catch (e) {} if (!blob) { delete this.map[id]; delete this.type[id]; return; } this.map[id] = URL.createObjectURL(blob); this.type[id] = blob.type || ""; },
   async load() { const db = await this.open(), conv = []; const done = () => { this.ready = true; conv.forEach(([k, v]) => this.put(k, dataToBlob(v))); this.migrate(); try { if (S && Object.keys(this.map).length && typeof render === "function") render(); } catch (e) {} };
     if (!db) return done(); try { const q = db.transaction("pk", "readonly").objectStore("pk").openCursor(); q.onsuccess = () => { const c = q.result; if (c) { const v = c.value; if (typeof v === "string") { try { this.show(c.key, dataToBlob(v)); conv.push([c.key, v]); } catch (e) {} } else if (v) this.show(c.key, v); c.continue(); } else done(); }; q.onerror = done; } catch (e) { done(); } },
-  put(id, blob) { this.show(id, blob); if (!this.db) return Promise.resolve(false);
+  put(id, blob) { this.show(id, blob); if (PREVIEW || !this.db) return Promise.resolve(false);
     return new Promise(res => { try { const tx = this.db.transaction("pk", "readwrite"), o = tx.objectStore("pk"); if (blob == null) o.delete(id); else o.put(blob, id); tx.oncomplete = () => res(true); tx.onerror = () => res(false); tx.onabort = () => res(false); } catch (e) { res(false); } }); },
   migrate() { try { const E = typeof rivalEditLoad === "function" ? rivalEditLoad() : null; if (!E) return; let ch = false;   // Bilder aus 3.215 (localStorage) umziehen
     for (const k of Object.keys(E)) if (k.startsWith("pk:")) { const id = k.slice(3); if (E[k] && E[k].img && !this.map[id]) this.put(id, dataToBlob(E[k].img)); delete E[k]; ch = true; }
@@ -422,7 +422,7 @@ function raidInfo() {
   const st = raidState(), R = st.cur; if (!R) return; const now = Date.now(), c = raidCalc(R, now), M = c.M, nm = M.n;
   const d0 = dayStart(now), sc = tourScoreBase(d0, now), s = tourSOf(sc), dl0 = raidDayDL(s, now, c.pf), dmg = s2 => c.dmgAt(raidDayDL(s2, now, c.pf), s2), dm0 = dmg(s);
   const parts = [["g", "Tagesziele", TOUR.w.g], ["tr", "Training (letzte 7 Tage)", TOUR.w.tr], ["ha", "Haus", TOUR.w.ha]];
-  if (sc.wm === "work" || sc.wm === "opt") parts.push(["wk", "Softwareanalyse", typeof DEV !== "undefined" ? DEV.w : 0]);
+  if (sc.wm === "work" || sc.wm === "opt") parts.push(["wk", DEV.name, DEV.w]);
   const rows = parts.map(([k, n, w]) => { const s2 = tourSOf(Object.assign({}, sc, { [k]: 1 })); return { k, n, w, v: sc[k] || 0, gain: s2 - s, dm: dmg(s2) - dm0 }; });
   const best = rows.filter(x => x.gain > 0.005).sort((a, b) => b.dm - a.dm || b.gain - a.gain);
   const trTip = (() => { const it = typeof healthItem === "function" ? healthItem("ghTraini") : null, N = S.nodes.ghTraini; if (!it || !N || sc.tr >= 0.999) return ""; const miss = 1 - trainCov(N, now).cov; return ` – noch ${Math.max(1, Math.ceil(miss * it.parts[0].dose))} harte Sätze oder ${Math.max(1, Math.ceil(miss * it.parts[1].dose))} min Zone 2`; })();

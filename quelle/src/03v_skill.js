@@ -131,7 +131,7 @@ function rivalSk(v, L, id) { const l = rivalSkList(v, L, id); if (!l.length) ret
 const skTxt = (d, x) => d.id === "sinn" && x.eva != null ? `${pct0(x.counter)} Konter · weicht aus: gegnerische Treffer ≈ −${fmt(x.eva * 25)} Prozentpunkte`
   : d.id === "vern" && x.koS != null ? `${pct0(x.ko)} je Treffer sofort K.o., bei Wucht-Treffern ${pct0(Math.min(0.75, x.ko + x.koS))}` : d.txt(x);
 const SK_AB = ["STR", "AGI", "VIT", "INT", "PER"];
-const SK_CHARGE_TXT = { STR: "≥ 6 harte Sätze in 7 Tagen", AGI: "2 Läufe oder 90 min Zone 2 in 7 Tagen", VIT: "Tagesziele der letzten 7 Tage ≥ 60 %", INT: "Softwareanalyse Ø 5,5 h an den letzten 5 Arbeitstagen", PER: "Arbeitszeit im Schnitt höchstens 42 h" };
+const SK_CHARGE_TXT = { STR: "≥ 6 harte Sätze in 7 Tagen", AGI: "2 Läufe oder 90 min Zone 2 in 7 Tagen", VIT: "Tagesziele der letzten 7 Tage ≥ 60 %", get INT() { return `${DEV.name} Ø 5,5 h an den letzten 5 Arbeitstagen`; }, PER: "Arbeitszeit im Schnitt höchstens 42 h" };
 function skState() { if (!S.sk) S.sk = { start: Date.now(), base: {}, et: {}, rk: {}, slot: [1, 0, 0, 0, 0], act: [null, null, null, null, null], sw: 0, rkLog: [] }; return S.sk; }
 /* 3.32 (Pauls Wunsch „fairer verteilen“): Langsame Messwerte (Einkommen, Vermögen, Rücklagen, Restschuld, passives Einkommen) haben
    Etappen alle 2,5 Level (21 statt 11, je halbe Punkte). (Bis 3.78: jedes Attribut vom Startstand bis Level 100 genau 220 Punkte wert, seit 3.79 je Messwert 220 × Anteil):

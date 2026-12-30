@@ -12,10 +12,11 @@ function autoDb() {
 async function autoTx(mode, fn) { const db = await autoDb(); return new Promise((res, rej) => { const tx = db.transaction("snaps", mode), st = tx.objectStore("snaps"); let out; Promise.resolve(fn(st)).then(v => out = v); tx.oncomplete = () => { db.close(); res(out); }; tx.onerror = () => { db.close(); rej(tx.error); }; }); }
 const idbReq = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
 async function autoList() {
+  if (PREVIEW) return [];   // 3.227: Sicherungen des eigenen Stands tauchen in der Vorschau nicht auf
   try { return await autoTx("readonly", async st => { const keys = await idbReq(st.getAllKeys()); const out = []; for (const k of keys) { const v = await idbReq(st.get(k)); out.push({ k, t: v.t, size: v.data.length, why: v.why || "täglich" }); } return out.sort((a, b) => b.t - a.t); }); } catch (e) { return []; }
 }
 async function autoSave(why = "täglich", key) {
-  if (PREVIEW) return false;   // 3.122: in der Appvorschau keine Sicherung
+  if (PREVIEW) return false;   // in der Vorschau keine Sicherung
   if (!S) return false;
   const now = Date.now(), k = key || toDateInput(now), data = JSON.stringify(backupData());
   try {
@@ -36,7 +37,7 @@ function autoTick() {
 }
 /* Erinnerung an ein Datei-Backup */
 function exportCardHtml() {
-  if (!S) return "";
+  if (!S || PREVIEW) return "";
   const last = S.lastExport || 0, days = last ? Math.floor((Date.now() - last) / DAY) : null;
   if (last && days < EXPORT_REMIND_DAYS) return "";
   if (S.exportSnooze && Date.now() < S.exportSnooze) return "";
@@ -47,6 +48,7 @@ function exportCardHtml() {
 /* Einstellungen → Daten */
 async function autoListHtml() {
   const list = await autoList();
+  if (PREVIEW) return `<div class="small muted">In der Vorschau ausgeschaltet.</div>`;
   if (!list.length) return `<div class="small muted">Noch keine automatische Sicherung. Sie entsteht einmal am Tag beim Öffnen der App.</div>`;
   return list.map(x => `<div style="display:flex;align-items:center;gap:8px;justify-content:space-between;padding:8px 0;border-top:1px solid var(--line)"><div style="min-width:0"><b>${esc(fmtDay(x.t))}</b> <span class="small muted num">${fmtTime(x.t)} · ${fmt(x.size / 1024)} KB · ${esc(x.why)}</span></div>
     <div style="display:flex;gap:6px;flex:none"><button type="button" class="btn" style="width:auto;padding:7px 10px;font-size:13px" data-act="autofile" data-id="${esc(x.k)}">Datei</button><button type="button" class="btn" style="width:auto;padding:7px 10px;font-size:13px" data-act="autorestore" data-id="${esc(x.k)}">Laden</button></div></div>`).join("");
@@ -66,33 +68,4 @@ document.addEventListener("click", async ev => {
   else if (a === "autorestore") { if (!armed(b, "Wirklich?")) return; const v = await autoGet(id); if (!v) { toast("Sicherung nicht gefunden."); return; }
     await autoSave("vor dem Laden", "vor-" + Date.now());
     try { restoreBackup(JSON.parse(v.data)); RIVAL_EDIT = null; closeSheet(); render(); toast(`Sicherung vom ${esc(fmtDay(v.t))} geladen.<br><span class="small">Der Stand davor ist als „vor dem Laden“ gesichert.</span>`); } catch (e) { toast("Laden fehlgeschlagen: " + esc(e.message)); } }
-});
-
-/* ---------- 3.122 Appvorschau ---------- */
-function previewSettingsHtml() {
-  return `<label class="switch"><span><b>👀 Appvorschau</b><br><span class="small muted">Zum Zeigen bei Freunden: Attribute, Level, Ränge und alle Funktionen bleiben sichtbar, Geldbeträge, Körperwerte und dein Profilbild werden verdeckt. Backup, Laden und Löschen sind gesperrt. Was in der Vorschau passiert, wird <b>nicht gespeichert</b> – beim Ausschalten lädt die App neu und alles ist wie vorher. Eigene Einträge also erst danach machen.</span></span><input type="checkbox" id="st-preview" ${PREVIEW ? "checked" : ""}></label>`;
-}
-const PV_MONEY = /\d{1,3}(?:[.\u202f\u00a0 ]\d{3})*(?:,\d+)?(\s?(?:Mio\.?|Tsd\.?|k)?\s?€)/g;
-function pvMaskText(root) {
-  if (!PREVIEW || !root) return;
-  if (root.nodeType === 3) { const v = root.nodeValue; if (v && v.includes("€") && /\d/.test(v)) { const n = v.replace(PV_MONEY, "•••$1"); if (n !== v) root.nodeValue = n; } return; }
-  if (root.nodeType !== 1) return;
-  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); const list = []; while (w.nextNode()) list.push(w.currentNode); list.forEach(pvMaskText);
-  const ins = root.tagName === "INPUT" ? [root] : root.querySelectorAll ? root.querySelectorAll("input") : [];
-  for (const i of ins) { if (i.type === "checkbox" || i.type === "radio" || i.type === "file" || i.type === "date" || i.type === "time") continue;
-    const lb = (i.id && document.querySelector(`label[for="${CSS.escape(i.id)}"]`)) || i.closest(".field")?.querySelector("label,.lbl");
-    if (/^mk-/.test(i.id || "") || /€/.test(lb ? lb.textContent : "") || /€/.test(i.placeholder || "")) i.style.webkitTextSecurity = "disc"; }
-}
-if (PREVIEW) { const mo = new MutationObserver(ms => { for (const m of ms) { if (m.type === "characterData") pvMaskText(m.target); else m.addedNodes.forEach(pvMaskText); } });
-  const go = () => { pvMaskText(document.body); mo.observe(document.body, { childList: true, subtree: true, characterData: true }); };
-  if (document.body) go(); else document.addEventListener("DOMContentLoaded", go); }
-const PV_BLOCK = ["export", "autofile", "autorestore", "wipe", "avatar", "rmavatar"];
-document.addEventListener("click", ev => {
-  if (!PREVIEW) return; const b = ev.target.closest("[data-act]"), fl = ev.target.closest('label[for="st-file"],#st-file');
-  if (fl || (b && PV_BLOCK.includes(b.dataset.act))) { ev.preventDefault(); ev.stopImmediatePropagation(); toast("In der Appvorschau gesperrt"); }
-}, true);
-document.addEventListener("change", ev => {
-  if (!ev.target || ev.target.id !== "st-preview") return;
-  if (ev.target.checked) { store.set(KEY_PREVIEW, "1"); location.reload(); }   // neu laden, damit alles verdeckt startet
-  else { PREVIEW = false; store.del(KEY_PREVIEW); location.reload(); }          // Vorschau verwerfen: gespeicherten Stand neu laden
 });

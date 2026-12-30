@@ -119,7 +119,7 @@ function rivalLevel(r, t = Date.now(), noSan = false, dk) {   // noSan: Simulati
    nie im öffentlichen Code. Eigener Speicher-Schlüssel, damit die Bilder nicht bei jedem Speichern mitgeschrieben werden. */
 const KEY_RIVALS = "grind.rivals.v1";
 let RIVAL_EDIT = null;
-function rivalEditLoad() { if (RIVAL_EDIT) return RIVAL_EDIT; try { RIVAL_EDIT = JSON.parse(store.get(KEY_RIVALS) || "{}") || {}; } catch (e) { RIVAL_EDIT = {}; } return RIVAL_EDIT; }
+function rivalEditLoad() { if (RIVAL_EDIT) return RIVAL_EDIT; if (PREVIEW) return RIVAL_EDIT = pvRivalPics(); try { RIVAL_EDIT = JSON.parse(store.get(KEY_RIVALS) || "{}") || {}; } catch (e) { RIVAL_EDIT = {}; } return RIVAL_EDIT; }
 function rivalEditSave(obj) { if (obj) RIVAL_EDIT = obj; const ok = store.set(KEY_RIVALS, JSON.stringify(RIVAL_EDIT || {})); if (!ok) toast("Speicher voll – Bild konnte nicht gespeichert werden."); return ok; }
 const rivalName = r => (rivalEditLoad()[r[0]] || {}).name || r[1];
 const rivalNick = r => (rivalEditLoad()[r[0]] || {}).nick || rivalNickDefault(r);

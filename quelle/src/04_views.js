@@ -23,11 +23,11 @@ const ICON = {
 };
 const bar = (p, cls = "") => `<div class="bar ${cls}"><i style="width:${clamp(p * 100, 0, 100).toFixed(1)}%;--w:${Math.max(1, clamp(p * 100, 0, 100)).toFixed(1)}"></i></div>`;
 const frac = L => L - Math.floor(L);
-const avatarHtml = () => AVATAR && !PREVIEW ? `<img src="${esc(AVATAR)}" alt="Profilbild">` : `<span>${esc((S.character.name || "?").trim().charAt(0).toUpperCase())}</span>`;
+const avatarHtml = () => AVATAR ? `<img src="${esc(AVATAR)}" alt="Profilbild">` : `<span>${esc((S.character.name || "?").trim().charAt(0).toUpperCase())}</span>`;
 
 function render() {
   const v = $("#view");
-  if (!S) { v.innerHTML = viewOnboarding(); $("#tabs").hidden = true; return; }
+  if (!S) { v.innerHTML = PREVIEW ? pvErrorHtml() : viewOnboarding(); $("#tabs").hidden = true; return; }
   $("#tabs").hidden = false;
   const hn = healthTick();   // Gesundheits-Zyklen auswerten (ab 1.35)
   try { if (typeof tourTick === "function") tourTick(); } catch (e) { console.error(e); }   // Turnier (2.46): Kämpfe auflösen
@@ -69,12 +69,12 @@ function render() {
   document.querySelectorAll("#tabs button").forEach(b => b.setAttribute("aria-current", b.dataset.tab === curTab ? "page" : "false"));
   const lb = document.querySelector('#tabs [data-tab="loot"]'), nc = goldCfg().on ? rewardStats().closed.length : 0;   // ungeöffnete Truhen als Zähler am Tab
   if (lb) { if (nc) lb.dataset.count = nc > 9 ? "9+" : nc; else delete lb.dataset.count; }
-  try { localStorage.setItem(KEY_UI, JSON.stringify({ tab: UI.tab, stack: UI.stack, cat: UI.cat, sort: UI.sort })); } catch (e) {}
+  if (!PREVIEW) try { localStorage.setItem(KEY_UI, JSON.stringify({ tab: UI.tab, stack: UI.stack, cat: UI.cat, sort: UI.sort })); } catch (e) {}
 }
 
 function topbar(left) {
   const gold = goldCfg().on && UI.tab !== "loot" ? `<button class="goldchip num" data-act="tab" data-tab="loot" aria-label="Gold: ${fmt(goldBalance())}">${coin}${fmt(goldBalance())}</button>` : "";
-  return `<div class="topbar">${left || '<div class="brand">Grind</div>'}<div class="btnrow" style="align-items:center;flex-wrap:nowrap">${gold}<span class="status"><span id="savedot" class="dot${PREVIEW ? " pv" : ""}"></span><span id="savelbl">${PREVIEW ? "Vorschau" : "Auf dem Gerät"}</span></span><button class="iconbtn" data-act="settings" aria-label="Einstellungen">${ICON.gear}</button></div></div>`;
+  return `<div class="topbar">${left || '<div class="brand">Grind</div>'}<div class="btnrow" style="align-items:center;flex-wrap:nowrap">${gold}${PREVIEW ? `<button class="status pvbtn" data-act="pvmenu" aria-label="Vorschau: Charakter wechseln oder beenden"><span aria-hidden="true">👀</span><span id="savelbl">Vorschau</span></button>` : `<span class="status"><span id="savedot" class="dot"></span><span id="savelbl">Auf dem Gerät</span></span>`}<button class="iconbtn" data-act="settings" aria-label="Einstellungen">${ICON.gear}</button></div></div>`;
 }
 
 function viewHome() {

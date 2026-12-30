@@ -228,9 +228,8 @@ function ordFullLevel(id) {
   if (id === "fdd59cf2") { const i = m.info.fdd59cf2; if (!i || i.base == null) return null; return i.base + ordStatusLoss().ls; }
   return null;
 }
-/* 3.123 (Pauls Wunsch): In der Appvorschau ist der Schnitt der letzten 7 Tage verdeckt – und alles, was daraus folgt (Anteil im Lebensstandard, Status-Verlust). */
-const pvH = (v, c) => PREVIEW ? `<span style="color:var(--muted)">•••</span>` : c ? `<b style="color:${c}">${v}</b>` : `<b>${v}</b>`;
-const ordLossHtml = () => { if (PREVIEW) return `<span class="muted">Unordnung kostet Status ••• Level (Schnitt 7 Tage verdeckt)</span>`; const l = ordStatusLoss(); return l.total < 0.05 ? `<b style="color:${ordColor(1)}">Status bekommt den vollen Wert.</b>` : `<b style="color:${ordColor(0)}">Unordnung kostet Status −${fmt1(l.total)} Level</b> <span class="muted">(Schnitt 7 Tage: Malus −${fmt1(l.malus)}, Lebensstandard −${fmt1(l.ls)})</span>`; };
+const pvH = (v, c) => c ? `<b style="color:${c}">${v}</b>` : `<b>${v}</b>`;
+const ordLossHtml = () => { const l = ordStatusLoss(); return l.total < 0.05 ? `<b style="color:${ordColor(1)}">Status bekommt den vollen Wert.</b>` : `<b style="color:${ordColor(0)}">Unordnung kostet Status −${fmt1(l.total)} Level</b> <span class="muted">(Schnitt 7 Tage: Malus −${fmt1(l.malus)}, Lebensstandard −${fmt1(l.ls)})</span>`; };
 const ordFactorOf = Z => Z == null ? 1 : ORD.floor + (1 - ORD.floor) * Math.min(1, Z / ORD.full);
 function houseFactor(now = Date.now()) { if (!S || !S.ord) return 1; return ordFactorOf(ordHouseZAvg(now)); }   // 2.25: 7-Tage-Schnitt
 const ordPct = v => v == null ? "–" : Math.round(v * 100) + " %";
@@ -322,7 +321,7 @@ function ordGainOf(t, c, now = Date.now()) {
 /* ---------- Fokus-Etage (3.91, Pauls Wunsch): „Ich bin gerade im OG“ – Aufgaben dieser Etage zuerst (Am dringendsten, Blitz, Nächster Schritt), 3 Stunden lang ---------- */
 const ORD_FOCUS = ["eg", "og", "dg", "haus", "garten"], ORD_FOCUS_H = 3;   // 3.93: auch Ganzes Haus und Garten
 const ordFocusName = f => f === "haus" ? "ganzen Haus" : f === "garten" ? "Garten" : f.toUpperCase();
-const ordFocusShort = f => f === "haus" ? "Ganzes Haus" : f === "garten" ? "Garten" : f.toUpperCase();
+const ordFocusShort = f => PREVIEW ? (ORD_FLOORS.find(x => x[0] === f) || [, f])[1] : f === "haus" ? "Ganzes Haus" : f === "garten" ? "Garten" : f.toUpperCase();   // Vorschau: Etagen des Beispiel-Charakters
 function ordFocus(now = Date.now()) { const f = S && S.ord && S.ord.focus; return f && f.until > now && ORD_FOCUS.includes(f.f) ? f.f : null; }
 function ordFloorOf(t) { const z = t && t.ord && ordZone(t.ord.z); if (!z) return null; if (["eg", "og", "dg"].includes(z[1])) return z[1]; const m = /\b(EG|OG|DG)\b/.exec(t.name || ""); return m ? m[1].toLowerCase() : z[1]; }   // Treppe OG wischen → OG, sonst Ganzes Haus / Garten
 function ordFocusSet(f, now = Date.now()) { if (!S.ord) return; if (ORD_FOCUS.includes(f) && ordFocus(now) !== f) { S.ord.focus = { f, until: now + ORD_FOCUS_H * 3600e3 }; UI.ordFloor = f; } else delete S.ord.focus; saveState(); }
