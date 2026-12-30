@@ -79,7 +79,12 @@ function baRest(now = Date.now()) {
      Nicht in Rangliste, Liga-Duell, Lockruf und Raid-Stufen – dort zählt das dauerhafte Niveau. Kein Trank: Lugia und die Regis dämpfen sie nicht.
    - Zählt auch schon beim vorbereiteten Bonus-Attribut: Belohnt wird das Üben, nicht der Kauf.
    Alles wird aus dem Verlauf berechnet, darum wirken Rückgängig, Datum ändern und Backup von selbst. */
-const UEB = { st: [[7, 4], [3, 3], [1, 2]], part: 0.5, days: 28, min: 3, floor: 12000, sec: 60 };
+const UEB = { st: [[7, 4], [3, 3], [1, 2]], part: 0.5, days: 28, min: 3, floor: 12000, sec: 60, secCap: [[300, 4], [180, 3]] };
+/* 3.238 (Paul: „Bei 60 Sek. sollte aber maximal +2 möglich sein“): In Sekunden gemessen begrenzt die Menge des Tages die Stufe – ab 180 höchstens +3, ab 300 +4.
+   Ein kurzer Tag hält die Serie, senkt aber nicht, was vom Vortag noch bis Mitternacht gilt. */
+const uebSec = () => /^(s|sek\.?|sekunden?|sec|seconds?)$/i.test(String((baTask() || {}).unit || "").trim());
+const uebCap = a => { if (!uebSec()) return 4; const x = UEB.secCap.find(c => a >= c[0] - 1e-9); return x ? x[1] : 2; };
+const uebCapMin = v => { const x = uebSec() && UEB.secCap.find(c => c[1] === v); return x ? x[0] : 0; };   // Menge am Tag für Stufe v
 const uebStage = n => { const x = UEB.st.find(s => n >= s[0]); return x ? x[1] : 0; };
 let uebMem = { ver: -1 };
 function uebLog() {   // Einträge je Tag [Zeit, Menge], Summe je Tag, nötige Menge je Tag (zwischengespeichert bis zur nächsten Änderung)
@@ -93,18 +98,18 @@ function uebNeed(day) {
   const M = uebLog(); if (M.need[day] != null) return M.need[day];
   const tk = baTask(), step = (tk && +tk.step) || 1, from = dayAdd(day, -UEB.days), a = []; for (const k in M.sum) if (+k >= from && +k < day) a.push(M.sum[k]);
   a.sort((x, y) => x - y); const h = a.length >> 1, med = a.length < UEB.min ? 0 : a.length % 2 ? a[h] : (a[h - 1] + a[h]) / 2;
-  const sec = /^(s|sek\.?|sekunden?|sec|seconds?)$/i.test(String((tk && tk.unit) || "").trim());   // 3.237 (Paul): in Sekunden gemessen gilt fest „mindestens 60 Sekunden“
+  const sec = uebSec();   // 3.237 (Paul): in Sekunden gemessen gilt fest „mindestens 60 Sekunden“
   const x = Math.max(sec ? UEB.sec : Math.max(step, (+(S.ba && S.ba.mastery) || 0) / UEB.floor), UEB.part * med);
   return M.need[day] = step >= 1 ? Math.max(1, Math.round(x)) : Math.round(x * 100) / 100;
 }
 const uebAmt = (day, t = Infinity) => (uebLog().d[day] || []).reduce((s, e) => e[0] <= t ? s + e[1] : s, 0);
-/* Stand zum Zeitpunkt t. virt: Tage, die als geübt angenommen werden (für „was wäre, wenn“) */
-function uebAt(t = Date.now(), virt = null) {
-  const o = { v: 0, n: 0, today: false, until: null }; if (!baTask()) return o;
-  const d0 = dayStart(t), y = dayAdd(d0, -1), ok = d => !!(virt && virt.includes(d)) || uebAmt(d, t) >= uebNeed(d) - 1e-9;
-  o.today = ok(d0); let d = o.today ? d0 : ok(y) ? y : null; if (d == null) return o;
-  o.until = dayAdd(d, 2) - 1; while (ok(d)) { o.n++; d = dayAdd(d, -1); }
-  o.v = uebStage(o.n); return o;
+/* Stand zum Zeitpunkt t: v = gilt jetzt, tv = was der heutige Tag bringt (gilt bis morgen), n = Serie.
+   virt: Tage, die als geübt angenommen werden (für „was wäre, wenn“), jeweils mit der Menge vm, sonst mit der nötigen Mindestmenge */
+function uebAt(t = Date.now(), virt = null, vm = 0) {
+  const o = { v: 0, tv: 0, n: 0, today: false }; if (!baTask()) return o;
+  const d0 = dayStart(t), y = dayAdd(d0, -1), amt = d => { const a = uebAmt(d, t); return virt && virt.includes(d) ? Math.max(a, uebNeed(d), vm) : a; }, ok = d => amt(d) >= uebNeed(d) - 1e-9;
+  const run = d => { let n = 0; while (ok(d)) { n++; d = dayAdd(d, -1); } return n; }, val = (d, n) => n ? Math.min(uebStage(n), uebCap(amt(d))) : 0;
+  const ny = run(y), nt = ok(d0) ? ny + 1 : 0; o.today = nt > 0; o.n = nt || ny; o.tv = val(d0, nt); o.v = Math.max(o.tv, val(y, ny)); return o;
 }
 /* Tage von heute bis zum Tag von t, für uebAt(t, …) */
 const uebTil = (t, from = dayStart(Date.now())) => { const L = []; for (let d = from; d <= dayStart(t) && L.length < 40; d = dayAdd(d, 1)) L.push(d); return L; };
@@ -113,7 +118,8 @@ const uebDays = n => `${n} ${n === 1 ? "Tag" : "Tage in Folge"}`;
 /* Kurzstand für jetzt: { v, todo, tx } – null ohne Bonus-Attribut */
 function uebTeaser(now = Date.now()) {
   if (!baTask()) return null; const u = uebAt(now), d0 = dayStart(now), left = Math.round((uebNeed(d0) - uebAmt(d0, now)) * 100) / 100, m = `${fmtAmt(left)} ${(baTask().unit || "")}`.trim();
-  if (u.today) { const nx = UEB.st.slice().reverse().find(s => s[0] > u.n); return { v: u.v, tx: `+${u.v} Duelllevel bis morgen 24 Uhr · ${uebDays(u.n)}${nx ? ` · +${nx[1]} ab Tag ${nx[0]}` : ""}` }; }
+  if (u.today) { const nx = UEB.st.slice().reverse().find(s => s[0] > u.n), st = uebStage(u.n), up = st > u.tv ? ` · +${u.tv + 1} mit ${fmtAmt(uebCapMin(u.tv + 1))} ${baTask().unit} heute` : nx ? ` · +${nx[1]} ab Tag ${nx[0]}` : "";
+    return { v: u.v, tx: `${u.v > u.tv ? `+${u.v} Duelllevel bis heute 24 Uhr, morgen +${u.tv}` : `+${u.v} Duelllevel bis morgen 24 Uhr`} · ${uebDays(u.n)}${up}` }; }
   const f = uebAt(now, [d0]);
   if (u.v) return { v: u.v, tx: `+${u.v} Duelllevel noch bis heute 24 Uhr · noch ${m} für Tag ${f.n}${f.v > u.v ? ` (+${f.v})` : ""}` };
   return { v: 0, todo: true, tx: `${uebAmt(d0, now) > 0 ? `noch ${m}` : `heute noch nicht geübt – ab ${m}`} warten +${f.v} Duelllevel` };
@@ -125,7 +131,7 @@ function uebHtml() {
   const dots = [...Array(7)].map((_, i) => { const d = dayAdd(d0, i - 6), k = uebAmt(d) >= uebNeed(d) - 1e-9; return `<span style="display:grid;justify-items:center;gap:3px;flex:1"><i style="width:14px;height:14px;border-radius:50%;box-sizing:border-box;${k ? "background:var(--gold)" : `border:2px ${i === 6 ? "dashed var(--gold)" : "solid var(--line)"}`}"></i><span class="small muted" style="font-size:11px">${WD[(new Date(d).getDay() + 6) % 7]}</span></span>`; }).join("");
   return `<section class="sheetcard" style="gap:8px;margin-top:12px"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><b>★ Überwindung</b><b class="num" style="color:${u.v ? "var(--gold)" : "var(--muted)"}">${u.v ? `+${u.v} Duelllevel` : "ruht"}</b></div>
     <div style="display:flex">${dots}</div><div class="small"${x.todo ? ` style="color:var(--gold)"` : ""}>${esc(x.tx)}</div>
-    <div class="small muted">Heute ${fmtAmt(amt)} von ${fmtAmt(need)} ${uebUnit()}. An einem Tag genug üben macht dich bis zum Ende des nächsten Tages stärker: +2 Duelllevel, ab 3 Tagen in Folge +3, ab 7 Tagen +4 – im Turnier, im Wochenduell und im Raid. Genug ist die Hälfte deiner üblichen Menge. In der Rangliste zählt nur dein dauerhaftes Duelllevel.</div></section>`;
+    <div class="small muted">Heute ${fmtAmt(amt)} von ${fmtAmt(need)} ${uebUnit()}. An einem Tag genug üben macht dich bis zum Ende des nächsten Tages stärker: +2 Duelllevel, ab 3 Tagen in Folge +3, ab 7 Tagen +4 – im Turnier, im Wochenduell und im Raid. Genug ist die Hälfte deiner üblichen Menge${uebSec() ? `, mindestens ${UEB.sec} Sekunden. Für +3 brauchst du am Tag ${uebCapMin(3)} Sekunden, für +4 ${uebCapMin(4)}; ein kürzerer Tag hält die Serie und bringt +2` : ""}. In der Rangliste zählt nur dein dauerhaftes Duelllevel.</div></section>`;
 }
 /* Bonus in Level aufs gewählte Attribut */
 function baBonus(now = Date.now()) {
@@ -432,5 +438,5 @@ function baTasksHtml() {
 /* Zeile im Eintrags-Toast */
 function baToastLine(e) { if (!e || !e.bax) return ""; return `<br>★ <b>${esc(S.ba.name)}</b> <span class="num">+${fmt(e.bax)} XP</span> · Level ${fmt1(baLevel())}${(e.bab != null) ? " · neues Level!" : ""}${uebToast(e)}`; }
 /* 3.236: nur melden, wenn dieser Eintrag den Tag geschafft hat, oder was noch fehlt */
-function uebToast(e) { const now = Date.now(), d0 = dayStart(now); if (dayStart(e.t) !== d0) return ""; const need = uebNeed(d0), a = uebAmt(d0); if (a >= need - 1e-9) { if (a - (+e.a || 0) >= need - 1e-9) return ""; const u = uebAt(now); return `<br>★ <b>Überwindung +${u.v} Duelllevel</b> bis morgen 24 Uhr · ${uebDays(u.n)}`; }
+function uebToast(e) { const now = Date.now(), d0 = dayStart(now); if (dayStart(e.t) !== d0) return ""; const need = uebNeed(d0), a = uebAmt(d0); if (a >= need - 1e-9) { const b = a - (+e.a || 0); if (b >= need - 1e-9 && uebCap(b) === uebCap(a)) return ""; const x = uebTeaser(now); return `<br>★ <b>Überwindung</b> ${esc(x.tx)}`; }
   return `<br>Noch ${fmtAmt(Math.round((need - a) * 100) / 100)} ${uebUnit()} bis ★ Überwindung +${uebAt(now, [d0]).v}`; }

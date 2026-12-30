@@ -177,7 +177,7 @@ function wdCardHtml() {
 /* 3.236: gilt die ★ Überwindung am Sonntag um 18 Uhr? */
 function wdUebHtml(t, bo) { if (typeof uebAt !== "function" || !baTask()) return "";
   if (bo.ueb) return `<div style="margin-top:3px">${uebChip(bo.ueb)} <span class="small muted">gilt für den Kampf</span></div>`;
-  const v = uebAt(t, uebTil(t)).v; return v ? `<div class="small muted">★ Überwindung: ${esc(baTask().name)} am Samstag oder Sonntag vor ${WDU.hour} Uhr bringt +2 Duelllevel${v > 2 ? `, täglich ab heute +${v}` : ""}.</div>` : ""; }
+  const v = uebAt(t, uebTil(t), 1e9).v, cm = uebCapMin(v); return v ? `<div class="small muted">★ Überwindung: ${esc(baTask().name)} am Samstag oder Sonntag vor ${WDU.hour} Uhr bringt +2 Duelllevel${v > 2 ? `, täglich ab heute +${v}${cm ? ` (je ${cm} ${uebUnit()})` : ""}` : ""}.</div>` : ""; }
 /* Zeile in der Ruhmeshalle */
 function wdHallLine() { const st = S && S.wd; if (!st) return ""; const n = Object.keys(st.beaten || {}).length; if (!n && !(st.best >= 2)) return "";
   return `<div class="small" style="margin:6px 0 0">🗡 Wochenduell: <b>${n}</b> Rivalen bezwungen${st.best >= 2 ? ` · beste Serie ×${st.best}` : ""}</div>`; }
@@ -195,8 +195,8 @@ function wdInfo(k) {
   P("fokus", d => pt.push(`${esc(d.name)} <b class="num">${q(W, { gap: bo.gap + d.gap, dT: bo.dT })} %</b>`));
   P("meister", d => { const sk = typeof skParams === "function" ? skParams(t, false, d) : null; if (sk) pt.push(`${esc(d.name)} <b class="num">${q(W, bo, sk)} %</b>`); });
   if (!bo.held) P("held", d => pt.push(`${esc(d.name)} <b class="num">${q(W, { gap: bo.gap, dT: bo.dT + d.T })} %</b>`));
-  const uebTx = done || typeof uebAt !== "function" || !baTask() ? "" : (() => { const all = uebAt(t, uebTil(t)).v, one = uebAt(t, [dayStart(t)]).v, P2 = v => `<b class="num">${q(W, { gap: bo.gap, dT: bo.dT - (bo.ueb || 0) + v })} %</b>`;   // 3.236
-    return `<span class="small">★ Überwindung: ${bo.ueb ? `+${bo.ueb} zählt schon mit` : `nur am Sonntag üben (+${one}) ${P2(one)}`}${all > Math.max(bo.ueb || 0, bo.ueb ? 0 : one) ? ` · täglich bis Sonntag (+${all}) ${P2(all)}` : ""}</span>`; })();
+  const uebTx = done || typeof uebAt !== "function" || !baTask() ? "" : (() => { const all = uebAt(t, uebTil(t), 1e9).v, one = uebAt(t, [dayStart(t)]).v, P2 = v => `<b class="num">${q(W, { gap: bo.gap, dT: bo.dT - (bo.ueb || 0) + v })} %</b>`;   // 3.236
+    return `<span class="small">★ Überwindung: ${bo.ueb ? `+${bo.ueb} zählt schon mit` : `nur am Sonntag üben (+${one}) ${P2(one)}`}${all > Math.max(bo.ueb || 0, bo.ueb ? 0 : one) ? ` · täglich bis Sonntag (+${all}${uebCapMin(all) ? `, je ${uebCapMin(all)} ${uebUnit()}` : ""}) ${P2(all)}` : ""}</span>`; })();
   const extra = `<div class="sheetcard" style="gap:6px"><b class="small" style="color:var(--ink)">Was du bis Sonntag ${WDU.hour} Uhr tun kannst</b>
     <span class="small">Wochenform: ${ws}</span>
     ${done ? "" : `<span class="small">Mit Trank am Sonntag (heute ${base} %): ${pt.join(" · ")}</span>`}

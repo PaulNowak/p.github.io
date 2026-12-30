@@ -177,6 +177,9 @@ def t_ueberwindung():
         s = a.ev("""() => { const tk = S.tasks[S.ba.task], out = []; for (const [unit, step, mas] of [["Sekunden", 5, 7200000], ["Sek", 300, 100000], ["s", 1, 5000], ["Seiten", 1, 40000]]) { Object.assign(tk, { unit, step }); S.ba.mastery = mas; uebSet([]); out.push(uebNeed(dayStart(Date.now()))); }
           Object.assign(tk, { unit: "Sek", step: 5 }); uebSet([[0, 59]]); out.push(uebAt().v); uebSet([[0, 60]]); out.push(uebAt().v); uebSet([[1, 300], [2, 300], [3, 300]]); out.push(uebNeed(dayStart(Date.now()))); return out; }""")
         ok(s == [60, 60, 60, 3, 0, 2, 150], "in Sekunden gemessen mindestens 60", s)
+        s = a.ev("""() => { const q = (L) => { uebSet(L); const u = uebAt(); return [u.v, u.tv, u.n]; }, D = (m, n = 10, f = 0) => [...Array(n)].map((_, i) => [i + f, m]);
+          return [q(D(60)), q(D(180)), q(D(300)), q(D(300, 3)), q([[0, 150]].concat(D(300, 9, 1))), q([[0, 60]].concat(D(100, 9, 1))), q(D(300, 9, 1)), uebTeaser().tx]; }""")
+        ok(s[:7] == [[2, 2, 10], [3, 3, 10], [4, 4, 10], [3, 3, 3], [4, 2, 10], [2, 2, 10], [4, 0, 9]], "60 Sekunden bringen höchstens +2, ab 180 +3, ab 300 +4; der Vortag gilt weiter", s)
         bad = a.ev(SEE, [["tasks", "arena", "tour", "bonus"], False]); ok(not bad, "Ansichten", bad); clean(a, "Überwindung")
 
 def t_ladung():
