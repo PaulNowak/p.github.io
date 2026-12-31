@@ -227,6 +227,21 @@ def t_ladung():
 
 RV_LS = "() => { let n = 0; for (const k of Object.keys(localStorage)) if (k.startsWith('grind.rivals')) n += localStorage[k].length; return n; }"
 RV_ALL = "() => JSON.stringify(rivalEditLoad(), (k, v) => v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort()) : v)"
+def t_schillerbild():
+    """Schillernd gefangen: eigenes zweites Bild, sonst überall das normale (3.241)"""
+    with App(char="familienvater", start="2027-01-13T10:00") as a:
+        r = a.ev("""async () => { const o = {}, st = raidState(), ws = weekStart(Date.now()), src = h => (h.match(/<img src="([^"]*)"/) || [])[1], file = c => new File([c], c + ".gif", { type: "image/gif" });
+          delete st.skip; st.cur = null; st.best = 3; RAID.first = ws; window.__clk(ws + 10 * 3600e3); raidTick(); S.settings.pkImg = true; const R = st.cur, id = R.id, M = raidMon(id), sh = id + "*";
+          st.dex[id] = { seen: 1, caught: Date.now() }; await readMonImg(file("normal"), id, "mon"); closeSheet(); const n = PKDB.map[id];
+          raidMonSheet(id); o.keinKnopf = !document.querySelector(`.sheet [data-pkimg="${sh}"]`); closeSheet();
+          await readMonImg(file("bunt"), sh, "mon"); const s = PKDB.map[sh]; o.zwei = !!s && s !== n && PKDB.map[id] === n; o.blatt = document.querySelector(".sheet").innerText.includes(M.n); closeSheet();
+          o.ungefangen = src(monAvatar(id)) === n; st.dex[id].shiny = Date.now(); o.avatar = src(monAvatar(id)) === s;
+          raidMonSheet(id); o.dexBild = document.querySelector(".sheet .rd-mon img").getAttribute("src") === s; o.knopf = !!document.querySelector(`.sheet [data-act="raidimgdel"][data-id="${sh}"]`); closeSheet();
+          const hero = () => { touch(); UI.tab = "arena"; render(); const i = document.querySelector("#view .rd-mon img"); return i && i.getAttribute("src"); };
+          o.laufend = hero() === n; R.hard = true; R.res = { win: true, shiny: true, caught: true, day: 1, balls: 3, cp: 0.9, g: 100, hp: 0, lives: 2, t: Date.now() }; o.sieg = hero() === s;
+          R.res.shiny = false; o.normalSieg = hero() === n; R.res.shiny = true; await PKDB.put(sh, null); o.ohne = hero() === n && document.querySelector("#view").innerText.includes("Schillernd-Bild wählen") && !!document.querySelector(`#view [data-pkimg="${sh}"]`) && src(monAvatar(id)) === n; return o; }""")
+        ok(all(r.values()), "Schillernd-Bild nur im schillernden Fall", r); clean(a, "Schillerbild")
+
 def t_bilder():
     """Rivalen-Bilder ziehen verlustfrei nach IndexedDB um und lassen sich auch bei Fehlern nicht verlieren (3.232)"""
     import json, random; rnd = random.Random(4); pic = lambda n=9000: "data:image/jpeg;base64," + "".join(rnd.choices("ABCDEFGHabcdefgh0123456789+/", k=n))
