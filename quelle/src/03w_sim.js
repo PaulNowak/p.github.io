@@ -281,6 +281,7 @@ function simHead(D, E, N) {
   const n = Object.keys(D.ov).length;
   return `<div class="sheetcard" style="gap:12px;margin-bottom:14px"><div id="so-title"><div class="eyebrow">${D.id ? "Gespeicherte Simulation" : "Simulation"} · ${esc(simDateTxt(E.t))}${D.id && D.dirty ? " · geändert" : ""}</div><h3 style="margin:0;overflow-wrap:anywhere">${esc(D.title || (n || !E.today ? "Neuer Entwurf" : "Dein Stand von heute"))}</h3></div>
     <div class="simfigs">${fig("lv", fmt1(E.L), "Level", `heute ${fmt1(N.L)}`)}<div id="so-kw">${simKwHtml(E, N)}</div><div id="so-wins">${simWinsHtml(simPs(E.key), simPs(N.key))}</div></div>
+    <div class="small" id="so-men">Nach Level <b class="num">Top ${fmt1(100 - menPct(E.L))} %</b> der Männer <span class="muted num">· heute Top ${fmt1(100 - menPct(N.L))} %</span><span class="erk muted"> (Schätzung)</span></div>
     <div id="so-fix">${D.fix ? `<div class="small muted">Nicht geänderte Werte sind vom ${esc(fmtDate(D.fixT))}. <button type="button" class="link small" data-act="simfresh">Auf heute aktualisieren</button></div>` : ""}</div>
     ${(S.sims || []).length ? `<div class="field"><label for="si-load">Gespeicherte Simulation laden</label><select class="input" id="si-load"><option value="">${D.id ? "Neue Simulation" : "Auswählen"}</option>${simList().map(x => `<option value="${esc(x.id)}"${x.id === D.id ? " selected" : ""}>${esc(x.title)}</option>`).join("")}</select></div>` : ""}
     <div id="so-btns">${simBtns(D)}</div></div>`;

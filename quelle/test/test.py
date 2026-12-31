@@ -252,6 +252,13 @@ def t_kurz():
           o.klasse = document.documentElement.classList.contains("kurz"); o.weg = [...document.querySelectorAll(".erk")].every(e => e.getClientRects().length === 0); S.settings.kurz = false; render(); o.aus = !document.documentElement.classList.contains("kurz"); return o; }""")
         ok(not r["in"], "keine Knöpfe in Erklärungen", r["in"][:5]); ok(r["klasse"] and r["weg"] and r["aus"], "an und aus", r); ok(sum(k for k, v in r["len"].values()) > sum(v for k, v in r["len"].values()), "weniger Text", r["len"]); print("    Zeichen aus → an:", r["len"]); clean(a, "Kurz")
 
+def t_maenner():
+    """Simulation zeigt, in welchem Anteil der Männer man mit dem simulierten Level läge, und rechnet beim Ändern mit (3.243)"""
+    with App(char="familienvater", start="2027-01-13T10:00") as a:
+        r = a.ev("""() => { UI.tab = "sim"; render(); const tx = () => document.getElementById("so-men").textContent, soll = L => "Top " + fmt1(100 - menPct(L)) + " %", N = model().level, o = { a: tx().includes(soll(N)) };
+          const i = document.querySelector('[data-sim^="a:"]'), v0 = tx(); i.value = "95"; i.dispatchEvent(new Event("input", { bubbles: true })); i.dispatchEvent(new Event("change", { bubbles: true })); simRefresh(); const D = simD(), E = simEval(D); o.neu = E.L > N && tx().includes(soll(E.L)) && tx().includes("heute " + soll(N)); o.tx = [v0, tx()]; return o; }""")
+        ok(r["a"] and r["neu"], "Anteil der Männer in der Simulation", r); clean(a, "Männervergleich")
+
 def t_bilder():
     """Rivalen-Bilder ziehen verlustfrei nach IndexedDB um und lassen sich auch bei Fehlern nicht verlieren (3.232)"""
     import json, random; rnd = random.Random(4); pic = lambda n=9000: "data:image/jpeg;base64," + "".join(rnd.choices("ABCDEFGHabcdefgh0123456789+/", k=n))
