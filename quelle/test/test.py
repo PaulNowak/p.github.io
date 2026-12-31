@@ -242,6 +242,16 @@ def t_schillerbild():
           R.res.shiny = false; o.normalSieg = hero() === n; R.res.shiny = true; await PKDB.put(sh, null); o.ohne = hero() === n && document.querySelector("#view").innerText.includes("Schillernd-Bild wählen") && !!document.querySelector(`#view [data-pkimg="${sh}"]`) && src(monAvatar(id)) === n; return o; }""")
         ok(all(r.values()), "Schillernd-Bild nur im schillernden Fall", r); clean(a, "Schillerbild")
 
+def t_kurz():
+    """„Kurze Texte“ blendet Erklärungen aus, nie Knöpfe oder Eingaben; ausgeschaltet ist alles wie vorher (3.242)"""
+    with App(char="familienvater", start="2027-01-13T10:00") as a:
+        r = a.ev("""() => { const o = { in: [], len: {} }, chk = w => document.querySelectorAll(".erk button, .erk input, .erk select, .erk textarea, .erk [data-act]").forEach(e => o.in.push([w, e.outerHTML.slice(0, 90)]));
+          const vis = () => (document.querySelector("#view").innerText || "").length;
+          for (const t of ["held", "tasks", "arena", "haus", "schatz", "hist", "muster"]) { UI.tab = t; S.settings.kurz = false; render(); chk(t); const x = vis(); S.settings.kurz = true; render(); o.len[t] = [x, vis()]; }
+          for (const [n, f] of [["dex", raidDex], ["stufen", raidStages]]) { f(); chk(n); closeSheet(); }
+          o.klasse = document.documentElement.classList.contains("kurz"); o.weg = [...document.querySelectorAll(".erk")].every(e => e.getClientRects().length === 0); S.settings.kurz = false; render(); o.aus = !document.documentElement.classList.contains("kurz"); return o; }""")
+        ok(not r["in"], "keine Knöpfe in Erklärungen", r["in"][:5]); ok(r["klasse"] and r["weg"] and r["aus"], "an und aus", r); ok(sum(k for k, v in r["len"].values()) > sum(v for k, v in r["len"].values()), "weniger Text", r["len"]); print("    Zeichen aus → an:", r["len"]); clean(a, "Kurz")
+
 def t_bilder():
     """Rivalen-Bilder ziehen verlustfrei nach IndexedDB um und lassen sich auch bei Fehlern nicht verlieren (3.232)"""
     import json, random; rnd = random.Random(4); pic = lambda n=9000: "data:image/jpeg;base64," + "".join(rnd.choices("ABCDEFGHabcdefgh0123456789+/", k=n))

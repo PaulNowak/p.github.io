@@ -40,14 +40,14 @@ function gearKwGain(slot, t) {
   nx[i] = clamp(cur[i] + d, 1, 200); return duelF(nx) - duelF(cur);
 }
 const POTIONS = [
-  { id: "elixier", name: "Kampfelixier", eff: "+2 Kampfwert heute – in allen Turnierkämpfen, im Wochenduell und im Raid-Angriff", price: 600, T: 2 },
-  { id: "fokus", name: "Konzentrationstrank", eff: "Form holt heute in allen Turnierkämpfen, im Wochenduell und im Raid-Angriff 12 % des Abstands zu 100 % auf (z. B. 70 % → 73,6 %)", price: 800, gap: 0.12 },
-  { id: "held", name: "Heldentrank", eff: "+3 Kampfwert im nächsten K.-o.-Kampf oder Wochenduell (was zuerst kommt)", price: 1000, T: 3, ko: true },   // 3.141: 2.500 → 1.000 (vorher teurer als 4 Kampfelixiere, obwohl nur ein Kampf)
+  { id: "elixier", kurz: "+2 Kampfwert heute", name: "Kampfelixier", eff: "+2 Kampfwert heute – in allen Turnierkämpfen, im Wochenduell und im Raid-Angriff", price: 600, T: 2 },
+  { id: "fokus", kurz: "Form heute +12 % Richtung 100 %", name: "Konzentrationstrank", eff: "Form holt heute in allen Turnierkämpfen, im Wochenduell und im Raid-Angriff 12 % des Abstands zu 100 % auf (z. B. 70 % → 73,6 %)", price: 800, gap: 0.12 },
+  { id: "held", kurz: "+3 Kampfwert im nächsten K.-o.-Kampf / Wochenduell", name: "Heldentrank", eff: "+3 Kampfwert im nächsten K.-o.-Kampf oder Wochenduell (was zuerst kommt)", price: 1000, T: 3, ko: true },   // 3.141: 2.500 → 1.000 (vorher teurer als 4 Kampfelixiere, obwohl nur ein Kampf)
   /* 3.141 (Pauls Wunsch): Trank für die Fähigkeiten – aktive Fähigkeiten heute voll geladen und mit 1,5-facher Wirkung (Obergrenzen bleiben).
      Simulation mit Pauls Profil: Berserker 3 + Vorbereitet 3 (Platz 2 50 %) +13,5 → zusätzlich ≈ +4–5 Siegchance, mit höheren Rängen mehr. */
   /* 3.142 (Pauls Nachfrage „nicht zu stark?“): „voll geladen ×1,5“ brachte im engen Kampf +7 bis +28, gegen Stärkere bis +42 und umging die Ladung
      aus dem echten Leben. Jetzt Ladung ×2, höchstens 125 %: +3 bis +7 mit Pauls Rängen, später bis ≈ +15 – wer lädt, hat mehr davon. */
-  { id: "meister", name: "Trank der Meisterschaft", eff: "Die Ladung deiner aktiven Fähigkeiten zählt heute doppelt (höchstens 125 %) – im Turnier, im Wochenduell und im Raid-Angriff", price: 500, sk: 2, skMax: 1.25 }
+  { id: "meister", kurz: "Fähigkeiten heute doppelt geladen", name: "Trank der Meisterschaft", eff: "Die Ladung deiner aktiven Fähigkeiten zählt heute doppelt (höchstens 125 %) – im Turnier, im Wochenduell und im Raid-Angriff", price: 500, sk: 2, skMax: 1.25 }
 ];
 /* 3.141: Wirkung eines Tranks in einem engen Kampf (gleich starker Gegner), gleiche Rechnung wie im Turnier */
 function potionOddsTxt(d) {
@@ -213,15 +213,15 @@ function viewArmory() {
   const st = sysStats(), base = DUEL_ORDER.map(ab => { const x = st.find(y => y.ab === ab); return x ? x.L : 1; }), kw0 = duelF(base.map(x => clamp(x, 1, 100))), kw1 = duelF(DUEL_ORDER.map((ab, i) => combatL(ab, base[i])));
   let h = `<div class="sheetcard goldcard"><div class="goldhead"><div><div class="eyebrow">Dein Gold</div><div class="goldbig num">${coin}${fmt(bal)}</div></div>
     <div class="small muted num" style="text-align:right">Ø ${fmt(D)} pro Tag<br>Kampfwert ${fmt1(kw0)} → <b style="color:var(--ink)">${fmt1(kw1)}</b></div></div>
-    <div class="small muted">Wirkt nur im Kampf (Turnier und Rivalen-Duelle), nie auf Level oder XP. Höhere Seltenheiten gibt es erst nach Turnier-Erfolgen${tourBestPlace() < 999 ? ` (deine Bestplatzierung: Platz ${tourBestPlace()})` : ""}.</div></div>`;
+    <div class="erk small muted">Wirkt nur im Kampf (Turnier und Rivalen-Duelle), nie auf Level oder XP. Höhere Seltenheiten gibt es erst nach Turnier-Erfolgen${tourBestPlace() < 999 ? ` (deine Bestplatzierung: Platz ${tourBestPlace()})` : ""}.</div></div>`;
   /* Ausrüstung */
   /* 3.43 (Pauls Wunsch): vergleichbar machen – was jedes Teil jetzt bringt, und welcher Kauf am meisten Siegchance je Gold bringt */
   const allOd = gearOdds(); let best = null;
   for (const s of GEAR_SLOTS) { const c = gearTier(s.id), o = allOd[s.id] || {};
     for (let t = c + 1; t < GEAR_TIERS.length; t++) { if (!tierOpen(GEAR_TIERS[t].need)) continue; const cost = GEAR_TIERS[t].price - gearRefund(c), g = o[t] || 0; if (g > 0 && (!best || g / cost > best.r)) best = { r: g / cost, g, cost, txt: `${s.name} ${GEAR_TIERS[t].name}` }; }
     if (c === GEAR_MAX && o.plus > 0) { const cost = plusCost(gearPlus(s.id) + 1); if (!best || o.plus / cost > best.r) best = { r: o.plus / cost, g: o.plus, cost, txt: `${s.name} veredeln` }; } }
-  h += `<section><div class="sechead"><h3>Ausrüstung</h3><span class="small muted">je Platz ein Teil · altes Teil bringt ${fmt(gearRefundRate() * 100)} % zurück</span></div>
-    <div class="small muted" style="margin:-2px 0 8px">„Sieg“ = Siegchance gegen gleich starke Gegner · rechts oben und ✓: was dein Teil jetzt bringt · übrige Karten: was ein Wechsel dazu bringt.${best ? ` Am meisten je Gold: <b style="color:var(--ink)">${esc(best.txt)}</b> (${oddsTxt(best.g)} für ${fmt(best.cost)}).` : ""}</div><div class="list">`;
+  h += `<section><div class="sechead"><h3>Ausrüstung</h3><span class="erk small muted">je Platz ein Teil · altes Teil bringt ${fmt(gearRefundRate() * 100)} % zurück</span></div>
+    <div class="erk small muted" style="margin:-2px 0 8px">„Sieg“ = Siegchance gegen gleich starke Gegner · rechts oben und ✓: was dein Teil jetzt bringt · übrige Karten: was ein Wechsel dazu bringt.${best ? ` Am meisten je Gold: <b style="color:var(--ink)">${esc(best.txt)}</b> (${oddsTxt(best.g)} für ${fmt(best.cost)}).` : ""}</div><div class="list">`;
   for (const s of GEAR_SLOTS) {
     const cur = gearTier(s.id), row = st.find(y => y.ab === s.ab);
     const od = gearOdds()[s.id] || {}, fx = gearFx(s.id);
@@ -238,18 +238,18 @@ function viewArmory() {
   h += relicHtml();   // 3.183
   /* Tränke */
   const run = potionRun(now), pt = potionToday(), ho = potionHeldOpen();
-  h += `<section><div class="sechead"><h3>Tränke</h3><span class="small muted">Turnier, Wochenduell und Raid · höchstens einer pro Tag</span></div><div class="list">${POTIONS.map(d => { const pr = potionPrice(d), can = run && !pt && !(d.ko && ho) && bal >= pr;
+  h += `<section><div class="sechead"><h3>Tränke</h3><span class="erk small muted">Turnier, Wochenduell und Raid · höchstens einer pro Tag</span></div><div class="list">${POTIONS.map(d => { const pr = potionPrice(d), can = run && !pt && !(d.ko && ho) && bal >= pr;
       const why = !run ? "nur während eines Turniers, eines Raids oder für ein angenommenes Wochenduell" : pt ? `heute schon: ${esc(POTIONS.find(x => x.id === pt.id).name)}` : d.ko && ho ? "wartet schon auf den nächsten K.-o.-Kampf" : bal < pr ? days(pr) : "";
       return `<div class="task reward"><div class="main"><div class="title">${esc(d.name)}</div><div class="sub">${esc(d.eff)}${(x => x ? `<br><span class="muted">${x}</span><br>` : " · ")(potionOddsTxt(d))}${goldTxt(pr)}${pr < d.price ? ` <s class="muted num">${fmt(d.price)}</s>` : ""}${why ? ` · <span class="muted">${why}</span>` : ""}</div></div><button class="btn${can ? " gold" : ""}" data-act="potionbuy" data-id="${d.id}" ${can ? "" : "disabled"}>Trinken</button></div>`; }).join("")}</div></section>`;
   /* Dauerhafte Fähigkeiten: seit 2.53 im Talentbaum */
   h += `<section><div class="sechead"><h3>Fähigkeiten</h3><span class="small muted">dauerhaft · bei den Vorteilen</span></div>
-    <button class="sheetcard" style="text-align:left;width:100%;gap:4px" data-act="loottab" data-id="talente"><b>Kampferfahrung, Turnierroutine, Nervenstärke ›</b><span class="small muted">Bei den Vorteilen, Ast „Kampf“ – dort auch Siegprämie, Preisgeld, Alchemist und Schmied.</span></button></section>`;
+    <button class="sheetcard" style="text-align:left;width:100%;gap:4px" data-act="loottab" data-id="talente"><b>Kampferfahrung, Turnierroutine, Nervenstärke ›</b><span class="erk small muted">Bei den Vorteilen, Ast „Kampf“ – dort auch Siegprämie, Preisgeld, Alchemist und Schmied.</span></button></section>`;
   return h;
 }
 /* Veredeln-Zeile für Mythisch (2.92) */
 function plusRowHtml(s, bal, days) {
   const lv = gearPlus(s.id) + 1, cost = plusCost(lv), can = bal >= cost;
-  return `<div style="display:flex;align-items:center;gap:10px"><div class="small" style="flex:1;min-width:0"><b>Veredeln auf ✦${lv}</b> <span class="muted">· ${gearEffTxt(s.id, "plus", 0, 1)} · ${goldTxt(cost)}${can ? "" : ` · ${days(cost)}`}<br>ohne Ende möglich, jede Stufe kostet das 1,5-Fache</span></div><button class="btn${can ? " gold" : ""}" style="width:auto;padding:8px 12px;font-size:14px;flex:none" data-act="plusbuy" data-id="${s.id}" ${can ? "" : "disabled"}>Veredeln</button></div>`;
+  return `<div style="display:flex;align-items:center;gap:10px"><div class="small" style="flex:1;min-width:0"><b>Veredeln auf ✦${lv}</b> <span class="muted">· ${gearEffTxt(s.id, "plus", 0, 1)} · ${goldTxt(cost)}${can ? "" : ` · ${days(cost)}`}<span class="erk"><br>ohne Ende möglich, jede Stufe kostet das 1,5-Fache</span></span></div><button class="btn${can ? " gold" : ""}" style="width:auto;padding:8px 12px;font-size:14px;flex:none" data-act="plusbuy" data-id="${s.id}" ${can ? "" : "disabled"}>Veredeln</button></div>`;
 }
 /* Turnier-Gegenstände als Belohnungen im Schatz (2.50, Pauls Wunsch): je Platz die nächste Stufe, Tränke, nächste Stufe der Boosts.
    Gleiche Knöpfe wie in der Waffenkammer (zweimal tippen). */
@@ -270,10 +270,10 @@ function rewardItemsHtml(bal) {
     h += row(`⚔ ${esc(gearName(s.id, t))} <span class="small" style="color:${d.color}">${esc(d.name)}</span>`, `${esc(s.name)} · ${gearEffTxt(s.id, t, 0, d.b)} · ${goldTxt(cost)}${locked ? ` · 🔒 ${esc(d.needTxt)}` : days(cost)}`, cost, "gearbuy", `${s.id}:${t}`, "Kaufen", can, locked ? null : bal / cost);
   }
   for (const d of POTIONS) { const pr = potionPrice(d), can = run && !pt && !(d.ko && ho) && bal >= pr, why = !run ? " · nur während Turnier, Raid oder Wochenduell" : pt ? " · heute schon ein Trank" : d.ko && ho ? " · wartet schon auf den K.-o.-Kampf" : days(pr), ot = potionOddsTxt(d);
-    h += row(`🧪 ${esc(d.name)}`, `${esc(d.eff)}${ot ? ` · ${ot}` : ""} · ${goldTxt(pr)}${why}`, pr, "potionbuy", d.id, "Trinken", can, null); }
+    h += row(`🧪 ${esc(d.name)}`, `<span class="erk">${esc(d.eff)}</span><span class="nurkurz">${esc(d.kurz)}</span>${ot ? ` · ${ot}` : ""} · ${goldTxt(pr)}${why}`, pr, "potionbuy", d.id, "Trinken", can, null); }
   const ctx = boostCtx();
   for (const id of FIGHT_PERKS) { const b = perkDef(id), L = perkL(id), nx = L < b.tiers.length ? b.tiers[L] : null; if (!nx) continue; const open = perkOpen(b), can = open && bal >= nx[1];
-    h += row(`✚ ${esc(b.name)} <span class="small muted">Vorteil · Stufe ${L + 1}</span>`, `${L ? "insgesamt " : ""}${esc(b.eff(nx[0]))} ${esc(b.w)} · enger Kampf 50 % → ${evenOdds(boostKw(b, L + 1, ctx))} % Siegchance · ${goldTxt(nx[1])}${open ? days(nx[1]) : ` · 🔒 ${esc(b.needTxt)}`}`, nx[1], "perklearn", id, "Lernen", can, open ? bal / nx[1] : null); }
+    h += row(`✚ ${esc(b.name)} <span class="small muted">Vorteil · Stufe ${L + 1}</span>`, `${L ? "insgesamt " : ""}${esc(b.eff(nx[0]))} <span class="erk">${esc(b.w)}</span> · enger Kampf 50 % → ${evenOdds(boostKw(b, L + 1, ctx))} % Siegchance · ${goldTxt(nx[1])}${open ? days(nx[1]) : ` · 🔒 ${esc(b.needTxt)}`}`, nx[1], "perklearn", id, "Lernen", can, open ? bal / nx[1] : null); }
   return `<div class="eyebrow" style="margin:14px 0 6px">Für das Turnier · wirkt nur im Kampf</div><div class="list">${h}</div><button class="link small" style="margin-top:8px" data-act="loottab" data-id="waffen">Alle Stufen in der Waffenkammer ›</button>`;
 }
 document.addEventListener("click", ev => {

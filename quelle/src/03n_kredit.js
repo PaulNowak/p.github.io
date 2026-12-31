@@ -81,14 +81,14 @@ function loanBoxHtml() {
       ${l.b > 0 ? `<div class="small num">Nächste Rate ${esc(fmtShort(due)).replace(/\.$/, "")}: <b>Tilgung ${fmtAmt(st.tg)} €</b> <span class="muted">· Zinsen ${fmtAmt(st.z)} €</span></div>` : `<div class="small"><b>Abbezahlt</b></div>`}</button>`;
   }).join("");
   const tg = ls.reduce((s, l) => s + (l.b > 0 ? loanStep(l).tg : 0), 0);
-  return `<div style="display:grid;gap:8px"><div class="small muted">Wird automatisch berechnet: Zu jeder Abbuchung sinkt die Restschuld um den Tilgungsanteil, die Zinsen zählen nicht. Zusammen gerade <b class="num">${fmtAmt(tg)} €</b> Tilgung im Monat. Antippen zum Korrigieren.</div>${rows}</div>`;
+  return `<div style="display:grid;gap:8px"><div class="erk small muted">Wird automatisch berechnet: Zu jeder Abbuchung sinkt die Restschuld um den Tilgungsanteil, die Zinsen zählen nicht. Zusammen gerade <b class="num">${fmtAmt(tg)} €</b> Tilgung im Monat. Antippen zum Korrigieren.</div>${rows}</div>`;
 }
 function openLoanEdit(id) {
   const l = (S.fin.loans || []).find(x => x.id === id); if (!l) return;
   openSheet(`${sheetHead(l.name, "Kredit")}
     <form data-form="loan" style="display:grid;gap:14px">
       <div class="field"><label for="ln-name">Name</label><input class="input" id="ln-name" value="${esc(l.name)}"></div>
-      <div class="field"><label for="ln-b">Restschuld heute (€)</label><input class="input num" id="ln-b" inputmode="decimal" value="${esc(fmtAmt(l.b))}"><span class="hint">Nur ändern, wenn dein Kreditkonto etwas anderes zeigt, z. B. nach einer Sondertilgung.</span></div>
+      <div class="field"><label for="ln-b">Restschuld heute (€)</label><input class="input num" id="ln-b" inputmode="decimal" value="${esc(fmtAmt(l.b))}"><span class="erk hint">Nur ändern, wenn dein Kreditkonto etwas anderes zeigt, z. B. nach einer Sondertilgung.</span></div>
       <div class="grid2"><div class="field"><label for="ln-z">Sollzins (%)</label><input class="input num" id="ln-z" inputmode="decimal" value="${esc(fmtAmt(l.zins))}"></div>
         <div class="field"><label for="ln-r">Rate (€ / Monat)</label><input class="input num" id="ln-r" inputmode="decimal" value="${esc(fmtAmt(l.rate))}"></div></div>
       <div class="field"><label for="ln-d">Abbuchung</label><select class="input" id="ln-d"><option value="0" ${!(l.day > 0) ? "selected" : ""}>Monatsende</option>${Array.from({ length: 28 }, (_, k) => `<option value="${k + 1}" ${l.day === k + 1 ? "selected" : ""}>am ${k + 1}.</option>`).join("")}</select></div>

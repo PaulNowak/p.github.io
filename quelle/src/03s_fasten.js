@@ -129,7 +129,7 @@ function fastRowHtml() {
     return goalRow(`${jz ? "Saftfasten" : "Wasserfasten"} läuft · <span class="num">${fastFmtH(h)}</span>`, sub, Math.min(1, h / (jz ? FAST_JFULL : 36)), btn("faststop", "Beenden") + more);
   }
   const nx = last ? last.e + FAST.gap * 3600e3 : null;
-  const sub = `Bonus jetzt <b class="num">+${fmt1(fb)}</b> Gesundheit (bis +${fmt(FAST.max)}, nur Saft bis +${fmt1(FAST.max * FAST.juice)}) · optimal 1× pro Woche 36 h<br>${last ? `zuletzt ${fastFmtH(last.h)}${last.j ? " 🥕" : ""} bis ${fastWhen(last.e)} Uhr` : "noch nie gefastet"}${nx && nx > now ? ` · nächstes zählt bei Start ab ${fastWhen(nx)} Uhr` : ""}${fastGoalDay(dayStart(now), now) ? " · heute Tagesziel ✓" : ""} · Fastentag, Endtag und ein Starttag bis 16 Uhr zählen als Tagesziel · freiwillig, kein Abzug<span class="lchips">${fastChip()}<span>${fastJuice() ? "nächstes Fasten mit Saft · ab 24 h je Stunde, 6 Tage = +5" : "🥕 = Saftfasten, ab 24 h je Stunde bis +5"}</span></span>`;
+  const sub = `Bonus jetzt <b class="num">+${fmt1(fb)}</b> Gesundheit<span class="erk"> (bis +${fmt(FAST.max)}, nur Saft bis +${fmt1(FAST.max * FAST.juice)}) · optimal 1× pro Woche 36 h</span><br>${last ? `zuletzt ${fastFmtH(last.h)}${last.j ? " 🥕" : ""} bis ${fastWhen(last.e)} Uhr` : "noch nie gefastet"}${nx && nx > now ? ` · nächstes zählt bei Start ab ${fastWhen(nx)} Uhr` : ""}${fastGoalDay(dayStart(now), now) ? " · heute Tagesziel ✓" : ""}<span class="erk"> · Fastentag, Endtag und ein Starttag bis 16 Uhr zählen als Tagesziel · freiwillig, kein Abzug</span><span class="lchips">${fastChip()}<span class="erk">${fastJuice() ? "nächstes Fasten mit Saft · ab 24 h je Stunde, 6 Tage = +5" : "🥕 = Saftfasten, ab 24 h je Stunde bis +5"}</span></span>`;
   return goalRow("Fasten", sub, fastVal(now), btn("faststart", "Starten") + more);
 }
 /* Blatt: Startzeit wählen, Fasten nachtragen oder beenden */
@@ -142,7 +142,7 @@ function openFastSheet() {
     <form data-form="fast" novalidate style="display:grid;gap:14px">
       <div class="field"><label for="fa-start">Beginn (letzte Mahlzeit)</label><input class="input num" type="datetime-local" id="fa-start" value="${dtLocal(s0)}" step="60"></div>
       <div class="field"><label for="fa-end">Ende (erste Mahlzeit)${r ? "" : " – leer lassen, wenn es noch läuft"}</label><input class="input num" type="datetime-local" id="fa-end" value="${r ? dtLocal(now) : ""}" step="60"></div>
-      <label class="switch"><span><b>🥕 Saftfasten</b><br><span class="small muted">frische Gemüse- und Obstsäfte, Gemüsebrühe · zählt ab 24 h je Stunde: 24 h = +0,83, 36 h = +1,25, 6 Tage in 4 Wochen = +5</span></span><input type="checkbox" id="fa-juice" ${fastJuice() ? "checked" : ""}></label>
+      <label class="switch"><span><b>🥕 Saftfasten</b><br><span class="erk small muted">frische Gemüse- und Obstsäfte, Gemüsebrühe · zählt ab 24 h je Stunde: 24 h = +0,83, 36 h = +1,25, 6 Tage in 4 Wochen = +5</span></span><input type="checkbox" id="fa-juice" ${fastJuice() ? "checked" : ""}></label>
       <div id="fa-prev" class="preview"></div>
       <button class="btn primary" type="submit">${r ? "Beenden und eintragen" : "Übernehmen"}</button>
       ${r ? `<button class="btn" type="button" data-act="fastsetstart">Nur Beginn ändern</button><button class="btn danger" type="button" data-act="fastcancel">Fasten abbrechen (nichts eintragen)</button>` : ""}
@@ -262,7 +262,7 @@ function heatRowHtml() {
   const now = Date.now(), wm = heatWeekMin(now), hb = heatBonus(now), d0 = dayStart(now);
   let days = 0; for (const [d, min] of heatDays()) if (d >= weekStart(now) && d <= now && min >= HEAT.minMin) days++;
   const today = heatDays().get(d0) || 0;
-  const sub = `diese Woche ${fmtAmt(wm)} min · ${days} von 4 Tagen mit ≥ 10 min · Bonus jetzt <b class="num">+${fmt1(hb)}</b> Gesundheit (bis +${HEAT.max})<br>zählt als Zone 2 (höchstens ${HEAT.zoneCap} min pro Woche)${today ? ` · heute ${fmtAmt(today)} min` : ""} · freiwillig, kein Abzug`;
+  const sub = `diese Woche ${fmtAmt(wm)} min · ${days} von 4 Tagen mit ≥ 10 min · Bonus jetzt <b class="num">+${fmt1(hb)}</b> Gesundheit<span class="erk"> (bis +${HEAT.max})<br>zählt als Zone 2 (höchstens ${HEAT.zoneCap} min pro Woche)</span>${today ? ` · heute ${fmtAmt(today)} min` : ""}<span class="erk"> · freiwillig, kein Abzug</span>`;
   return goalRow(esc(S.tasks[tid].name), sub, heatVal(now), qBtn(tid, stepOf(tid), `+${fmtAmt(stepOf(tid))}`) + moreBtn(tid));
 }
 
@@ -300,9 +300,9 @@ function bonusLineHtml(id) {
 function bonusBoxHtml(id) {
   const B = levelBoni(id); if (!B.length) return "";
   const L = model().info[id].level, sum = boniSum(B);
-  return `<section><div class="sechead"><h3>Boni</h3><span class="small muted">zusätzlich zur Form · nie Abzug</span></div><div class="sheetcard" style="gap:12px">
+  return `<section><div class="sechead"><h3>Boni</h3><span class="erk small muted">zusätzlich zur Form · nie Abzug</span></div><div class="sheetcard" style="gap:12px">
     ${B.map(b => `<div style="display:grid;gap:6px"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><b>${esc(b.name)}</b><span class="num"><b${b.v >= 0.05 ? ` style="color:var(--gold)"` : ""}>+${fmt1(b.v)}</b> <span class="small muted">von +${fmt(b.max)}</span></span></div>
-      ${bar(b.f, "thin")}<span class="small muted">${esc(b.how)} · jede Einheit zählt 4–5 Wochen mit${b.v >= 0.05 ? ` · ${esc(bonusHold(b))}` : ""} · eintragen unter ${esc(b.tab)}</span></div>`).join("")}
+      ${bar(b.f, "thin")}<span class="erk small muted">${esc(b.how)} · jede Einheit zählt 4–5 Wochen mit${b.v >= 0.05 ? ` · ${esc(bonusHold(b))}` : ""} · eintragen unter ${esc(b.tab)}</span></div>`).join("")}
     <div class="small num">Zusammen <b>+${fmt1(sum)}</b> Level ${sum >= 0.05 ? `· ohne Boni wäre ${esc(S.nodes[id].name)} bei <b>${fmt1(Math.max(0, L - sum))}</b> (jetzt ${fmt1(L)})` : "· gerade wirkt kein Bonus"}</div></div></section>`;
 }
 /* Kurze Zeile oben am Charakter, nur wenn ein Bonus wirkt */

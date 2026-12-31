@@ -47,7 +47,7 @@ function openStatus() {
     <dl class="sysrow" style="margin:0">${row("Name", `<b>${esc(S.character.name)}</b>`)}${row("Level", `<b class="num" style="font-size:26px">${Math.floor(L)}</b>`)}${slOn("job") ? row("Job", jt ? `<span style="display:inline-flex;align-items:center;gap:8px">${jobEmblem(jt.ab, jt.st, 26)}<b>${esc(jt.name)}</b></span>` : `<span class="muted">Keiner</span>`) : ""}${row("Titel", esc(title))}${row("Rang", `<b>${esc(lg[0] === "L" ? "Legende" : lg[0] + mod)}</b>`)}</dl>
     <div class="sysline"></div>${sysStatsHtml()}
     ${rows2 ? `<div class="sysline"></div><dl class="sysrow" style="margin:0">${rows2}</dl>` : ""}
-    <p class="small muted" style="margin:12px 0 0">Die Werte wachsen nur durch echte Aufgaben.</p>
+    <p class="erk small muted" style="margin:12px 0 0">Die Werte wachsen nur durch echte Aufgaben.</p>
     <div class="btnrow" style="margin-top:14px">${slOn("job") ? `<button class="sysbtn" data-act="jobopen">Prüfungen & Titel</button>` : ""}<button class="sysbtn" data-act="close">Schließen</button></div></div>`;
   openSheet(h, { kind: "status" });
 }
@@ -100,7 +100,7 @@ function viewArmy() {
     <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px"><div><div class="sysbig" style="font-size:44px;text-align:left">${info.n}</div><div class="small muted">Schatten</div></div>
       <div style="text-align:right"><div class="num" style="font-size:20px;font-weight:800">+${fmt1(info.gold)} %</div><div class="small muted">Gold (höchstens +${SHADOW_CAP} %)</div></div></div>
     ${counts.length ? `<div class="small" style="margin-top:10px;display:flex;flex-wrap:wrap;gap:4px 12px">${counts.map(c => `<span><b class="num">${c[1]}</b> <span class="muted">${esc(c[0])}</span></span>`).join("")}</div>` : ""}
-    <p class="small muted" style="margin:10px 0 0">Überholst du einen Rivalen, kannst du ihn als Schatten erwecken. Sein Grad richtet sich nach seinem Level: Soldat, Elite (ab 40), Ritter (55), Elite-Ritter (65), Kommandant (80), Marschall (90). Schatten bringen nur Gold, nie XP.</p></div>`;
+    <p class="erk small muted" style="margin:10px 0 0">Überholst du einen Rivalen, kannst du ihn als Schatten erwecken. Sein Grad richtet sich nach seinem Level: Soldat, Elite (ab 40), Ritter (55), Elite-Ritter (65), Kommandant (80), Marschall (90). Schatten bringen nur Gold, nie XP.</p></div>`;
   if (cands.length) {
     h += `<section><div class="sechead"><h3>Bereit zum Erwecken</h3>${cands.length > 1 ? `<button class="sysbtn" style="min-height:36px;padding:6px 12px" data-act="ariseall">Alle erwecken</button>` : ""}</div><div class="rlist">`;
     h += cands.map(r => { const L = rivalLevel(r, now), g = SHADOW_GRADES[shadowGradeIdx(L)]; return `<div class="rrow shadowrow">${shadowPic(r)}<span class="rmain"><b>${esc(rivalName(r))}</b><span class="small muted">würde ${esc(g[1])} · Level ${fmt1(L)}</span></span><button class="sysbtn" style="min-height:40px;padding:6px 12px" data-act="arise" data-id="${esc(r[0])}">Erwecken</button></div>`; }).join("");
@@ -173,7 +173,7 @@ const dqLeft = (now = Date.now()) => { const ms = dayStart(now) + DAY - now, h =
 function dqBodyHtml(full) {
   const now = Date.now(), q = dqState(dayStart(now)), pen = dqPenOpen(now) ? S.dq.pen : null, won = S.dq && S.dq.won[dayStart(now)];
   let h = `<div class="small muted" style="text-align:center;margin:-4px 0 10px">Training für den Aufstieg</div>`;
-  if (pen) h += `<div class="syspen"><b>Strafzone</b><span class="small">Straf-Quest: <b>${esc(pen.task)}</b></span><span class="small muted">Erst danach gibt es die Truhe der heutigen Quest.</span><button class="sysbtn" style="min-height:40px" data-act="dqpen">Straf-Quest erledigt</button></div>`;
+  if (pen) h += `<div class="syspen"><b>Strafzone</b><span class="small">Straf-Quest: <b>${esc(pen.task)}</b></span><span class="erk small muted">Erst danach gibt es die Truhe der heutigen Quest.</span><button class="sysbtn" style="min-height:40px" data-act="dqpen">Straf-Quest erledigt</button></div>`;
   h += `<div style="display:grid;gap:10px">${q.ids.map((id, k) => `<div><div style="display:flex;justify-content:space-between;gap:10px"><span>${esc(S.nodes[id]?.name || id)}</span><span class="num${q.f[k] >= 0.999 ? "" : " muted"}">${q.f[k] >= 0.999 ? "✓" : fmt(q.f[k] * 100) + " %"}</span></div><div class="sysbar"><i style="width:${(q.f[k] * 100).toFixed(1)}%"></i></div></div>`).join("")}</div>`;
   h += `<div class="small" style="margin-top:12px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><span>${won ? "✓ Abgeschlossen" : `Noch <b class="num">${dqLeft(now)}</b>`}</span><span class="muted">Belohnung: ${esc(dqRewardTxt(won ? S.dq.sn || 1 : dqStreakBefore(dayStart(now)) + 1).now)}</span></div>`;
   { const n = won ? S.dq.sn || 1 : dqStreakBefore(dayStart(now)) + 1, t = dqRewardTxt(n); h += `<div class="small muted" style="margin-top:4px">${won ? `Quest-Serie: <b class="num">${n}</b> ${n === 1 ? "Tag" : "Tage"}` : n > 1 ? `Quest-Serie läuft: heute Tag <b class="num">${n}</b>` : "Quest-Serie startet heute"}${t.next ? ` · ${esc(t.next)}` : ""}${full ? `<br>Jeder Tag in Folge macht die Truhe wertvoller (+10 % je Tag, bis ×2).` : ""}</div>`; }
@@ -212,7 +212,7 @@ document.addEventListener("change", e => {
 });
 function slSettingsHtml() {
   const c = slCfg(), sw = (k, name, txt, dis) => `<label class="switch"><span><b>${esc(name)}</b><br><span class="small muted">${esc(txt)}</span></span><input type="checkbox" id="st-sl-${k}" ${c[k] !== false ? "checked" : ""}${dis ? " disabled" : ""}></label>`;
-  return `<p class="small muted" style="margin:0">Funktionen im Stil eines Spiel-Systems: Fenster, die mit dir sprechen, Quests, Schatten und Prüfungen. Neue System-Funktionen erscheinen ebenfalls hier.</p>
+  return `<p class="erk small muted" style="margin:0">Funktionen im Stil eines Spiel-Systems: Fenster, die mit dir sprechen, Quests, Schatten und Prüfungen. Neue System-Funktionen erscheinen ebenfalls hier.</p>
     ${sw("on", "System aktiv", "Hauptschalter für alle Funktionen unten.")}
     <div style="display:grid;gap:14px;${c.on === false ? "opacity:.5" : ""}">${SL_FEATS.map(f => sw(f[0], f[1], f[2], c.on === false)).join("")}</div>`;
 }
@@ -298,8 +298,8 @@ function jobActHtml(full) {
     <div style="display:grid;gap:10px"><div><div style="display:flex;justify-content:space-between;gap:10px"><span>XP in ${esc(line.q)}</span><span class="num">${fmt(Math.max(0, r.x))} / ${fmt(A.goal)}</span></div><div class="sysbar"><i style="width:${(px * 100).toFixed(1)}%"></i></div></div>
       <div><div style="display:flex;justify-content:space-between;gap:10px"><span>Aktive Tage</span><span class="num">${r.days} / ${JOB_MINDAYS}</span></div><div class="sysbar"><i style="width:${(pd * 100).toFixed(1)}%"></i></div></div></div>
     <div class="small" style="margin-top:10px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><span>${started ? `Noch <b class="num">${Math.floor(left / DAY)} Tage ${Math.floor(left % DAY / 3600e3)} h</b>` : "Beginnt morgen um 0 Uhr"}</span>${goldCfg().on ? `<span class="muted">Belohnung: <b style="color:${CHEST_TIERS[jobReward(A).tier].color}">${esc(jobRewardName(A))}</b></span>` : ""}</div>
-    ${full && goldCfg().on ? `<p class="small muted" style="margin:8px 0 0">${(() => { const w = jobReward(A), nm = jobNorm(A); return `Die Stufe bestimmt die Truhe (I–II episch, III–IV legendär, V mythisch), die Härte des Ziels ihren Wert: ${nm >= 1 ? `${fmt(A.goal)} XP sind ${fmtAmt(Math.round(w.r * 10) / 10)}× deine übliche Woche (Ø ${fmt(nm)} XP)` : `In den 4 Wochen davor hattest du keine XP in ${esc(line.q)}`}, also ×${fmtAmt(w.m)} (höchstens ×3).`; })()}</p>` : ""}
-    ${full ? `<p class="small" style="margin:8px 0 0;color:#FF9A7A">Wird das Ziel nicht erreicht, stellt das System frühestens nach 3 Tagen eine neue Prüfung.</p>` : ""}`;
+    ${full && goldCfg().on ? `<p class="erk small muted" style="margin:8px 0 0">${(() => { const w = jobReward(A), nm = jobNorm(A); return `Die Stufe bestimmt die Truhe (I–II episch, III–IV legendär, V mythisch), die Härte des Ziels ihren Wert: ${nm >= 1 ? `${fmt(A.goal)} XP sind ${fmtAmt(Math.round(w.r * 10) / 10)}× deine übliche Woche (Ø ${fmt(nm)} XP)` : `In den 4 Wochen davor hattest du keine XP in ${esc(line.q)}`}, also ×${fmtAmt(w.m)} (höchstens ×3).`; })()}</p>` : ""}
+    ${full ? `<p class="erk small" style="margin:8px 0 0;color:#FF9A7A">Wird das Ziel nicht erreicht, stellt das System frühestens nach 3 Tagen eine neue Prüfung.</p>` : ""}`;
 }
 function openJob() {
   const J = jobEnsure(), cur = jobTitle(), attrs = jobAttrs();
@@ -310,7 +310,7 @@ function openJob() {
     return `<div><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><b>${esc(a.ab)}${typeof duelRole === "function" && duelRole(a.ab) ? " · " + duelRole(a.ab) : ""}</b><span class="small muted num">Level ${Math.floor(a.L)}</span></div>
       <div class="jobrow">${line.t.map((t, k) => { const own = k < got, active = J.act && J.act.id === a.id && J.act.st === k, worn = cur && cur.id === a.id && cur.st === k;
         return `<button class="jobstep${own ? " own" : ""}${worn ? " worn" : ""}" ${own ? `data-act="jobwear" data-id="${esc(a.id)}:${k}"` : "disabled"} aria-label="${esc(t)}${own ? (worn ? ", getragen" : ", tragen") : `, ab Level ${JOB_AT[k]}`}">${jobEmblem(a.ab, k, 34, !own && !active)}<span>${esc(t)}</span><small>${own ? (worn ? "getragen" : "tragen") : active ? "Prüfung" : "ab " + JOB_AT[k]}</small></button>`; }).join("")}</div></div>`; }).join("")}</div>`;
-  h += `<p class="small muted" style="margin:12px 0 0">Bestandene Titel bleiben für immer. Tippe auf einen, um ihn zu tragen; er steht dann über deinem Namen.${goldCfg().on ? " Truhen: Stufe I–II episch, III–IV legendär, V mythisch, je härter das Ziel, desto wertvoller (bis ×3)." : ""}</p><button class="sysbtn block" style="margin-top:14px" data-act="close">Schließen</button></div>`;
+  h += `<p class="erk small muted" style="margin:12px 0 0">Bestandene Titel bleiben für immer. Tippe auf einen, um ihn zu tragen; er steht dann über deinem Namen.${goldCfg().on ? " Truhen: Stufe I–II episch, III–IV legendär, V mythisch, je härter das Ziel, desto wertvoller (bis ×3)." : ""}</p><button class="sysbtn block" style="margin-top:14px" data-act="close">Schließen</button></div>`;
   openSheet(h, { kind: "job" });
 }
 function jobLineHtml() {

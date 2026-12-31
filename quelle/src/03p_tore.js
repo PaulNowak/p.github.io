@@ -137,7 +137,7 @@ function secretTick() {
 function secretTickToast() { try { const m = secretTick(); if (m) setTimeout(() => toast(m.join("<br><br>")), 2300); } catch (e) {} }
 function openSecrets() {
   const sx = S.secret || {}, n = SECRETS.filter(q => sx[q.id]).length;
-  openSheet(`<div class="syswin sysin">${sysHead("Geheime Quests")}<p class="small muted" style="margin:0 0 12px">Das System verrät sie erst, wenn du sie erfüllst. <b class="num" style="color:#E6F5FF">${n} / ${SECRETS.length}</b> entdeckt.</p>
+  openSheet(`<div class="syswin sysin">${sysHead("Geheime Quests")}<p class="small muted" style="margin:0 0 12px"><span class="erk">Das System verrät sie erst, wenn du sie erfüllst. </span><b class="num" style="color:#E6F5FF">${n} / ${SECRETS.length}</b> entdeckt.</p>
     <div style="display:grid;gap:8px">${SECRETS.map(q => sx[q.id] ? `<div class="secret own"><span class="sysbang" aria-hidden="true">✓</span><span><b>${esc(q.name)}</b><span class="small muted" style="display:block">${esc(q.desc)} · ${esc(fmtShort(sx[q.id]))}</span></span></div>`
       : `<div class="secret"><span class="sysbang" aria-hidden="true">?</span><span><b>???</b><span class="small muted" style="display:block">„${esc(q.hint)}“</span></span></div>`).join("")}</div>
     <button class="sysbtn block" style="margin-top:14px" data-act="close">Schließen</button></div>`, { kind: "secret" });

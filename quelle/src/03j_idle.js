@@ -325,7 +325,7 @@ function perkCardHtml(p, bal, days, x) {
 function viewPerks() {
   const bal = goldBalance(), D = dayGold(), x = perkStats();
   const days = c => { const d = Math.max(0, c - bal) / D; return d < 1 ? "jetzt" : d < 60 ? `≈ ${Math.ceil(d)} Tage Gold` : `≈ ${fmt1(d / 30.4)} Monate Gold`; };
-  let h = `<div class="small muted" style="margin-bottom:12px">Vorteile kaufst du mit Gold. Sie wirken dauerhaft, nie auf Level oder XP: auf Gold, Truhen, Komfort und im Kampf. Jede Stufe ersetzt die vorige. Alle Vorteile sind frei wählbar, in jeder Reihenfolge. Bei Gold-Vorteilen steht, was sie mit deinen echten Zahlen bringen und wann sie sich bezahlt haben. Gerechnet mit ${fmt(D)} Gold pro Tag (Tagesgold).</div>`;
+  let h = `<div class="erk small muted" style="margin-bottom:12px">Vorteile kaufst du mit Gold. Sie wirken dauerhaft, nie auf Level oder XP: auf Gold, Truhen, Komfort und im Kampf. Jede Stufe ersetzt die vorige. Alle Vorteile sind frei wählbar, in jeder Reihenfolge. Bei Gold-Vorteilen steht, was sie mit deinen echten Zahlen bringen und wann sie sich bezahlt haben. Gerechnet mit ${fmt(D)} Gold pro Tag (Tagesgold).</div>`;
   for (const [ast, sub] of PERK_ASTE) {
     const free = true;   // 2.60: keine Abhängigkeiten mehr
     h += `<section><div class="sechead"><h3>${esc(ast)}</h3><span class="small muted">${esc(sub)}</span></div><div class="perktree${free ? " free" : ""}">`;
@@ -336,7 +336,7 @@ function viewPerks() {
 }
 function viewArts() {
   const n = ARTS.filter(a => artL(a.id)).length;
-  let h = `<div class="small muted" style="margin-bottom:12px">Artefakte findest du selten beim Öffnen von Truhen (gewöhnlich ${ART_CHANCE[1] * 100 + perkV("spuersinn")} %, selten ${ART_CHANCE[2] * 100 + perkV("spuersinn")} %, episch ${ART_CHANCE[3] * 100 + perkV("spuersinn")} %, legendär ${Math.min(100, ART_CHANCE[4] * 100 + perkV("spuersinn"))} %, mythisch immer). Jedes gibt +5 % Gold je Stufe auf Einträge, die sein Attribut voranbringen. Doppelte Funde heben die Stufe (bis ${ART_MAX}).</div>
+  let h = `<div class="erk small muted" style="margin-bottom:12px">Artefakte findest du selten beim Öffnen von Truhen (gewöhnlich ${ART_CHANCE[1] * 100 + perkV("spuersinn")} %, selten ${ART_CHANCE[2] * 100 + perkV("spuersinn")} %, episch ${ART_CHANCE[3] * 100 + perkV("spuersinn")} %, legendär ${Math.min(100, ART_CHANCE[4] * 100 + perkV("spuersinn"))} %, mythisch immer). Jedes gibt +5 % Gold je Stufe auf Einträge, die sein Attribut voranbringen. Doppelte Funde heben die Stufe (bis ${ART_MAX}).</div>
     <div class="sheetcard" style="gap:6px;margin-bottom:14px"><div style="display:flex;justify-content:space-between"><b>Sammlung</b><span class="num">${n} / ${ARTS.length}</span></div>${bar(n / ARTS.length, "thin xp")}</div>`;
   const groups = [...new Set(ARTS.map(a => a.attr))];
   h += `<div class="artgrid">`;

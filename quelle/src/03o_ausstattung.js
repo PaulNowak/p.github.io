@@ -70,9 +70,9 @@ function equipHtml() {
   const group = list => EQ_CATS.map(([k, nm]) => { const xs = list.filter(x => (x.cat || "eigen") === k); return xs.length ? `<div class="eyebrow" style="margin:12px 0 2px">${esc(nm)}</div>${xs.map(row).join("")}` : ""; }).join("");
   return `<section><div class="sechead"><h3>Ausstattung</h3><button class="link" data-act="eqnew">+ Eigenes</button></div>
     <div class="sheetcard" style="gap:4px"><div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline"><b>Vorhanden</b><span class="num"><b>${fmt(equipSum())} €</b> <span class="small muted">· ${own.length}</span></span></div>
-      <div class="small muted">Kaufpreise, was ihr nutzt. Die Preise sind Schätzungen – antippen und auf eure echten Preise ändern.</div>${group(own) || `<div class="small muted">Noch nichts abgehakt.</div>`}</div>
+      <div class="erk small muted">Kaufpreise, was ihr nutzt. Die Preise sind Schätzungen – antippen und auf eure echten Preise ändern.</div>${group(own) || `<div class="small muted">Noch nichts abgehakt.</div>`}</div>
     ${idea.length ? `<div class="sheetcard" style="gap:4px;margin-top:12px"><div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline"><b>Ideen zum Abhaken</b><span class="small muted">${idea.length}</span></div>
-      <div class="small muted">Was das Leben zu Hause leichter oder schöner macht. Angeschafft? Abhaken – der Lebensstandard steigt.</div>${group(idea)}</div>` : ""}</section>`;
+      <div class="erk small muted">Was das Leben zu Hause leichter oder schöner macht. Angeschafft? Abhaken – der Lebensstandard steigt.</div>${group(idea)}</div>` : ""}</section>`;
 }
 function openEquipEdit(id) {
   const x = id ? (S.fin.equip || []).find(y => y.id === id) : { name: "", v: 0, on: true, note: "", cat: "eigen" }; if (!x) return;
@@ -82,7 +82,7 @@ function openEquipEdit(id) {
       <div class="field"><label for="eq-v">Kaufpreis (€)</label><input class="input num" id="eq-v" inputmode="decimal" value="${x.v ? esc(fmtAmt(x.v)) : ""}"></div>
       <div class="field"><label for="eq-note">Was es zur Lebensqualität beiträgt</label><textarea class="input" id="eq-note">${esc(x.note || "")}</textarea></div>
       <div class="field"><label for="eq-cat">Bereich</label><select class="input" id="eq-cat">${EQ_CATS.map(([k, nm]) => `<option value="${k}" ${(x.cat || "eigen") === k ? "selected" : ""}>${esc(nm)}</option>`).join("")}</select></div>
-      <label class="switch"><span><b>Haben wir</b><br><span class="small muted">Abgehakt zählt der Preis im Lebensstandard.</span></span><input type="checkbox" id="eq-on" ${x.on ? "checked" : ""}></label>
+      <label class="switch"><span><b>Haben wir</b><br><span class="erk small muted">Abgehakt zählt der Preis im Lebensstandard.</span></span><input type="checkbox" id="eq-on" ${x.on ? "checked" : ""}></label>
       <div class="btnrow"><button class="btn primary" type="submit" style="flex:1">${id ? "Speichern" : "Hinzufügen"}</button>${id ? `<button class="btn danger" type="button" data-act="eqdel" data-id="${esc(id)}">Löschen</button>` : ""}</div>
     </form>`, { kind: "equip", id });
 }
@@ -131,20 +131,20 @@ function carUpgradeHtml() {
       <div class="field"><label for="cu-price">Neues Auto: Marktwert bzw. Kaufpreis (€)</label><input class="input num" id="cu-price" inputmode="decimal" placeholder="z. B. 35.000"></div>
       <div class="grid2" data-cuf="rent company"><div class="field"><label for="cu-rate">Kosten pro Monat (€)</label><input class="input num" id="cu-rate" inputmode="decimal" placeholder="z. B. 450"></div>
         <div class="field" data-cuf="rent"><label for="cu-months">Laufzeit (Monate)</label><input class="input num" id="cu-months" inputmode="decimal" value="12"></div></div>
-      <div class="small muted">Euer jetziges Auto kostet ${fmtAmt(+f.carrate >= 0 ? +f.carrate : CAR_BASE_RATE)} € im Monat und steckt schon in den Grundkosten – eingerechnet wird nur der Unterschied.</div>
+      <div class="erk small muted">Euer jetziges Auto kostet ${fmtAmt(+f.carrate >= 0 ? +f.carrate : CAR_BASE_RATE)} € im Monat und steckt schon in den Grundkosten – eingerechnet wird nur der Unterschied.</div>
       <div data-cuf="buy" style="display:none;gap:12px"><div class="field"><label for="cu-sale">Altes Auto: Verkauf / Inzahlungnahme (€)</label><input class="input num" id="cu-sale" inputmode="decimal" value="${ck === "buy" ? esc(fmtAmt(cur)) : "0"}"></div>
         <label class="switch"><span><b>Aus den Rücklagen bezahlt</b><br><span class="small muted">Rücklagen sinken sofort um Kaufpreis − Verkauf.</span></span><input type="checkbox" id="cu-pay" checked></label></div>
       <input type="hidden" id="cu-auto" data-fk="auto" value="${esc(String(cur))}"><input type="hidden" id="cu-rl" value="${esc(String(+f.ruecklagen || 0))}"><input type="hidden" id="cu-cr" data-fk="carrate" value="${esc(String(f.carrate ?? CAR_BASE_RATE))}">
-      <div class="small" id="cu-prev"><span class="muted">Wert eingeben – die Vorschau zeigt, was der Wechsel für Lebensstandard, Vermögen und Status bedeutet.</span></div>
+      <div class="erk small" id="cu-prev"><span class="erk muted">Wert eingeben – die Vorschau zeigt, was der Wechsel für Lebensstandard, Vermögen und Status bedeutet.</span></div>
       <button class="btn primary" type="submit" id="cu-go" disabled>Wechsel eintragen</button>
-      <div class="small muted">Lebensstandard zählt, was ihr nutzt: Dienst- und Mietwagen zählen mit ihrem Marktwert. Ins Vermögen gehen sie nicht – nur, was ihr dafür bezahlt.</div></form></details>`;
+      <div class="erk small muted">Lebensstandard zählt, was ihr nutzt: Dienst- und Mietwagen zählen mit ihrem Marktwert. Ins Vermögen gehen sie nicht – nur, was ihr dafür bezahlt.</div></form></details>`;
 }
 function carUpgradePrev() {
   const kind = $("#cu-kind")?.value || "rent", p = parseNum($("#cu-price")?.value), el = $("#cu-prev"), go = $("#cu-go"), rlI = $("#cu-rl"), auI = $("#cu-auto"); if (!el) return;
   document.querySelectorAll("#cu-form [data-cu]").forEach(b => b.setAttribute("aria-pressed", b.dataset.cu === kind));
   document.querySelectorAll("#cu-form [data-cuf]").forEach(d => { d.style.display = d.dataset.cuf.split(" ").includes(kind) ? (d.classList.contains("field") ? "" : "grid") : "none"; });
   const ok = isFinite(p) && p >= 0; if (go) go.disabled = !ok; rlI.removeAttribute("data-fk");
-  if (!ok) { el.innerHTML = `<span class="muted">Wert eingeben – die Vorschau zeigt, was der Wechsel für Lebensstandard, Vermögen und Status bedeutet.</span>`; return; }
+  if (!ok) { el.innerHTML = `<span class="erk muted">Wert eingeben – die Vorschau zeigt, was der Wechsel für Lebensstandard, Vermögen und Status bedeutet.</span>`; return; }
   const sg = x => `${x >= 0 ? "+" : "−"}${fmt2(Math.abs(x))}`, col = x => `color:var(--${x >= 0 ? "ok" : "warn"})`;
   let cost = 0, costTxt = "", now = false; const cur = finCfg().carrate ?? CAR_BASE_RATE, rateIn = parseNum($("#cu-rate")?.value), rate = kind === "buy" ? CAR_BASE_RATE : isFinite(rateIn) ? rateIn : cur, extra = rate - CAR_BASE_RATE;
   $("#cu-cr").value = String(rate);

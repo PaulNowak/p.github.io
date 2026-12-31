@@ -66,7 +66,7 @@ function relOdds(id, lv) {
   return (relOddsMem.v[key] = run(sp) - run(null));
 }
 function relicHtml() {
-  if (!S || !tourWinsNow() && !(S.relic && Object.keys(S.relic.own || {}).length)) return `<section><div class="sechead"><h3>🏺 Relikte</h3><span class="small muted">nur durch Turniersiege</span></div><div class="sheetcard small muted">Für jeden Turniersieg wählst du ein Relikt aus drei zufälligen – nicht kaufbar. Bis zu ${ARENA.relEq} wirken gleichzeitig voll im Kampf, gleiche Relikte steigen bis Stufe ${ARENA.relMax}.</div></section>`;
+  if (!S || !tourWinsNow() && !(S.relic && Object.keys(S.relic.own || {}).length)) return `<section><div class="sechead"><h3>🏺 Relikte</h3><span class="small muted">nur durch Turniersiege</span></div><div class="erk sheetcard small muted">Für jeden Turniersieg wählst du ein Relikt aus drei zufälligen – nicht kaufbar. Bis zu ${ARENA.relEq} wirken gleichzeitig voll im Kampf, gleiche Relikte steigen bis Stufe ${ARENA.relMax}.</div></section>`;
   const R = relState(); let h = `<section><div class="sechead"><h3>🏺 Relikte</h3><span class="small muted">${R.eq.length} von ${ARENA.relEq} ausgerüstet · nur durch Turniersiege</span></div>`;
   R.pend.forEach((o, i) => { h += `<div class="sheetcard goldcard" style="gap:8px"><b>🏆 Relikt für deinen Turniersieg – wähle eins</b><div class="relgrid">${o.map(id => { const d = relDef(id), lv = (R.own[id] || 0) + 1;
     return `<button class="relbtn" data-act="relpick" data-id="${i}:${id}"><span class="relic">${d.ic}</span><b>${esc(d.name)}${lv > 1 ? ` · Stufe ${lv}` : ""}</b><span class="small muted">${esc(d.t(d.v * lv))}</span></button>`; }).join("")}</div></div>`; });

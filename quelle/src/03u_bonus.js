@@ -131,7 +131,7 @@ function uebHtml() {
   const dots = [...Array(7)].map((_, i) => { const d = dayAdd(d0, i - 6), k = uebAmt(d) >= uebNeed(d) - 1e-9; return `<span style="display:grid;justify-items:center;gap:3px;flex:1"><i style="width:14px;height:14px;border-radius:50%;box-sizing:border-box;${k ? "background:var(--gold)" : `border:2px ${i === 6 ? "dashed var(--gold)" : "solid var(--line)"}`}"></i><span class="small muted" style="font-size:11px">${WD[(new Date(d).getDay() + 6) % 7]}</span></span>`; }).join("");
   return `<section class="sheetcard" style="gap:8px;margin-top:12px"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><b>★ Überwindung</b><b class="num" style="color:${u.v ? "var(--gold)" : "var(--muted)"}">${u.v ? `+${u.v} Duelllevel` : "ruht"}</b></div>
     <div style="display:flex">${dots}</div><div class="small"${x.todo ? ` style="color:var(--gold)"` : ""}>${esc(x.tx)}</div>
-    <div class="small muted">Heute ${fmtAmt(amt)} von ${fmtAmt(need)} ${uebUnit()}. An einem Tag genug üben macht dich bis zum Ende des nächsten Tages stärker: +2 Duelllevel, ab 3 Tagen in Folge +3, ab 7 Tagen +4 – im Turnier, im Wochenduell und im Raid. Genug ist die Hälfte deiner üblichen Menge${uebSec() ? `, mindestens ${UEB.sec} Sekunden. Für +3 brauchst du am Tag ${uebCapMin(3)} Sekunden, für +4 ${uebCapMin(4)}; ein kürzerer Tag hält die Serie und bringt +2` : ""}. In der Rangliste zählt nur dein dauerhaftes Duelllevel.</div></section>`;
+    <div class="small muted">Heute ${fmtAmt(amt)} von ${fmtAmt(need)} ${uebUnit()}.<span class="erk"> An einem Tag genug üben macht dich bis zum Ende des nächsten Tages stärker: +2 Duelllevel, ab 3 Tagen in Folge +3, ab 7 Tagen +4 – im Turnier, im Wochenduell und im Raid. Genug ist die Hälfte deiner üblichen Menge${uebSec() ? `, mindestens ${UEB.sec} Sekunden. Für +3 brauchst du am Tag ${uebCapMin(3)} Sekunden, für +4 ${uebCapMin(4)}; ein kürzerer Tag hält die Serie und bringt +2` : ""}. In der Rangliste zählt nur dein dauerhaftes Duelllevel.</span></div></section>`;
 }
 /* Bonus in Level aufs gewählte Attribut */
 function baBonus(now = Date.now()) {
@@ -264,7 +264,7 @@ function baChoiceHtml() {
   const c = baChoices(); if (!c.list.length) return "";
   return `<section style="margin-top:14px"><div class="sechead"><h3>Bonus zählt auf</h3><span class="small muted">jederzeit umstellbar</span></div>
     <div class="bapick" role="group" aria-label="Attribut für den Bonus">${c.list.map(x => `<button type="button" data-act="bato" data-id="${esc(x.id)}" aria-pressed="${x.on}"><span><b>${esc(x.name)}</b> <span class="small muted">${esc(x.ab)}</span></span><span class="small num">${c.B > 0 ? `${fmt1(x.L)} → <b>${fmt1(x.L + c.B)}</b>` : fmt1(x.L)}</span>${c.B > 0 ? `<span class="small muted num">Charakter +${baF(x.dC)} · Kampfwert +${baF(x.dK)}</span>` : ""}</button>`).join("")}</div>
-    <div class="small muted" style="margin:8px 4px 0">${baToId() ? "" : "Noch nichts gewählt: Bis dahin zählt der Bonus auf dein stärkstes Attribut. "}${c.B > 0 ? "Was die Wahl für deine Siegchancen bedeutet, kannst du in der Simulation vergleichen." : "Der Bonus wirkt, sobald dein Bonus-Attribut freigeschaltet ist und Level hat."}</div></section>`;
+    <div class="erk small muted" style="margin:8px 4px 0">${baToId() ? "" : "Noch nichts gewählt: Bis dahin zählt der Bonus auf dein stärkstes Attribut. "}${c.B > 0 ? "Was die Wahl für deine Siegchancen bedeutet, kannst du in der Simulation vergleichen." : "Der Bonus wirkt, sobald dein Bonus-Attribut freigeschaltet ist und Level hat."}</div></section>`;
 }
 /* ---------- Anzeige ---------- */
 const baBarHtml = (L, cap) => { const a = Math.min(L, cap), b = Math.max(0, L - cap);
@@ -305,7 +305,7 @@ function viewBonusAttr() {
     h += `<section class="sheetcard" style="gap:8px"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><div><div class="eyebrow">★ Bonus-Attribut · vorbereitet</div><h3 style="margin:0">${esc(S.ba.name)} <span class="muted small">${esc(S.ba.ab)}</span></h3></div><b class="num" style="font-size:28px;color:var(--muted)">${Lf}</b></div>
       ${baBarHtml(L, BA.R[0])}
       <div class="small muted" style="margin-top:4px">${Lf < BA_MAX ? `noch ${fmt(toNext)} XP bis Level ${Lf + 1} · ≈ ${fmtAmt(Math.ceil(toNext / per * 10) / 10)} ${esc(tk ? tk.unit : "")}` : "Höchststufe 150 erreicht"} · insgesamt ${fmtAmt(st.amt)} ${esc(tk ? tk.unit : "")}</div>
-      <div class="small">Dein Fortschritt wird <b>vorgemerkt</b>: Das Level wächst schon mit, zählt aber erst, wenn du freischaltest. Dann zählt Level ${fmt1(L)} sofort, mit Wertung 20 % bis zur Reife-Grenze ${BA.R[0]}, und die Fähigkeitspunkte kommen in den freien Topf (jetzt ${fmt(typeof baSkAt === "function" ? baSkAt(L) : 0)}).</div>
+      <div class="erk small">Dein Fortschritt wird <b>vorgemerkt</b>: Das Level wächst schon mit, zählt aber erst, wenn du freischaltest. Dann zählt Level ${fmt1(L)} sofort, mit Wertung 20 % bis zur Reife-Grenze ${BA.R[0]}, und die Fähigkeitspunkte kommen in den freien Topf (jetzt ${fmt(typeof baSkAt === "function" ? baSkAt(L) : 0)}).</div>
       <div class="btnrow">${tk ? `<button class="btn" data-act="logsheet" data-id="${esc(tk.id)}" style="flex:1">Eintragen</button>` : ""}<button class="btn" data-act="basetup">Bearbeiten</button></div>
       ${baDiscHtml()}
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span class="num">${baPriceTxt(BA.unlock, p)}</span><button class="btn primary" data-act="baunlockpre"${can ? "" : " disabled"}>${can ? "Freischalten" : `noch ${fmt(Math.max(0, p - goldBalance()))} Gold`}</button></div></section>` + uebHtml() + baChoiceHtml();
@@ -314,13 +314,13 @@ function viewBonusAttr() {
   if (!baOn()) {
     const p = baPrice(BA.unlock), can = goldBalance() >= p;
     h += `<section class="sheetcard" style="gap:10px"><div class="eyebrow">★ Bonus-Attribut</div><h3 style="margin:0">Dein persönliches Ziel als echter Bonus</h3>
-      <div class="small muted">Ein eigenes Attribut für etwas, das dir wichtig ist – ein Instrument, eine Sprache, ein Projekt. Du füllst es mit genau einer Aufgabe, es beginnt bei Level 0 und zählt auf ein Attribut deiner Wahl. Wie viel davon zählt, schaltest du mit Gold frei:</div>
+      <div class="erk small muted">Ein eigenes Attribut für etwas, das dir wichtig ist – ein Instrument, eine Sprache, ein Projekt. Du füllst es mit genau einer Aufgabe, es beginnt bei Level 0 und zählt auf ein Attribut deiner Wahl. Wie viel davon zählt, schaltest du mit Gold frei:</div>
       <div class="small"><b>Bonus = Wertung % × Level (höchstens bis zur Reife-Grenze)</b></div>
-      <div class="small muted">Wertung fest 20 % – jedes Level bringt 0,2 Bonus-Level. Start: Reife bis Level 10, Ruhegrenze 30 Tage. Ohne Übung bleibt der Bonus 0 – Gold allein bringt nie Level.</div>
-      <div class="small">✨ Dazu <b>bis 220 Fähigkeitspunkte</b> (je Level ≈ 2) in den freien Topf – frei auf jede Fähigkeit verteilbar.</div>
+      <div class="erk small muted">Wertung fest 20 % – jedes Level bringt 0,2 Bonus-Level. Start: Reife bis Level 10, Ruhegrenze 30 Tage. Ohne Übung bleibt der Bonus 0 – Gold allein bringt nie Level.</div>
+      <div class="erk small">✨ Dazu <b>bis 220 Fähigkeitspunkte</b> (je Level ≈ 2) in den freien Topf – frei auf jede Fähigkeit verteilbar.</div>
       ${baDiscHtml()}
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span class="num">${baPriceTxt(BA.unlock, p)}</span><button class="btn primary" data-act="basetup">${can ? "Einrichten & freischalten" : "Schon einrichten"}</button></div>
-      <div class="small muted">Du kannst es schon jetzt kostenlos einrichten und üben – dein Fortschritt wird vorgemerkt und zählt, sobald du freischaltest.</div></section>`;
+      <div class="erk small muted">Du kannst es schon jetzt kostenlos einrichten und üben – dein Fortschritt wird vorgemerkt und zählt, sobald du freischaltest.</div></section>`;
     return h;
   }
   const st = baStats(), L = st.L, c = baCap(), B = baBonus(), rs = baRest(), t = baTarget(), nx = baNext(), tk = baTask(), tt = baTitle(L);
@@ -346,7 +346,7 @@ function viewBonusAttr() {
   h += row("z", "Ruhegrenze", `${fmt(rs.lim)} Tage`, nx.z && Object.assign({ label: `${nx.z.to} Tage` }, nx.z), "So lange darf eine Pause dauern, bevor der Bonus ruht.", nx.z && gold < nx.z.price, nx.z && gold < nx.z.price ? "zu wenig Gold" : "");
   h += `</div>`;
   h += `<section class="sheetcard" style="gap:6px;margin-top:12px"><b class="small">Meilensteine</b><div class="small muted">${BA.MS.map(([lv, name]) => `${L >= lv ? "✓ " : ""}${lv} ${esc(name)}`).join(" · ")} · jedes neue Level eine Truhe</div>
-    <div class="small muted">Wertung fest ${BA.W[0]} % · Reife bis ${BA.R.join(" → ")} · Ruhegrenze ${BA.Z.join(" → ")} Tage</div></section>`;
+    <div class="erk small muted">Wertung fest ${BA.W[0]} % · Reife bis ${BA.R.join(" → ")} · Ruhegrenze ${BA.Z.join(" → ")} Tage</div></section>`;
   return h;
 }
 /* Einrichten / Bearbeiten / Neu ausrichten */

@@ -123,7 +123,7 @@ function viewHistory() {
   h += `<div class="sheetcard" style="gap:10px">
     <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:10px"><div><div class="eyebrow">Charakter</div><div class="bignum num" style="font-size:52px"${lvStyle(L)}>${fmt1(L)}</div></div>
       <div style="text-align:right"><div class="num" style="font-size:22px;font-weight:800;color:${dC >= 0 ? "var(--ok)" : "var(--warn)"}">${signed(dC)}</div><div class="small muted">${R[0] === "all" ? "seit Beginn" : `in ${R[1]}`}</div></div></div>
-    <div class="htip small muted num" aria-live="polite">Antippen zeigt den Stand eines Tages.</div>
+    <div class="erk htip small muted num" aria-live="polite">Antippen zeigt den Stand eines Tages.</div>
     ${lineChart(list.map(p => ({ t: p.t, v: p.c, rec: p.rec })), { label: `Charakter-Level von ${fmt1(first.c)} auf ${fmt1(last.c)}`, area: true, color: "var(--gold)", guides: nr ? [{ v: nr[0], label: `${nr[1]} ${nr[0]}` }] : [], h: 170 })}
     <div class="small muted">${esc(rankFor(L)[1])} · Klasse ${esc(cls[1])}${nr ? ` · nächster Rang ${esc(nr[1])} ab ${nr[0]}` : ""}${rec ? `<br><span style="letter-spacing:2px">- -</span> gestrichelt: aus Einträgen rekonstruiert (vor dem ersten gespeicherten Tagesstand)` : ""}</div></div>`;
   h += archHistHtml(list, L);
@@ -184,7 +184,7 @@ function viewHistAttr(id) {
   h += `<div class="sheetcard" style="gap:10px;border-color:color-mix(in srgb,${col} 45%,var(--line))">
     <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:10px"><div style="min-width:0"><div class="eyebrow" style="color:${col}">${st ? esc(st.ab) + " · " : ""}${pct(info.share || 0)} vom Charakter</div><h2 style="margin:2px 0 0;overflow-wrap:anywhere">${esc(n.name)}</h2><div class="bignum num" style="font-size:48px"${lvStyle(L)}>${fmt1(L)}</div></div>
       <div style="text-align:right"><div class="num" style="font-size:22px;font-weight:800;color:${d >= 0 ? "var(--ok)" : "var(--warn)"}">${signed(d)}</div><div class="small muted">${R[0] === "all" ? "seit Beginn" : `in ${R[1]}`}</div></div></div>
-    <div class="htip small muted num" aria-live="polite">Antippen zeigt den Stand eines Tages.</div>
+    <div class="erk htip small muted num" aria-live="polite">Antippen zeigt den Stand eines Tages.</div>
     ${pts.length ? lineChart(pts, { label: `${n.name} von ${fmt1(pts[0].v)} auf ${fmt1(L)}`, area: true, color: col, guides: nx ? [{ v: nx, label: `Titel-Stufe ab ${nx}` }] : [], h: 170 }) : `<div class="empty">Noch kein Verlauf.</div>`}
     ${pts.some(p => p.rec) ? `<div class="small muted"><span style="letter-spacing:2px">- -</span> gestrichelt: aus Einträgen rekonstruiert</div>` : ""}</div>`;
   const kids = m.kids[id] || [];
@@ -195,7 +195,7 @@ function viewHistAttr(id) {
       return `<button class="hnode${sub ? " sub" : ""}" data-act="open" data-id="${esc(c.id)}" data-tab="held"><span style="min-width:0"><b>${esc(cn.name)}</b><span class="small muted" style="display:block">${cn.kind === "wert" ? "Messwert" : "Talent"}${since ? " · " + since : ""}</span></span>
         <span style="text-align:right"><b class="num"${lvStyle(cl)}>${fmt1(cl)}</b><span class="small num" style="display:block;color:${cd == null ? "var(--muted)" : cd > 0.05 ? "var(--ok)" : cd < -0.05 ? "var(--warn)" : "var(--muted)"}">${cd == null ? "–" : signed(cd)}</span></span>${spark(cp.length ? cp : [{ v: cl }], col)}</button>`; };
     for (const c of kids) { h += row(c, false); for (const g of m.kids[c.id] || []) h += row(g, true); }
-    h += `</div><div class="small muted" style="margin-top:8px">Kurven der Talente und Messwerte zeigen die gespeicherten Tagesstände (ab Version 2.31) und bei Messwerten deine früheren Eingaben. Antippen öffnet die Seite.</div></section>`;
+    h += `</div><div class="erk small muted" style="margin-top:8px">Kurven der Talente und Messwerte zeigen die gespeicherten Tagesstände (ab Version 2.31) und bei Messwerten deine früheren Eingaben. Antippen öffnet die Seite.</div></section>`;
   }
   h += `<button class="btn" data-act="open" data-id="${esc(id)}" data-tab="held" style="margin-top:14px">${esc(n.name)} öffnen</button>`;
   return h;
@@ -225,9 +225,9 @@ function archHistHtml(list, L) {
   const on = rows.filter(x => x.on);
   return `<section><div class="sechead"><h3>⚔ Wachstum</h3><span class="small muted">Erzrivalen seit ${esc(fmtShort(since))}</span></div><div class="sheetcard" style="gap:10px">
     <div class="gchips" role="group" aria-label="Figuren in der Grafik">${chip("var(--gold)", "Du", L, L - list[0].c, null, true)}${rows.map(x => chip(x.color, x.short, x.now, x.d, x.id, x.on)).join("")}</div>
-    <div class="htip small muted num" aria-live="polite">Antippen zeigt die Stände eines Tages · Namen antippen blendet sie ein oder aus.</div>
+    <div class="erk htip small muted num" aria-live="polite">Antippen zeigt die Stände eines Tages · Namen antippen blendet sie ein oder aus.</div>
     ${lineChart(list.map(p => ({ t: p.t, v: p.c, rec: p.rec })), { label: `Dein Level${on.length ? " und das von " + on.map(x => x.name).join(", ") : ""}`, color: "var(--gold)", ext: on.map(x => ({ name: x.name, color: x.color, vals: x.vals })), h: 170, minSpan: 6 })}
-    <div class="small muted">Die Erzrivalen messen sich seit Version 3.177 an deinem Duelllevel (Werte, Ausrüstung, Fähigkeiten und Durchschnittsform); deine Linie dazu wird seitdem aufgezeichnet. Mirio, Shoto, Gon und Killua haben feste Wege und lassen sich von Deku mitziehen. Die Veränderung bezieht sich auf den gewählten Zeitraum.</div></div></section>`;
+    <div class="erk small muted">Die Erzrivalen messen sich seit Version 3.177 an deinem Duelllevel (Werte, Ausrüstung, Fähigkeiten und Durchschnittsform); deine Linie dazu wird seitdem aufgezeichnet. Mirio, Shoto, Gon und Killua haben feste Wege und lassen sich von Deku mitziehen. Die Veränderung bezieht sich auf den gewählten Zeitraum.</div></div></section>`;
 }
 document.addEventListener("click", ev => {
   const b = ev.target.closest('[data-act="growsel"]'); if (!b || !S) return;

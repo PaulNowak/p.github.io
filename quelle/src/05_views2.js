@@ -71,7 +71,7 @@ function logRow(e, cls, title, sub, acts, note) {
 function viewOnboarding() {
   return `<div class="topbar"><div class="brand">Grind</div></div>
   <div class="hero" style="margin-top:20px"><div class="eyebrow">Willkommen</div><h1 style="font-size:40px">Dein Leben als Charakterbogen</h1>
-  <p class="muted" style="margin:0">Erledigte Aufgaben geben XP, XP lässt Skills wachsen, Skills heben Talente, Talente heben Attribute und Attribute deinen Charakter. Alles bleibt offline auf diesem Gerät.</p>
+  <p class="erk muted" style="margin:0">Erledigte Aufgaben geben XP, XP lässt Skills wachsen, Skills heben Talente, Talente heben Attribute und Attribute deinen Charakter. Alles bleibt offline auf diesem Gerät.</p>
   <div class="field"><label for="ob-file">Startdaten oder Backup laden</label><input class="input" type="file" id="ob-file" accept="application/json,.json"><span class="hint">Wähle die Datei „grind-startdaten.json“, um deinen Charakter aus der Tabelle zu übernehmen.</span></div>
   <div style="display:flex;align-items:center;gap:10px;color:var(--muted);font-size:13px"><span style="flex:1;height:1px;background:var(--line)"></span>oder<span style="flex:1;height:1px;background:var(--line)"></span></div>
   <form class="field" data-form="newchar"><label for="ob-name">Neu beginnen</label><div class="stepper"><input class="input" id="ob-name" placeholder="Name deines Charakters" required><button class="btn primary" type="submit" style="width:auto;font-size:15px">Anlegen</button></div></form>

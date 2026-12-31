@@ -16,28 +16,29 @@ function openSettings(panel) {
   h += `<form data-form="settings" style="display:grid;gap:14px">
   <div data-panel="char" style="display:grid;gap:14px" ${panel === "char" ? "" : "hidden"}>
     <div class="field"><label for="st-name">Name</label><input class="input" id="st-name" value="${esc(S.character.name)}"></div>
-    <div class="field"><label for="st-weight">Körpergewicht (kg)</label><input class="input" id="st-weight" inputmode="decimal" value="${esc(String(S.settings.weight || 80).replace(".", ","))}"><span class="small muted">Für das Eiweiß-Ziel: voll ab 1,6 g pro kg (bei ${fmtAmt(bodyW())} kg also ${fmtAmt(Math.round(1.6 * bodyW()))} g am Tag). Trägst du dein Gewicht unter Körperwerte ein, folgt dieser Wert von selbst.</span></div>
+    <div class="field"><label for="st-weight">Körpergewicht (kg)</label><input class="input" id="st-weight" inputmode="decimal" value="${esc(String(S.settings.weight || 80).replace(".", ","))}"><span class="erk small muted">Für das Eiweiß-Ziel: voll ab 1,6 g pro kg (bei ${fmtAmt(bodyW())} kg also ${fmtAmt(Math.round(1.6 * bodyW()))} g am Tag). Trägst du dein Gewicht unter Körperwerte ein, folgt dieser Wert von selbst.</span></div>
     <div class="grid2"><div class="field"><label for="st-title">Titel</label><input class="input" id="st-title" value="${esc(S.character.title || "")}" placeholder="${esc(rankFor(L)[1])} (automatisch)"></div>
       <div class="field"><label for="st-start">Startdatum</label><input class="input" type="date" id="st-start" value="${esc(S.character.startDate || "")}"></div></div>
     <div class="btnrow"><button type="button" class="btn" data-act="avatar">Profilbild wählen</button>${AVATAR ? `<button type="button" class="btn" data-act="rmavatar">Profilbild entfernen</button>` : ""}</div>
   </div>
   <div data-panel="game" style="display:grid;gap:14px" ${panel === "game" ? "" : "hidden"}>
-    ${GAME_LOCK ? `<div class="lockbox small"><b>🔒 Schreibgeschützt</b><span class="muted">Verfall, Serie, Zufalls-XP sowie Gold & Truhen bleiben fest auf den aktuellen Werten. Die Erinnerungen im Kalender kannst du weiter ändern.</span></div>` : ""}
-    <label class="switch"><span><b>Verfall aktiv</b><br><span class="small muted">Skills mit Verfall verlieren täglich anteilig XP.</span></span><input type="checkbox" id="st-decay" ${st.decay !== false ? "checked" : ""}${lockAttr()}></label>
-    <p class="small muted" style="margin:0">XP: Jeder Eintrag bringt XP im Verhältnis zu seinem Einfluss auf dein Charakterlevel (1 Level = ${fmt(XP_PER_LEVEL)} XP). Bei Gesundheit zählt die Form, also sofort und nicht erst am Zyklusende. Neue Kraft- und Ausdauerwerte bringen zusätzlich <b>Leistungs-XP</b>: Rekord 5–12 %, Fortschritt 2,5–6 %, Bestätigung 2,5 % deiner Durchschnittswoche. Je Übung zählt in 28 Tagen nur das beste Ergebnis, je Woche höchstens 40 %. Sie zählen fürs Wochenrennen, das Level bleibt der echte Messwert.</p>
-    <div class="field"><span class="lbl">Serie: ein Tag zählt ab</span><div class="seg" role="group">${SERIE_OPTS.map(v => `<button type="button" data-act="serthr" data-v="${v}" aria-pressed="${serieThr() === v}"${lockAttr()}>${fmt(v * 100)} %</button>`).join("")}</div><span class="hint">der Tagesziele (Durchschnitt). Alle 7 Tage gibt es einen Serienschutz, höchstens 2 auf Vorrat; er rettet einen verpassten Tag.</span></div>
-    <label class="switch"><span><b>Kraft-Test erinnern</b><br><span class="small muted">Alle 4 Wochen „Kraft-Test fällig“ in Erledigen und im Kalender. Standard aus, damit nichts zum schweren Testen drängt.</span></span><input type="checkbox" id="st-kraftrem" ${st.kraftRem ? "checked" : ""}></label>
-    <label class="switch"><span><b>Klassisches Duell (Backup)</b><br><span class="small muted">Rivalen-Duelle und Turnier mit dem alten Kampfsystem rechnen, mit den bisherigen Werten für Ausrüstung und Fähigkeiten. Standard aus: Duell 2.0, jedes Attribut wirkt über seine Rolle.</span></span><input type="checkbox" id="st-duel1" ${st.duel1 ? "checked" : ""}></label>
-    <label class="switch"><span><b>Pokémon-Bilder hinterlegen</b><br><span class="small muted">Eigene Bilder (auch GIFs) für Raid-Pokémon – einzeln über 📷 im Raid-Bild oder „Bild wählen“ im Pokédex. Sie bleiben nur auf diesem Gerät. Standard aus; hinterlegte Bilder werden weiter gezeigt.</span></span><input type="checkbox" id="st-pkimg" ${st.pkImg ? "checked" : ""}></label>
+    ${GAME_LOCK ? `<div class="lockbox small"><b>🔒 Schreibgeschützt</b><span class="erk muted">Verfall, Serie, Zufalls-XP sowie Gold & Truhen bleiben fest auf den aktuellen Werten. Die Erinnerungen im Kalender kannst du weiter ändern.</span></div>` : ""}
+    <label class="switch"><span><b>Verfall aktiv</b><br><span class="erk small muted">Skills mit Verfall verlieren täglich anteilig XP.</span></span><input type="checkbox" id="st-decay" ${st.decay !== false ? "checked" : ""}${lockAttr()}></label>
+    <p class="erk small muted" style="margin:0">XP: Jeder Eintrag bringt XP im Verhältnis zu seinem Einfluss auf dein Charakterlevel (1 Level = ${fmt(XP_PER_LEVEL)} XP). Bei Gesundheit zählt die Form, also sofort und nicht erst am Zyklusende. Neue Kraft- und Ausdauerwerte bringen zusätzlich <b>Leistungs-XP</b>: Rekord 5–12 %, Fortschritt 2,5–6 %, Bestätigung 2,5 % deiner Durchschnittswoche. Je Übung zählt in 28 Tagen nur das beste Ergebnis, je Woche höchstens 40 %. Sie zählen fürs Wochenrennen, das Level bleibt der echte Messwert.</p>
+    <div class="field"><span class="lbl">Serie: ein Tag zählt ab</span><div class="seg" role="group">${SERIE_OPTS.map(v => `<button type="button" data-act="serthr" data-v="${v}" aria-pressed="${serieThr() === v}"${lockAttr()}>${fmt(v * 100)} %</button>`).join("")}</div><span class="erk hint">der Tagesziele (Durchschnitt). Alle 7 Tage gibt es einen Serienschutz, höchstens 2 auf Vorrat; er rettet einen verpassten Tag.</span></div>
+    <label class="switch"><span><b>Kraft-Test erinnern</b><br><span class="erk small muted">Alle 4 Wochen „Kraft-Test fällig“ in Erledigen und im Kalender. Standard aus, damit nichts zum schweren Testen drängt.</span></span><input type="checkbox" id="st-kraftrem" ${st.kraftRem ? "checked" : ""}></label>
+    <label class="switch"><span><b>Klassisches Duell (Backup)</b><br><span class="erk small muted">Rivalen-Duelle und Turnier mit dem alten Kampfsystem rechnen, mit den bisherigen Werten für Ausrüstung und Fähigkeiten. Standard aus: Duell 2.0, jedes Attribut wirkt über seine Rolle.</span></span><input type="checkbox" id="st-duel1" ${st.duel1 ? "checked" : ""}></label>
+    <label class="switch"><span><b>Pokémon-Bilder hinterlegen</b><br><span class="erk small muted">Eigene Bilder (auch GIFs) für Raid-Pokémon – einzeln über 📷 im Raid-Bild oder „Bild wählen“ im Pokédex. Sie bleiben nur auf diesem Gerät. Standard aus; hinterlegte Bilder werden weiter gezeigt.</span></span><input type="checkbox" id="st-pkimg" ${st.pkImg ? "checked" : ""}></label>
     <button type="button" class="btn" data-act="remopen">🔔 Erinnerungen im Kalender</button>
     ${rewardSettingsHtml()}
     <div style="display:grid;gap:8px"><h3>Ränge & Klassen</h3>
       <div class="small" style="display:grid;grid-template-columns:auto 1fr;gap:2px 12px">${S.ranks.map(r => `<span class="num muted">ab ${r[0]}</span><span${rankFor(L) === r ? ' style="font-weight:800;color:var(--gold)"' : ""}>${esc(r[1])}</span>`).join("")}</div>
-      <h3 style="margin-top:6px">Klassen</h3><p class="small muted" style="margin:0">Bewertung für Attribute, Talente, Skills und den Charakter.</p>
+      <h3 style="margin-top:6px">Klassen</h3><p class="erk small muted" style="margin:0">Bewertung für Attribute, Talente, Skills und den Charakter.</p>
       <div class="small" style="display:grid;grid-template-columns:auto auto 1fr;gap:6px 12px;align-items:center">${S.classes.map((c, k) => `<span class="classgem sm" style="--cc:${classColor(c[1])}">${esc(c[1])}</span><span class="num muted">${k ? "ab " + S.classes[k - 1][0] : "ab 0"}</span><span>${esc(c[2])}</span>`).join("")}</div></div>
   </div>
   <div data-panel="sys" style="display:grid;gap:14px" ${panel === "sys" ? "" : "hidden"}>${slSettingsHtml()}</div>
   <div data-panel="ui" style="display:grid;gap:16px" ${panel === "ui" ? "" : "hidden"}>
+    <label class="switch"><span><b>Kurze Texte</b><br><span class="small muted">Nur das Wesentliche: Erklärungen und Hinweise ausblenden.</span></span><input type="checkbox" id="st-kurz" ${st.kurz ? "checked" : ""}></label>
     <div class="field"><span class="lbl">Darstellung</span><div class="seg" role="group">${[["system", "System"], ["light", "Hell"], ["dark", "Dunkel"]].map(([k, v]) => `<button type="button" data-act="theme" data-theme="${k}" aria-pressed="${(st.theme || "system") === k}">${v}</button>`).join("")}</div></div>
     <div class="field"><span class="lbl">Akzentfarbe (Hervorhebungen, Symbole, Buttons)</span><div class="swatches" id="st-acc">${swatchRow("accent", ACCENTS.map(a => [a[0], a[1], a[2]]), acc)}</div>
       <label class="colorpick"><input type="color" id="st-acc-custom" value="${accCustom}"><span>Eigene Farbe wählen</span></label></div>
@@ -45,16 +46,16 @@ function openSettings(panel) {
       <label class="colorpick"><input type="color" id="st-txt-custom" value="${txCustom}"><span>Eigene Farbe wählen</span></label></div>
     <div class="field"><span class="lbl">Erfolgsbalken</span><div class="seg" role="group">${[["gradient", "Farbverlauf"], ["accent", "Akzentfarbe"]].map(([k, v]) => `<button type="button" data-act="barstyle" data-v="${k}" aria-pressed="${bars === k}">${v}</button>`).join("")}</div>
       <div class="bar" style="margin-top:8px"><i style="width:70%;--w:70"></i></div></div>
-    <label class="switch"><span><b>Effekte</b><br><span class="small muted">Konfetti beim Level-up und bei epischen Truhen, XP und Gold zählen hoch. Aus, wenn dein Gerät „Bewegung reduzieren“ nutzt.</span></span><input type="checkbox" id="st-fx" ${st.fx !== false ? "checked" : ""}></label>
-    <label class="switch"><span><b>Level-Zahlen farbig</b><br><span class="small muted">Farbe nach Klasse, von Rot (E) über Gelb und Grün bis Blau, Violett, Gold (S) und Magenta (NL).</span></span><input type="checkbox" id="st-lvc" ${st.lvcolor !== false ? "checked" : ""}></label>
+    <label class="switch"><span><b>Effekte</b><br><span class="erk small muted">Konfetti beim Level-up und bei epischen Truhen, XP und Gold zählen hoch. Aus, wenn dein Gerät „Bewegung reduzieren“ nutzt.</span></span><input type="checkbox" id="st-fx" ${st.fx !== false ? "checked" : ""}></label>
+    <label class="switch"><span><b>Level-Zahlen farbig</b><br><span class="erk small muted">Farbe nach Klasse, von Rot (E) über Gelb und Grün bis Blau, Violett, Gold (S) und Magenta (NL).</span></span><input type="checkbox" id="st-lvc" ${st.lvcolor !== false ? "checked" : ""}></label>
     <button type="button" class="btn" data-act="resetui">Design zurücksetzen</button>
   </div>
   <div data-panel="data" style="display:grid;gap:14px" ${panel === "data" ? "" : "hidden"}>
     ${previewSettingsHtml()}
-    <div style="display:grid;gap:8px"><h3>Backup</h3><p class="small muted" style="margin:0">Alle Daten liegen nur auf diesem Gerät. Sichere sie regelmäßig als Datei, z. B. vor einem Handywechsel.</p>
+    <div style="display:grid;gap:8px"><h3>Backup</h3><p class="erk small muted" style="margin:0">Alle Daten liegen nur auf diesem Gerät. Sichere sie regelmäßig als Datei, z. B. vor einem Handywechsel.</p>
       <div class="btnrow"><button type="button" class="btn" data-act="export">Backup speichern</button><label class="btn" for="st-file" style="cursor:pointer">Backup laden</label><input type="file" id="st-file" accept="application/json,.json" hidden></div>
       <p class="small muted" style="margin:0" id="st-persist"></p></div>
-    <div style="display:grid;gap:4px"><h3>Automatische Sicherung</h3><p class="small muted" style="margin:0">Einmal am Tag beim Öffnen sichert die App den kompletten Stand auf diesem Handy (die letzten 7 Tage). „Laden“ stellt einen Tag wieder her, „Datei“ speichert ihn z. B. in iCloud Drive.</p>
+    <div style="display:grid;gap:4px"><h3>Automatische Sicherung</h3><p class="erk small muted" style="margin:0">Einmal am Tag beim Öffnen sichert die App den kompletten Stand auf diesem Handy (die letzten 7 Tage). „Laden“ stellt einen Tag wieder her, „Datei“ speichert ihn z. B. in iCloud Drive.</p>
       <div id="autolist" class="small muted">Wird geladen …</div></div>
     <p class="small muted" style="margin:0">Grind Version ${APP_VERSION} · <button type="button" class="link" data-act="checkupdate">Nach Update suchen</button></p>
     <div style="display:grid;gap:8px"><h3>Zurücksetzen</h3><button type="button" class="btn danger" data-act="wipe">Alle Daten auf diesem Gerät löschen</button></div>
@@ -310,6 +311,7 @@ document.addEventListener("input", e => {
 document.addEventListener("change", e => {
   const t = e.target;
   if (t.id === "st-lvc") { S.settings.lvcolor = t.checked; saveState(); render(); }
+  else if (t.id === "st-kurz") { S.settings.kurz = t.checked; saveState(); touch(); render(); toast(t.checked ? "Kurze Texte an" : "Ausführliche Texte an"); }
   else if (t.id === "st-fx") { S.settings.fx = t.checked; saveState(); if (t.checked) confetti(60); }   // Effekte (2.29)
   else if (t.id === "st-acc-custom") { S.settings.accent = t.value; applyTheme(); saveState(); refreshUiPanel(); }
   else if (t.id === "st-txt-custom") { S.settings.textColor = t.value; applyTheme(); saveState(); refreshUiPanel(); }

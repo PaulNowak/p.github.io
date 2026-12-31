@@ -26,6 +26,7 @@ const frac = L => L - Math.floor(L);
 const avatarHtml = () => AVATAR ? `<img src="${esc(AVATAR)}" alt="Profilbild">` : `<span>${esc((S.character.name || "?").trim().charAt(0).toUpperCase())}</span>`;
 
 function render() {
+  document.documentElement.classList.toggle("kurz", !!(S && S.settings && S.settings.kurz));   // 3.242: „Kurze Texte“ blendet alles mit class="erk" aus
   const v = $("#view");
   if (!S) { v.innerHTML = PREVIEW ? pvErrorHtml() : viewOnboarding(); $("#tabs").hidden = true; return; }
   $("#tabs").hidden = false;
@@ -116,7 +117,7 @@ function heldNavHtml() {
   const grp = (name, items) => `<div class="navgrp" role="group" aria-label="${name}"><div class="eyebrow">${name}</div><div class="navrow">${items.filter(Boolean).join("")}</div></div>`;
   return `<div class="heldnav">${grp("Entwicklung", [typeof viewSkills === "function" && goldCfg().on && b(tab("skills"), "skills", "Fähigkeiten", heldSkTxt()), b(tab("muskel"), "muskel", "Muskelaufbau", mbTileTxt()), b(tab("hist"), "hist", "Historie", "Verlauf · Muster")])}</div>`;
 }
-function viewSaga() { const A = S.rivals && S.rivals.arch; return `<div class="small muted" style="margin-bottom:10px">Die Meilensteine deiner Erzrivalen und der wachsenden Hauptfiguren: Deku, Bakugo, Jinwoo, Mirio, Shoto, Gon und Killua – neueste zuerst.</div>` + sagaHtml(A, 200) + (typeof archHtml === "function" ? "" : ""); }
+function viewSaga() { const A = S.rivals && S.rivals.arch; return `<div class="erk small muted" style="margin-bottom:10px">Die Meilensteine deiner Erzrivalen und der wachsenden Hauptfiguren: Deku, Bakugo, Jinwoo, Mirio, Shoto, Gon und Killua – neueste zuerst.</div>` + sagaHtml(A, 200) + (typeof archHtml === "function" ? "" : ""); }
 const emblem = (id, cls = "") => `<span class="emblem ${cls}" style="--pc:${colorOf(id)}" aria-hidden="true">${esc((S.nodes[id].name || "?").trim().charAt(0).toUpperCase())}</span>`;
 
 function radar(sorted, links) {
@@ -147,14 +148,14 @@ function pillarBox() {
   const y = new Date().getFullYear(), next = pillarMin(y + 1);
   const rows = P.list.map(p => `<div style="display:flex;justify-content:space-between;gap:10px"><b>${esc(p.name)} ${fmt1(p.eff ?? p.weight)}</b><span class="muted num" style="text-align:right">${p.items.map(it => `${esc(S.nodes[it.id].name)} ${fmt1(it.w)}`).join(" · ")}</span></div>`).join("");
   const grow = P.list.some(p => p.items.length > 1 && P.min < p.weight / p.items.length);
-  return `<div class="sheetcard small" style="gap:6px;margin-top:10px"><div class="eyebrow">Säulen ${y}</div>${rows}<div class="muted">In jeder Säule bekommt jedes Attribut mindestens ${fmt1(P.min)}, der Rest geht an das stärkste.${grow ? ` Ab 01.01.${y + 1}: mindestens ${fmt1(next)}.` : ""} Dazu kommt dein persönlicher Fokus.</div></div>` + focusBox(P);
+  return `<div class="sheetcard small" style="gap:6px;margin-top:10px"><div class="eyebrow">Säulen ${y}</div>${rows}<div class="erk muted">In jeder Säule bekommt jedes Attribut mindestens ${fmt1(P.min)}, der Rest geht an das stärkste.${grow ? ` Ab 01.01.${y + 1}: mindestens ${fmt1(next)}.` : ""} Dazu kommt dein persönlicher Fokus.</div></div>` + focusBox(P);
 }
 /* Persönlicher Fokus: 1 Prozentpunkt pro Halbjahr verschieben (ab 1.32) */
 function focusBox(P) {
   const off = P.focus || {}, cur = focusThisHalf(), attrs = P.list.flatMap(p => p.items.map(it => it.id));
   const offTxt = attrs.filter(id => off[id]).map(id => `${esc(S.nodes[id].name)} ${off[id] > 0 ? "+" : "−"}${fmt1(Math.abs(off[id]))}`).join(" · ");
   let h = `<div class="sheetcard small" style="gap:8px;margin-top:10px"><div class="eyebrow">Persönlicher Fokus</div>
-    <div class="muted">Einmal pro Halbjahr darfst du ${FOCUS.step} Prozentpunkt von einem Attribut zu einem anderen verschieben. Das bleibt dauerhaft. Je Attribut höchstens ±${FOCUS.maxOff} Punkte, keines unter ${FOCUS.minW} %.</div>
+    <div class="erk muted">Einmal pro Halbjahr darfst du ${FOCUS.step} Prozentpunkt von einem Attribut zu einem anderen verschieben. Das bleibt dauerhaft. Je Attribut höchstens ±${FOCUS.maxOff} Punkte, keines unter ${FOCUS.minW} %.</div>
     <div>${offTxt ? `Bisher: ${offTxt}` : "Noch nichts verschoben."}</div>`;
   if (cur) h += `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><span>${esc(halfLabel(cur.h))}: ${esc(S.nodes[cur.from]?.name || "?")} → ${esc(S.nodes[cur.to]?.name || "?")}. Nächste Verschiebung ab ${fmtDate(nextHalfStart())}.</span><button class="link" data-act="focusundo">Zurücknehmen</button></div>`;
   else {
@@ -266,7 +267,7 @@ function viewNode(id) {
       ${typeof wertInfoHtml === "function" ? wertInfoHtml(id) : ""}
       ${typeof strapHtml === "function" ? strapHtml(id) : ""}
       ${inputForm(id) || `<form class="stepper" data-form="value" data-id="${esc(id)}"><input class="input num" id="val-${esc(id)}" inputmode="${isSec(n) ? "text" : "decimal"}" placeholder="${isSec(n) ? `Zeit, z. B. ${minSec(n.cur || 1800)}` : "Neuer Wert"}" aria-label="Neuer Messwert"><button class="btn primary" style="width:auto;font-size:15px" type="submit">Eintragen</button></form>`}
-      <div class="small muted">${healthItem(id)?.curve === "sleep" ? "" : n.goal < n.ref ? "Niedriger ist besser (z. B. Zeit)." : "Höher ist besser."} ${healthItem(id) ? ({ concave: "Kurve mit abnehmendem Zuwachs: Form = 100 × (1 − (1 − Anteil)²). Halbes Ziel = Form 75, die ersten Schritte bringen am meisten.", linear: "Jeder Tag bzw. Prozentpunkt zählt gleich viel.", sleep: "Schlaf-Kurve: unter 5 h = 0, 6 h = 40, 7 h = 70, 7,5 h = 85, 9 h = 100 (Ideal), darüber fallend. Nacht ohne Eintrag zählt wie 6,3 h (Form 50), gezählt ab deinem ersten Schlafeintrag." }[healthItem(id).curve] || "") : n.scale === "log" ? "Log-Skala: Level = 30 + 70 × ln(Wert ÷ Referenz) ÷ ln(Ziel ÷ Referenz), jede Verdopplung zählt gleich viel." : "Level = 30 + 70 × Fortschritt von Referenz zu Ziel."}${grows(n) ? ` Referenz und Ziel steigen um ${fmt1(GROWTH.rate * 100)} % pro Jahr (Lohnwachstum), angepasst am Monatsersten.` : ""}${n.decay && n.decay.rate > 0 && S.settings.decay !== false ? ` Verfall: ${fmt1(n.decay.rate * 100)} % ${n.decay.mode === "rel" ? "des erreichten Fortschritts" : "der Spanne Referenz → Ziel"} pro Monat.${underAttr(id, KRAFT_ATTR) ? ` Er pausiert nur, wenn du genau diese Bewegung trainierst: ab ${KEEP_NODE_SETS} passenden harten Sätzen in ${KEEP_DAYS} Tagen kein Verfall, darunter anteilig.${KEEP_MAP[id] ? ` Zählt: ${Object.entries(KEEP_MAP[id]).map(([g, w]) => { const sg = setGroup(g); return sg ? `${sg[1]} ${esc(sg[2])}${w < 1 ? ` ×${fmtAmt(w)}` : ""}` : ""; }).filter(Boolean).join(" · ")}; ohne Gruppe ×${fmtAmt(KEEP_UNTAGGED)}.` : ""} Gerade: ${fmtAmt(Math.round(keepNodeSetsAt(keepGroupList(), id, Date.now()) * 10) / 10)} von ${KEEP_NODE_SETS} Sätzen${keepNodeShare(keepGroupList(), id, Date.now()) === 0 ? " · geschützt" : ""}.` : ""}` : ""}</div></div></section>${id === EQ_NODE && typeof equipHtml === "function" ? equipHtml() : ""}`;
+      <div class="erk small muted">${healthItem(id)?.curve === "sleep" ? "" : n.goal < n.ref ? "Niedriger ist besser (z. B. Zeit)." : "Höher ist besser."} ${healthItem(id) ? ({ concave: "Kurve mit abnehmendem Zuwachs: Form = 100 × (1 − (1 − Anteil)²). Halbes Ziel = Form 75, die ersten Schritte bringen am meisten.", linear: "Jeder Tag bzw. Prozentpunkt zählt gleich viel.", sleep: "Schlaf-Kurve: unter 5 h = 0, 6 h = 40, 7 h = 70, 7,5 h = 85, 9 h = 100 (Ideal), darüber fallend. Nacht ohne Eintrag zählt wie 6,3 h (Form 50), gezählt ab deinem ersten Schlafeintrag." }[healthItem(id).curve] || "") : n.scale === "log" ? "Log-Skala: Level = 30 + 70 × ln(Wert ÷ Referenz) ÷ ln(Ziel ÷ Referenz), jede Verdopplung zählt gleich viel." : "Level = 30 + 70 × Fortschritt von Referenz zu Ziel."}${grows(n) ? ` Referenz und Ziel steigen um ${fmt1(GROWTH.rate * 100)} % pro Jahr (Lohnwachstum), angepasst am Monatsersten.` : ""}${n.decay && n.decay.rate > 0 && S.settings.decay !== false ? ` Verfall: ${fmt1(n.decay.rate * 100)} % ${n.decay.mode === "rel" ? "des erreichten Fortschritts" : "der Spanne Referenz → Ziel"} pro Monat.${underAttr(id, KRAFT_ATTR) ? ` Er pausiert nur, wenn du genau diese Bewegung trainierst: ab ${KEEP_NODE_SETS} passenden harten Sätzen in ${KEEP_DAYS} Tagen kein Verfall, darunter anteilig.${KEEP_MAP[id] ? ` Zählt: ${Object.entries(KEEP_MAP[id]).map(([g, w]) => { const sg = setGroup(g); return sg ? `${sg[1]} ${esc(sg[2])}${w < 1 ? ` ×${fmtAmt(w)}` : ""}` : ""; }).filter(Boolean).join(" · ")}; ohne Gruppe ×${fmtAmt(KEEP_UNTAGGED)}.` : ""} Gerade: ${fmtAmt(Math.round(keepNodeSetsAt(keepGroupList(), id, Date.now()) * 10) / 10)} von ${KEEP_NODE_SETS} Sätzen${keepNodeShare(keepGroupList(), id, Date.now()) === 0 ? " · geschützt" : ""}.` : ""}` : ""}</div></div></section>${id === EQ_NODE && typeof equipHtml === "function" ? equipHtml() : ""}`;
   } else if (n.kind === "quest") {
     h += questBlock(n, true);
   } else {
@@ -289,7 +290,7 @@ function inputForm(id) {
     return `<form data-form="fin" data-id="${esc(id)}" style="display:grid;gap:12px">
       <div class="grid2"><div class="field"><label for="fk-hours">Wochenstunden laut Vertrag</label><input class="input num" id="fk-hours" data-fk="hours" inputmode="decimal" value="${esc(fmtAmt(c.hours))}"></div>
       <div class="field"><label for="fk-commute">Arbeitsweg pro Bürotag (h)</label><input class="input num" id="fk-commute" data-fk="commute" inputmode="decimal" value="${esc(fmtAmt(c.commute))}"></div></div>
-      <label class="switch"><span><b>Home Office</b><br><span class="small muted">Kein Arbeitsweg. Mehrarbeit trägst du als Aufgabe ein.</span></span><input type="checkbox" id="fk-ho" ${c.ho ? "checked" : ""}></label>
+      <label class="switch"><span><b>Home Office</b><br><span class="erk small muted">Kein Arbeitsweg. Mehrarbeit trägst du als Aufgabe ein.</span></span><input type="checkbox" id="fk-ho" ${c.ho ? "checked" : ""}></label>
       <button class="btn primary" type="submit">Eintragen</button></form>`;
   }
   if (healthItem(id)) return healthSourceHtml(id);

@@ -320,7 +320,7 @@ function viewLoot() {
   h += `<div class="sheetcard goldcard"><div class="goldhead"><div><div class="eyebrow">Dein Gold</div><div class="goldbig num">${coin}${st.bal < 0 ? "−" : ""}${fmt(Math.abs(st.bal))}</div></div>
     <div class="small muted num" style="text-align:right">Heute ${goldTxt(st.today, true)}<br>Ø ${fmt(st.avgDay)} pro Tag</div></div>
     ${st.bal < 0 ? `<div class="small" style="color:var(--warn)">Im Minus durch Rückgängig: Käufe sind gesperrt, bis dein Gold wieder bei 0 ist. Neue Einträge und Truhen gleichen es aus.</div>` : ""}
-    <div class="small muted">Gold gibt es für jedes erreichte Tagesziel (10, anteilig), 1 je Eintrag und in Truhen. Rückgängig nimmt Gold und Truhen eines Eintrags wieder mit. Es verändert keine Level.${lc ? ` Zufalls-XP: <b>${esc(lc.label)}</b> (${luckRangeText(lc)}, im Schnitt ×1).` : ""}</div></div>`;
+    <div class="erk small muted">Gold gibt es für jedes erreichte Tagesziel (10, anteilig), 1 je Eintrag und in Truhen. Rückgängig nimmt Gold und Truhen eines Eintrags wieder mit. Es verändert keine Level.${lc ? ` Zufalls-XP: <b>${esc(lc.label)}</b> (${luckRangeText(lc)}, im Schnitt ×1).` : ""}</div></div>`;
   // Truhen
   h += `<section><div class="sechead"><h3>Truhen</h3>${st.closed.length > 1 ? `<button class="link" data-act="openall">Alle öffnen</button>` : ""}</div>`;
   if (st.closed.length) h += `<div class="list">${st.closed.map(({ c }) => `<div class="chestrow t${c.tier}">${chestSvg(c.tier)}<span class="main"><b>${esc(chestName(c))}</b><span class="small muted">${esc(c.why || "")} · ${esc(fmtDay(c.t))}</span></span><button class="btn gold" data-act="openchest" data-id="${esc(c.id)}">Öffnen</button></div>`).join("")}</div>`;
@@ -333,7 +333,7 @@ function viewLoot() {
       const v = st.vouch[r.id] || 0, P = effPrice(r), can = st.bal >= P;
       return `<div class="task reward"><button class="main" data-act="editreward" data-id="${esc(r.id)}"><div class="title">${esc(r.name)}</div><div class="sub">${goldTxt(P)}${P < r.price ? ` <s class="muted num">${fmt(r.price)}</s>` : ""}${v > 0 ? ` · <span class="tag xp">${v} ${v === 1 ? "Gutschein" : "Gutscheine"}</span>` : can ? "" : ` · noch ${fmt(P - st.bal)}`}</div>${!v ? bar(st.bal / P, "thin xp") : ""}</button>
         <button class="btn${v || can ? " gold" : ""}" data-act="buy" data-id="${esc(r.id)}" ${v || can ? "" : "disabled"}>${v ? "Einlösen" : "Kaufen"}</button></div>`; }).join("")}</div>`;
-  else if (typeof rewardItemsHtml === "function") h += `<div class="small muted" style="margin-bottom:8px">Eigene Belohnungen mit Gold-Preis, z. B. „Kaffee auswärts“ – anlegen über „+ Belohnung“.</div>`;
+  else if (typeof rewardItemsHtml === "function") h += `<div class="erk small muted" style="margin-bottom:8px">Eigene Belohnungen mit Gold-Preis, z. B. „Kaffee auswärts“ – anlegen über „+ Belohnung“.</div>`;
   else h += `<div class="empty">Lege echte Belohnungen mit einem Gold-Preis an, z. B. „Kaffee auswärts“. Gold verdienst du mit jeder Aufgabe. Anlegen über „+ Belohnung“.</div>`;
   if (typeof rewardItemsHtml === "function") h += rewardItemsHtml(st.bal);   // Turnier-Gegenstände (2.50)
   h += `</section>`;
@@ -385,12 +385,12 @@ function rewardSettingsHtml() {
   const rows = Object.entries(LUCK_LEVELS).map(([k, c]) => `<div><span>${esc(c.label)}</span><span class="num" style="text-align:right">${c.rolls.slice(1).map(r => `${nf0.format(r[0] * 100)} % ${fmtMult(r[1])}`).join(" · ")} · sonst ${fmtMult(c.rolls[0][1])}</span></div>`).join("");
   return `<div style="display:grid;gap:10px"><h3>Zufalls-XP</h3>
     <div class="field"><label for="st-luck">Stärke</label><select class="input" id="st-luck"${d}><option value="off" ${!LUCK_LEVELS[cur] ? "selected" : ""}>Aus</option>${Object.entries(LUCK_LEVELS).map(([k, c]) => `<option value="${k}" ${cur === k ? "selected" : ""}>${esc(c.label)}</option>`).join("")}</select>
-      <span class="hint">Jeder neue Eintrag würfelt einen Faktor auf seine XP. Im Schnitt genau ×1, darum bleiben deine Gleichgewichte (Grundlagen, Trainingsreiz) gleich. Historische Einträge würfeln nicht.</span></div>
+      <span class="erk hint">Jeder neue Eintrag würfelt einen Faktor auf seine XP. Im Schnitt genau ×1, darum bleiben deine Gleichgewichte (Grundlagen, Trainingsreiz) gleich. Historische Einträge würfeln nicht.</span></div>
     <div class="preview">${rows}</div></div>
   <div style="display:grid;gap:10px"><h3>Gold & Truhen</h3>
-    <label class="switch"><span><b>Gold, Truhen und Belohnungen</b><br><span class="small muted">Eigene Währung für echte Belohnungen im Tab „Schatz“. Verändert keine Level.</span></span><input type="checkbox" id="st-gold" ${g.on ? "checked" : ""}${d}></label>
-    <div class="field"><label for="st-grate">Gold pro 1.000 XP</label><input class="input num" id="st-grate" inputmode="decimal" value="${esc(fmtAmt(g.rate))}"${d}><span class="hint">plus 1 Gold je Eintrag · zufällige Truhe fest ${fmtAmt(DROP_CHANCE)} % je Eintrag mit positiven XP</span></div>
-    <label class="switch"><span><b>Truhen</b><br><span class="small muted">Für neue Rekord-Level, perfekte Tage, Abzeichen und zufällige Funde.</span></span><input type="checkbox" id="st-gchest" ${g.chests ? "checked" : ""}${d}></label></div>`;
+    <label class="switch"><span><b>Gold, Truhen und Belohnungen</b><br><span class="erk small muted">Eigene Währung für echte Belohnungen im Tab „Schatz“. Verändert keine Level.</span></span><input type="checkbox" id="st-gold" ${g.on ? "checked" : ""}${d}></label>
+    <div class="field"><label for="st-grate">Gold pro 1.000 XP</label><input class="input num" id="st-grate" inputmode="decimal" value="${esc(fmtAmt(g.rate))}"${d}><span class="erk hint">plus 1 Gold je Eintrag · zufällige Truhe fest ${fmtAmt(DROP_CHANCE)} % je Eintrag mit positiven XP</span></div>
+    <label class="switch"><span><b>Truhen</b><br><span class="erk small muted">Für neue Rekord-Level, perfekte Tage, Abzeichen und zufällige Funde.</span></span><input type="checkbox" id="st-gchest" ${g.chests ? "checked" : ""}${d}></label></div>`;
 }
 function readRewardSettings() {
   if (GAME_LOCK || !$("#st-luck")) return;

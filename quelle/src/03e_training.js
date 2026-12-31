@@ -155,9 +155,9 @@ const strapOn = id => !!(S && S.strap && S.strap[id]);
 function strapHtml(id) {
   if (STRAP_F[id] == null) return "";
   const on = strapOn(id), f = STRAP_F[id];
-  const hint = !on ? `<span class="small muted">Mit Zughilfe? Antippen – Sätze zählen trotzdem voll.</span>`
+  const hint = !on ? `<span class="erk small muted">Mit Zughilfe? Antippen – Sätze zählen trotzdem voll.</span>`
     : f === 0 ? `<span class="small" style="color:var(--warn)">Farmers Walk prüft den Griff – mit Zughilfe gibt es keinen Messwert. Trag die Sätze trotzdem als harte Sätze ein; gemessen wird ohne Zughilfe.</span>`
-    : STRAP_GRIP[id] ? `<span class="small">Zughilfe an: Bis <b>${fmtAmt(strapGripRef(id))} kg</b> (dein Kreuzheben ohne Zughilfe, 12 Monate) zählt der Messwert voll – da hilft die Zughilfe nicht wirklich. Darüber ×${String(f).replace(".", ",")}.</span>`
+    : STRAP_GRIP[id] ? `<span class="erk small">Zughilfe an: Bis <b>${fmtAmt(strapGripRef(id))} kg</b> (dein Kreuzheben ohne Zughilfe, 12 Monate) zählt der Messwert voll – da hilft die Zughilfe nicht wirklich. Darüber ×${String(f).replace(".", ",")}.</span>`
     : `<span class="small">Zughilfe an: Der Messwert zählt ×${String(f).replace(".", ",")} (z. B. 120 kg → ${fmtAmt(Math.round(120 * f * 10) / 10)} kg). Sätze zählen voll.</span>`;
   const best = strapBestFree(id);
   return `<div style="display:grid;gap:6px"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button type="button" class="btn${on ? " primary" : ""}" style="width:auto;padding:6px 12px;font-size:14px;flex:none" data-act="strap" data-id="${esc(id)}" aria-pressed="${on}">🪢 Zughilfe${on ? " an" : ""}</button>${hint}</div>${best}</div>`;

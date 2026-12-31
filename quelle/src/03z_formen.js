@@ -89,7 +89,7 @@ function rivalFormsHtml(id) {
     return `<div style="display:flex;align-items:center;gap:10px"><span class="ravatar" style="width:44px;height:44px;font-size:14px;--tc:${tc}${im ? "" : ";opacity:.45"}">${im ? `<img src="${im}" alt="">` : main ? `<img src="${main}" alt="">` : rivalSvg(id, tc)}</span>
       <div style="flex:1;min-width:0"><b style="font-size:14px">${esc(n)}</b>${cur === k ? ` <span class="small" style="color:var(--ok)">· jetzt</span>` : ""}<div class="small muted">${esc(w)}</div></div>
       <label class="btn" style="width:auto;padding:7px 10px;font-size:13px;flex:none">${im ? "Ändern" : "Bild"}<input type="file" accept="image/*" class="rv-ffile" data-fk="${k}" style="display:none"></label>${im ? `<button type="button" class="link small" style="flex:none" data-act="rivalformdel" data-id="${id}:${k}" aria-label="Bild für ${esc(n)} entfernen">✕</button>` : ""}</div>`; };
-  return `<div class="field"><label>Bilder je Form</label><div class="small muted">Standardbild oben: ${esc(F.main)}. Ohne eigenes Formbild bleibt das Standardbild.</div><div style="display:grid;gap:8px;margin-top:6px">${F.list().map(row).join("")}</div></div>`;
+  return `<div class="field"><label>Bilder je Form</label><div class="erk small muted">Standardbild oben: ${esc(F.main)}. Ohne eigenes Formbild bleibt das Standardbild.</div><div style="display:grid;gap:8px;margin-top:6px">${F.list().map(row).join("")}</div></div>`;
 }
 /* Erklärung der Eigenheiten (Bearbeiten-Blatt, Duell) */
 function rivalFxNote(id) {

@@ -42,7 +42,7 @@ function exportCardHtml() {
   if (last && days < EXPORT_REMIND_DAYS) return "";
   if (S.exportSnooze && Date.now() < S.exportSnooze) return "";
   return `<section class="sheetcard" style="gap:8px;margin-bottom:14px;border-color:color-mix(in srgb,var(--gold) 45%,var(--line))"><div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline"><h3 style="margin:0">Backup sichern</h3><button class="link small" data-act="exportsnooze">Morgen</button></div>
-    <div class="small muted">${last ? `Letzte Sicherung als Datei vor ${days} Tagen.` : "Noch keine Sicherung als Datei."} Die App sichert sich täglich selbst auf dem Handy. Gegen Verlust des Handys hilft nur eine Datei, z. B. in iCloud Drive.</div>
+    <div class="small muted">${last ? `Letzte Sicherung als Datei vor ${days} Tagen.` : "Noch keine Sicherung als Datei."}<span class="erk"> Die App sichert sich täglich selbst auf dem Handy. Gegen Verlust des Handys hilft nur eine Datei, z. B. in iCloud Drive.</span></div>
     <button class="btn gold" data-act="export">Jetzt als Datei sichern</button></section>`;
 }
 /* Einstellungen → Daten */

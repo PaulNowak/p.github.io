@@ -82,7 +82,7 @@ function dailyEditor(t) {
   return `<div class="field"><span class="lbl">Täglich planen (Tagesziel je Wochentag)</span>
     <div class="wdgrid">${WD.map((w, k) => { const on = d[k] != null; return `<div class="wdcol"><button type="button" class="wdbtn" data-act="wdtoggle" data-k="${k}" aria-pressed="${on}">${w}</button><input class="input num wdin" id="te-wd-${k}" inputmode="decimal" placeholder="–" value="${on ? esc(fmtAmt(d[k])) : ""}" ${on ? "" : "disabled"} aria-label="Tagesziel ${w}"></div>`; }).join("")}</div>
     <div class="btnrow" style="gap:14px"><button type="button" class="link" data-act="wdpreset" data-p="all">Jeden Tag</button><button type="button" class="link" data-act="wdpreset" data-p="work">Mo–Fr</button><button type="button" class="link" data-act="wdpreset" data-p="none">Nicht täglich</button></div>
-    <span class="hint">Erreichst du das Tagesziel, gibt es ${b} % Bonus-XP (plus Serienbonus). Geplante Aufgaben erscheinen unter Erledigen oben bei „Heute“.</span></div>`;
+    <span class="erk hint">Erreichst du das Tagesziel, gibt es ${b} % Bonus-XP (plus Serienbonus). Geplante Aufgaben erscheinen unter Erledigen oben bei „Heute“.</span></div>`;
 }
 function readDaily(step) {
   const out = {};

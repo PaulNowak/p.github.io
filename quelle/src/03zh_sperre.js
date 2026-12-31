@@ -88,7 +88,7 @@ async function pvlFaceSet() {
 function pvlSettingsHtml() {   // Einstellungen → Daten → Vorschau
   const L = pvlGet();
   if (PREVIEW) return L ? `<p class="small muted" style="margin:0">🔒 Zurück geht es nur mit ${pvlHow(L)}.</p>` : "";
-  if (!L) return `<button type="button" class="btn" data-act="pvlset">🔒 Sperre einrichten</button><p class="small muted" style="margin:0">Dann kommt man aus der Vorschau nur mit Face ID oder PIN zurück zu deinen Daten.</p>`;
+  if (!L) return `<button type="button" class="btn" data-act="pvlset">🔒 Sperre einrichten</button><p class="erk small muted" style="margin:0">Dann kommt man aus der Vorschau nur mit Face ID oder PIN zurück zu deinen Daten.</p>`;
   return `<p class="small" style="margin:0">🔒 <b>Sperre ist an.</b> Aus der Vorschau geht es nur mit ${pvlHow(L)} zurück zu deinen Daten.</p><div class="btnrow"><button type="button" class="btn" data-act="pvlset">PIN ändern</button>${L.cred ? `<button type="button" class="btn" data-act="pvlfaceoff">Face ID entfernen</button>` : PVL.face ? `<button type="button" class="btn" data-act="pvlface">Face ID hinzufügen</button>` : ""}<button type="button" class="btn" data-act="pvloff">Sperre ausschalten</button></div>`;
 }
 const pvlMenuHtml = () => PREVIEW ? "" : pvlGet() ? `<p class="small muted" style="margin:0">🔒 Sperre ist an: zurück nur mit ${pvlHow(pvlGet())}.</p>` : `<div style="display:grid;gap:8px"><p class="small muted" style="margin:0">Noch ohne Sperre: Jeder kann aus der Vorschau zu deinen Daten wechseln.</p><button type="button" class="btn" data-act="pvlset">🔒 Sperre einrichten</button></div>`;

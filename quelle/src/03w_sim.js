@@ -290,10 +290,10 @@ function simInputs(D, E, N) {
   const sec = (title, right, body) => `<section><div class="sechead"><h3>${title}</h3>${right ? `<span class="small muted num">${right}</span>` : ""}</div><div class="sheetcard" style="gap:14px">${body}</div></section>`;
   let h = sec("Zeitpunkt", "", `<div class="field"><label for="si-date">Datum der Simulation</label><input class="input" type="date" id="si-date" value="${D.date || today}"></div>
     <div class="chiprow">${[["", "Heute"], [plusM(3), "+3 Monate"], [plusM(6), "+6 Monate"], [plusM(12), "+1 Jahr"], [plusM(24), "+2 Jahre"]].map(([d, l]) => `<button type="button" data-act="simdate" data-id="${d}" aria-pressed="${(D.date && D.date !== today ? D.date : "") === d}">${l}</button>`).join("")}</div>
-    <div class="small muted">Die Rivalen kämpfen mit ihrem Level an diesem Tag. Die Erzrivalen messen sich bis dahin an deinem simulierten Duelllevel. Form über 70 % bleibt dabei dein Vorteil. Die Grenzen für Einkommen, Vermögen und Lebensstandard steigen bis dahin um 3 % pro Jahr, gleiche Beträge zählen also etwas weniger.${!E.today && WEIGHT_RAMPS.some(x => rampStep(x) < x.days) ? " Freiheit ändert sich zusätzlich, weil dort gerade die Gewichte umgestellt werden." : ""}</div>`);
+    <div class="erk small muted">Die Rivalen kämpfen mit ihrem Level an diesem Tag. Die Erzrivalen messen sich bis dahin an deinem simulierten Duelllevel. Form über 70 % bleibt dabei dein Vorteil. Die Grenzen für Einkommen, Vermögen und Lebensstandard steigen bis dahin um 3 % pro Jahr, gleiche Beträge zählen also etwas weniger.${!E.today && WEIGHT_RAMPS.some(x => rampStep(x) < x.days) ? " Freiheit ändert sich zusätzlich, weil dort gerade die Gewichte umgestellt werden." : ""}</div>`);
   h += sec("Werte", "Level", SK_AB.filter(ab => E.attrs[ab]).map(ab => { const a = E.attrs[ab], ui = "simM_" + ab;
     return `<div class="simattr">${R("a:" + ab, ab, esc(a.name))}<details data-ui="${ui}"${UI[ui] ? " open" : ""}><summary class="small muted">Einzelne Werte (${a.ms.length})</summary><div class="simsub">${a.ms.slice().sort((x, y) => y.sh - x.sh).map(x => R("m:" + x.id, esc(x.n.name), x.id === "stLebSum" && S.ord ? "ohne Unordnung" : "")).join("")}</div></details></div>`; }).join("")
-    + `<div class="small muted">Änderst du ein Attribut, verschieben sich seine einzelnen Werte gleichmäßig mit. Daraus ergeben sich auch deine Fähigkeitspunkte.</div>`);
+    + `<div class="erk small muted">Änderst du ein Attribut, verschieben sich seine einzelnen Werte gleichmäßig mit. Daraus ergeben sich auch deine Fähigkeitspunkte.</div>`);
   const live = simLive();
   h += sec("Form und Zustand", "", simSel(D, "tc", "Turnierklasse", simTcOpts()) + `<span class="small muted" id="so-tc">${simTcTxt(D)}</span>` + R("w", "Form", "Turnierform") + (live.z != null ? R("z", "Ordnung", "Schnitt 7 Tage") : "") + (live.fast != null ? R("fast", "Fasten", "Bonus auf VIT") : "") + (live.heat != null ? R("heat", "Sauna / Bad", "Bonus auf VIT") : ""));
   /* ★ Bonus-Attribut */
@@ -308,10 +308,10 @@ function simInputs(D, E, N) {
       <span class="small muted" id="so-s-${i}">${nx ? simSlotTxt(D, E, i, nx) : ""}</span></div>`; }).join("") + `<details data-ui="simCh"${UI.simCh ? " open" : ""}><summary class="small muted">Ladung je Attribut</summary><div class="simsub">${SK_AB.filter(ab => E.attrs[ab]).map(ab => R("ch:" + ab, ab, esc(SK_CHARGE_TXT[ab]))).join("")}</div></details>`);
   /* Ausrüstung */
   simFxQ = []; const fx = k => `<div class="small muted num" id="so-e-${k}">${simFxTxt(D, E, k)}</div>`;   // 3.176: was jede Stufe bringt
-  h += sec("Ausrüstung und Vorteile", "", `<div class="small muted"><b style="color:var(--ok)">+x</b> = so viele Prozentpunkte mehr Siegchance gegen gleich starke Gegner, verglichen mit leerem Platz. Gerechnet mit deinen simulierten Werten und der übrigen Ausrüstung, ohne Fähigkeiten.</div>`
+  h += sec("Ausrüstung und Vorteile", "", `<div class="erk small muted"><b style="color:var(--ok)">+x</b> = so viele Prozentpunkte mehr Siegchance gegen gleich starke Gegner, verglichen mit leerem Platz. Gerechnet mit deinen simulierten Werten und der übrigen Ausrüstung, ohne Fähigkeiten.</div>`
     + GEAR_SLOTS.map(s => `<div class="simslot">${simSel(D, "gear:" + s.id, `${s.name} <span class="small muted">${s.ab}</span>`, [[-1, "keine"], ...GEAR_TIERS.map((g, i) => [i, g.name])])}${+simGet(D, "gear:" + s.id) === GEAR_MAX ? R("plus:" + s.id, `${s.name} veredelt`, "✦ Stufe") : ""}${fx("gear:" + s.id)}</div>`).join("")
     + ["erfahrung", "luecke"].map(id => { const p = perkDef(id); return `<div class="simslot">${simSel(D, "perk:" + id, esc(p.name), [[0, "nicht gelernt"], ...p.tiers.map((x, i) => [i + 1, `Stufe ${i + 1}: ${p.s(x[0])}`])])}${fx("perk:" + id)}</div>`; }).join("")
-    + `<div class="small muted">Tränke, Turnierroutine und Nervenstärke wirken nur im Turnier und zählen hier wie im Liga-Duell nicht.</div>`);
+    + `<div class="erk small muted">Tränke, Turnierroutine und Nervenstärke wirken nur im Turnier und zählen hier wie im Liga-Duell nicht.</div>`);
   if (goldCfg().on) h += sec("Goldbedarf", "", `<div id="so-gold" style="display:grid;gap:10px">${simGoldHtml(D, E)}</div>`);
   return h;
 }
@@ -453,7 +453,7 @@ function simSaved(D) {
 }
 function viewSim() {
   const D = simD(), E = simEval(D), N = simNowE(), v = ["ein", "riv", "sav"].includes(UI.simV) ? UI.simV : "ein"; simRun();
-  return `<div class="small muted" style="margin-bottom:12px">Hier kannst du alles ausprobieren. Dein Spielstand ändert sich dadurch nicht.</div>` + simHead(D, E, N)
+  return `<div class="erk small muted" style="margin-bottom:12px">Hier kannst du alles ausprobieren. Dein Spielstand ändert sich dadurch nicht.</div>` + simHead(D, E, N)
     + `<div class="seg" role="group" aria-label="Simulation" style="margin-bottom:14px">${[["ein", "Eingaben"], ["riv", "Rivalen"], ["sav", `Gespeichert${(S.sims || []).length ? ` (${S.sims.length})` : ""}`]].map(([k, l]) => `<button type="button" data-act="simv" data-id="${k}" aria-pressed="${k === v}">${l}</button>`).join("")}</div>`
     + (v === "riv" ? simRivals(D, E, N) : v === "sav" ? simSaved(D) : simInputs(D, E, N));
 }
@@ -472,7 +472,7 @@ function simDuelTxt(r, sc, sim, d) {
 function openSimSave(copy) {
   const D = simD(), old = !copy && D.id && (S.sims || []).find(x => x.id === D.id);
   openSheet(`${sheetHead(old ? "Simulation umbenennen" : copy ? "Als neue Simulation speichern" : "Simulation speichern", simDateTxt(simTime(D.date)))}<form data-form="simsave" style="display:grid;gap:14px"><div class="field"><label for="sim-title">Titel</label><input class="input" id="sim-title" maxlength="60" required placeholder="z. B. Ende 2027 mit Rang-8-Berserker" value="${esc(copy && D.title ? D.title + " (Kopie)" : D.title || "")}"></div>
-    <div class="small muted">Gespeichert werden alle Werte, auch die unveränderten von heute. So zeigt die Simulation später noch denselben Stand.</div>
+    <div class="erk small muted">Gespeichert werden alle Werte, auch die unveränderten von heute. So zeigt die Simulation später noch denselben Stand.</div>
     <div class="btnrow"><button class="btn primary" type="submit" style="flex:1" data-new="${old ? "" : "1"}">Speichern</button></div></form>`, { kind: "simsave" });
 }
 function simSave(title, asNew) {

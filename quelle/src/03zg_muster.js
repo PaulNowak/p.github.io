@@ -134,7 +134,7 @@ function viewMuster() {
   const none = M.R.filter(r => r.lv === 0), few = M.R.filter(r => r.lv < 0), li = (L, f) => mzDefs().map(O => { const K = L.filter(r => r.o === O.id); return K.length ? `<div><b>${esc(O.n)}:</b> ${K.map(f).join(" · ")}</div>` : ""; }).join("");
   if (none.length) h += `<details class="sheetcard mzd" style="margin-top:14px"><summary><b>Ohne klaren Zusammenhang</b> <span class="muted num">(${none.length})</span></summary><div class="small muted" style="display:grid;gap:8px;margin-top:10px">${li(none, r => esc(r.F.n))}</div></details>`;
   if (few.length && M.n >= MZ.minN) h += `<details class="sheetcard mzd" style="margin-top:10px"><summary><b>Noch zu wenig Tage</b> <span class="muted num">(${few.length})</span></summary><div class="small muted" style="display:grid;gap:8px;margin-top:10px">${li(few, r => `${esc(r.F.n)} (${r.miss ? `noch ${r.miss}` : "zu selten oder fast immer"})`)}</div></details>`;
-  h += `<details class="sheetcard mzd" style="margin-top:10px"><summary><b>So liest du das</b></summary><div class="small muted" style="display:grid;gap:8px;margin-top:10px">
+  h += `<details class="sheetcard mzd erk" style="margin-top:10px"><summary><b>So liest du das</b></summary><div class="small muted" style="display:grid;gap:8px;margin-top:10px">
     <div><b>Zusammenhang ist keine Ursache.</b> Willst du es wissen, ändere zwei Wochen lang nur diese eine Sache.</div>
     <div><b>Deutlich</b> heißt: höchstens etwa jeder zwanzigste solche Fund ist Zufall. Bei einem <b>Hinweis</b> ist es bis zu jeder fünfte.</div>
     <div><b>Guter Tag</b> zählt nur die übrigen Tagesziele. Bei „Schlaf letzte Nacht“ ist das Schlafziel selbst also nicht dabei.</div>
