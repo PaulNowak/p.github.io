@@ -521,7 +521,7 @@ button.entry-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <script>
 "use strict";
 /* ========== Grundlagen ========== */
-const APP_VERSION = "3.243";
+const APP_VERSION = "3.244";
 const MAX_XP = 1000000;               // XP für Level 100
 const DAY = 86400000, MONTH_DAYS = 30.4375;
 const KEY_STATE = "grind.state.v1", KEY_AVATAR = "grind.avatar.v1", KEY_LOG = "grind.log.", KEY_UI = "grind.ui.v1";
@@ -4811,7 +4811,8 @@ const rivalImg = (r, ctx) => { const E = rivalEditLoad()[r[0]] || {}; if (E.form
    A-Rang-Jäger (Woo Jinchul 64,8, Kim Chul Grundlevel 60) → B; B-Rang-Jäger (Kang Taeshik 54,6) standen teils schon in B und gehören nach C.
    3.196 (Paul: „Ja, das ist noch besser“): C ab 50 statt 40 – C war mit 40 Rivalen sonst mit Abstand die größte Liga. Schwächere (Shinso, Sero, Mineta, vorerst Deku) stehen in D.
    Eine Quelle für tierOf und LEAGUES. Nicht betroffen: Schattengrade, Prüfungen, Stufen von Jinwoo und Deku, Truhen fürs Überholen ab 55. */
-const RANG_AB = [0, 20, 50, 60, 65, 78, 90], RANG_ALT = [0, 20, 40, 55, 65, 80, 90];   // E D C B A S Legende
+/* 3.244 (Paul): „Liga B eher bis 68–70“ → B 60–70, A 70–80, S 80–90 (nach MEN_PCT ≈ Top 7,6 % / 2,5 % / 0,7 %) */
+const RANG_AB = [0, 20, 50, 60, 70, 80, 90], RANG_ALT = [0, 20, 40, 55, 65, 80, 90];   // E D C B A S Legende
 const RANG_TX = [["E-Rang", "#6E7681"], ["D-Rang", "#95A1AF"], ["C-Rang", "#C8874A"], ["B-Rang", "#5DBE8B"], ["A-Rang", "#4DA8FF"], ["S-Rang", "#A98BFF"], ["Legende", "#E3AE4A"]];
 /* 3.200 (Pauls Wunsch): Die Klassen-Zuschläge heben alle Rivalen an – die Rang- und Liga-Grenzen wandern um denselben Betrag mit (rangSh),
    sonst würden am Ende Figuren zu Legenden, die keine sind. Gilt für alle, auch für dich. Die Simulation setzt RANG_SIM auf den Zuschlag ihrer Klasse. */
@@ -5377,11 +5378,15 @@ function rankTick() {
   const li = leagueIdx(R);
   /* 3.194: neue Grenzen – Liga still neu einordnen. lgTop = höchste Liga, für die es schon eine Aufstiegstruhe gab (keine zweite beim Wiederaufstieg);
      vorhandene Aufstiegstruhen werden weiter an der alten Grenze gemessen (chestRecheck). */
-  if (S.rivals.lgAb !== 2) { const war = S.rivals.lgAb, old = S.rivals.league; S.rivals.lgAb = 2; changed = true;   // 1: B und S (3.194) · 2: dazu C (3.196)
+  if (!(S.rivals.lgAb >= 2)) { const war = S.rivals.lgAb, old = S.rivals.league; S.rivals.lgAb = 2; changed = true;   // 1: B und S (3.194) · 2: dazu C (3.196)
     for (const c of S.ch || []) if (c.re && c.re.k === "lg" && c.re.ab == null) c.re.ab = RANG_ALT[c.re.li];
     if (old != null && !fresh) { S.rivals.lgTop = Math.max(old, S.rivals.lgTop ?? -1); if (li < old) S.rivals.league = li;
       const neu = [2, 3, 5].filter(i => war === 1 ? i === 2 : true).map(i => `<b>${LEAGUES[i][0]} ab ${RANG_AB[i]}</b> (vorher ${RANG_ALT[i]})`).join(", ");
       out.msgs.push(`⚖ Neue Liga-Grenzen: ${neu}.<br>Du stehst mit Duelllevel ${fmt1(R)} in ${li === 6 ? "den Legenden" : `<b>${LEAGUES[li][1]}${leagueMod(R)}</b>, noch ${fmt1(LEAGUES[li][3] - R)} bis ${li === 5 ? "zu den Legenden" : LEAGUES[li + 1][1]}`}.`); } }
+  /* 3.244: A ab 70 und S ab 80 – wer dadurch tiefer steht, wird still eingeordnet; lgTop verhindert eine zweite Aufstiegstruhe, vorhandene Truhen behalten ihre Grenze (re.ab) */
+  if (S.rivals.lgAb !== 3) { const old = S.rivals.league; S.rivals.lgAb = 3; changed = true;
+    if (old != null && !fresh) { S.rivals.lgTop = Math.max(old, S.rivals.lgTop ?? -1); if (li < old) S.rivals.league = li;
+      out.msgs.push(`⚖ Neue Liga-Grenzen: <b>B 60–70</b>, <b>A 70–80</b>, <b>S 80–90</b>.`); } }
   /* 3.198 (Paul: „Nimm mir auch die knapp über 1200 Gold aus dem falschen Aufstieg in Liga B wieder weg und setze die Belohnung zurück“): Die Truhe für den Aufstieg
      an der alten Grenze (55) geht samt Inhalt zurück, einmalig. Ab 60 gibt es sie neu und voll, deshalb bleibt kein anteiliger Rest stehen. */
   if (S.rivals.lgB0 !== 1) { S.rivals.lgB0 = 1; changed = true;

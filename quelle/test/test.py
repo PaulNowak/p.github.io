@@ -259,6 +259,13 @@ def t_maenner():
           const i = document.querySelector('[data-sim^="a:"]'), v0 = tx(); i.value = "95"; i.dispatchEvent(new Event("input", { bubbles: true })); i.dispatchEvent(new Event("change", { bubbles: true })); simRefresh(); const D = simD(), E = simEval(D); o.neu = E.L > N && tx().includes(soll(E.L)) && tx().includes("heute " + soll(N)); o.tx = [v0, tx()]; return o; }""")
         ok(r["a"] and r["neu"], "Anteil der Männer in der Simulation", r); clean(a, "Männervergleich")
 
+def t_ligen():
+    """B 60–70, A 70–80, S 80–90; beim Umstellen wird still eingeordnet, ohne Truhe und ohne zweite beim Wiederaufstieg (3.244)"""
+    with App(char="familienvater", start="2027-01-13T10:00") as a:
+        r = a.ev("""() => { const sh = rangSh(), n = L => leagueOf(L + sh)[0], o = { g: [59.9, 60, 69.9, 70, 79.9, 80, 90].map(n).join("") };
+          rankTick(); const R = duelRef ? null : null; S.rivals.lgAb = 2; S.rivals.league = 5; S.rivals.lgTop = 5; const k = S.ch.length, m = rankTick(); o.still = S.rivals.lgAb === 3 && S.rivals.league <= 5 && S.rivals.lgTop === 5 && S.ch.filter(c => /^Aufstieg/.test(c.why || "")).length <= S.ch.slice(0, k).filter(c => /^Aufstieg/.test(c.why || "")).length; return o; }""".replace("const R = duelRef ? null : null; ", ""))
+        ok(r["g"] == "CBBAASL" and r["still"], "neue Liga-Grenzen", r); clean(a, "Ligen")
+
 def t_bilder():
     """Rivalen-Bilder ziehen verlustfrei nach IndexedDB um und lassen sich auch bei Fehlern nicht verlieren (3.232)"""
     import json, random; rnd = random.Random(4); pic = lambda n=9000: "data:image/jpeg;base64," + "".join(rnd.choices("ABCDEFGHabcdefgh0123456789+/", k=n))
