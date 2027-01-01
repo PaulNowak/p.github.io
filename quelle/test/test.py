@@ -266,6 +266,19 @@ def t_ligen():
           rankTick(); const R = duelRef ? null : null; S.rivals.lgAb = 2; S.rivals.league = 5; S.rivals.lgTop = 5; const k = S.ch.length, m = rankTick(); o.still = S.rivals.lgAb === 3 && S.rivals.league <= 5 && S.rivals.lgTop === 5 && S.ch.filter(c => /^Aufstieg/.test(c.why || "")).length <= S.ch.slice(0, k).filter(c => /^Aufstieg/.test(c.why || "")).length; return o; }""".replace("const R = duelRef ? null : null; ", ""))
         ok(r["g"] == "CBBAASL" and r["still"], "neue Liga-Grenzen", r); clean(a, "Ligen")
 
+def t_simueb():
+    """3.246: ★ Überwindung in der Simulation - wählbar, aus Einträgen gerechnet, hebt das Duelllevel, nicht die Siegchancen"""
+    with App(char="familienvater", start="2027-01-13T10:00") as a:
+        r = a.ev("""() => { if (!baTask()) baPrepare({ name: "Knorpel", ab: "KON", task: Object.keys(S.tasks)[0], mastery: 2000 }); const tk = baTask(), N = simEval(simNew()), D = Object.assign(simNew(), { ov: { "ba:u": 4 } }), E = simEval(D);
+          E.rate(); const u = E.uRate(), d = E.rate().L, live0 = simUeb(simNew(), Date.now());
+          logTask(tk.id, uebNeed(dayStart(Date.now())) * 3, Date.now()); const live1 = simUeb(simNew(), Date.now());
+          UI.tab = "sim"; UI.simV = "ein"; render(); const h = document.body.innerHTML;
+          return { u, d, live0, live1, key: E.key === N.key, sel: !!document.getElementById("si-ba:u"), btn: !!document.querySelector('#so-ueb [data-act="logsheet"]') }; }""")
+        ok(abs(r["u"] - r["d"] - 4) < 1.5, "Stufe +4 hebt das Duelllevel um etwa 4", r)
+        ok(r["live0"] == 0 and r["live1"] > 0, "Eintrag von heute zählt in der Simulation", r)
+        ok(r["key"], "Siegchancen bleiben ohne Zuschlag", r); ok(r["sel"] and r["btn"], "Auswahl und Eintragen sichtbar", r)
+        clean(a, "simueb")
+
 def t_bilder():
     """Rivalen-Bilder ziehen verlustfrei nach IndexedDB um und lassen sich auch bei Fehlern nicht verlieren (3.232)"""
     import json, random; rnd = random.Random(4); pic = lambda n=9000: "data:image/jpeg;base64," + "".join(rnd.choices("ABCDEFGHabcdefgh0123456789+/", k=n))

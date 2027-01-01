@@ -17,7 +17,7 @@ function simD() {
   let d = null; try { d = JSON.parse(store.get(KEY_SIM) || "null"); } catch (e) {}
   SIM = Object.assign(simNew(), d && d.own === S.createdAt ? d : {}); SIM.own = S.createdAt; simOldFix(SIM); return SIM;
 }
-const simOldFix = D => { if (D.fix && D.fix["ba:to"] === undefined) D.fix["ba:to"] = ""; };   // 3.168: vorher gespeicherte Simulationen rechnen weiter mit dem stärksten Attribut
+const simOldFix = D => { if (D.fix && D.fix["ba:to"] === undefined) D.fix["ba:to"] = ""; if (D.fix && D.fix["ba:u"] === undefined) D.fix["ba:u"] = -1; };   // 3.168: vorher gespeicherte Simulationen rechnen weiter mit dem stärksten Attribut
 function simKeep() { store.set(KEY_SIM, JSON.stringify(SIM)); }
 const simTime = date => !date || date === toDateInput(Date.now()) ? Date.now() : new Date(date + "T12:00").getTime();
 const simToday = t => toDateInput(t) === toDateInput(Date.now());
@@ -51,6 +51,7 @@ function simLive() {
   v.tc = simTcNow(); v.w = duelW(now); if (S.ord) v.z = ordHouseZAvg(now) ?? 1;
   const hb = levelBoni(HEALTH_ATTR); for (const b of hb) v[b.k] = b.v;
   const st0 = baStats(), Z = S.ba || {}; v["ba:on"] = baOn() && baTask() ? 1 : 0; v["ba:L"] = st0.L; v["ba:r"] = Z.r || 0; v["ba:w"] = Z.w || 0; v["ba:z"] = Z.z || 0;
+  v["ba:u"] = -1;   // 3.246: ★ Überwindung „wie eingetragen“
   v["ba:p"] = st0.last != null ? Math.max(0, (now - st0.last) / DAY) : 0; v["ba:sd"] = baStrongN();
   { const x = sysStats().find(s => s.id === baToId()); v["ba:to"] = x && SK_AB.includes(x.ab) ? x.ab : ""; }   // 3.168: Ziel-Attribut, "" = noch nichts gewählt (stärkstes)
   for (const d of SKILLS) v["rk:" + d.id] = skRank(d.id);
@@ -110,6 +111,8 @@ function simFight(D, attrs) {
   const rs = relicSk(); if (rs) { gs = gs || {}; for (const k in rs) gs[k] = k === "lastHp" ? Math.max(gs[k] || 0, rs[k]) : (gs[k] || 0) + rs[k]; }   // 3.183: deine Relikte
   return { vec: v.map(x => clamp(x, 1, duelVer() === 2 ? 200 : 100)), gs, low };
 }
+/* 3.246: ★ Überwindung in der Simulation. -1 = aus deinen Einträgen gerechnet (wie im Spiel: gilt bis zum Ende des Folgetags), sonst die gewählte Stufe */
+function simUeb(D, t) { const u = simGet(D, "ba:u"); return u == null || +u < 0 ? uebAt(simToday(t) ? Date.now() : t).v : clamp(+u, 0, UEB.st[0][1]); }
 function simEval(D, noBa = false) {   // noBa: ohne ★ Bonus, zum Vergleich
   const t = simTime(D.date), m = model(), st = sysStats(), E = { D, t, today: simToday(t), attrs: {}, W: clamp(+simGet(D, "w") || 0, 0, 1) }, info = {};
   for (const s of st) { const a = simAttrRaw(D, s.ab, t), L = clamp(a.L + simRes(s.ab), 0, LV_MAX); E.attrs[s.ab] = { id: s.id, name: s.name, ms: a.ms, base: L, L }; info[s.id] = { level: L, share: 0 }; }
@@ -126,6 +129,10 @@ function simEval(D, noBa = false) {   // noBa: ohne ★ Bonus, zum Vergleich
   E.ref = () => { const T0 = tourTp(E.KW, tourWb(rvForm(E.W), 0), 0); return duelRate(tourShift(E.vec, T0), T0, E.skO, E.gs).L; };   // 3.177: Duelllevel bei Durchschnittsform, Maßstab der Erzrivalen
   E.rivalL = r => simRivalL(r, E.t, E.ref);
   E.rate = () => duelRate(tourShift(E.vec, E.Tp), E.Tp, E.skO, E.gs); E.dl = () => { const x = dlMem.get(dlKey(tourShift(E.vec, E.Tp), E.Tp, E.skO, E.gs)); return x ? x.L : null; };   // 3.166: Duelllevel (rate rechnet, dl nur aus dem Speicher)
+  /* Wie tourBoosts: Überwindung zählt als Kampfwert auf das Turnier-Duelllevel, nicht auf Rangliste und Siegchancen */
+  E.ueb = simUeb(D, t);
+  const uA = () => { const T = tourTp(E.KW, tourWb(E.W, 0), E.ueb); return [tourShift(E.vec, T), T, E.skO, E.gs]; };
+  E.uRate = () => E.ueb ? duelRate(...uA()).L : E.rate().L; E.uDl = () => { if (!E.ueb) return E.dl(); const x = dlMem.get(dlKey(...uA())); return x ? x.L : null; };
   E.tc = Math.round(+simGet(D, "tc")); if (!(E.tc >= 0)) E.tc = Math.max(0, simTcNow()); E.tcT = simTcT(E.tc) - (typeof clsBoost === "function" ? clsBoost(E.t) : 0);   // 3.159: Turnierklasse; 3.169: Zuschlag steckt schon im Level (clsBoost), hier nur der Unterschied
   E.key = JSON.stringify([E.today ? toDateInput(E.t) : D.date, Math.round(E.L * 1e4), E.vec.map(x => Math.round(x * 1e6)), Math.round(E.W * 1e6), E.gs, E.skO, E.tcT]);
   return E;
@@ -172,7 +179,7 @@ function simRun() {
   simJob = setTimeout(() => {
     if (!S || UI.tab !== "sim") return;
     const E = simEval(simD()), N = simNowE(), pe = simPs(E.key), pn = simPs(N.key), q = [];
-    if (E.dl() == null) E.rate(); if (N.dl() == null) N.rate(); simKw(E, N);
+    if (E.dl() == null) E.rate(); if (N.dl() == null) N.rate(); if (E.uDl() == null) E.uRate(); if (N.uDl() == null) N.uRate(); simKw(E, N);
     const near = F => RIVALS.map(r => [Math.abs(F.rivalL(r) + (F.tcT || 0) - F.dl()), r]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
     const list = () => { const rl = document.getElementById("so-rl"); if (rl) rl.innerHTML = simRivalList(simD(), E, N); };   // eigener Rang und Reihenfolge ziehen nach
     const rv = UI.simV === "riv" ? near(E).filter(r => simRvDl(E, r) == null) : [], nr = simNearSet(E), rvN = rv.filter(r => nr.has(r[0])), rvF = rv.filter(r => !nr.has(r[0])); list();
@@ -192,7 +199,7 @@ function simRun() {
 function simCellHtml(id, pe, pn) { const p = pe[id], n = pn[id]; return `<b class="num" style="color:${p == null ? "var(--muted)" : simCol(p)}">${p == null ? "…" : simPct(p) + "\u00a0%"}</b><span class="small muted num">heute ${n == null ? "…" : simPct(n) + "\u00a0%"}</span>`; }
 function simCell(id, pe, pn) { const el = document.getElementById("sop-" + id); if (el) el.innerHTML = simCellHtml(id, pe, pn); }
 function simWinsHtml(pe, pn) { const N = RIVALS.length, a = Object.keys(pe).length >= N, b = Object.keys(pn).length >= N; return `<b class="num">${a ? simCount(pe) : "…"}</b><span class="small muted">Favorit gegen</span><span class="small muted num">heute ${b ? simCount(pn) : "…"} von ${N}</span>`; }
-function simKwHtml(E, N) { const a = E.dl(), b = N.dl(); return `<b class="num">${a == null ? "…" : fmt1(a)}</b><span class="small muted">Duelllevel</span><span class="small muted num">heute ${b == null ? "…" : fmt1(b)}</span>`; }
+function simKwHtml(E, N) { const a = E.uDl(), b = N.uDl(), r = E.dl(); return `<b class="num">${a == null ? "…" : fmt1(a)}</b><span class="small muted">Duelllevel${E.ueb ? ` <span style="color:var(--gold);white-space:nowrap">★ +${E.ueb}</span>` : ""}</span><span class="small muted num">heute ${b == null ? "…" : fmt1(b)}</span>${E.ueb ? `<span class="small muted num">ohne ★ ${r == null ? "…" : fmt1(r)}</span>` : ""}`; }
 function simKw(E, N) { const el = document.getElementById("so-kw"); if (el) el.innerHTML = simKwHtml(E, N); }
 function simWins(pe, pn) { const el = document.getElementById("so-wins"); if (el) el.innerHTML = simWinsHtml(pe, pn); }
 
@@ -298,7 +305,7 @@ function simInputs(D, E, N) {
   const live = simLive();
   h += sec("Form und Zustand", "", simSel(D, "tc", "Turnierklasse", simTcOpts()) + `<span class="small muted" id="so-tc">${simTcTxt(D)}</span>` + R("w", "Form", "Turnierform") + (live.z != null ? R("z", "Ordnung", "Schnitt 7 Tage") : "") + (live.fast != null ? R("fast", "Fasten", "Bonus auf VIT") : "") + (live.heat != null ? R("heat", "Sauna / Bad", "Bonus auf VIT") : ""));
   /* ★ Bonus-Attribut */
-  h += sec(`★ ${esc((S.ba && S.ba.name) || "Bonus-Attribut")}`, "", simSel(D, "ba:on", "Status", [[0, "gesperrt"], [1, "freigeschaltet"]]) + (+simGet(D, "ba:on") ? simSel(D, "ba:to", "Zählt auf", (simGet(D, "ba:to") && live["ba:to"] ? [] : [["", "stärkstes"]]).concat(SK_AB.filter(ab => E.attrs[ab]).map(ab => [ab, `${ab} ${E.attrs[ab].name}`]))) + R("ba:L", "Level", "durch Übung") + simSel(D, "ba:r", "Reife", BA.R.map((x, i) => [i, `bis Level ${x}`])) + simSel(D, "ba:z", "Ruhegrenze", BA.Z.map((x, i) => [i, `${x} Tage`])) + R("ba:p", "Pause", "seit dem letzten Eintrag") + R("ba:sd", "Starke Tage", "Form ab 80 %, für den Nachlass") : "") + `<div id="so-ba">${simBaHtml(D, E)}</div>`);
+  h += sec(`★ ${esc((S.ba && S.ba.name) || "Bonus-Attribut")}`, "", simSel(D, "ba:on", "Status", [[0, "gesperrt"], [1, "freigeschaltet"]]) + (+simGet(D, "ba:on") ? simSel(D, "ba:to", "Zählt auf", (simGet(D, "ba:to") && live["ba:to"] ? [] : [["", "stärkstes"]]).concat(SK_AB.filter(ab => E.attrs[ab]).map(ab => [ab, `${ab} ${E.attrs[ab].name}`]))) + R("ba:L", "Level", "durch Übung") + simSel(D, "ba:r", "Reife", BA.R.map((x, i) => [i, `bis Level ${x}`])) + simSel(D, "ba:z", "Ruhegrenze", BA.Z.map((x, i) => [i, `${x} Tage`])) + R("ba:p", "Pause", "seit dem letzten Eintrag") + R("ba:sd", "Starke Tage", "Form ab 80 %, für den Nachlass") : "") + simUebHtml(D, E) + `<div id="so-ba">${simBaHtml(D, E)}</div>`);
   /* Fähigkeiten */
   h += `<section><div class="sechead"><h3>Fähigkeitspunkte</h3><span class="small muted num" id="so-ptot">${simPtTot(simPoints(D, E))}</span></div><div class="sheetcard" style="gap:12px"><div id="so-pts">${simPtsHtml(simPoints(D, E))}</div>
     <div class="btnrow"><button type="button" class="btn" style="flex:1" data-act="simsk0">Alle auf 0</button><button type="button" class="btn" style="flex:1" data-act="simsknow">Wie heute</button></div>
@@ -315,6 +322,13 @@ function simInputs(D, E, N) {
     + `<div class="erk small muted">Tränke, Turnierroutine und Nervenstärke wirken nur im Turnier und zählen hier wie im Liga-Duell nicht.</div>`);
   if (goldCfg().on) h += sec("Goldbedarf", "", `<div id="so-gold" style="display:grid;gap:10px">${simGoldHtml(D, E)}</div>`);
   return h;
+}
+/* ★ Überwindung: Stufe wählen oder heute Geübtes eintragen. Zählt auch beim nur vorbereiteten Bonus-Attribut */
+function simUebHtml(D, E) {
+  const tk = baTask(), sec = tk && uebSec() ? ` Für +3 brauchst du am Tag ${uebCapMin(3)} Sekunden, für +4 ${uebCapMin(4)}.` : "";
+  const sel = simSel(D, "ba:u", "★ Überwindung", [[-1, "eingetragen"], [0, "ruht"], [2, "+2 (1 Tag)"], [3, "+3 (3 Tage)"], [4, "+4 (7 Tage)"]]);
+  const x = tk ? uebTeaser() : null, d0 = dayStart(Date.now());
+  return `<div id="so-ueb-sel" style="display:grid;gap:8px">${sel}</div><div id="so-ueb" style="display:grid;gap:8px"><div class="small">${E.ueb ? `<b style="color:var(--gold)">+${E.ueb} Duelllevel</b> im Turnier, Wochenduell und Raid` : "Kein Zuschlag an diesem Tag"}</div>${x ? `<div class="small muted">Eingetragen: ${esc(x.tx)} · heute ${fmtAmt(uebAmt(d0, Date.now()))} von ${fmtAmt(uebNeed(d0))} ${uebUnit()}</div><button type="button" class="btn" data-act="logsheet" data-id="${esc(tk.id)}">Übung eintragen</button>` : `<div class="small muted">Noch keine Übungsaufgabe festgelegt.</div><button type="button" class="btn" data-act="basetup">Aufgabe festlegen</button>`}<div class="erk small muted">Wie im Spiel: Ein Übungstag zählt bis zum Ende des nächsten Tages. Die Tage meinen Übungstage in Folge.${sec} Rangliste und Siegchancen gegen Rivalen bleiben ohne Zuschlag.</div></div>`;
 }
 /* Was das ★ Bonus-Attribut in dieser Simulation bringt und was es dafür braucht */
 const simBaDisc = D => 1 - baDisc(+simGet(D, "ba:sd") || 0);
@@ -507,7 +521,7 @@ document.addEventListener("click", ev => {
   else if (a === "simduel") openDuel(id, simEval(D));
   else if (a === "simdate") { D.date = id || null; D.dirty = true; done(true); }
   else if (a === "simstep") { const [k, s] = id.split("|"), d = simKind(k), v = simVal(D, simEval(D), k), q = d.st, n = +s > 0 ? (Math.floor(v / q + 1e-6) + 1) * q : (Math.ceil(v / q - 1e-6) - 1) * q; simSet(k, clamp(Math.round(n * 1000) / 1000, d.lo, d.hi)); done(); }
-  else if (a === "simback") { if (id.startsWith("a:")) simResetAttr(id.slice(2)); else { if (D.fix) D.ov[id] = simLive()[id]; else delete D.ov[id]; if (D.ov[id] === simBase(D, id)) delete D.ov[id]; D.dirty = true; } done(/^(gear|perk|ac|sl|ba:[onrwzt])/.test(id)); }
+  else if (a === "simback") { if (id.startsWith("a:")) simResetAttr(id.slice(2)); else { if (D.fix) D.ov[id] = simLive()[id]; else delete D.ov[id]; if (D.ov[id] === simBase(D, id)) delete D.ov[id]; D.dirty = true; } done(/^(gear|perk|ac|sl|ba:[onrwztu])/.test(id)); }
   else if (a === "simrk") { const [k, s] = id.split("|"); simPut("rk:" + k, clamp(+simGet(D, "rk:" + k) + +s, 0, SK_MAXR)); done(); }
   else if (a === "simsk0") { for (const d of SKILLS) simPut("rk:" + d.id, 0); done(); }
   else if (a === "simsknow") { for (const d of SKILLS) simPut("rk:" + d.id, simLive()["rk:" + d.id]); done(); }
