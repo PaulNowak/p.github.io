@@ -291,7 +291,7 @@ def t_arenaform():
         clean(a, "arenaform")
 
 def t_pflege7():
-    """3.249: Haut & Haare zählt die letzten 7 Tage statt Mo-So - Sonntag erledigt bleibt Montag erledigt, Gold höchstens einmal in 7 Tagen"""
+    """3.249: Haut & Haare zählt die letzten 7 Tage statt Mo-So - Sonntag erledigt bleibt Montag erledigt, Gold früher anteilig"""
     with App(char="familienvater", start="2027-01-13T10:00") as a:
         r = a.ev("""() => { const n = S.nodes.ghDermHa, tid = n.src[0], it = healthItem("ghDermHa"), now = Date.now(), d0 = dayStart(now);
           for (const mk in LOGS) LOGS[mk] = LOGS[mk].filter(e => e.task !== tid); touch();
@@ -301,9 +301,10 @@ def t_pflege7():
           return { open0, due: due && careDueTxt(due), v, open1: careDue(n.src, 1, later), tx: careDueTxt(d0 + 4 * DAY) }; }""")
         ok(r["open0"] is None and r["due"] == r["tx"], "Sonntag erledigt: bis zum nächsten Sonntag erledigt", r)
         ok(r["v"] > 0 and r["open1"] is None, "zählt im Wert und ist nach 7 Tagen wieder offen", r)
-        g = a.ev("""() => { const tid = S.nodes.ghDermHa.src[0], d0 = dayStart(Date.now()), gold = t => { logTask(tid, 1, t); let e = null; for (const mk in LOGS) for (const x of LOGS[mk]) if (x.task === tid && x.t === t) e = x; return healthGold(e); };
-          return [gold(d0 - 1 * DAY + 9 * 3600e3), gold(d0 + 9 * 3600e3)]; }""")
-        ok(g == [0, 0], "innerhalb von 7 Tagen kein zweites Gold", g)
+        g = a.ev("""() => { const src = S.nodes.ghDermHa.src, d0 = dayStart(Date.now()), at = k => healthGold({ k: "task", task: src[0], a: 1, t: dayStart(d0 - 3 * DAY + k * DAY + DAY / 2) + 11 * 3600e3 });
+          UI.tab = "tasks"; render(); return { g: [0, 1, 3, 6, 7, 20].map(at), html: document.body.innerText }; }""")
+        ok(g["g"] == [0, 1, 4, 9, 10, 10], "Gold anteilig nach Tagen seit dem letzten Mal", g["g"])
+        ok("jetzt +4 Gold" in g["html"], "Karte nennt das anteilige Gold")
         clean(a, "pflege7")
 
 def t_bilder():

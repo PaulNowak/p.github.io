@@ -423,6 +423,10 @@ function careAvg(src, per, now) { const f = firstEntry(healthSrc()); if (f === I
 /* Ab diesem Tag ist die Pflege wieder offen (null = jetzt schon) */
 function careDue(src, per, now) { const es = logsIn(rollFrom(now), now).filter(e => e.k === "task" && (src || []).includes(e.task)).sort((a, b) => b.t - a.t); let c = 0;
   for (const e of es) { c += +e.a || 0; if (c >= per) return dayStart(dayStart(e.t) + 7 * DAY + DAY / 2); } return null; }
+/* 3.250 (Pauls Wunsch): auch vor Ablauf der 7 Tage lohnt sich die Pflege – Gold anteilig nach den Tagen seit dem letzten Mal (6 Tage = 6/7), am selben Tag nichts.
+   So kommt nie mehr zusammen als einmal volles Gold je 7 Tage. */
+function careShare(src, per, t, skip) { let last = -Infinity; for (const mk in LOGS) for (const e of LOGS[mk]) if (e !== skip && e.k === "task" && +e.a > 0 && (src || []).includes(e.task) && e.t <= t && e.t > last) last = e.t;
+  return last === -Infinity ? 1 : Math.min(1, Math.round((dayStart(t) - dayStart(last)) / DAY) * per / 7); }
 const careDueTxt = d => `${WD[(new Date(d).getDay() + 6) % 7]} ${fmtDate(d).slice(0, 6)}`;
 function partWeek(n, k, t, w0 = rollFrom(t)) { let m = 0; const es = logsIn(w0, t); for (const tid of ((n && n.srcParts) || [])[k] || []) for (const e of es) if (e.k === "task" && e.task === tid) m += (+e.a || 0) * unitScale(S.tasks[tid]) * (e.hi ? 2 : 1) * setMgFactor(e); return m; }   // 🔥 intensiv zählt doppelt (2.72), 💪 Arme & Rumpf ×0,5 (3.43)
 function trainCov(n, t, w0 = rollFrom(t)) { const it = healthItem("ghTraini"), sets = partWeek(n, 0, t, w0) + (typeof kraftSetsIn === "function" ? kraftSetsIn(w0, t) : 0), heat = typeof heatZone === "function" ? heatZone(t, w0) : 0, zone = partWeek(n, 1, t, w0) + heat; return { sets, zone, heat, cov: Math.min(1, sets / it.parts[0].dose + zone / it.parts[1].dose) }; }   // 2.57: Sauna/Bad bis 100 min als Zone 2
@@ -454,7 +458,7 @@ function healthGold(e) {
   for (const it of HEALTH_ITEMS) {
     const n = S.nodes[it.id]; if (!n || !(n.src || []).includes(e.task) || it.agg === "train" || it.agg === "bedsd" || it.agg === "caf" || it.agg === "junk" || it.agg === "meal") continue;   // Koffein, Süßes/Junk/Alkohol geben kein Gold
     if (it.agg === "bed") { const k = nightKey(e.t), first = !Object.values(LOGS).some(a => a.some(x => x !== e && x.k === "task" && (n.src || []).includes(x.task) && nightKey(x.t) === k)); if (first) g += HEALTH_GOLD * bedScore(bedHours(e.t)) / 100; continue; }
-    if (it.agg === "wk") { const w0 = rollFrom(e.t), before = partCount(n.src, w0, e.t) - (+e.a || 0); g += HEALTH_GOLD * (Math.min(1, (before + (+e.a || 0)) / it.per) - Math.min(1, Math.max(0, before) / it.per)); continue; }
+    if (it.agg === "wk") { g += HEALTH_GOLD * careShare(n.src, it.per, e.t, e); continue; }
     if (it.agg === "tdose") { const k = ((n.srcParts || [])[0] || []).includes(e.task) ? 0 : ((n.srcParts || [])[1] || []).includes(e.task) ? 1 : -1; if (k < 0) continue; const tgt = it.parts[k].dose / 7, fs = unitScale(S.tasks[e.task]); let before = 0; for (const mk in LOGS) for (const x of LOGS[mk]) if (x !== e && x.k === "task" && x.task === e.task && dayStart(x.t) === d0 && x.t <= e.t) before += (+x.a || 0) * fs; g += HEALTH_GOLD * (Math.min(1, (before + (+e.a || 0) * fs) / tgt) - Math.min(1, before / tgt)); continue; }
     if (it.agg === "dose") { const a = d0, z = e.t; g += 2 * HEALTH_GOLD * (doseEff(doseDays(it, n, a, z)[d0] || 0) - doseEff(doseDays(it, n, a, z, e)[d0] || 0)); continue; }
     const tgt = it.agg === "day" ? it.goal : it.agg === "week" ? it.goal / 7 : (dailyTarget(t, d0) ?? 1);
@@ -472,7 +476,7 @@ function healthGold(e) {
 function healthSourceHtml(id) {
   const it = healthItem(id), n = S.nodes[id]; if (!it) return "";
   const days = Math.round(healthDays(Date.now(), it.window || 28));
-  if (it.agg === "wk") { const c = partCount(n.src, rollFrom(Date.now()), Date.now()); return `<div class="erk small muted">Wochenziel: ${it.per}× in 7 Tagen (heute und die 6 Tage davor) mit „${esc(S.tasks[(n.src || [])[0]]?.name || it.name)}“. Wert = Ø der letzten vier 7-Tage-Zeiträume. Letzte 7 Tage: ${fmtAmt(c)}×. Erfüllt = ${HEALTH_GOLD} Gold, höchstens einmal in 7 Tagen.</div>`; }
+  if (it.agg === "wk") { const c = partCount(n.src, rollFrom(Date.now()), Date.now()); return `<div class="erk small muted">Wochenziel: ${it.per}× in 7 Tagen (heute und die 6 Tage davor) mit „${esc(S.tasks[(n.src || [])[0]]?.name || it.name)}“. Wert = Ø der letzten vier 7-Tage-Zeiträume. Letzte 7 Tage: ${fmtAmt(c)}×. ${HEALTH_GOLD} Gold nach 7 Tagen Abstand, früher anteilig (nach 6 Tagen 6/7, am selben Tag nichts).</div>`; }
   if (it.agg === "tdose") { const c = trainCov(n, Date.now()), nm = k => ((n.srcParts || [])[k] || []).map(t => S.tasks[t]?.name).filter(Boolean).join(", ") || "keine Aufgabe";
     return `<div class="erk small muted">Harte Sätze und Zone 2 ergänzen sich, gezählt über die letzten 7 Tage (heute und die 6 Tage davor). Zusammen ergeben sie die Wochendosis, zum Beispiel 20 Sätze und 150 min Zone 2 für 100 %. Verbundübungen zählen ×1, andere ×0,5. Wochenabdeckung = Sätze ÷ 40 + Minuten ÷ 300, höchstens 100 %; eines allein bringt höchstens 50 %. Nutzen = 1 − (1 − Abdeckung)², halbe Dosis = 75 %. Wert = Ø der letzten 4 × 7 Tage. Sauna oder heißes Bad zählt bis 100 min in 7 Tagen als Zone 2.</div>
     <div class="small num">Letzte 7 Tage: ${fmtAmt(c.sets)} Sätze (${esc(nm(0))}) · Zone 2 ${fmtAmt(c.zone)} min (${esc(nm(1))}${c.heat ? `, davon ${fmtAmt(c.heat)} aus Sauna/Bad` : ""}) · Abdeckung ${fmt(c.cov * 100)} %</div>`; }
@@ -810,8 +814,8 @@ function viewTasks() {
   /* Haut & Haare (1.48) */
   if (S.nodes.ghHautHa) {
     let b = "";
-    for (const id of ["ghDermGe", "ghDermHa"]) { const x = S.nodes[id], i = healthItem(id); if (!x || !i) continue; const tid = firstSrc(id), c = partCount(x.src, rollFrom(Date.now()), Date.now()), due = careDue(x.src, i.per, Date.now());
-      b += goalRow(esc(i.name), due ? `erledigt · wieder offen ab ${careDueTxt(due)}` : `offen · ${i.per}× in 7 Tagen`, Math.min(1, c / i.per), (c >= i.per ? "" : qBtn(tid, stepOf(tid), "✓")) + moreBtn(tid)); }
+    for (const id of ["ghDermGe", "ghDermHa"]) { const x = S.nodes[id], i = healthItem(id); if (!x || !i) continue; const tid = firstSrc(id), c = partCount(x.src, rollFrom(Date.now()), Date.now()), due = careDue(x.src, i.per, Date.now()), gv = goldCfg().on ? Math.round(HEALTH_GOLD * careShare(x.src, i.per, Date.now())) : 0;
+      b += goalRow(esc(i.name), due ? `erledigt · ${gv ? `jetzt +${gv} Gold, voll` : "wieder offen"} ab ${careDueTxt(due)}` : `offen · ${i.per}× in 7 Tagen`, Math.min(1, c / i.per), (due && !gv ? "" : qBtn(tid, stepOf(tid), "✓")) + moreBtn(tid)); }
     h += card("ghHautHa", b);
   }
   /* Training */
