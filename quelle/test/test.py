@@ -283,8 +283,9 @@ def t_arenaform():
     """3.247: Die Arena-Übersicht zeigt die Duellform mit denselben Werten wie die Turnier-Seite, auch bei kurzen Texten"""
     with App(char="familienvater", start="2027-01-13T10:00") as a:
         r = a.ev("""() => { UI.tab = "arena"; render(); const el = document.getElementById("arena-form"), tx = el ? el.innerText : ""; S.settings.kurz = true; render(); const k = !!document.getElementById("arena-form");
-          const f = tourFormNow(); el && document.getElementById("arena-form").click(); const page = document.body.innerText; return { tx, k, w: fmt(f.w.W * 100), dl: fmt1(f.Dl), rk: f.rk[0], page }; }""")
-        ok(all(x in r["tx"] for x in (r["w"] + " %", r["rk"], r["dl"])), "Form, Rang und Duelllevel stehen in der Übersicht", r["tx"])
+          const f = tourFormNow(); el && document.getElementById("arena-form").click(); const page = document.body.innerText; return { tx, k, tr: tierOf(rankBoard().find(x => x.me).L)[0], w: fmt(f.w.W * 100), dl: fmt1(f.Dl), rk: f.rk[0], page }; }""")
+        ok(all(x in r["tx"] for x in (r["w"] + " %", r["dl"])), "Form und Turnierwert stehen in der Übersicht", r["tx"])
+        ok("Duelllevel" not in r["tx"] and (r["rk"] not in r["tx"] or r["rk"] != r["tr"]), "kein doppelter Rang und kein doppeltes „Duelllevel“", r)
         ok(r["k"], "auch bei kurzen Texten sichtbar")
         ok("Deine Turnierform" in r["page"] and r["dl"] in r["page"], "Antippen führt ins Turnier mit gleichem Duelllevel")
         clean(a, "arenaform")
