@@ -488,12 +488,17 @@ function tourLineHtml() {   // Startseite (Liga-Box) – seit 3.66 nicht mehr an
   const txt = now < T.start ? `ab ${tourTimeTxt(T.start).split(" ").slice(0, 2).join(" ")} · Gruppe ${TOUR_GN[gi]}` : c.done ? tourPlaceTxt(c.place) : c.place ? `raus · ${tourPlaceTxt(c.place)}` : `Tag ${Math.min(TOUR.days, tourDayOf(T, now))} · Gruppe ${TOUR_GN[gi]}, Platz ${row}`;
   return `<button class="lgline" data-act="touropen" style="--lc:#E3AE4A"><span class="small"><b>⚔ Turnier</b> <span class="muted">${esc(txt)}</span></span></button>`;
 }
+/* Aktueller Stand der Turnierform: Form, vorübergehendes Duelllevel und Rang. Für die Turnier-Seite und (3.247, Pauls Wunsch) die Arena-Übersicht */
+function tourFormNow(now = Date.now()) {
+  const w = tourWAt(now), KW = duelF(tourMyVec()), bo = typeof tourBoosts === "function" ? tourBoosts(now, false, "") : { gap: 0, dT: 0 }, Wb = typeof tourWb === "function" ? tourWb(w.W, bo.gap) : w.W, Tp = tourTp(KW, Wb, bo.dT), Dl = tourMyDl(Tp, now);
+  return { w, KW, bo, Wb, Tp, Dl, rk: tourRang(Dl) };
+}
 function viewTour() {
   const T = tourEnsure(); if (!T) return topbar(`<h2>Turnier</h2>`);
   const c = tourCalc(T), now = Date.now(), gi = c.grpOf.me;
   let h = topbar(`<div style="display:flex;align-items:center;gap:10px;min-width:0"><button class="iconbtn" data-act="tab" data-tab="arena" aria-label="Zurück zur Arena">${ICON.back}</button><h2 style="margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis">Turnier</h2></div>`);
   /* Form */
-  const w = tourWAt(now), KW = duelF(tourMyVec()), bo = typeof tourBoosts === "function" ? tourBoosts(now, false, "") : { gap: 0, dT: 0 }, Wb = typeof tourWb === "function" ? tourWb(w.W, bo.gap) : w.W, Tp = tourTp(KW, Wb, bo.dT), Dl = tourMyDl(Tp, now), rk = tourRang(Dl), sc = w.sc;
+  const { w, KW, bo, Wb, Tp, Dl, rk } = tourFormNow(now), sc = w.sc;
   const cl = tourCls(T), ncl = (TOUR_CLS[(T.cls || 0) + 1] ? Object.assign({}, TOUR_CLS[(T.cls || 0) + 1], { prize: tourCls({ cls: (T.cls || 0) + 1, rep: T.rep }).prize }) : null) || (T.cls === 3 ? { name: `Meister ★${((T.star || 0) + 1)}`, why: "nächsten Turniersieg", T: cl.T + TOUR_STAR.T, prize: Math.round((cl.prize + TOUR_STAR.prize) * 100) / 100 } : null);
   /* 3.64 (Pauls Wunsch): Navigation oben – zu deinen Kämpfen, deiner Gruppe und zur Übersicht aller Gruppen */
   h += `<div class="seg" role="group" aria-label="Turnier-Bereiche" style="margin-bottom:12px"><button type="button" data-act="tourjump" data-id="tour-kampf">Deine Kämpfe</button>${gi != null ? `<button type="button" data-act="tourjump" data-id="tour-gruppe">Gruppe ${TOUR_GN[gi]}</button>` : ""}<button type="button" data-act="tourgroups" data-id="${gi != null ? gi : 0}">Alle Gruppen</button></div>`;

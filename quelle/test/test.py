@@ -279,6 +279,16 @@ def t_simueb():
         ok(r["key"], "Siegchancen bleiben ohne Zuschlag", r); ok(r["sel"] and r["btn"], "Auswahl und Eintragen sichtbar", r)
         clean(a, "simueb")
 
+def t_arenaform():
+    """3.247: Die Arena-Übersicht zeigt die Duellform mit denselben Werten wie die Turnier-Seite, auch bei kurzen Texten"""
+    with App(char="familienvater", start="2027-01-13T10:00") as a:
+        r = a.ev("""() => { UI.tab = "arena"; render(); const el = document.getElementById("arena-form"), tx = el ? el.innerText : ""; S.settings.kurz = true; render(); const k = !!document.getElementById("arena-form");
+          const f = tourFormNow(); el && document.getElementById("arena-form").click(); const page = document.body.innerText; return { tx, k, w: fmt(f.w.W * 100), dl: fmt1(f.Dl), rk: f.rk[0], page }; }""")
+        ok(all(x in r["tx"] for x in (r["w"] + " %", r["rk"], r["dl"])), "Form, Rang und Duelllevel stehen in der Übersicht", r["tx"])
+        ok(r["k"], "auch bei kurzen Texten sichtbar")
+        ok("Deine Turnierform" in r["page"] and r["dl"] in r["page"], "Antippen führt ins Turnier mit gleichem Duelllevel")
+        clean(a, "arenaform")
+
 def t_bilder():
     """Rivalen-Bilder ziehen verlustfrei nach IndexedDB um und lassen sich auch bei Fehlern nicht verlieren (3.232)"""
     import json, random; rnd = random.Random(4); pic = lambda n=9000: "data:image/jpeg;base64," + "".join(rnd.choices("ABCDEFGHabcdefgh0123456789+/", k=n))
