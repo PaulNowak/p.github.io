@@ -290,6 +290,22 @@ def t_arenaform():
         ok("Deine Turnierform" in r["page"] and r["dl"] in r["page"], "Antippen führt ins Turnier mit gleichem Duelllevel")
         clean(a, "arenaform")
 
+def t_pflege7():
+    """3.249: Haut & Haare zählt die letzten 7 Tage statt Mo-So - Sonntag erledigt bleibt Montag erledigt, Gold höchstens einmal in 7 Tagen"""
+    with App(char="familienvater", start="2027-01-13T10:00") as a:
+        r = a.ev("""() => { const n = S.nodes.ghDermHa, tid = n.src[0], it = healthItem("ghDermHa"), now = Date.now(), d0 = dayStart(now);
+          for (const mk in LOGS) LOGS[mk] = LOGS[mk].filter(e => e.task !== tid); touch();
+          const open0 = careDue(n.src, 1, now); logTask(tid, 1, d0 - 3 * DAY + 10 * 3600e3);   // Sonntag
+          const due = careDue(n.src, 1, now), v = healthValue("ghDermHa", now); UI.tab = "tasks"; render();
+          const again = healthGold({ k: "task", task: tid, a: 1, t: now }), later = d0 + 4 * DAY + 11 * 3600e3;
+          return { open0, due: due && careDueTxt(due), v, open1: careDue(n.src, 1, later), tx: careDueTxt(d0 + 4 * DAY) }; }""")
+        ok(r["open0"] is None and r["due"] == r["tx"], "Sonntag erledigt: bis zum nächsten Sonntag erledigt", r)
+        ok(r["v"] > 0 and r["open1"] is None, "zählt im Wert und ist nach 7 Tagen wieder offen", r)
+        g = a.ev("""() => { const tid = S.nodes.ghDermHa.src[0], d0 = dayStart(Date.now()), gold = t => { logTask(tid, 1, t); let e = null; for (const mk in LOGS) for (const x of LOGS[mk]) if (x.task === tid && x.t === t) e = x; return healthGold(e); };
+          return [gold(d0 - 1 * DAY + 9 * 3600e3), gold(d0 + 9 * 3600e3)]; }""")
+        ok(g == [0, 0], "innerhalb von 7 Tagen kein zweites Gold", g)
+        clean(a, "pflege7")
+
 def t_bilder():
     """Rivalen-Bilder ziehen verlustfrei nach IndexedDB um und lassen sich auch bei Fehlern nicht verlieren (3.232)"""
     import json, random; rnd = random.Random(4); pic = lambda n=9000: "data:image/jpeg;base64," + "".join(rnd.choices("ABCDEFGHabcdefgh0123456789+/", k=n))
